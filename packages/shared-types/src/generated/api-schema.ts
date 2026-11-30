@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * Get Settings
-         * @description Return persisted application settings including active display timezone.
+         * @description Return persisted application settings including active display timezone and anchor.
          */
         get: operations["get_settings_api_v1_settings_get"];
         put?: never;
@@ -97,6 +97,74 @@ export interface paths {
          * @description Validate and persist the user's preferred IANA display timezone.
          */
         put: operations["update_display_timezone_api_v1_settings_display_timezone_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/daily-candle-anchor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Daily Candle Anchor
+         * @description Return active daily candle anchor alongside named presets.
+         */
+        get: operations["get_daily_candle_anchor_api_v1_settings_daily_candle_anchor_get"];
+        /**
+         * Update Daily Candle Anchor
+         * @description Validate and persist the daily candle anchor, invalidating anchor-aligned caches.
+         */
+        put: operations["update_daily_candle_anchor_api_v1_settings_daily_candle_anchor_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Ui Theme
+         * @description Validate and persist the global UI color theme (`dark` or `light`).
+         */
+        put: operations["update_ui_theme_api_v1_settings_theme_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/chart-prefs/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chart Symbol Prefs
+         * @description Return remembered chart timeframe/range/scale preferences for `symbol`.
+         */
+        get: operations["get_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__get"];
+        /**
+         * Update Chart Symbol Prefs
+         * @description Save remembered chart timeframe, visible range, and scale settings for `symbol`.
+         */
+        put: operations["update_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -400,6 +468,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chart/candles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chart Candles
+         * @description Return anchored columnar candles with cursor pagination and range-honesty flags.
+         */
+        get: operations["get_chart_candles_api_v1_chart_candles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chart/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chart Coverage
+         * @description Return per-timeframe availability summaries and explicit unavailable ranges.
+         */
+        get: operations["get_chart_coverage_api_v1_chart_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chart/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chart Range
+         * @description Return earliest and latest available bar timestamps and native resolutions for `symbol`.
+         */
+        get: operations["get_chart_range_api_v1_chart_range_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -419,8 +547,15 @@ export interface components {
         AppSettingsResponse: {
             /** Display Timezone */
             display_timezone: string;
-            /** Daily Candle Anchor */
-            daily_candle_anchor: string;
+            daily_candle_anchor: components["schemas"]["DailyCandleAnchor"];
+            /** Daily Candle Anchor Label */
+            daily_candle_anchor_label: string;
+            /**
+             * Ui Theme
+             * @default dark
+             * @enum {string}
+             */
+            ui_theme: "dark" | "light";
             /** Values */
             values?: {
                 [key: string]: string;
@@ -447,6 +582,45 @@ export interface components {
             job_id: string;
             /** Cancelled */
             cancelled: boolean;
+        };
+        /**
+         * ChartCoverageResponse
+         * @description Per-timeframe availability and unavailable gap metadata for `symbol`.
+         */
+        ChartCoverageResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Data Version */
+            data_version: number;
+            anchor: components["schemas"]["DailyCandleAnchor"];
+            /** Timeframes */
+            timeframes: components["schemas"]["TimeframeCoverageSummary"][];
+        };
+        /**
+         * ChartSymbolPrefsResponse
+         * @description Persisted chart viewport preferences per symbol.
+         */
+        ChartSymbolPrefsResponse: {
+            /** Symbol */
+            symbol: string;
+            timeframe: components["schemas"]["Timeframe"];
+            /** Visible From Utc */
+            visible_from_utc?: string | null;
+            /** Visible To Utc */
+            visible_to_utc?: string | null;
+            /**
+             * Scale Mode
+             * @default normal
+             * @enum {string}
+             */
+            scale_mode: "normal" | "log" | "percent";
+            /**
+             * Invert Scale
+             * @default false
+             */
+            invert_scale: boolean;
+            /** Updated At Utc */
+            updated_at_utc?: string | null;
         };
         /**
          * ColumnMapping
@@ -487,6 +661,113 @@ export interface components {
             ask_low_column?: string | null;
             /** Ask Close Column */
             ask_close_column?: string | null;
+        };
+        /**
+         * ColumnarCandles
+         * @description Compact columnar OHLCV candle window with coverage and range-honesty metadata.
+         */
+        ColumnarCandles: {
+            /** Symbol */
+            symbol: string;
+            timeframe: components["schemas"]["Timeframe"];
+            anchor: components["schemas"]["DailyCandleAnchor"];
+            /** Data Version */
+            data_version: number;
+            /** Count */
+            count: number;
+            /**
+             * Has More Left
+             * @default false
+             */
+            has_more_left: boolean;
+            /** Time */
+            time?: number[];
+            /** Open */
+            open?: number[];
+            /** High */
+            high?: number[];
+            /** Low */
+            low?: number[];
+            /** Close */
+            close?: number[];
+            /** Volume */
+            volume?: (number | null)[];
+            /** Spread */
+            spread?: (number | null)[];
+            /** Spread Max */
+            spread_max?: (number | null)[];
+            /** Partial */
+            partial?: boolean[];
+            /** Anchor Mismatch */
+            anchor_mismatch?: boolean[];
+            /** Native Resolution */
+            native_resolution?: string[];
+            /** Native Resolution By Range */
+            native_resolution_by_range?: components["schemas"]["CoverageSpan"][];
+            /** Unavailable Ranges */
+            unavailable_ranges?: components["schemas"]["UnavailableRange"][];
+        };
+        /**
+         * CoverageSpan
+         * @description Contiguous time span describing which native resolution supplies `timeframe`.
+         */
+        CoverageSpan: {
+            /**
+             * Start Utc
+             * Format: date-time
+             */
+            start_utc: string;
+            /**
+             * End Utc
+             * Format: date-time
+             */
+            end_utc: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "partial" | "unavailable";
+            native_resolution?: components["schemas"]["Timeframe"] | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * DailyCandleAnchor
+         * @description Structured daily/weekly/monthly anchor boundary in an IANA timezone.
+         */
+        DailyCandleAnchor: {
+            /**
+             * Tz
+             * @default America/New_York
+             */
+            tz: string;
+            /**
+             * Time
+             * @default 17:00
+             */
+            time: string;
+        };
+        /**
+         * DailyCandleAnchorPresetItem
+         * @description Named preset choice for the global daily candle anchor.
+         */
+        DailyCandleAnchorPresetItem: {
+            /** Name */
+            name: string;
+            anchor: components["schemas"]["DailyCandleAnchor"];
+        };
+        /**
+         * DailyCandleAnchorSettingsResponse
+         * @description Current daily candle anchor alongside all built-in presets.
+         */
+        DailyCandleAnchorSettingsResponse: {
+            anchor: components["schemas"]["DailyCandleAnchor"];
+            /** Label */
+            label: string;
+            /** Presets */
+            presets: components["schemas"]["DailyCandleAnchorPresetItem"][];
         };
         /**
          * DataLibraryListResponse
@@ -1151,6 +1432,25 @@ export interface components {
             segments?: components["schemas"]["ResolutionCoverageSegment"][];
         };
         /**
+         * SymbolRangeInfo
+         * @description Earliest and latest available candle timestamps plus overall symbol metadata.
+         */
+        SymbolRangeInfo: {
+            /** Symbol */
+            symbol: string;
+            /** First Bar Utc */
+            first_bar_utc?: string | null;
+            /** Last Bar Utc */
+            last_bar_utc?: string | null;
+            /** Available Resolutions */
+            available_resolutions?: components["schemas"]["Timeframe"][];
+            /**
+             * Data Version
+             * @default 1
+             */
+            data_version: number;
+        };
+        /**
          * SystemInfoResponse
          * @description Payload returned by `GET /api/v1/system/info`.
          */
@@ -1179,7 +1479,29 @@ export interface components {
          * @description Canonical chart and data timeframes supported across Trading Astra.
          * @enum {string}
          */
-        Timeframe: "1m" | "5m" | "15m" | "30m" | "1H" | "4H" | "1D" | "1W" | "1M";
+        Timeframe: "1m" | "5m" | "15m" | "30m" | "1H" | "2H" | "4H" | "1D" | "1W" | "1M";
+        /**
+         * TimeframeCoverageSummary
+         * @description Availability summary for one symbol and one chart timeframe.
+         */
+        TimeframeCoverageSummary: {
+            timeframe: components["schemas"]["Timeframe"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "partial" | "unavailable";
+            /** Available From Utc */
+            available_from_utc?: string | null;
+            /** Available To Utc */
+            available_to_utc?: string | null;
+            /** Finest Native Resolutions */
+            finest_native_resolutions?: components["schemas"]["Timeframe"][];
+            /** Unavailable Ranges */
+            unavailable_ranges?: components["schemas"]["UnavailableRange"][];
+            /** Spans */
+            spans?: components["schemas"]["CoverageSpan"][];
+        };
         /**
          * TimestampFormat
          * @description Supported timestamp encodings during raw file import.
@@ -1226,6 +1548,60 @@ export interface components {
             notes?: string | null;
         };
         /**
+         * UnavailableRange
+         * @description Explicit gap/window where `timeframe` cannot be constructed without fabrication.
+         */
+        UnavailableRange: {
+            /**
+             * Start Utc
+             * Format: date-time
+             */
+            start_utc: string;
+            /**
+             * End Utc
+             * Format: date-time
+             */
+            end_utc: string;
+            /** Reason */
+            reason: string;
+            finest_available_resolution?: components["schemas"]["Timeframe"] | null;
+        };
+        /**
+         * UpdateChartSymbolPrefsRequest
+         * @description Payload updating remembered chart timeframe/range/scale preferences for a symbol.
+         */
+        UpdateChartSymbolPrefsRequest: {
+            /** @default 1H */
+            timeframe: components["schemas"]["Timeframe"];
+            /** Visible From Utc */
+            visible_from_utc?: string | null;
+            /** Visible To Utc */
+            visible_to_utc?: string | null;
+            /**
+             * Scale Mode
+             * @default normal
+             * @enum {string}
+             */
+            scale_mode: "normal" | "log" | "percent";
+            /**
+             * Invert Scale
+             * @default false
+             */
+            invert_scale: boolean;
+        };
+        /**
+         * UpdateDailyCandleAnchorRequest
+         * @description Payload updating the global daily candle anchor by preset name or custom `{tz, time}`.
+         */
+        UpdateDailyCandleAnchorRequest: {
+            /** Preset */
+            preset?: string | null;
+            /** Tz */
+            tz?: string | null;
+            /** Time */
+            time?: string | null;
+        };
+        /**
          * UpdateDisplayTimezoneRequest
          * @description Payload for updating the app-wide IANA display timezone.
          */
@@ -1256,6 +1632,14 @@ export interface components {
             seams_by_symbol?: {
                 [key: string]: components["schemas"]["SourceSeamSummary"][];
             };
+        };
+        /**
+         * UpdateUiThemeRequest
+         * @description Payload updating the global UI color theme (`dark` or `light`).
+         */
+        UpdateUiThemeRequest: {
+            /** Ui Theme */
+            ui_theme: string;
         };
         /**
          * ValidationIssueItem
@@ -1433,6 +1817,51 @@ export interface components {
              * @default null
              */
             source: string | null;
+        };
+        /**
+         * Candle
+         * @description Single aggregated or native OHLCV candle normalized to UTC open time.
+         */
+        Candle: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /**
+             * Volume
+             * @default null
+             */
+            volume: number | null;
+            /**
+             * Spread
+             * @default null
+             */
+            spread: number | null;
+            /**
+             * Spread Max
+             * @default null
+             */
+            spread_max: number | null;
+            native_resolution: components["schemas"]["Timeframe"];
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /**
+             * Anchor Mismatch
+             * @default false
+             */
+            anchor_mismatch: boolean;
         };
         /**
          * OrderRequest
@@ -1900,6 +2329,302 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_daily_candle_anchor_api_v1_settings_daily_candle_anchor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyCandleAnchorSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_daily_candle_anchor_api_v1_settings_daily_candle_anchor_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDailyCandleAnchorRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_ui_theme_api_v1_settings_theme_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUiThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartSymbolPrefsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChartSymbolPrefsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartSymbolPrefsResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -2962,6 +3687,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdateSourcePriorityResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chart_candles_api_v1_chart_candles_get: {
+        parameters: {
+            query: {
+                symbol: string;
+                timeframe?: components["schemas"]["Timeframe"];
+                from?: string | null;
+                to?: string | null;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColumnarCandles"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chart_coverage_api_v1_chart_coverage_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartCoverageResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chart_range_api_v1_chart_range_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SymbolRangeInfo"];
                 };
             };
             /** @description Unauthorized */

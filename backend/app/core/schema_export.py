@@ -10,6 +10,15 @@ from typing import Any
 
 from pydantic.json_schema import models_json_schema
 
+from app.candles.models import (
+    Candle,
+    ColumnarCandles,
+    CoverageSpan,
+    SymbolRangeInfo,
+    TimeframeCoverageSummary,
+    UnavailableRange,
+)
+from app.core.anchors import DailyCandleAnchor
 from app.core.config import Settings
 from app.core.contracts import AlertConditionType, AlertRule
 from app.core.logging import close_logging
@@ -66,6 +75,13 @@ def build_combined_openapi_schema() -> dict[str, Any]:
             close_logging()
 
     contract_models = [
+        (DailyCandleAnchor, "validation"),
+        (Candle, "validation"),
+        (ColumnarCandles, "validation"),
+        (CoverageSpan, "validation"),
+        (UnavailableRange, "validation"),
+        (TimeframeCoverageSummary, "validation"),
+        (SymbolRangeInfo, "validation"),
         (Instrument, "validation"),
         (TradingHoursHint, "validation"),
         (Bar, "validation"),

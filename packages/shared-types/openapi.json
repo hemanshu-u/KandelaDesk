@@ -197,7 +197,7 @@
           "settings"
         ],
         "summary": "Get Settings",
-        "description": "Return persisted application settings including active display timezone.",
+        "description": "Return persisted application settings including active display timezone and anchor.",
         "operationId": "get_settings_api_v1_settings_get",
         "responses": {
           "200": {
@@ -321,6 +321,364 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/daily-candle-anchor": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Daily Candle Anchor",
+        "description": "Return active daily candle anchor alongside named presets.",
+        "operationId": "get_daily_candle_anchor_api_v1_settings_daily_candle_anchor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyCandleAnchorSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Daily Candle Anchor",
+        "description": "Validate and persist the daily candle anchor, invalidating anchor-aligned caches.",
+        "operationId": "update_daily_candle_anchor_api_v1_settings_daily_candle_anchor_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDailyCandleAnchorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/theme": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Ui Theme",
+        "description": "Validate and persist the global UI color theme (`dark` or `light`).",
+        "operationId": "update_ui_theme_api_v1_settings_theme_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUiThemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/chart-prefs/{symbol}": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Chart Symbol Prefs",
+        "description": "Return remembered chart timeframe/range/scale preferences for `symbol`.",
+        "operationId": "get_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartSymbolPrefsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Chart Symbol Prefs",
+        "description": "Save remembered chart timeframe, visible range, and scale settings for `symbol`.",
+        "operationId": "update_chart_symbol_prefs_api_v1_settings_chart_prefs__symbol__put",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChartSymbolPrefsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartSymbolPrefsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1637,6 +1995,297 @@
           }
         }
       }
+    },
+    "/api/v1/chart/candles": {
+      "get": {
+        "tags": [
+          "chart"
+        ],
+        "summary": "Get Chart Candles",
+        "description": "Return anchored columnar candles with cursor pagination and range-honesty flags.",
+        "operationId": "get_chart_candles_api_v1_chart_candles_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "timeframe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timeframe",
+              "default": "1H"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 2000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColumnarCandles"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/chart/coverage": {
+      "get": {
+        "tags": [
+          "chart"
+        ],
+        "summary": "Get Chart Coverage",
+        "description": "Return per-timeframe availability summaries and explicit unavailable ranges.",
+        "operationId": "get_chart_coverage_api_v1_chart_coverage_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartCoverageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/chart/range": {
+      "get": {
+        "tags": [
+          "chart"
+        ],
+        "summary": "Get Chart Range",
+        "description": "Return earliest and latest available bar timestamps and native resolutions for `symbol`.",
+        "operationId": "get_chart_range_api_v1_chart_range_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolRangeInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1663,8 +2312,20 @@
             "title": "Display Timezone"
           },
           "daily_candle_anchor": {
+            "$ref": "#/components/schemas/DailyCandleAnchor"
+          },
+          "daily_candle_anchor_label": {
             "type": "string",
-            "title": "Daily Candle Anchor"
+            "title": "Daily Candle Anchor Label"
+          },
+          "ui_theme": {
+            "type": "string",
+            "enum": [
+              "dark",
+              "light"
+            ],
+            "title": "Ui Theme",
+            "default": "dark"
           },
           "values": {
             "additionalProperties": {
@@ -1677,7 +2338,8 @@
         "type": "object",
         "required": [
           "display_timezone",
-          "daily_candle_anchor"
+          "daily_candle_anchor",
+          "daily_candle_anchor_label"
         ],
         "title": "AppSettingsResponse",
         "description": "Persisted display/application settings returned by `/api/v1/settings`."
@@ -1723,6 +2385,103 @@
         ],
         "title": "CancelImportResponse",
         "description": "Result of requesting cancellation of a running import job."
+      },
+      "ChartCoverageResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version"
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/DailyCandleAnchor"
+          },
+          "timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/TimeframeCoverageSummary"
+            },
+            "type": "array",
+            "title": "Timeframes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "data_version",
+          "anchor",
+          "timeframes"
+        ],
+        "title": "ChartCoverageResponse",
+        "description": "Per-timeframe availability and unavailable gap metadata for `symbol`."
+      },
+      "ChartSymbolPrefsResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "visible_from_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible From Utc"
+          },
+          "visible_to_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible To Utc"
+          },
+          "scale_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "log",
+              "percent"
+            ],
+            "title": "Scale Mode",
+            "default": "normal"
+          },
+          "invert_scale": {
+            "type": "boolean",
+            "title": "Invert Scale",
+            "default": false
+          },
+          "updated_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "timeframe"
+        ],
+        "title": "ChartSymbolPrefsResponse",
+        "description": "Persisted chart viewport preferences per symbol."
       },
       "ColumnMapping": {
         "properties": {
@@ -1917,6 +2676,282 @@
         "type": "object",
         "title": "ColumnMapping",
         "description": "Maps source file column names or 0-based positional indices (`col_0`) to Astra fields."
+      },
+      "ColumnarCandles": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/DailyCandleAnchor"
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "has_more_left": {
+            "type": "boolean",
+            "title": "Has More Left",
+            "default": false
+          },
+          "time": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Time"
+          },
+          "open": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Open"
+          },
+          "high": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "High"
+          },
+          "low": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Low"
+          },
+          "close": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Close"
+          },
+          "volume": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Volume"
+          },
+          "spread": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Spread"
+          },
+          "spread_max": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Spread Max"
+          },
+          "partial": {
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array",
+            "title": "Partial"
+          },
+          "anchor_mismatch": {
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array",
+            "title": "Anchor Mismatch"
+          },
+          "native_resolution": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Native Resolution"
+          },
+          "native_resolution_by_range": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageSpan"
+            },
+            "type": "array",
+            "title": "Native Resolution By Range"
+          },
+          "unavailable_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/UnavailableRange"
+            },
+            "type": "array",
+            "title": "Unavailable Ranges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "timeframe",
+          "anchor",
+          "data_version",
+          "count"
+        ],
+        "title": "ColumnarCandles",
+        "description": "Compact columnar OHLCV candle window with coverage and range-honesty metadata."
+      },
+      "CoverageSpan": {
+        "properties": {
+          "start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Utc"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "native_resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_utc",
+          "end_utc",
+          "status"
+        ],
+        "title": "CoverageSpan",
+        "description": "Contiguous time span describing which native resolution supplies `timeframe`."
+      },
+      "DailyCandleAnchor": {
+        "properties": {
+          "tz": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Tz",
+            "default": "America/New_York"
+          },
+          "time": {
+            "type": "string",
+            "maxLength": 5,
+            "minLength": 5,
+            "title": "Time",
+            "default": "17:00"
+          }
+        },
+        "type": "object",
+        "title": "DailyCandleAnchor",
+        "description": "Structured daily/weekly/monthly anchor boundary in an IANA timezone."
+      },
+      "DailyCandleAnchorPresetItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/DailyCandleAnchor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "anchor"
+        ],
+        "title": "DailyCandleAnchorPresetItem",
+        "description": "Named preset choice for the global daily candle anchor."
+      },
+      "DailyCandleAnchorSettingsResponse": {
+        "properties": {
+          "anchor": {
+            "$ref": "#/components/schemas/DailyCandleAnchor"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/DailyCandleAnchorPresetItem"
+            },
+            "type": "array",
+            "title": "Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "anchor",
+          "label",
+          "presets"
+        ],
+        "title": "DailyCandleAnchorSettingsResponse",
+        "description": "Current daily candle anchor alongside all built-in presets."
       },
       "DataLibraryListResponse": {
         "properties": {
@@ -3552,6 +4587,56 @@
         "title": "SymbolLibrarySummary",
         "description": "Rollup metrics for a symbol in the Data Library."
       },
+      "SymbolRangeInfo": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "first_bar_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Bar Utc"
+          },
+          "last_bar_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Utc"
+          },
+          "available_resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Available Resolutions"
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "SymbolRangeInfo",
+        "description": "Earliest and latest available candle timestamps plus overall symbol metadata."
+      },
       "SystemInfoResponse": {
         "properties": {
           "os": {
@@ -3614,6 +4699,7 @@
           "15m",
           "30m",
           "1H",
+          "2H",
           "4H",
           "1D",
           "1W",
@@ -3621,6 +4707,74 @@
         ],
         "title": "Timeframe",
         "description": "Canonical chart and data timeframes supported across Trading Astra."
+      },
+      "TimeframeCoverageSummary": {
+        "properties": {
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "available_from_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available From Utc"
+          },
+          "available_to_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available To Utc"
+          },
+          "finest_native_resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Finest Native Resolutions"
+          },
+          "unavailable_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/UnavailableRange"
+            },
+            "type": "array",
+            "title": "Unavailable Ranges"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageSpan"
+            },
+            "type": "array",
+            "title": "Spans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timeframe",
+          "status"
+        ],
+        "title": "TimeframeCoverageSummary",
+        "description": "Availability summary for one symbol and one chart timeframe."
       },
       "TimestampFormat": {
         "type": "string",
@@ -3727,6 +4881,130 @@
         "title": "TradingHoursHint",
         "description": "Optional descriptive market schedule metadata (for display/session hints)."
       },
+      "UnavailableRange": {
+        "properties": {
+          "start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Utc"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "finest_available_resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_utc",
+          "end_utc",
+          "reason"
+        ],
+        "title": "UnavailableRange",
+        "description": "Explicit gap/window where `timeframe` cannot be constructed without fabrication."
+      },
+      "UpdateChartSymbolPrefsRequest": {
+        "properties": {
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1H"
+          },
+          "visible_from_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible From Utc"
+          },
+          "visible_to_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible To Utc"
+          },
+          "scale_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "log",
+              "percent"
+            ],
+            "title": "Scale Mode",
+            "default": "normal"
+          },
+          "invert_scale": {
+            "type": "boolean",
+            "title": "Invert Scale",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "UpdateChartSymbolPrefsRequest",
+        "description": "Payload updating remembered chart timeframe/range/scale preferences for a symbol."
+      },
+      "UpdateDailyCandleAnchorRequest": {
+        "properties": {
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "type": "object",
+        "title": "UpdateDailyCandleAnchorRequest",
+        "description": "Payload updating the global daily candle anchor by preset name or custom `{tz, time}`."
+      },
       "UpdateDisplayTimezoneRequest": {
         "properties": {
           "display_timezone": {
@@ -3794,6 +5072,21 @@
         ],
         "title": "UpdateSourcePriorityResponse",
         "description": "Updated priority and recomputed overlap seams."
+      },
+      "UpdateUiThemeRequest": {
+        "properties": {
+          "ui_theme": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Ui Theme"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ui_theme"
+        ],
+        "title": "UpdateUiThemeRequest",
+        "description": "Payload updating the global UI color theme (`dark` or `light`)."
       },
       "ValidationIssueItem": {
         "properties": {
@@ -4179,6 +5472,91 @@
           "close"
         ],
         "title": "Bar",
+        "type": "object"
+      },
+      "Candle": {
+        "description": "Single aggregated or native OHLCV candle normalized to UTC open time.",
+        "properties": {
+          "time_utc": {
+            "format": "date-time",
+            "title": "Time Utc",
+            "type": "string"
+          },
+          "open": {
+            "title": "Open",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Volume"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spread"
+          },
+          "spread_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spread Max"
+          },
+          "native_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "anchor_mismatch": {
+            "default": false,
+            "title": "Anchor Mismatch",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "time_utc",
+          "open",
+          "high",
+          "low",
+          "close",
+          "native_resolution"
+        ],
+        "title": "Candle",
         "type": "object"
       },
       "OrderRequest": {

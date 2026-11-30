@@ -6,7 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.candles.models import TimeframeCoverageSummary
 from app.core.anchors import DailyCandleAnchor
+from app.core.timeframes import Timeframe
 from app.ingestion.models import (
     FileInspectionResult,
     ImportJobSummary,
@@ -289,3 +291,63 @@ class DeleteSymbolDataResponse(BaseModel):
 
     symbol: str
     deleted_parquet_files: int
+
+
+class DailyCandleAnchorPresetItem(BaseModel):
+    """Named preset choice for the global daily candle anchor."""
+
+    name: str
+    anchor: DailyCandleAnchor
+
+
+class DailyCandleAnchorSettingsResponse(BaseModel):
+    """Current daily candle anchor alongside all built-in presets."""
+
+    anchor: DailyCandleAnchor
+    label: str
+    presets: list[DailyCandleAnchorPresetItem]
+
+
+class UpdateDailyCandleAnchorRequest(BaseModel):
+    """Payload updating the global daily candle anchor by preset name or custom `{tz, time}`."""
+
+    preset: str | None = None
+    tz: str | None = None
+    time: str | None = None
+
+
+class UpdateUiThemeRequest(BaseModel):
+    """Payload updating the global UI color theme (`dark` or `light`)."""
+
+    ui_theme: str = Field(min_length=1)
+
+
+class ChartSymbolPrefsResponse(BaseModel):
+    """Persisted chart viewport preferences per symbol."""
+
+    symbol: str
+    timeframe: Timeframe
+    visible_from_utc: str | None = None
+    visible_to_utc: str | None = None
+    scale_mode: Literal["normal", "log", "percent"] = "normal"
+    invert_scale: bool = False
+    updated_at_utc: str | None = None
+
+
+class UpdateChartSymbolPrefsRequest(BaseModel):
+    """Payload updating remembered chart timeframe/range/scale preferences for a symbol."""
+
+    timeframe: Timeframe = Timeframe.H1
+    visible_from_utc: str | None = None
+    visible_to_utc: str | None = None
+    scale_mode: Literal["normal", "log", "percent"] = "normal"
+    invert_scale: bool = False
+
+
+class ChartCoverageResponse(BaseModel):
+    """Per-timeframe availability and unavailable gap metadata for `symbol`."""
+
+    symbol: str
+    data_version: int
+    anchor: DailyCandleAnchor
+    timeframes: list[TimeframeCoverageSummary]

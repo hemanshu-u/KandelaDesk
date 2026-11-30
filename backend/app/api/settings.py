@@ -7,7 +7,20 @@ from typing import cast
 from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import require_auth
-from app.api.schemas import AppSettingsResponse, UpdateDisplayTimezoneRequest
+from app.api.schemas import (
+    AppSettingsResponse,
+    ChartSymbolPrefsResponse,
+    DailyCandleAnchorPresetItem,
+    DailyCandleAnchorSettingsResponse,
+    UpdateChartSymbolPrefsRequest,
+    UpdateDailyCandleAnchorRequest,
+    UpdateDisplayTimezoneRequest,
+    UpdateUiThemeRequest,
+)
+from app.candles import CandleService
+from app.core.anchors import DAILY_ANCHOR_PRESETS, DailyCandleAnchor
+from app.core.errors import BadRequestError
+from app.core.timeframes import Timeframe
 from app.db.repositories import SettingsRepository
 
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(require_auth)])
@@ -40,3 +53,91 @@ async def update_display_timezone(
     repo = cast(SettingsRepository, request.app.state.settings_repo)
     repo.set_display_timezone(payload.display_timezone)
     return _build_settings_response(repo)
+
+
+@router.get("/daily-candle-anchor", response_model=DailyCandleAnchorSettingsResponse)
+async def get_daily_candle_anchor(request: Request) -> DailyCandleAnchorSettingsResponse:
+    """Return active daily candle anchor alongside named presets."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    anchor = repo.get_daily_candle_anchor()
+    presets = [
+        DailyCandleAnchorPresetItem(name=name, anchor=preset)
+        for name, preset in DAILY_ANCHOR_PRESETS.items()
+    ]
+    return DailyCandleAnchorSettingsResponse(
+        anchor=anchor,
+        label=anchor.display_label,
+        presets=presets,
+    )
+
+
+@router.put("/daily-candle-anchor", response_model=AppSettingsResponse)
+async def update_daily_candle_anchor(
+    payload: UpdateDailyCandleAnchorRequest,
+    request: Request,
+) -> AppSettingsResponse:
+    """Validate and persist the daily candle anchor, invalidating anchor-aligned caches."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    candle_service = cast(CandleService, request.app.state.candle_service)
+
+    if payload.preset is not None:
+        preset_key = payload.preset.strip()
+        if preset_key not in DAILY_ANCHOR_PRESETS:
+            raise BadRequestError(
+                f"Unknown daily candle anchor preset {payload.preset!r}.",
+                details={"preset": payload.preset, "available": list(DAILY_ANCHOR_PRESETS)},
+            )
+        next_anchor = DAILY_ANCHOR_PRESETS[preset_key].model_copy()
+    else:
+        if not payload.tz or not payload.time:
+            raise BadRequestError(
+                "Specify either `preset` or both `tz` and `time` for daily_candle_anchor."
+            )
+        next_anchor = DailyCandleAnchor(tz=payload.tz, time=payload.time)
+
+    saved = repo.set_daily_candle_anchor(next_anchor)
+    candle_service.invalidate_for_anchor_change(saved)
+    return _build_settings_response(repo)
+
+
+@router.put("/theme", response_model=AppSettingsResponse)
+async def update_ui_theme(
+    payload: UpdateUiThemeRequest,
+    request: Request,
+) -> AppSettingsResponse:
+    """Validate and persist the global UI color theme (`dark` or `light`)."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    repo.set_ui_theme(payload.ui_theme)
+    return _build_settings_response(repo)
+
+
+@router.get("/chart-prefs/{symbol}", response_model=ChartSymbolPrefsResponse)
+async def get_chart_symbol_prefs(symbol: str, request: Request) -> ChartSymbolPrefsResponse:
+    """Return remembered chart timeframe/range/scale preferences for `symbol`."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    cleaned = symbol.strip().upper()
+    if not cleaned:
+        raise BadRequestError("Symbol must not be empty.")
+    existing = repo.get_chart_symbol_prefs(cleaned)
+    if existing is None:
+        return ChartSymbolPrefsResponse(symbol=cleaned, timeframe=Timeframe.H1)
+    return ChartSymbolPrefsResponse.model_validate(existing)
+
+
+@router.put("/chart-prefs/{symbol}", response_model=ChartSymbolPrefsResponse)
+async def update_chart_symbol_prefs(
+    symbol: str,
+    payload: UpdateChartSymbolPrefsRequest,
+    request: Request,
+) -> ChartSymbolPrefsResponse:
+    """Save remembered chart timeframe, visible range, and scale settings for `symbol`."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    saved = repo.set_chart_symbol_prefs(
+        symbol=symbol,
+        timeframe=payload.timeframe.value,
+        visible_from_utc=payload.visible_from_utc,
+        visible_to_utc=payload.visible_to_utc,
+        scale_mode=payload.scale_mode,
+        invert_scale=payload.invert_scale,
+    )
+    return ChartSymbolPrefsResponse.model_validate(saved)

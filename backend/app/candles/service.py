@@ -21,6 +21,7 @@ from app.candles.resampler import (
     aggregate_bars_python,
     build_parquet_cache_duckdb,
     read_columnar_from_parquet_cache,
+    read_native_1m_window_duckdb,
 )
 from app.core.anchors import DailyCandleAnchor
 from app.core.errors import BadRequestError, NotFoundError
@@ -166,6 +167,23 @@ class CandleService:
 
         # Fast Parquet-backed SQL aggregation + disk cache path
         if isinstance(self._provider, DuckDBParquetBackedProvider):
+            if timeframe == Timeframe.M1 and all(
+                slc.native_resolution == Timeframe.M1 for slc in plan.slices
+            ):
+                return read_native_1m_window_duckdb(
+                    store=self._provider.store,
+                    symbol=sym,
+                    anchor=anchor,
+                    data_version=data_version,
+                    spans=plan.spans,
+                    unavailable_ranges=plan.unavailable_ranges,
+                    slices=plan.slices,
+                    from_utc=from_norm,
+                    to_utc=to_norm,
+                    before_utc=before_norm,
+                    limit=limit,
+                )
+
             cache_file = self._cache.cache_path(sym, timeframe, anchor, data_version)
             if force_rebuild or not self._cache.has_cache(sym, timeframe, anchor, data_version):
                 self._cache.invalidate_stale_versions(sym, data_version)

@@ -34,7 +34,23 @@ export type WsEchoPayload = components['schemas']['WsEchoPayload'];
 export type WsDataImportProgressPayload = components['schemas']['WsDataImportProgressPayload'];
 
 export type AppSettingsResponse = components['schemas']['AppSettingsResponse'];
+export type DailyCandleAnchor = components['schemas']['DailyCandleAnchor'];
+export type DailyCandleAnchorPresetItem = components['schemas']['DailyCandleAnchorPresetItem'];
+export type DailyCandleAnchorSettingsResponse =
+  components['schemas']['DailyCandleAnchorSettingsResponse'];
+export type UpdateDailyCandleAnchorRequest =
+  components['schemas']['UpdateDailyCandleAnchorRequest'];
 export type UpdateDisplayTimezoneRequest = components['schemas']['UpdateDisplayTimezoneRequest'];
+export type UpdateUiThemeRequest = components['schemas']['UpdateUiThemeRequest'];
+export type ChartSymbolPrefsResponse = components['schemas']['ChartSymbolPrefsResponse'];
+export type UpdateChartSymbolPrefsRequest = components['schemas']['UpdateChartSymbolPrefsRequest'];
+export type Candle = components['schemas']['Candle'];
+export type ColumnarCandles = components['schemas']['ColumnarCandles'];
+export type CoverageSpan = components['schemas']['CoverageSpan'];
+export type UnavailableRange = components['schemas']['UnavailableRange'];
+export type TimeframeCoverageSummary = components['schemas']['TimeframeCoverageSummary'];
+export type ChartCoverageResponse = components['schemas']['ChartCoverageResponse'];
+export type SymbolRangeInfo = components['schemas']['SymbolRangeInfo'];
 export type InstrumentItemResponse = components['schemas']['InstrumentItemResponse'];
 export type InstrumentListResponse = components['schemas']['InstrumentListResponse'];
 export type AddPresetRequest = components['schemas']['AddPresetRequest'];

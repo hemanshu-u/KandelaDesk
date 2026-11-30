@@ -16,11 +16,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.chart import router as chart_router
 from app.api.data import router as data_router
 from app.api.health import router as health_router
 from app.api.instruments import router as instruments_router
 from app.api.settings import router as settings_router
 from app.api.system import router as system_router
+from app.candles import CandleCache, CandleService
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
 from app.core.errors import AstraError, ErrorBody, ErrorCode, ErrorResponse
@@ -103,6 +105,14 @@ def create_app(
     registry = SqliteInstrumentRegistry(sqlite_mgr)
     registry.seed_presets()
     file_provider = FileProvider(duckdb_store, catalog=catalog_repo)
+    candle_cache = CandleCache(paths.candle_cache_dir)
+    candle_service = CandleService(
+        provider=file_provider,
+        catalog=catalog_repo,
+        settings_repo=settings_repo,
+        registry=registry,
+        cache=candle_cache,
+    )
     import_manager = ImportJobManager(
         paths=paths,
         store=duckdb_store,
@@ -159,6 +169,8 @@ def create_app(
     app.state.catalog_repo = catalog_repo
     app.state.registry = registry
     app.state.file_provider = file_provider
+    app.state.candle_cache = candle_cache
+    app.state.candle_service = candle_service
     app.state.import_manager = import_manager
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
@@ -246,6 +258,7 @@ def create_app(
     app.include_router(settings_router, prefix=API_V1_PREFIX)
     app.include_router(instruments_router, prefix=API_V1_PREFIX)
     app.include_router(data_router, prefix=API_V1_PREFIX)
+    app.include_router(chart_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app
