@@ -69,6 +69,7 @@ class Candle(BaseModel):
     native_resolution: Timeframe
     partial: bool = False
     anchor_mismatch: bool = False
+    forming: bool = False
 
 
 class ColumnarCandles(BaseModel):
@@ -90,6 +91,7 @@ class ColumnarCandles(BaseModel):
     spread_max: list[float | None] = Field(default_factory=list)
     partial: list[bool] = Field(default_factory=list)
     anchor_mismatch: list[bool] = Field(default_factory=list)
+    forming: list[bool] = Field(default_factory=list)
     native_resolution: list[str] = Field(default_factory=list)
     native_resolution_by_range: list[CoverageSpan] = Field(default_factory=list)
     unavailable_ranges: list[UnavailableRange] = Field(default_factory=list)

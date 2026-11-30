@@ -694,7 +694,11 @@ def read_native_1m_window_duckdb(
 ) -> ColumnarCandles:
     """Read native 1m bars via `(year, month)` partition pruning without copying history."""
     all_files = store.resolve_glob_files(store.symbol_resolution_glob(symbol, Timeframe.M1))
-    effective_to = before_utc - timedelta(microseconds=1) if before_utc is not None else to_utc
+    before_bound = before_utc - timedelta(microseconds=1) if before_utc is not None else None
+    if before_bound is not None and to_utc is not None:
+        effective_to: datetime | None = min(before_bound, to_utc)
+    else:
+        effective_to = before_bound if before_bound is not None else to_utc
     candidate_files = _prune_files_for_window(all_files, from_utc, effective_to)
     if not candidate_files:
         return ColumnarCandles(
@@ -842,6 +846,7 @@ def read_native_1m_window_duckdb(
         spread_max=list(spreads),
         partial=[False] * n,
         anchor_mismatch=[False] * n,
+        forming=[False] * n,
         native_resolution=[Timeframe.M1.value] * n,
         native_resolution_by_range=spans,
         unavailable_ranges=unavailable_ranges,
@@ -895,6 +900,7 @@ def _arrow_table_to_columnar(
         spread_max=table["spread_max"].to_pylist(),
         partial=table["partial"].to_pylist(),
         anchor_mismatch=table["anchor_mismatch"].to_pylist(),
+        forming=[False] * len(ts_list),
         native_resolution=table["native_resolution"].to_pylist(),
         native_resolution_by_range=spans,
         unavailable_ranges=unavailable_ranges,
@@ -1190,6 +1196,7 @@ def read_columnar_from_parquet_cache(
         spread_max=[float(v) if v is not None else None for v in cols.get("spread_max", [])],
         partial=[bool(v) for v in cols.get("partial", [])],
         anchor_mismatch=[bool(v) for v in cols.get("anchor_mismatch", [])],
+        forming=[False] * len(times),
         native_resolution=[str(v) for v in cols.get("native_resolution", [])],
         native_resolution_by_range=spans,
         unavailable_ranges=unavailable_ranges,
