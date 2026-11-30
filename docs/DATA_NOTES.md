@@ -181,3 +181,19 @@ Because Trading Astra's storage and `FileProvider` are **resolution-aware**:
    `%APPDATA%\TradingAstra\market\<SYMBOL>\timeframe_base=1m\year=YYYY\month=MM\part-<source_id>.parquet`
    while leaving existing `resolution=5m/15m/1H/4H` segments completely intact.
 5. In the **Data Library**, the coverage timeline bar automatically updates to show green `1m` bars across `2016–2026`, and downstream Phase 2 resamplers / Phase 3 replay will automatically prefer genuine `1m` truth wherever available without any code changes or re-importing of existing years.
+
+### 6. Phase 2 Real-Data Candle Engine Benchmarks (`XAUUSD`, 2.03M Active Rows)
+Measured with `scripts/benchmark_candles.py` (`limit=5000` bars per timeframe, default `NY 17:00` anchor, cold cache clear vs warm Parquet cache hit):
+
+| Timeframe | Bars Returned | Cold Latency (ms) | Warm Latency (ms) | Parquet Cache Size (KB) |
+|---|---:|---:|---:|---:|
+| `1m` | 5,000 | 178.6 | 94.3 | 0.0 (partition-pruned direct) |
+| `5m` | 5,000 | 907.0 | 129.0 | 7,659.9 |
+| `15m` | 5,000 | 1,018.4 | 81.7 | 5,615.9 |
+| `1H` | 5,000 | 709.8 | 77.0 | 1,611.9 |
+| `4H` | 5,000 | 699.6 | 71.3 | 445.1 |
+| `1D` | 2,815 | 1,307.5 | 281.2 | 79.9 |
+| `1W` | 569 | 1,269.0 | 67.8 | 18.9 |
+| `1M` | 131 | 1,078.5 | 53.0 | 6.3 |
+
+All timeframes satisfy `< 1.5 s` cold and `< 300 ms` warm targets while faithfully enforcing mixed-resolution range honesty (`1m` ends after `2020-12-31`, `2021–2024-04` finest `1H`, `2024-04–2026-08` finest `15m`, `2026-08+` finest `5m`).

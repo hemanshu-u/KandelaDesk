@@ -2,7 +2,7 @@
 
 **Trading Astra** is a Windows desktop application for practicing and backtesting trades on historical market data with a realistic trading account simulator.
 
-> **Current Stage:** Phase 0 — Foundation & Architecture only (sidecar lifecycle, storage setup, typed core interfaces, REST/WebSocket foundation, minimal dark shell, and documentation). No charts, data import UI, replay, or trading logic yet.
+> **Current Stage:** Phase 2 — Data Manager + Candle Engine & Chart Viewer (headless DuckDB/Parquet candle resampling across `1m..1M` with DST-aware anchors, range-honesty guards, Parquet cache, interactive TradingView Lightweight Charts™ canvas, Dark/Light themes, Settings UI). Replay, trading, drawing tools, indicators, alerts, and MT5 live integration belong to later phases.
 
 ---
 

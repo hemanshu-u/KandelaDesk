@@ -74,6 +74,7 @@ export class BackendSidecarManager extends EventEmitter {
   private currentToken: string | null = null;
   private isStopping = false;
   private isStarting = false;
+  private isRecovering = false;
   private restartCount = 0;
   private watchTimer: NodeJS.Timeout | null = null;
   private consecutiveHealthFailures = 0;
@@ -198,6 +199,7 @@ export class BackendSidecarManager extends EventEmitter {
     this.outputTail.length = 0;
 
     try {
+      await this.terminateChildTree();
       const backendDir = this.resolveBackendDir();
       const pythonBin = this.resolvePythonExecutable(backendDir);
       const port = await findFreeLoopbackPort();
@@ -268,20 +270,25 @@ export class BackendSidecarManager extends EventEmitter {
       });
 
       child.on('exit', (code, signal) => {
+        const wasCurrentChild = this.child === child;
         this.logger.warn('Backend sidecar exited', {
           pid: child.pid,
           code,
           signal,
           isStopping: this.isStopping,
+          wasCurrentChild,
         });
-        if (this.child === child) {
+        if (wasCurrentChild) {
           this.child = null;
+        }
+        if (!wasCurrentChild) {
+          return;
         }
         if (this.isStarting) {
           earlyExitError = `Backend process exited prematurely (code=${code}, signal=${signal}).`;
           return;
         }
-        if (!this.isStopping) {
+        if (!this.isStopping && !this.isRecovering) {
           void this.handleUnexpectedExit(`Backend exited unexpectedly (code=${code}, signal=${signal}).`);
         }
       });
@@ -400,46 +407,55 @@ export class BackendSidecarManager extends EventEmitter {
     }
 
     this.consecutiveHealthFailures += 1;
-    if (this.consecutiveHealthFailures >= 2 && !this.isStopping && !this.isStarting) {
+    if (
+      this.consecutiveHealthFailures >= 2 &&
+      !this.isStopping &&
+      !this.isStarting &&
+      !this.isRecovering
+    ) {
       this.logger.warn('Runtime health probe failed twice; initiating backend recovery');
-      await this.terminateChildTree();
-      await this.handleUnexpectedExit('Backend stopped responding to health checks.');
+      void this.handleUnexpectedExit('Backend stopped responding to health checks.');
     }
   }
 
   private async handleUnexpectedExit(reason: string): Promise<void> {
-    if (this.isStopping || this.isStarting) {
+    if (this.isStopping || this.isStarting || this.isRecovering) {
       return;
     }
+    this.isRecovering = true;
     this.stopWatchdogTimer();
-
-    while (this.restartCount < MAX_RESTART_ATTEMPTS && !this.isStopping) {
-      this.restartCount += 1;
-      const backoffMs = 800 * 2 ** (this.restartCount - 1);
-      this.updateStatus({
-        state: 'reconnecting',
-        attempt: this.restartCount,
-        maxAttempts: MAX_RESTART_ATTEMPTS,
-        message: `${reason} Reconnecting (${this.restartCount}/${MAX_RESTART_ATTEMPTS})...`,
-      });
-      await sleep(backoffMs);
-      if (this.isStopping) {
-        return;
+    try {
+      await this.terminateChildTree();
+      while (this.restartCount < MAX_RESTART_ATTEMPTS && !this.isStopping) {
+        this.restartCount += 1;
+        const backoffMs = 800 * 2 ** (this.restartCount - 1);
+        this.updateStatus({
+          state: 'reconnecting',
+          attempt: this.restartCount,
+          maxAttempts: MAX_RESTART_ATTEMPTS,
+          message: `${reason} Reconnecting (${this.restartCount}/${MAX_RESTART_ATTEMPTS})...`,
+        });
+        await sleep(backoffMs);
+        if (this.isStopping) {
+          return;
+        }
+        const next = await this.launchOnce(true);
+        if (next.state === 'ready') {
+          return;
+        }
       }
-      const next = await this.launchOnce(true);
-      if (next.state === 'ready') {
-        return;
-      }
-    }
 
-    if (!this.isStopping) {
-      this.updateStatus({
-        state: 'error',
-        attempt: this.restartCount,
-        maxAttempts: MAX_RESTART_ATTEMPTS,
-        message: 'Backend connection lost and automatic restart failed.',
-        errorDetails: `${reason}\n\n${this.outputTail.join('\n')}`.trim(),
-      });
+      if (!this.isStopping) {
+        this.updateStatus({
+          state: 'error',
+          attempt: this.restartCount,
+          maxAttempts: MAX_RESTART_ATTEMPTS,
+          message: 'Backend connection lost and automatic restart failed.',
+          errorDetails: `${reason}\n\n${this.outputTail.join('\n')}`.trim(),
+        });
+      }
+    } finally {
+      this.isRecovering = false;
     }
   }
 

@@ -131,7 +131,7 @@ All WebSocket messages across every phase use one uniform envelope:
 
 All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Backend:** FastAPI (MIT), Uvicorn (BSD-3-Clause), Pydantic & pydantic-settings (MIT), DuckDB (MIT), PyArrow (Apache-2.0), tzdata (Apache-2.0), pytest (MIT), httpx2 (BSD-3-Clause), ruff (MIT), mypy (MIT).
-- **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).
+- **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), TradingView Lightweight Charts™ (`lightweight-charts@5.3.0`, Apache-2.0 — canvas OHLC/volume rendering with attribution), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).
 
 ## Phase 1 Additions (Data Manager)
 
@@ -149,3 +149,18 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Electron & Frontend:**
   - `dialog:open-files`, `dialog:open-folder`, and `dialog:save-file` IPC bridges in Electron `main.ts`/`preload.ts`.
   - `DataPage` (`Library`, `Import Wizard`, `Validation & Quarantine`, `Instruments`), visual Resolution Coverage timeline bar, dual-timezone previews, and persistent global Display Timezone toggle (`IST UTC+05:30` default / one-click `UTC` / IANA selector) in `StatusBar`.
+
+## Phase 2 Additions (Candle Engine & Chart Viewer)
+
+- **Headless Candle Engine (`backend/app/candles/`):**
+  - Supports `1m`, `5m`, `15m`, `30m`, `1H`, `2H`, `4H`, `1D`, `1W`, `1M` via `DataProvider` (`FileProvider` SQL fast path via `DuckDBParquetBackedProvider` protocol, plus generic `DataProvider.get_history` fallback for future `MT5DataProvider` / test providers).
+  - DST-aware anchor alignment (`alignment.py`): defines `D/W/M` and intraday anchor boundaries in the configured IANA anchor timezone (`NY 17:00` default -> `23h` spring / `25h` fall trading days; Sunday `17:00 NY` weekly open; calendar month `1st` at anchor time).
+  - Range honesty (`planner.py`): sweep-line partitions active segments (`is_active = TRUE`) by finest eligible resolution (`target % native == 0`), emits explicit `UnavailableRange` markers when requested resolution exceeds native data, and marks `partial` / `anchor_mismatch` flags cleanly.
+  - Versioned Parquet Cache (`cache.py`): stores aggregated `5m..1M` series under `%APPDATA%\TradingAstra\cache\candles\<SYMBOL>\<tf_slug>_<anchor_key>_v<data_version>.parquet` (`m1` vs `mn1` prevents Windows NTFS case collisions; native `1m` reads directly with month-partition pruning). `symbol_data_versions` increments atomically on import commit, priority change, revalidation, and delete; anchor updates invalidate `D/W/M` and anchor-aligned caches.
+- **SQLite Migration `0004_candle_engine.sql`:** Migrates epoch-seeded Phase 1 `daily_candle_anchor` (`'00:00'`) to structured `{"tz":"America/New_York","time":"17:00"}` while preserving customized plain strings in UTC; seeds `ui_theme='dark'`; creates `symbol_data_versions` and `chart_symbol_prefs`.
+- **Chart & Settings REST APIs (`/api/v1/chart/*`, `/api/v1/settings/*`):**
+  - `GET /api/v1/chart/candles`: cursor-paged (`before`, `limit`), compact columnar OHLCV + spread + honesty flags & coverage metadata.
+  - `GET /api/v1/chart/coverage`, `GET /api/v1/chart/range`, `GET/PUT /api/v1/settings/daily-candle-anchor`, `PUT /api/v1/settings/theme`, `GET/PUT /api/v1/settings/chart-prefs/{symbol}`.
+- **Chart Viewer UI (`apps/renderer/`):**
+  - `CandleFeed` abstraction + `HistoricalCandleFeed` (LRU page cache + request deduplication) + framework-agnostic `ChartStore` (`src/chart/`).
+  - Reusable `<ChartPane>` backed by TradingView `lightweight-charts@5.3.0` (Apache-2.0), conditional volume histogram sub-pane, DST-aware `Intl` time axis & crosshair formatting (`src/utils/chartTime.ts`), hover/idle OHLC legend (`OhlcLegend.tsx`), Dark/Light theme CSS tokens, `ChartPage` (`ErrorBoundary`-wrapped) & `SettingsPage`.

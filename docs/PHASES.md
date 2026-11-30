@@ -5,7 +5,7 @@
 | **0** | **Foundation & Architecture** | **Complete** | Monorepo, Electron sidecar lifecycle, FastAPI/WS foundation, SQLite migrations, DuckDB/Parquet check, core contracts (`InstrumentRegistry`, `DataProvider`, `Timeframe`, stub contracts), minimal dark UI shell, `DATA_NOTES.md`, full docs & test suite |
 | **1** | **Data Manager** | **Complete** | Resolution-aware Parquet/SQLite catalog, streaming read-only importer, month-by-month TZ verifier, 10-check validator & quarantine, Data Manager UI, IST/UTC global display switcher |
 | **1.1** | **Data Manager Fix & Fill** | **Complete** | Filled Jan–Mar 2021 XAUUSD hole (`exness_XAUUSD_H1`/`H4`, priorities `95`/`90`), automated 2016–2020 NFP timezone proof (`scripts/verify_nfp_timezones.py` + pytest), live PyPI `httpx2` verification |
-| **2** | **Candle Engine + Chart** | Planned | `1m` -> higher-TF resampling engine, lightweight high-FPS custom chart canvas, dark/light theme toggle |
+| **2** | **Candle Engine + Chart** | **Complete** | DuckDB/Parquet headless resampling engine (`1m..1M` + `2H`), DST-aware `{tz, time}` anchor alignment (`NY 17:00` default), range honesty & `partial`/`anchor_mismatch` flags, versioned Parquet cache, `/api/v1/chart/*` API, Lightweight Charts viewer (`CandleFeed`, Dark/Light themes, TZ-aware axes, Settings UI) |
 | **3** | **Replay Engine** | Planned | Deterministic `ReplayClock`, step forward/back, speed control, `replay.*` WS events |
 | **4** | **Trading Engine** | Planned | Headless `TradingEngine` implementation (orders, positions, SL/TP, spread, margin, PnL) |
 | **5** | **Sessions + Dashboard** | Planned | SQLite session/account persistence, session launcher, dashboard overview |

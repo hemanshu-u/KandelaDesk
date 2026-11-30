@@ -159,28 +159,37 @@ class FileProvider(DataProvider):
         return bars
 
     async def get_range(self, symbol: str) -> tuple[datetime, datetime] | None:
-        files = self._store.symbol_all_files(symbol)
-        if not files:
+        resolutions = self._store.list_symbol_resolutions(symbol)
+        if not resolutions:
             return None
-        available_cols = self._store.describe_parquet_columns(files)
-        where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in available_cols else ""
-        rows = self._store.query_parquet_files(
-            files,
-            columns="MIN(time_utc) AS first_utc, MAX(time_utc) AS last_utc",
-            where_sql=where_sql,
-        )
-        if not rows:
+
+        bounds_first: list[datetime] = []
+        bounds_last: list[datetime] = []
+        for tf in resolutions:
+            files = self._store.resolve_glob_files(self._store.symbol_resolution_glob(symbol, tf))
+            if not files:
+                continue
+            available_cols = self._store.describe_parquet_columns(files)
+            where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in available_cols else ""
+            rows = self._store.query_parquet_files(
+                files,
+                columns="MIN(time_utc) AS first_utc, MAX(time_utc) AS last_utc",
+                where_sql=where_sql,
+            )
+            if not rows:
+                continue
+            first_raw = rows[0].get("first_utc")
+            last_raw = rows[0].get("last_utc")
+            if first_raw is None or last_raw is None:
+                continue
+            if not isinstance(first_raw, datetime) or not isinstance(last_raw, datetime):
+                raise TypeError("Expected datetime bounds from DuckDB Parquet range query.")
+            bounds_first.append(ensure_utc(first_raw, assume_utc_if_naive=True))
+            bounds_last.append(ensure_utc(last_raw, assume_utc_if_naive=True))
+
+        if not bounds_first or not bounds_last:
             return None
-        first_raw = rows[0].get("first_utc")
-        last_raw = rows[0].get("last_utc")
-        if first_raw is None or last_raw is None:
-            return None
-        if not isinstance(first_raw, datetime) or not isinstance(last_raw, datetime):
-            raise TypeError("Expected datetime bounds from DuckDB Parquet range query.")
-        return (
-            ensure_utc(first_raw, assume_utc_if_naive=True),
-            ensure_utc(last_raw, assume_utc_if_naive=True),
-        )
+        return min(bounds_first), max(bounds_last)
 
     async def get_resolution_coverage(
         self, symbol: str

@@ -12,33 +12,35 @@ TradingAstra/
 │   │   └── src/logger.ts         Electron rotating file logger & path resolver
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
 │       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, data/ (Wizard, Library, Validation, Registry)
-│       ├── src/pages/            SystemPage, DataPage + Phase 2/5 placeholders
-│       ├── src/utils/            Display timezone formatter (`Asia/Kolkata` / UTC) & report download helpers
-│       ├── src/styles/           CSS theme tokens (tokens.css) + layout (global.css)
+│       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed LRU cache, ChartStore, anchor presets
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, chart/ (ChartPane, OhlcLegend), data/
+│       ├── src/pages/            ChartPage, DataPage, SettingsPage, SystemPage + Dashboard placeholder
+│       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, export helpers
+│       ├── src/styles/           Dark + Light CSS tokens (tokens.css) + layout (global.css)
 │       └── src/test/             Vitest unit/component tests
 ├── backend/
 │   ├── app/
 │   │   ├── main.py               FastAPI app factory, lifespan, middleware, error handlers, startup staging cleanup
 │   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
-│   │   ├── core/                 Config/paths, logging, errors, timeframes, watchdog, AlertRule
-│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data)
+│   │   ├── core/                 Config/paths, logging, errors, timeframes (1m..1M + 2H), daily anchor helpers, watchdog, AlertRule
+│   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
+│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart)
 │   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*
-│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0003 *.sql migrations
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0004 *.sql migrations
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
-│   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, reconciler, streaming importer
+│   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
 │   │   ├── instruments/          Instrument model, presets.json, SqliteInstrumentRegistry (with delete guard)
 │   │   ├── engine/               Phase 4 TradingEngine contract + README (no logic yet)
 │   │   └── replay/               Phase 3 ReplayClock contract + README (no logic yet)
-│   ├── tests/                    pytest suite (28 unit, validation, ingestion, & REST/WS tests)
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles engine, REST/WS API tests)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
 │   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON
-├── docs/                         Architecture, coding rules, data discovery, decisions, phases
-├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import profile
+├── docs/                         Architecture, coding rules, data discovery, decisions, phases, phase reports
+├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle benchmark
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide
 ```
