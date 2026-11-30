@@ -21,7 +21,7 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import type { CandleFeed, ChartBar, ChartScaleMode } from '../../chart/types';
+import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
 export interface ChartPaneHandle {
@@ -37,6 +37,7 @@ interface ChartPaneProps {
   hasMoreLeft: boolean;
   loadingInitial: boolean;
   loadingMore: boolean;
+  viewportCommand?: ViewportCommand | null;
   digits: number;
   displayTimezone: string;
   theme: 'dark' | 'light';
@@ -101,6 +102,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     hasMoreLeft,
     loadingInitial,
     loadingMore,
+    viewportCommand = null,
     digits,
     displayTimezone,
     theme,
@@ -120,10 +122,16 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
 
   const barMapRef = useRef<Map<number, ChartBar>>(new Map());
-  const prevMetaRef = useRef<{ feedKey: string; firstTime: number | null; length: number }>({
+  const prevMetaRef = useRef<{
+    feedKey: string;
+    firstTime: number | null;
+    length: number;
+    cmdSeq: number;
+  }>({
     feedKey: '',
     firstTime: null,
     length: 0,
+    cmdSeq: 0,
   });
 
   const displayTzRef = useRef(displayTimezone);
@@ -283,7 +291,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     chart.subscribeCrosshairMove(handleCrosshair);
 
     const handleLogicalRange = (range: LogicalRange | null) => {
-      if (!range) return;
+      if (!range || barMapRef.current.size === 0) return;
       if (hasMoreLeftRef.current && range.from < 35) {
         onNeedOlderRef.current();
       }
@@ -407,8 +415,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 
     const prevMeta = prevMetaRef.current;
     const feedKey = feed?.key ?? '';
+    const cmdSeq = viewportCommand?.seq ?? 0;
+    const cmdChanged = cmdSeq > 0 && cmdSeq !== prevMeta.cmdSeq;
     const firstTime = bars[0]?.time ?? null;
     const isLeftPrepend =
+      !cmdChanged &&
       prevMeta.feedKey === feedKey &&
       prevMeta.length > 0 &&
       bars.length > prevMeta.length &&
@@ -444,8 +455,26 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         from: prevRange.from + addedCount,
         to: prevRange.to + addedCount,
       });
-    } else if (prevMeta.feedKey !== feedKey && bars.length > 0) {
-      if (bars.length > 140) {
+    } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
+      if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {
+        const targetSec = viewportCommand.centerSec;
+        let closestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < bars.length; i += 1) {
+          const b = bars[i];
+          if (!b) continue;
+          const d = Math.abs(b.time - targetSec);
+          if (d < bestDist) {
+            bestDist = d;
+            closestIdx = i;
+          }
+        }
+        const halfVisible = 65;
+        chart.timeScale().setVisibleLogicalRange({
+          from: Math.max(-2, closestIdx - halfVisible),
+          to: Math.min(bars.length + 4, closestIdx + halfVisible),
+        });
+      } else if (bars.length > 140) {
         chart.timeScale().setVisibleLogicalRange({
           from: bars.length - 140,
           to: bars.length + 4,
@@ -459,8 +488,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       feedKey,
       firstTime,
       length: bars.length,
+      cmdSeq,
     };
-  }, [bars, colors, feed]);
+  }, [bars, colors, feed, viewportCommand]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const ts = chartRef.current?.timeScale();

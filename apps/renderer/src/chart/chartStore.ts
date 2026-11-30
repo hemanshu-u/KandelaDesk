@@ -1,18 +1,11 @@
-import type {
-  ChartCoverageResponse,
-  DailyCandleAnchor,
-  Timeframe,
-  UnavailableRange,
-} from '@trading-astra/shared-types';
+import type { DailyCandleAnchor, Timeframe } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
-import { formatUtcInTimeZone } from '../utils/timezone';
+import {
+  buildVisibleRangeHonestyNotice,
+  computeCenteredJumpWindow,
+} from './coverageHonesty';
 import { HistoricalCandleFeed, type PageLruCache } from './historicalFeed';
-import type {
-  ChartBar,
-  ChartScaleMode,
-  ChartStoreState,
-  RangeHonestyNotice,
-} from './types';
+import type { ChartBar, ChartScaleMode, ChartStoreState } from './types';
 
 const DEFAULT_CHUNK_SIZE = 2000;
 
@@ -29,78 +22,13 @@ function mergeSortedBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[]
   return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
 }
 
-function buildRangeHonestyNotice(params: {
-  timeframe: Timeframe;
-  bars: ChartBar[];
-  unavailableRanges: UnavailableRange[];
-  coverage: ChartCoverageResponse | null;
-  anchor: DailyCandleAnchor;
-  displayTimezone: string;
-  visibleRangeSec?: { from: number; to: number } | null;
-}): RangeHonestyNotice | null {
-  const { timeframe, bars, unavailableRanges, coverage, anchor, displayTimezone, visibleRangeSec } =
-    params;
-
-  // 1. Complete unavailability for requested timeframe
-  const tfCov = coverage?.timeframes.find((t) => t.timeframe === timeframe);
-  if (bars.length === 0 && unavailableRanges.length > 0) {
-    const first = unavailableRanges[0];
-    if (first) {
-      return {
-        severity: 'warn',
-        title: `${timeframe} candles are not available for this range`,
-        detail: `${first.reason} (${formatUtcInTimeZone(first.start_utc, displayTimezone, { includeSeconds: false })} to ${formatUtcInTimeZone(first.end_utc, displayTimezone, { includeSeconds: false })})`,
-        suggestedTimeframe: first.finest_available_resolution ?? undefined,
-      };
-    }
-  }
-
-  // 2. User panned/jumped or visible window sits inside / adjacent to an unavailable range
-  if (unavailableRanges.length > 0) {
-    const checkFrom = visibleRangeSec?.from ?? bars[0]?.time;
-    const lastBar = bars[bars.length - 1];
-    const checkTo = visibleRangeSec?.to ?? lastBar?.time;
-    for (const gap of unavailableRanges) {
-      const gapStartSec = Math.floor(Date.parse(gap.start_utc) / 1000);
-      const gapEndSec = Math.floor(Date.parse(gap.end_utc) / 1000);
-      if (
-        bars.length === 0 ||
-        (checkFrom !== undefined &&
-          checkTo !== undefined &&
-          checkTo >= gapStartSec - 3600 &&
-          checkFrom <= gapEndSec + 3600 &&
-          (tfCov?.status === 'partial' || !lastBar || lastBar.time < gapEndSec))
-      ) {
-        return {
-          severity: 'warn',
-          title: `${timeframe} ends where finer native data stops`,
-          detail: `${timeframe} does not exist from ${formatUtcInTimeZone(gap.start_utc, displayTimezone, { includeSeconds: false })} to ${formatUtcInTimeZone(gap.end_utc, displayTimezone, { includeSeconds: false })} (finest stored: ${gap.finest_available_resolution ?? 'coarser'}). Never fabricated.`,
-          suggestedTimeframe: gap.finest_available_resolution ?? undefined,
-        };
-      }
-    }
-  }
-
-  // 3. Anchor mismatch when only UTC-midnight native 1D bars exist
-  const hasMismatch = bars.some((b) => b.anchorMismatch);
-  if (hasMismatch) {
-    return {
-      severity: 'info',
-      title: `Source bars cannot align cleanly to ${anchor.tz} ${anchor.time}`,
-      detail:
-        'Some candles in this window were built solely from coarse UTC-aligned native bars and are flagged anchor_mismatch.',
-    };
-  }
-
-  return null;
-}
-
 export class ChartStore {
   private state: ChartStoreState;
   private readonly listeners = new Set<() => void>();
   private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
   private currentFeed: HistoricalCandleFeed | null = null;
   private loadGeneration = 0;
+  private viewportSeq = 0;
   private loadingMoreLock = false;
   private displayTimezone = 'Asia/Kolkata';
 
@@ -125,6 +53,9 @@ export class ChartStore {
       autoScale: true,
       invertScale: false,
       hoveredBar: null,
+      visibleRangeSec: null,
+      focusTargetSec: null,
+      viewportCommand: null,
       bannerNotice: null,
     };
   }
@@ -142,13 +73,13 @@ export class ChartStore {
     if (this.displayTimezone === tz) return;
     this.displayTimezone = tz;
     this.setState({
-      bannerNotice: buildRangeHonestyNotice({
+      bannerNotice: buildVisibleRangeHonestyNotice({
         timeframe: this.state.activeTimeframe,
         bars: this.state.bars,
-        unavailableRanges: this.state.unavailableRanges,
         coverage: this.state.coverage,
         anchor: this.state.anchor,
         displayTimezone: tz,
+        visibleRangeSec: this.state.visibleRangeSec,
       }),
     });
   }
@@ -180,22 +111,26 @@ export class ChartStore {
   }
 
   updateVisibleRangeHonesty(fromSec: number, toSec: number): void {
-    const notice = buildRangeHonestyNotice({
+    const visibleRangeSec = { from: fromSec, to: toSec };
+    const notice = buildVisibleRangeHonestyNotice({
       timeframe: this.state.activeTimeframe,
       bars: this.state.bars,
-      unavailableRanges: this.state.unavailableRanges,
       coverage: this.state.coverage,
       anchor: this.state.anchor,
       displayTimezone: this.displayTimezone,
-      visibleRangeSec: { from: fromSec, to: toSec },
+      visibleRangeSec,
     });
+    const prev = this.state.visibleRangeSec;
     if (
+      prev &&
+      Math.abs(prev.from - fromSec) < 1 &&
+      Math.abs(prev.to - toSec) < 1 &&
       notice?.title === this.state.bannerNotice?.title &&
       notice?.detail === this.state.bannerNotice?.detail
     ) {
       return;
     }
-    this.setState({ bannerNotice: notice });
+    this.setState({ visibleRangeSec, bannerNotice: notice });
   }
 
   async initializeSymbols(
@@ -250,7 +185,8 @@ export class ChartStore {
     timeframe?: Timeframe;
     loadSavedPrefs?: boolean;
     anchor?: DailyCandleAnchor;
-    jumpRange?: { from?: string | number; to?: string | number; before?: string | number };
+    jumpCenterSec?: number | null;
+    jumpEdge?: 'first' | 'latest';
   }): Promise<void> {
     const gen = ++this.loadGeneration;
     const anchor = params.anchor ?? this.state.anchor;
@@ -258,6 +194,7 @@ export class ChartStore {
 
     this.setState({
       activeSymbol: params.symbol,
+      activeTimeframe: params.timeframe ?? this.state.activeTimeframe,
       loadingInitial: true,
       loadingMore: false,
       error: null,
@@ -281,6 +218,32 @@ export class ChartStore {
         prefs?.scale_mode === 'log' || prefs?.scale_mode === 'percent' ? prefs.scale_mode : 'normal';
       const invertScale = prefs?.invert_scale ?? this.state.invertScale;
 
+      let queryFrom: number | undefined;
+      let queryTo: number | undefined;
+      let nextFocusSec: number | null = null;
+      let expectedRangeSec: { from: number; to: number } | null = null;
+      let cmdMode: 'latest' | 'fit' | 'center' = 'latest';
+
+      if (params.jumpEdge === 'first' && symbolRange.first_bar_utc) {
+        const firstSec = Math.floor(Date.parse(symbolRange.first_bar_utc) / 1000);
+        const win = computeCenteredJumpWindow(firstSec, resolvedTf);
+        queryFrom = firstSec;
+        queryTo = win.toSec;
+        nextFocusSec = firstSec;
+        expectedRangeSec = { from: firstSec, to: win.toSec };
+        cmdMode = 'center';
+      } else if (params.jumpEdge === 'latest') {
+        nextFocusSec = null;
+        cmdMode = 'latest';
+      } else if (params.jumpCenterSec !== undefined && params.jumpCenterSec !== null) {
+        const win = computeCenteredJumpWindow(params.jumpCenterSec, resolvedTf);
+        queryFrom = win.fromSec;
+        queryTo = win.toSec;
+        nextFocusSec = win.centerSec;
+        expectedRangeSec = { from: win.fromSec, to: win.toSec };
+        cmdMode = 'center';
+      }
+
       const feed = new HistoricalCandleFeed({
         apiClient: params.apiClient,
         symbol: params.symbol,
@@ -293,22 +256,30 @@ export class ChartStore {
 
       const page = await feed.loadHistory({
         limit: DEFAULT_CHUNK_SIZE,
-        fromUtc: params.jumpRange?.from,
-        toUtc: params.jumpRange?.to,
-        beforeEpochSec:
-          params.jumpRange?.before !== undefined ? Number(params.jumpRange.before) : undefined,
+        fromUtc: queryFrom,
+        toUtc: queryTo,
       });
 
       if (gen !== this.loadGeneration) return;
 
-      const notice = buildRangeHonestyNotice({
+      const barsFirst = page.bars[0]?.time;
+      const barsLast = page.bars[page.bars.length - 1]?.time;
+      const resolvedVisibleRange =
+        expectedRangeSec ??
+        (barsFirst !== undefined && barsLast !== undefined
+          ? { from: barsFirst, to: barsLast }
+          : null);
+
+      const notice = buildVisibleRangeHonestyNotice({
         timeframe: resolvedTf,
         bars: page.bars,
-        unavailableRanges: page.unavailableRanges,
         coverage,
         anchor: page.anchor,
         displayTimezone: this.displayTimezone,
+        visibleRangeSec: resolvedVisibleRange,
       });
+
+      const nextCmdSeq = ++this.viewportSeq;
 
       this.setState({
         feed,
@@ -327,6 +298,13 @@ export class ChartStore {
         dataVersion: page.dataVersion,
         scaleMode: params.loadSavedPrefs ? scaleMode : this.state.scaleMode,
         invertScale: params.loadSavedPrefs ? invertScale : this.state.invertScale,
+        visibleRangeSec: resolvedVisibleRange,
+        focusTargetSec: nextFocusSec,
+        viewportCommand: {
+          seq: nextCmdSeq,
+          mode: cmdMode,
+          centerSec: nextFocusSec ?? undefined,
+        },
         bannerNotice: notice,
       });
     } catch (err) {

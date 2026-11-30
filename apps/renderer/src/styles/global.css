@@ -711,9 +711,96 @@ pre,
 }
 
 .btn-compact {
-  padding: 4px 9px;
-  height: 28px;
+  padding: 4px 10px;
+  min-height: 28px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.banner-body {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.jump-date-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.chart-date-text {
+  width: 102px;
+}
+
+.chart-date-picker-native {
+  width: 30px;
+  height: 28px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.resolution-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+}
+
+.strip-left,
+.strip-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.strip-label,
+.strip-legend {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.res-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.res-chip:hover,
+.res-chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background-color: var(--accent-muted);
+}
+
+.inline-dot {
+  margin-left: 0;
+  vertical-align: middle;
 }
 
 .btn-active {

@@ -74,6 +74,12 @@ export interface RangeHonestyNotice {
   suggestedTimeframe?: Timeframe;
 }
 
+export interface ViewportCommand {
+  seq: number;
+  mode: 'latest' | 'fit' | 'center';
+  centerSec?: number;
+}
+
 export interface ChartStoreState {
   feed: CandleFeed | null;
   symbols: Instrument[];
@@ -94,6 +100,9 @@ export interface ChartStoreState {
   autoScale: boolean;
   invertScale: boolean;
   hoveredBar: ChartBar | null;
+  visibleRangeSec: { from: number; to: number } | null;
+  focusTargetSec: number | null;
+  viewportCommand: ViewportCommand | null;
   bannerNotice: RangeHonestyNotice | null;
 }
 

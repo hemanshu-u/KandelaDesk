@@ -14,6 +14,12 @@ import type {
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import { ChartStore } from '../chart/chartStore';
+import {
+  buildCoverageEraChips,
+  getTimeframeStatusInWindow,
+  isoDateToDdMmYyyy,
+  parseJumpDateInput,
+} from '../chart/coverageHonesty';
 import { ALL_TIMEFRAMES, type ChartBar, type ChartScaleMode } from '../chart/types';
 import { formatUtcInTimeZone } from '../utils/timezone';
 import { AnchorControl } from '../components/AnchorControl';
@@ -33,15 +39,21 @@ interface ChartPageProps {
 function formatCoverageTooltip(
   tf: Timeframe,
   summary: TimeframeCoverageSummary | undefined,
+  windowStatus: 'available' | 'partial' | 'unavailable',
   displayTimezone: string,
 ): string {
   if (!summary) return `${tf} coverage unknown`;
+  const dotPrefix =
+    windowStatus === 'partial' || windowStatus === 'unavailable'
+      ? 'Partial or unavailable in the visible range — '
+      : '';
+
   if (summary.status === 'unavailable') {
     const gap = (summary.unavailable_ranges ?? [])[0];
     if (gap) {
-      return `${tf} unavailable: ${gap.reason}`;
+      return `${dotPrefix}${tf} unavailable across symbol: ${gap.reason}`;
     }
-    return `${tf} is unavailable for this symbol because finer stored data does not exist.`;
+    return `${dotPrefix}${tf} is unavailable for this symbol because finer stored data does not exist.`;
   }
   const fromStr = summary.available_from_utc
     ? formatUtcInTimeZone(summary.available_from_utc, displayTimezone, { includeSeconds: false })
@@ -50,31 +62,7 @@ function formatCoverageTooltip(
     ? formatUtcInTimeZone(summary.available_to_utc, displayTimezone, { includeSeconds: false })
     : '—';
   const sources = (summary.finest_native_resolutions ?? []).join(', ') || 'native';
-  if (summary.status === 'partial') {
-    return `${tf} available (${fromStr} to ${toStr}, sources: ${sources}). Note: missing in some sub-ranges.`;
-  }
-  return `${tf} available (${fromStr} to ${toStr}, sources: ${sources}).`;
-}
-
-function estimateJumpWindowDays(tf: Timeframe): number {
-  switch (tf) {
-    case '1m':
-      return 3;
-    case '5m':
-      return 10;
-    case '15m':
-    case '30m':
-      return 25;
-    case '1H':
-    case '2H':
-      return 90;
-    case '4H':
-      return 240;
-    case '1D':
-    case '1W':
-    case '1M':
-      return 1800;
-  }
+  return `${dotPrefix}${tf} stored range: ${fromStr} to ${toStr} (sources: ${sources}).`;
 }
 
 export function ChartPage({
@@ -88,7 +76,11 @@ export function ChartPage({
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const paneRef = useRef<ChartPaneHandle | null>(null);
-  const [jumpDateInput, setJumpDateInput] = useState('2020-06-01');
+  const pickerRef = useRef<HTMLInputElement | null>(null);
+
+  const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
+  const [calendarIsoValue, setCalendarIsoValue] = useState('2021-06-01');
+  const [dateError, setDateError] = useState<string | null>(null);
   const [savingAnchor, setSavingAnchor] = useState(false);
 
   const activeInstrument = useMemo(
@@ -145,6 +137,7 @@ export function ChartPage({
 
   const handleSelectSymbol = (symbol: string) => {
     if (!apiClient || !symbol || symbol === state.activeSymbol) return;
+    setDateError(null);
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol,
@@ -153,14 +146,27 @@ export function ChartPage({
     });
   };
 
-  const handleSelectTimeframe = (tf: Timeframe) => {
+  const resolveActiveJumpCenterSec = (): number | null => {
+    if (state.focusTargetSec !== null) {
+      return state.focusTargetSec;
+    }
+    if (state.bars.length === 0 && state.visibleRangeSec) {
+      return Math.floor((state.visibleRangeSec.from + state.visibleRangeSec.to) / 2);
+    }
+    return null;
+  };
+
+  const handleSelectTimeframe = (tf: Timeframe, preserveCenterSec?: number | null) => {
     if (!apiClient || !state.activeSymbol) return;
     persistPrefs({ timeframe: tf });
+    const jumpSec =
+      preserveCenterSec !== undefined ? preserveCenterSec : resolveActiveJumpCenterSec();
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol: state.activeSymbol,
       timeframe: tf,
       anchor: dailyCandleAnchor,
+      jumpCenterSec: jumpSec,
     });
   };
 
@@ -175,6 +181,7 @@ export function ChartPage({
           apiClient,
           symbol: state.activeSymbol,
           timeframe: state.activeTimeframe,
+          jumpCenterSec: resolveActiveJumpCenterSec(),
         });
       }
     } finally {
@@ -182,44 +189,62 @@ export function ChartPage({
     }
   };
 
+  const handleDateTextChange = (nextText: string) => {
+    setJumpDateInput(nextText);
+    setDateError(null);
+    const parsed = parseJumpDateInput(nextText);
+    if (parsed.ok) {
+      setCalendarIsoValue(parsed.isoDate);
+    }
+  };
+
+  const handleCalendarPick = (isoValue: string) => {
+    if (!isoValue) return;
+    setCalendarIsoValue(isoValue);
+    setJumpDateInput(isoDateToDdMmYyyy(isoValue));
+    setDateError(null);
+  };
+
   const handleJumpToDate = () => {
-    if (!apiClient || !state.activeSymbol || !jumpDateInput) return;
-    const parsed = Date.parse(`${jumpDateInput}T23:59:59Z`);
-    if (!Number.isFinite(parsed)) return;
-    const endSec = Math.floor(parsed / 1000);
-    const windowDays = estimateJumpWindowDays(state.activeTimeframe);
-    const startSec = Math.max(0, endSec - windowDays * 86_400);
+    if (!apiClient || !state.activeSymbol) return;
+    const parsed = parseJumpDateInput(jumpDateInput);
+    if (!parsed.ok) {
+      setDateError(parsed.error);
+      return;
+    }
+    setDateError(null);
+    setJumpDateInput(parsed.ddMmYyyy);
+    setCalendarIsoValue(parsed.isoDate);
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol: state.activeSymbol,
       timeframe: state.activeTimeframe,
       anchor: dailyCandleAnchor,
-      jumpRange: { from: startSec, to: endSec },
+      jumpCenterSec: parsed.epochMidSec,
     });
   };
 
   const handleJumpFirst = () => {
     if (!apiClient || !state.activeSymbol || !state.symbolRange?.first_bar_utc) return;
-    const startMs = Date.parse(state.symbolRange.first_bar_utc);
-    if (!Number.isFinite(startMs)) return;
-    const fromSec = Math.floor(startMs / 1000);
-    const toSec = fromSec + estimateJumpWindowDays(state.activeTimeframe) * 86_400;
+    setDateError(null);
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol: state.activeSymbol,
       timeframe: state.activeTimeframe,
       anchor: dailyCandleAnchor,
-      jumpRange: { from: fromSec, to: toSec },
+      jumpEdge: 'first',
     });
   };
 
   const handleJumpLast = () => {
     if (!apiClient || !state.activeSymbol) return;
+    setDateError(null);
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol: state.activeSymbol,
       timeframe: state.activeTimeframe,
       anchor: dailyCandleAnchor,
+      jumpEdge: 'latest',
     });
   };
 
@@ -267,6 +292,11 @@ export function ChartPage({
     return map;
   }, [state.coverage]);
 
+  const eraChips = useMemo(
+    () => buildCoverageEraChips(state.coverage, displayTimezone),
+    [state.coverage, displayTimezone],
+  );
+
   const displayBar = state.hoveredBar ?? state.bars[state.bars.length - 1] ?? null;
 
   return (
@@ -289,20 +319,35 @@ export function ChartPage({
           <div className="tf-group" role="group" aria-label="Timeframes">
             {ALL_TIMEFRAMES.map((tf) => {
               const cov = coverageByTf.get(tf);
-              const isUnavailable = cov?.status === 'unavailable';
-              const isPartial = cov?.status === 'partial';
+              const isGloballyUnavailable = cov?.status === 'unavailable';
+              const windowStatus = state.coverage
+                ? getTimeframeStatusInWindow(
+                    state.coverage,
+                    tf,
+                    state.visibleRangeSec?.from ?? null,
+                    state.visibleRangeSec?.to ?? null,
+                  )
+                : (cov?.status ?? 'available');
+              const showOrangeDot =
+                windowStatus === 'partial' || windowStatus === 'unavailable';
               const isActive = state.activeTimeframe === tf;
               return (
                 <button
                   key={tf}
                   type="button"
-                  disabled={isUnavailable}
-                  className={`tf-btn ${isActive ? 'active' : ''} ${isUnavailable ? 'unavailable' : ''}`}
-                  title={formatCoverageTooltip(tf, cov, displayTimezone)}
+                  disabled={isGloballyUnavailable}
+                  className={`tf-btn ${isActive ? 'active' : ''} ${isGloballyUnavailable ? 'unavailable' : ''}`}
+                  title={formatCoverageTooltip(tf, cov, windowStatus, displayTimezone)}
                   onClick={() => handleSelectTimeframe(tf)}
                 >
                   {tf}
-                  {isPartial && <span className="tf-partial-dot" aria-hidden="true" />}
+                  {showOrangeDot && (
+                    <span
+                      className="tf-partial-dot"
+                      title="Partial or unavailable in the visible range"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -318,12 +363,33 @@ export function ChartPage({
           />
 
           <div className="jump-date-group">
+            <label htmlFor="chart-goto-date" className="jump-date-label">
+              Date (DD-MM-YYYY)
+            </label>
             <input
-              aria-label="Go to date"
-              type="date"
-              className="chart-input"
+              id="chart-goto-date"
+              type="text"
+              inputMode="numeric"
+              placeholder="DD-MM-YYYY"
+              aria-label="Go to date (DD-MM-YYYY)"
+              className="chart-input chart-date-text mono"
               value={jumpDateInput}
-              onChange={(e) => setJumpDateInput(e.target.value)}
+              onChange={(e) => handleDateTextChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleJumpToDate();
+                }
+              }}
+            />
+            <input
+              ref={pickerRef}
+              type="date"
+              aria-label="Calendar date picker"
+              className="chart-date-picker-native"
+              value={calendarIsoValue}
+              onChange={(e) => handleCalendarPick(e.target.value)}
+              title="Pick date from calendar (syncs as DD-MM-YYYY)"
             />
             <button type="button" className="btn btn-compact" onClick={handleJumpToDate}>
               Go
@@ -405,6 +471,43 @@ export function ChartPage({
         </div>
       </div>
 
+      {dateError && (
+        <div className="muted-note val-down" role="alert">
+          {dateError}
+        </div>
+      )}
+
+      {eraChips.length > 0 && (
+        <div className="resolution-strip" aria-label="Stored native resolution coverage">
+          <div className="strip-left">
+            <span className="strip-label">Native coverage:</span>
+            <div className="strip-chips">
+              {eraChips.map((chip) => (
+                <button
+                  key={`${chip.label}-${chip.startSec}`}
+                  type="button"
+                  className={`res-chip ${state.activeTimeframe === chip.resolution ? 'active' : ''}`}
+                  title={`${chip.tooltip} (click to switch & center)`}
+                  onClick={() => {
+                    const mid = Math.floor((chip.startSec + chip.endSec) / 2);
+                    handleSelectTimeframe(chip.resolution, mid);
+                  }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <span
+            className="strip-legend"
+            title="Timeframes with an orange dot are partial or unavailable in the visible range"
+          >
+            <span className="tf-partial-dot inline-dot" aria-hidden="true" />
+            partial or unavailable in visible range
+          </span>
+        </div>
+      )}
+
       <OhlcLegend
         symbol={state.activeSymbol}
         timeframe={state.activeTimeframe}
@@ -416,10 +519,10 @@ export function ChartPage({
 
       {state.error && (
         <div className="banner banner-error" role="alert">
-          <span>{state.error}</span>
+          <div className="banner-body">{state.error}</div>
           <button
             type="button"
-            className="btn btn-compact"
+            className="btn btn-compact btn-nowrap"
             onClick={() => {
               if (apiClient && state.activeSymbol) {
                 void store.loadSymbolAndTimeframe({
@@ -440,16 +543,21 @@ export function ChartPage({
           className={`banner ${state.bannerNotice.severity === 'warn' ? 'banner-warn' : 'banner-info'}`}
           role="status"
         >
-          <div>
+          <div className="banner-body">
             <strong>{state.bannerNotice.title}:</strong> {state.bannerNotice.detail}
           </div>
           {state.bannerNotice.suggestedTimeframe && (
             <button
               type="button"
-              className="btn btn-primary btn-compact"
+              className="btn btn-primary btn-compact btn-nowrap"
               onClick={() => {
                 if (state.bannerNotice?.suggestedTimeframe) {
-                  handleSelectTimeframe(state.bannerNotice.suggestedTimeframe);
+                  const targetCenter =
+                    resolveActiveJumpCenterSec() ??
+                    (state.visibleRangeSec
+                      ? Math.floor((state.visibleRangeSec.from + state.visibleRangeSec.to) / 2)
+                      : null);
+                  handleSelectTimeframe(state.bannerNotice.suggestedTimeframe, targetCenter);
                 }
               }}
             >
@@ -468,6 +576,7 @@ export function ChartPage({
             hasMoreLeft={state.hasMoreLeft}
             loadingInitial={state.loadingInitial}
             loadingMore={state.loadingMore}
+            viewportCommand={state.viewportCommand}
             digits={digits}
             displayTimezone={displayTimezone}
             theme={uiTheme}
