@@ -13,6 +13,16 @@ from app.core.config import Settings
 from app.main import create_app
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Register optional `--real-data` flag for opt-in verification against local APPDATA."""
+    parser.addoption(
+        "--real-data",
+        action="store_true",
+        default=False,
+        help="Run opt-in verification checks against imported real data in APPDATA.",
+    )
+
+
 @pytest.fixture()
 def test_settings(tmp_path: Path) -> Settings:
     """Return isolated Settings backed by a temporary data directory."""

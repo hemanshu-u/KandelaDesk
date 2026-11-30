@@ -146,19 +146,30 @@ Running the month-by-month verifier on `DAT_ASCII_XAUUSD_M1_2020.csv` vs `exness
 - **MT5 Exness exports (`mt5_exness_*.csv`)** store broker-reported integer **points** in column `spread` (`0` prior to `2021-07-02`, typically `12..35` points = `$0.12..$0.35` afterward, tagged `spread_unit='points'` / raw column).
 - **Exness Bid/Ask exports (`exness_XAUUSD_*.csv`)** provide Bid in `open/high/low/close` and Ask in `ask_open/ask_high/ask_low/ask_close`. On import, Trading Astra populates `bid_*` & `ask_*` and computes derived `spread = round(ask_close - bid_close, instrument.digits)` in **quote-currency price units** (`$0.02` on gold, `0` when bid=ask in early 2020).
 
-### 4. Initial Import Profile Summary (`scripts/run_initial_import.py`)
+### 4. Initial Import Profile Summary (`scripts/run_initial_import.py`, Updated Phase 1.1)
 - **Read-Only Check:** All 50 source files in `C:\Users\hp\Desktop\XauUsd bot\data` verified identical by SHA-256 before and after import.
-- **XAUUSD** (`1,978,852` total bars, `2016-01-03T23:01:00Z .. 2026-11-27T19:40:00Z`, `12` seams, `118` quarantined rows):
-  - `1m`: `DAT_ASCII_XAUUSD_M1_2016..2020.csv` (`353,415` + `352,360` + `353,778` + `352,628` + `354,291` rows; quality scores `75.22 .. 86.48`; no spread/volume)
-  - `5m`: `exness_XAUUSD_M5_180d.csv` (`35,432` rows, `2026-06-01T20:00Z..2026-11-27T19:40Z`, score `93.09`, spread + volume)
-  - `15m`: `mt5_exness_XAUUSD_M15.csv` (`127,822` rows, `2021-07-02T10:15Z..2026-11-27T19:30Z`, score `77.30`, spread from start + volume)
-  - `1H`: `mt5_exness_XAUUSD_H1.csv` (`33,974` rows, `2021-03-02T23:00Z..2026-11-27T19:00Z`, score `81.45`, spread usable from `2021-07-02T20:00Z`) + `mt5_exness_XAUUSD_M15.csv` `1H` sub-segment (`1,988` rows, `2021-03-02..2021-07-02`, score `76.61`)
-  - `4H`: `mt5_exness_XAUUSD_H4.csv` (`9,189` rows, `2021-03-03T00:00Z..2026-11-27T16:00Z`, score `88.61`, spread usable from `2021-07-02T20:00Z`)
-  - `1D`: three `1,325`-row segments (`2016-11-22..2021-03-02`, identical closes `max_diff=0.0`) from the pre-intraday head of the three `mt5_exness` files (score `88.45`)
-  - **2020/2021 Seam Note:** Between the end of HistData `1m` (`2020-12-31T21:58:00Z`) and the start of `mt5_exness` intraday (`2021-03-02T23:00:00Z`), intraday resolution (`1m`/`1H`) has a `5,274,120s` (~61-day) boundary gap covered by the `1D` daily bars (`exness_XAUUSD_H1.csv` and `exness_XAUUSD_H4.csv` also exist in the source folder starting `2020-01-07` if sub-daily bars are desired for Jan–Feb 2021 before `1m` arrives).
+- **XAUUSD** (`2,030,654` active bars, `2016-01-03T23:01:00Z .. 2026-11-27T19:40:00Z`, `14` seams, `118` quarantined rows):
+  - `1m` (priority `200`): `DAT_ASCII_XAUUSD_M1_2016..2020.csv` (`353,415` + `352,360` + `353,778` + `352,628` + `354,291` active rows; scores `75.22 .. 86.48`; no spread/volume)
+  - `5m` (priority `150`): `exness_XAUUSD_M5_180d.csv` (`35,432` active rows, `2026-06-01T20:00Z..2026-11-27T19:40Z`, score `93.09`, spread + volume)
+  - `15m` (priority `120`): `mt5_exness_XAUUSD_M15.csv` (`127,822` active rows, `2021-07-02T10:15Z..2026-11-27T19:30Z`, score `77.30`, spread from start + volume)
+  - `1H`: `mt5_exness_XAUUSD_M15.csv` `1H` sub-segment (`1,988` rows, prio `120`, `2021-03-02..2021-07-02`, score `76.61`) + `mt5_exness_XAUUSD_H1.csv` (`33,974` rows, prio `110`, `2021-03-02T23:00Z..2026-11-27T19:00Z`, score `81.45`, spread usable from `2021-07-02T20:00Z`) + **`exness_XAUUSD_H1.csv`** (`40,771` total rows, prio `95`, `2020-01-07T11:00Z..2026-11-27T19:00Z`, score `80.90`, spread usable from `2020-01-09T12:00Z`; active through `2021-03-02` and retained `is_active = FALSE` where overlapped by higher-priority MT5 `1H`)
+  - `4H`: `mt5_exness_XAUUSD_H4.csv` (`9,189` rows, prio `100`, `2021-03-03T00:00Z..2026-11-27T16:00Z`, score `88.61`, spread usable from `2021-07-02T20:00Z`) + **`exness_XAUUSD_H4.csv`** (`11,031` total rows, prio `90`, `2020-01-07T08:00Z..2026-11-27T16:00Z`, score `88.60`, spread usable from `2020-01-24T04:00Z`; fills Jan–Mar 2021 `4H` hole cleanly, overlapped rows `2021-03..2026` retained `is_active = FALSE`)
+  - `1D`: `1,325`-row segments (`2016-11-22..2021-03-02`, score `88.45`) from the pre-intraday head of the three `mt5_exness` files
+  - **2020/2021 Transition Filled (Phase 1.1):** Adding `exness_XAUUSD_H1.csv` and `exness_XAUUSD_H4.csv` fills the previous Jan 1 – Mar 2, 2021 sub-daily hole with **`958` active `1H` bars** and **`261` active `4H` bars**.
 - **EURUSD** (`17,295` rows, `2024-02-12T00:00:00Z .. 2026-11-27T22:00:00Z`, native `1H` only, score `84.24`, 0 quarantined) via `yf_EURUSD_X_1h_730d.csv`.
 - **BTCUSD** (`17,280` rows, `2026-06-01T13:45:00Z .. 2026-11-28T13:30:00Z`, native `15m` only, score `80.0`, 0 quarantined) via `BTCUSDT_15m_180d.csv` (mapped by alias `BTCUSDT -> BTCUSD`).
-- **Skipped non-profile files (34):** duplicate/longer-window crypto files (`BTCUSDT_1h/4h`, `ETHUSDT_*`, `PAXGUSDT_*`, `SOLUSDT_*`), alternative Exness snapshots (`exness_XAUUSD_H1/H4/M15.csv`), and additional Yahoo Finance forex/metals/ETF CSVs (`yf_*`) left ready for optional manual import.
+- **Skipped non-profile files (32):** remaining crypto files (`BTCUSDT_1h/4h`, `ETHUSDT_*`, `PAXGUSDT_*`, `SOLUSDT_*`), `exness_XAUUSD_M15.csv`, and additional Yahoo Finance CSVs (`yf_*`) left untouched for optional manual import.
+
+### 5. Automated US NFP Timezone Proof (2016–2020, Phase 1.1)
+Verified via `scripts/verify_nfp_timezones.py` (`backend/app/ingestion/nfp_verifier.py` and `backend/tests/test_nfp_timezone_proof.py`) across all **60** monthly US BLS Employment Situation releases (`08:30 America/New_York` -> `13:30 UTC` winter `EST` / `12:30 UTC` summer `EDT`, incorporating 9 official BLS release-date exceptions: `2016-01-08`, `2016-07-08`, `2017-03-10`, `2017-12-08`, `2018-03-09`, `2019-03-08`, `2020-01-10`, `2020-05-08`, `2020-07-02`):
+- **Overall Exact-Minute Match Rate (`peak_utc == expected_utc` within `12:00–14:00 UTC`):** **`51 / 60` (`85.00%`)**
+- **Per-Year Pass Rates:**
+  - **2016:** `12/12` (`100.0%`)
+  - **2017:** `10/12` (`83.33%`) — `2017-03-10` peaked at `13:33 UTC` (`+3m`, `$3.67` follow-through bar slightly larger than `13:30` `$2.97`); `2017-12-08` peaked at `13:41 UTC` (`+11m`, `$4.79` vs `13:30` `$3.02`)
+  - **2018:** `12/12` (`100.0%`)
+  - **2019:** `10/12` (`83.33%`) — `2019-04-05` peaked at `12:29 UTC` (`-1m`, `$3.81` vs `12:30` `$2.48`); **`2019-11-01`** peaked in `12:00–14:00` at `13:00 UTC` (`$4.87`) while the true NFP spike sits at **`11:30 UTC` (`$6.89`, detected offset `-60m`)** because HistData's raw file fell back on European DST (`2019-10-27`) one week ahead of US DST (`2019-11-03`).
+  - **2020:** `7/12` (`58.33%`) — `2020-03-06` (`13:29 UTC`, `-1m`), `2020-04-03` (`12:32 UTC`, `+2m`), `2020-07-02` (`12:32 UTC`, `+2m`), `2020-12-04` (`13:33 UTC`, `+3m`), and `2020-10-02` (`13:35 UTC`, `+65m`, NYSE equity open volatility `$4.73` exceeded `12:31` NFP bar `$3.43`).
+- **Conclusion:** **59 of 60** months show zero 1-hour timezone offset error; **`2019-11-01`** is the sole NFP date affected by the 1-week EU-vs-US fall-back DST lag (`-60m`). Stored Parquet data remains untouched.
 
 ## How to Add Missing 1m Years Later (2021–2026)
 

@@ -17,6 +17,7 @@ import hashlib
 import json
 import sys
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import Settings  # noqa: E402
-from app.core.timeframes import format_iso_utc  # noqa: E402
+from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc  # noqa: E402
 from app.db.connection import SQLiteConnectionManager  # noqa: E402
 from app.db.migrations import run_migrations  # noqa: E402
 from app.db.repositories import DataCatalogRepository  # noqa: E402
@@ -146,6 +147,8 @@ def main() -> int:
             (source_dir / "mt5_exness_XAUUSD_M15.csv", "XAUUSD", "UTC", 120),
             (source_dir / "mt5_exness_XAUUSD_H1.csv", "XAUUSD", "UTC", 110),
             (source_dir / "mt5_exness_XAUUSD_H4.csv", "XAUUSD", "UTC", 100),
+            (source_dir / "exness_XAUUSD_H1.csv", "XAUUSD", "UTC", 95),
+            (source_dir / "exness_XAUUSD_H4.csv", "XAUUSD", "UTC", 90),
             (source_dir / "yf_EURUSD_X_1h_730d.csv", "EURUSD", "UTC", 100),
             (source_dir / "BTCUSDT_15m_180d.csv", "BTCUSDT", "UTC", 100),
         ]
@@ -227,6 +230,40 @@ def main() -> int:
             seams = catalog.list_seams_for_symbol(sym)
             issues = catalog.list_issues(symbol=sym)
             quarantined = catalog.count_quarantined_rows(symbol=sym)
+            yearly_rows: list[dict[str, Any]] = []
+            for res_tf in store.list_symbol_resolutions(sym):
+                files = store.resolve_glob_files(store.symbol_resolution_glob(sym, res_tf))
+                if not files:
+                    continue
+                with store.connect() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT CAST(EXTRACT(YEAR FROM time_utc) AS INTEGER) AS yr,
+                               SUM(CASE WHEN is_active THEN 1 ELSE 0 END) AS active_rows,
+                               SUM(CASE WHEN NOT is_active THEN 1 ELSE 0 END) AS inactive_rows,
+                               MIN(time_utc) AS min_utc,
+                               MAX(time_utc) AS max_utc
+                        FROM read_parquet(?, union_by_name = true)
+                        GROUP BY yr
+                        ORDER BY yr ASC;
+                        """,
+                        [files],
+                    ).fetchall()
+                for yr, active_cnt, inactive_cnt, min_dt, max_dt in rows:
+                    yearly_rows.append(
+                        {
+                            "year": int(yr),
+                            "resolution": res_tf.value,
+                            "active_rows": int(active_cnt),
+                            "inactive_rows": int(inactive_cnt),
+                            "start_utc": format_iso_utc(
+                                ensure_utc(min_dt, assume_utc_if_naive=True)
+                            ),
+                            "end_utc": format_iso_utc(
+                                ensure_utc(max_dt, assume_utc_if_naive=True)
+                            ),
+                        }
+                    )
             summary_payload["symbols"][sym] = {
                 "native_resolutions": resolutions,
                 "segment_count": len(cov),
@@ -234,10 +271,31 @@ def main() -> int:
                 "start_utc": format_iso_utc(min(c.start_utc for c in cov)) if cov else None,
                 "end_utc": format_iso_utc(max(c.end_utc for c in cov)) if cov else None,
                 "segments": [c.model_dump(mode="json") for c in cov],
+                "coverage_per_year": yearly_rows,
                 "seams": seams,
                 "issue_count": len(issues),
                 "quarantined_count": quarantined,
             }
+
+        # Verify early-2021 sub-daily hole is now filled
+        hole_h1 = await provider.get_history(
+            "XAUUSD",
+            datetime(2021, 1, 1, 0, 0, tzinfo=UTC),
+            datetime(2021, 3, 2, 22, 0, tzinfo=UTC),
+            resolution=Timeframe.H1,
+        )
+        hole_h4 = await provider.get_history(
+            "XAUUSD",
+            datetime(2021, 1, 1, 0, 0, tzinfo=UTC),
+            datetime(2021, 3, 2, 22, 0, tzinfo=UTC),
+            resolution=Timeframe.H4,
+        )
+        summary_payload["early_2021_hole_bars"] = {
+            "1H": len(hole_h1),
+            "4H": len(hole_h4),
+        }
+        assert len(hole_h1) > 900, f"Expected >900 1H bars in Jan-Feb 2021, got {len(hole_h1)}"
+        assert len(hole_h4) > 200, f"Expected >200 4H bars in Jan-Feb 2021, got {len(hole_h4)}"
 
     asyncio.run(_collect_provider_stats())
 
@@ -265,7 +323,16 @@ def main() -> int:
                 f"    - [{seg['native_resolution']}] {seg['source_name']}: "
                 f"{seg['row_count']:,} rows, {seg['start_utc']}..{seg['end_utc']}, "
                 f"score={seg['quality_score']}, spread={seg['has_spread']} "
-                f"(from={seg['spread_from_utc']}), vol={seg['has_volume']}"
+                f"(from={seg['spread_from_utc']}), vol={seg['has_volume']}, "
+                f"active={seg['is_active']}"
+            )
+        print("    Coverage per year (active / inactive):")
+        for yr_row in info["coverage_per_year"]:
+            print(
+                f"      * {yr_row['year']} [{yr_row['resolution']}]: "
+                f"active={yr_row['active_rows']:,}, "
+                f"inactive={yr_row['inactive_rows']:,} "
+                f"({yr_row['start_utc']} .. {yr_row['end_utc']})"
             )
     print(f"Summary saved to: {out_path}")
     print(f"Skipped non-profile source files ({len(skipped_files)}): {skipped_files}")

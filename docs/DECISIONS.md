@@ -36,9 +36,16 @@
 - **Decision:** Record empirical evidence in `DATA_NOTES.md` that the user's `DAT_ASCII_XAUUSD_M1_2020.csv` timestamps reflect **US Eastern local time with DST (`America/New_York`)** (`UTC-5` in January, `UTC-4` in July), not fixed `UTC-5`.
 - **Why:** Assuming fixed `UTC-5` silently shifts summer bars by 1 hour; Phase 1 ingestion must provide explicit timezone configuration and DST overlap verification.
 
-## ADR-010: `httpx2` Audit (Phase 1 Step 0 Housekeeping)
+## ADR-010: `httpx2` Audit & Phase 1.1 PyPI Verification
 - **Decision:** Keep `httpx2==2.16.2` in `backend/requirements.txt` and `pyproject.toml` (`dev` test dependency) rather than switching back to `httpx`.
-- **Why:** Inspection via `pip show httpx2`, PyPI (`https://pypi.org/project/httpx2/`), GitHub (`https://github.com/pydantic/httpx2`), and `starlette/testclient.py` confirmed that `httpx2` is **not** a typo or lookalike: it is the official Pydantic-maintained continuation of `httpx` (authored by Tom Christie, BSD-3-Clause). `fastapi==0.165.0` depends on `starlette==1.10.0`, whose `starlette.testclient` imports `httpx2` first and emits `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead` when only `httpx` is installed.
+- **Why (Verified via `pip show` & Live PyPI JSON):**
+  - `pip show httpx2`: `Name: httpx2`, `Version: 2.16.2`, `Summary: The next generation HTTP client.`, `Home-page: https://github.com/pydantic/httpx2`, `Author-email: Tom Christie <tom@tomchristie.com>`, `License-Expression: BSD-3-Clause`, `Requires: anyio, httpcore2, idna, truststore`.
+  - Live PyPI JSON (`https://pypi.org/pypi/httpx2/2.16.2/json`): Project URL `https://pypi.org/project/httpx2/`, Maintainer/Publisher `"Pydantic Services Inc." <engineering@pydantic.dev>`, release timestamp `2026-11-16T10:12:18.192333Z` (`httpx2-2.16.2-py3-none-any.whl`).
+  - Dependents: Used solely by `starlette==1.10.0` (`starlette/testclient.py`, backing FastAPI's `TestClient` in pytest), which imports `httpx2` first and raises `StarletteDeprecationWarning` if legacy `httpx` is used.
+
+## ADR-014: Early-2021 Sub-Daily Hole Fill (`95`/`90` Priority) & NFP Data Preservation (Phase 1.1)
+- **Decision:** Add `exness_XAUUSD_H1.csv` (`priority=95`) and `exness_XAUUSD_H4.csv` (`priority=90`) to the initial import profile, and leave stored 2016–2020 `1m` timestamps untouched after running the automated NFP proof.
+- **Why:** Assigning `95`/`90` below `1m` (`200`) and `mt5_exness` intraday (`120`/`110`/`100`) fills the `2021-01-01..2021-03-02` sub-daily gap (`958` `1H` bars, `261` `4H` bars) while keeping overlapped `2021-03..2026` coarse rows in Parquet as `is_active = FALSE`. On the 60 NFP releases (`2016–2020`), `59/60` months align without timezone shift (`51/60 = 85.00%` exact peak minute, `8` micro-structure cascades within `-1m..+11m` or NYSE cash open), and only `2019-11-01` exhibits `-60m` (`11:30 UTC`) due to European DST lag; stored data is intentionally preserved pending user review.
 
 ### ADR-011: Float64 Price Storage Rounded to Instrument Digits on Import
 - **Decision:** Store OHLC and bid/ask quote columns as IEEE-754 `float64` in Parquet, rounding each imported bar price to `instrument.digits` (plus derived spread rounded similarly) during row normalization before validation and Parquet serialization.
