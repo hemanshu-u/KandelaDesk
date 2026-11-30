@@ -558,6 +558,7 @@ class ImportJobManager:
                             }
                         ],
                     )
+                self._catalog.bump_symbol_data_version(sym)
 
             final_report = {
                 "job_id": job_id,
@@ -990,6 +991,7 @@ class ImportJobManager:
             )
 
         seams = compute_and_store_seams(symbol, store=self._store, catalog=self._catalog)
+        self._catalog.bump_symbol_data_version(symbol)
         self._catalog.update_import_job(
             reval_job_id,
             status="completed",

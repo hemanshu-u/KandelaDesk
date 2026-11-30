@@ -43,6 +43,7 @@ class FileProvider(DataProvider):
                 Timeframe.M15,
                 Timeframe.M30,
                 Timeframe.H1,
+                Timeframe.H2,
                 Timeframe.H4,
                 Timeframe.D1,
                 Timeframe.W1,

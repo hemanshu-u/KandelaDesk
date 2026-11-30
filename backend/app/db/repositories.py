@@ -5,14 +5,21 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core.anchors import (
+    DailyCandleAnchor,
+    default_daily_candle_anchor,
+    parse_daily_candle_anchor,
+)
 from app.core.constants import (
     DEFAULT_DAILY_CANDLE_ANCHOR,
     DEFAULT_DISPLAY_TIMEZONE,
+    DEFAULT_UI_THEME,
     SETTING_DAILY_CANDLE_ANCHOR,
     SETTING_DISPLAY_TIMEZONE,
+    SETTING_UI_THEME,
 )
 from app.core.errors import BadRequestError, NotFoundError
 from app.core.timeframes import Timeframe, format_iso_utc, parse_iso_utc, utc_now
@@ -71,11 +78,112 @@ class SettingsRepository:
         self.set(SETTING_DISPLAY_TIMEZONE, cleaned)
         return cleaned
 
-    def get_daily_candle_anchor(self) -> str:
-        return (
-            self.get(SETTING_DAILY_CANDLE_ANCHOR, DEFAULT_DAILY_CANDLE_ANCHOR)
-            or DEFAULT_DAILY_CANDLE_ANCHOR
-        )
+    def get_daily_candle_anchor(self) -> DailyCandleAnchor:
+        raw = self.get(SETTING_DAILY_CANDLE_ANCHOR, DEFAULT_DAILY_CANDLE_ANCHOR)
+        if raw is None:
+            return default_daily_candle_anchor()
+        return parse_daily_candle_anchor(raw)
+
+    def set_daily_candle_anchor(self, anchor: DailyCandleAnchor) -> DailyCandleAnchor:
+        validated = DailyCandleAnchor(tz=anchor.tz, time=anchor.time)
+        self.set(SETTING_DAILY_CANDLE_ANCHOR, validated.to_storage_json())
+        return validated
+
+    def get_ui_theme(self) -> Literal["dark", "light"]:
+        raw = (self.get(SETTING_UI_THEME, DEFAULT_UI_THEME) or DEFAULT_UI_THEME).strip().lower()
+        return "light" if raw == "light" else "dark"
+
+    def set_ui_theme(self, theme: str) -> Literal["dark", "light"]:
+        normalized = theme.strip().lower()
+        if normalized not in ("dark", "light"):
+            raise BadRequestError(
+                f"Invalid UI theme {theme!r}. Expected 'dark' or 'light'.",
+                details={"theme": theme},
+            )
+        self.set(SETTING_UI_THEME, normalized)
+        return "light" if normalized == "light" else "dark"
+
+    def get_chart_symbol_prefs(self, symbol: str) -> dict[str, Any] | None:
+        cleaned = symbol.strip().upper()
+        if not cleaned:
+            return None
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT symbol, timeframe, visible_from_utc, visible_to_utc,
+                       scale_mode, invert_scale, updated_at_utc
+                FROM chart_symbol_prefs
+                WHERE symbol = ?;
+                """,
+                (cleaned,),
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "symbol": str(row["symbol"]),
+                "timeframe": str(row["timeframe"]),
+                "visible_from_utc": row["visible_from_utc"],
+                "visible_to_utc": row["visible_to_utc"],
+                "scale_mode": str(row["scale_mode"]),
+                "invert_scale": bool(row["invert_scale"]),
+                "updated_at_utc": str(row["updated_at_utc"]),
+            }
+
+    def set_chart_symbol_prefs(
+        self,
+        *,
+        symbol: str,
+        timeframe: str,
+        visible_from_utc: str | None = None,
+        visible_to_utc: str | None = None,
+        scale_mode: str = "normal",
+        invert_scale: bool = False,
+    ) -> dict[str, Any]:
+        cleaned = symbol.strip().upper()
+        if not cleaned:
+            raise BadRequestError("Symbol must not be empty.")
+        valid_tf = Timeframe(timeframe.strip()).value
+        valid_scale = scale_mode.strip().lower()
+        if valid_scale not in ("normal", "log", "percent"):
+            raise BadRequestError(
+                f"Invalid scale_mode {scale_mode!r}. Expected normal, log, or percent.",
+                details={"scale_mode": scale_mode},
+            )
+        now = format_iso_utc(utc_now())
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO chart_symbol_prefs (
+                    symbol, timeframe, visible_from_utc, visible_to_utc,
+                    scale_mode, invert_scale, updated_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    timeframe = excluded.timeframe,
+                    visible_from_utc = excluded.visible_from_utc,
+                    visible_to_utc = excluded.visible_to_utc,
+                    scale_mode = excluded.scale_mode,
+                    invert_scale = excluded.invert_scale,
+                    updated_at_utc = excluded.updated_at_utc;
+                """,
+                (
+                    cleaned,
+                    valid_tf,
+                    visible_from_utc,
+                    visible_to_utc,
+                    valid_scale,
+                    1 if invert_scale else 0,
+                    now,
+                ),
+            )
+        return {
+            "symbol": cleaned,
+            "timeframe": valid_tf,
+            "visible_from_utc": visible_from_utc,
+            "visible_to_utc": visible_to_utc,
+            "scale_mode": valid_scale,
+            "invert_scale": invert_scale,
+            "updated_at_utc": now,
+        }
 
 
 class DataCatalogRepository:
@@ -622,8 +730,40 @@ class DataCatalogRepository:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def get_symbol_data_version(self, symbol: str) -> int:
+        """Return monotonic market-data cache version for `symbol` (defaults to 1)."""
+        cleaned = symbol.strip().upper()
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                "SELECT version FROM symbol_data_versions WHERE symbol = ?;",
+                (cleaned,),
+            ).fetchone()
+            return int(row["version"]) if row is not None else 1
+
+    def bump_symbol_data_version(self, symbol: str) -> int:
+        """Increment and return `symbol`'s data version so stale candle caches invalidate."""
+        cleaned = symbol.strip().upper()
+        now = format_iso_utc(utc_now())
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO symbol_data_versions (symbol, version, updated_at_utc)
+                VALUES (?, 2, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    version = symbol_data_versions.version + 1,
+                    updated_at_utc = excluded.updated_at_utc;
+                """,
+                (cleaned, now),
+            )
+            row = conn.execute(
+                "SELECT version FROM symbol_data_versions WHERE symbol = ?;",
+                (cleaned,),
+            ).fetchone()
+            return int(row["version"]) if row is not None else 2
+
     def delete_symbol_catalog(self, symbol: str) -> None:
-        """Remove all catalog rows for `symbol` and orphaned single-symbol data_sources."""
+        """Remove all catalog rows for `symbol`, bump data version, and prune orphaned sources."""
+        now = format_iso_utc(utc_now())
         with self._conn_mgr.transaction() as conn:
             source_rows = conn.execute(
                 "SELECT DISTINCT source_id FROM data_segments WHERE symbol = ?;",
@@ -643,3 +783,14 @@ class DataCatalogRepository:
                 ).fetchone()
                 if still_used is None:
                     conn.execute("DELETE FROM data_sources WHERE id = ?;", (sid,))
+
+            conn.execute(
+                """
+                INSERT INTO symbol_data_versions (symbol, version, updated_at_utc)
+                VALUES (?, 2, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    version = symbol_data_versions.version + 1,
+                    updated_at_utc = excluded.updated_at_utc;
+                """,
+                (symbol, now),
+            )

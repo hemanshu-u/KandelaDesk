@@ -17,7 +17,9 @@ def test_settings_display_timezone_defaults_and_validation(
     assert res.status_code == 200
     body = res.json()
     assert body["display_timezone"] == "Asia/Kolkata"
-    assert body["daily_candle_anchor"] == "00:00"
+    assert body["daily_candle_anchor"] == {"tz": "America/New_York", "time": "17:00"}
+    assert body["daily_candle_anchor_label"] == "NY 17:00"
+    assert body["ui_theme"] == "dark"
 
     upd = client.put(
         "/api/v1/settings/display-timezone",

@@ -26,6 +26,7 @@ class AstraPaths:
     backups_dir: Path
     exports_dir: Path
     cache_dir: Path
+    candle_cache_dir: Path
     staging_dir: Path
     quarantine_dir: Path
     sqlite_path: Path
@@ -41,6 +42,7 @@ class AstraPaths:
             self.backups_dir,
             self.exports_dir,
             self.cache_dir,
+            self.candle_cache_dir,
             self.staging_dir,
             self.quarantine_dir,
         ):
@@ -95,6 +97,7 @@ def resolve_paths(
         backups_dir=subdir_map["backups"],
         exports_dir=subdir_map["exports"],
         cache_dir=subdir_map["cache"],
+        candle_cache_dir=subdir_map["cache"] / "candles",
         staging_dir=subdir_map["cache"] / "import_staging",
         quarantine_dir=data_dir / "quarantine",
         sqlite_path=subdir_map["db"] / SQLITE_DB_FILENAME,

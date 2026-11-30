@@ -14,6 +14,7 @@ class Timeframe(StrEnum):
     M15 = "15m"
     M30 = "30m"
     H1 = "1H"
+    H2 = "2H"
     H4 = "4H"
     D1 = "1D"
     W1 = "1W"
@@ -50,6 +51,7 @@ _FIXED_TIMEFRAME_SECONDS: dict[Timeframe, int | None] = {
     Timeframe.M15: 15 * 60,
     Timeframe.M30: 30 * 60,
     Timeframe.H1: 60 * 60,
+    Timeframe.H2: 2 * 60 * 60,
     Timeframe.H4: 4 * 60 * 60,
     Timeframe.D1: 24 * 60 * 60,
     Timeframe.W1: 7 * 24 * 60 * 60,

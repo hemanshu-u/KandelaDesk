@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.anchors import DailyCandleAnchor
 from app.ingestion.models import (
     FileInspectionResult,
     ImportJobSummary,
@@ -57,7 +58,9 @@ class AppSettingsResponse(BaseModel):
     """Persisted display/application settings returned by `/api/v1/settings`."""
 
     display_timezone: str
-    daily_candle_anchor: str
+    daily_candle_anchor: DailyCandleAnchor
+    daily_candle_anchor_label: str
+    ui_theme: Literal["dark", "light"] = "dark"
     values: dict[str, str] = Field(default_factory=dict)
 
 

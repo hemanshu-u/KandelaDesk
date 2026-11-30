@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.core.anchors import DAILY_ANCHOR_PRESETS, parse_daily_candle_anchor
 from app.core.config import Settings
 from app.core.constants import DATA_SUBDIRS
 from app.core.paths import resolve_paths
@@ -37,12 +38,14 @@ def test_paths_resolution_and_subfolders(tmp_path: Path, monkeypatch: pytest.Mon
 
     for sub in DATA_SUBDIRS:
         assert (paths.data_dir / sub).is_dir()
+    assert paths.candle_cache_dir.is_dir()
 
 
 def test_timeframes_and_utc_helpers() -> None:
     assert Timeframe.M1.duration_seconds == 60
     assert Timeframe.M5.fixed_duration == timedelta(minutes=5)
     assert Timeframe.H1.fixed_duration == timedelta(hours=1)
+    assert Timeframe.H2.fixed_duration == timedelta(hours=2)
     assert Timeframe.D1.fixed_duration == timedelta(days=1)
     assert Timeframe.W1.fixed_duration == timedelta(weeks=1)
     assert Timeframe.MN1.fixed_duration is None
@@ -60,3 +63,18 @@ def test_timeframes_and_utc_helpers() -> None:
     assert from_utc_ms(ms) == utc_dt
     assert format_iso_utc(utc_dt) == "2026-01-01T12:00:00Z"
     assert parse_iso_utc("2026-01-01T12:00:00Z") == utc_dt
+
+
+def test_daily_candle_anchor_parsing_and_presets() -> None:
+    default_anchor = parse_daily_candle_anchor(None)
+    assert default_anchor == DAILY_ANCHOR_PRESETS["NY 17:00"]
+    assert default_anchor.display_label == "NY 17:00"
+
+    legacy = parse_daily_candle_anchor("00:00")
+    assert legacy.tz == "UTC"
+    assert legacy.time == "00:00"
+    assert legacy.display_label == "UTC 00:00"
+
+    ist = parse_daily_candle_anchor("IST 00:00")
+    assert ist.tz == "Asia/Kolkata"
+    assert ist.time == "00:00"

@@ -354,6 +354,7 @@ async def update_source_priority(
             staging_root=paths.staging_dir,
         )
         compute_and_store_seams(sym, store=store, catalog=catalog)
+        catalog.bump_symbol_data_version(sym)
         stored_seams = catalog.list_seams_for_symbol(sym)
         seams_by_symbol[sym] = [SourceSeamSummary.model_validate(s) for s in stored_seams]
 
