@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 
 from app.candles.alignment import RESOLUTION_RANK, can_resample
 from app.candles.models import CoverageSpan, TimeframeCoverageSummary, UnavailableRange
@@ -79,9 +80,69 @@ def _merge_intervals(intervals: list[tuple[datetime, datetime]]) -> list[tuple[d
     return merged
 
 
+def plan_finest_native_slices(
+    segments: list[ResolutionCoverageSegment],
+    *,
+    eligible_filter: Timeframe | None = None,
+    as_of_utc: datetime | None = None,
+) -> list[PlannedSourceSlice]:
+    """Return chronologically ordered disjoint slices resolved finest-native-first.
+
+    When `as_of_utc` is supplied, segments and slice intervals are strictly clipped so
+    only bars whose close time `open + native_step <= as_of_utc` can be included
+    (server-side zero look-ahead invariant).
+    """
+    active_segs = [s for s in segments if s.is_active and s.row_count > 0]
+    if not active_segs:
+        return []
+
+    ranked_segs = sorted(
+        active_segs,
+        key=lambda s: (RESOLUTION_RANK[s.native_resolution], s.start_utc, -s.priority),
+    )
+
+    covered: list[tuple[datetime, datetime]] = []
+    chosen_slices: list[PlannedSourceSlice] = []
+
+    for seg in ranked_segs:
+        if eligible_filter is not None and not can_resample(seg.native_resolution, eligible_filter):
+            continue
+        step_s = native_step_seconds(seg.native_resolution)
+        seg_start = seg.start_utc
+        seg_end_excl = seg.end_utc + timedelta(seconds=step_s)
+        if as_of_utc is not None:
+            # Reveal bars strictly closing on or before `as_of_utc` (`open + step_s <= as_of_utc`).
+            seg_end_excl = min(seg_end_excl, as_of_utc)
+            last_valid_open = as_of_utc - timedelta(seconds=step_s)
+            if seg_start > last_valid_open:
+                continue
+        if seg_end_excl <= seg_start:
+            continue
+
+        free_parts = _clip_interval_against_covered(seg_start, seg_end_excl, covered)
+        for p_start, p_end in free_parts:
+            if as_of_utc is not None and (p_end - p_start).total_seconds() < step_s:
+                continue
+            chosen_slices.append(
+                PlannedSourceSlice(
+                    start_utc=p_start,
+                    end_utc_excl=p_end,
+                    native_resolution=seg.native_resolution,
+                    source_id=seg.source_id,
+                )
+            )
+            covered.append((p_start, p_end))
+        covered = _merge_intervals(covered)
+
+    chosen_slices.sort(key=lambda s: (s.start_utc, s.end_utc_excl))
+    return chosen_slices
+
+
 def plan_resolution_coverage(
     segments: list[ResolutionCoverageSegment],
     target_timeframe: Timeframe,
+    *,
+    as_of_utc: datetime | None = None,
 ) -> ResolutionPlan:
     """Resolve active segments into disjoint finest-native slices and honest unavailable gaps."""
     active_segs = [s for s in segments if s.is_active and s.row_count > 0]
@@ -95,37 +156,17 @@ def plan_resolution_coverage(
             available_to_utc=None,
         )
 
-    # Sort all active intervals by rank (finest first), then start_utc, then higher priority
     ranked_segs = sorted(
         active_segs,
         key=lambda s: (RESOLUTION_RANK[s.native_resolution], s.start_utc, -s.priority),
     )
 
-    covered_eligible: list[tuple[datetime, datetime]] = []
-    chosen_slices: list[PlannedSourceSlice] = []
-
-    for seg in ranked_segs:
-        if not can_resample(seg.native_resolution, target_timeframe):
-            continue
-        seg_start = seg.start_utc
-        seg_end_excl = seg.end_utc + timedelta(seconds=native_step_seconds(seg.native_resolution))
-        if seg_end_excl <= seg_start:
-            continue
-
-        free_parts = _clip_interval_against_covered(seg_start, seg_end_excl, covered_eligible)
-        for p_start, p_end in free_parts:
-            chosen_slices.append(
-                PlannedSourceSlice(
-                    start_utc=p_start,
-                    end_utc_excl=p_end,
-                    native_resolution=seg.native_resolution,
-                    source_id=seg.source_id,
-                )
-            )
-            covered_eligible.append((p_start, p_end))
-        covered_eligible = _merge_intervals(covered_eligible)
-
-    chosen_slices.sort(key=lambda s: (s.start_utc, s.end_utc_excl))
+    chosen_slices = plan_finest_native_slices(
+        active_segs,
+        eligible_filter=target_timeframe,
+        as_of_utc=as_of_utc,
+    )
+    covered_eligible = _merge_intervals([(s.start_utc, s.end_utc_excl) for s in chosen_slices])
 
     # Merge adjacent slices sharing the same native_resolution for cleaner spans/metadata
     spans: list[CoverageSpan] = []
@@ -159,11 +200,16 @@ def plan_resolution_coverage(
     for seg in ranked_segs:
         if can_resample(seg.native_resolution, target_timeframe):
             continue
+        step_s = native_step_seconds(seg.native_resolution)
         seg_start = seg.start_utc
-        seg_end_excl = seg.end_utc + timedelta(seconds=native_step_seconds(seg.native_resolution))
+        seg_end_excl = seg.end_utc + timedelta(seconds=step_s)
+        if as_of_utc is not None:
+            seg_end_excl = min(seg_end_excl, as_of_utc)
+        if seg_end_excl <= seg_start:
+            continue
         uncovered = _clip_interval_against_covered(seg_start, seg_end_excl, covered_eligible)
         for u_start, u_end in uncovered:
-            if (u_end - u_start).total_seconds() >= native_step_seconds(seg.native_resolution):
+            if (u_end - u_start).total_seconds() >= step_s:
                 coarser_only.append((u_start, u_end, seg.native_resolution))
 
     unavailable: list[UnavailableRange] = []
@@ -235,9 +281,11 @@ def plan_resolution_coverage(
 def summarize_timeframe_coverage(
     segments: list[ResolutionCoverageSegment],
     target_timeframe: Timeframe,
+    *,
+    as_of_utc: datetime | None = None,
 ) -> TimeframeCoverageSummary:
     """Summarize availability status (`available`/`partial`/`unavailable`) for timeframe."""
-    plan = plan_resolution_coverage(segments, target_timeframe)
+    plan = plan_resolution_coverage(segments, target_timeframe, as_of_utc=as_of_utc)
     if not plan.slices:
         return TimeframeCoverageSummary(
             timeframe=target_timeframe,
@@ -256,7 +304,9 @@ def summarize_timeframe_coverage(
             seen.add(slc.native_resolution)
             finest_used.append(slc.native_resolution)
 
-    status = "partial" if plan.unavailable_ranges else "available"
+    status: Literal["available", "partial", "unavailable"] = (
+        "partial" if plan.unavailable_ranges else "available"
+    )
     return TimeframeCoverageSummary(
         timeframe=target_timeframe,
         status=status,
