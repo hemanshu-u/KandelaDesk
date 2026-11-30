@@ -1,0 +1,334 @@
+{
+  "source_dir": "C:\\Users\\hp\\Desktop\\XauUsd bot\\data",
+  "total_files": 82,
+  "files": {
+    "BTCUSDT_15m_180d.csv": {
+      "sha256": "11bde4bc1622f52ca9cd5d94700097d9cf9af2f800e8c89c5064997a4bf0d5a1",
+      "size_bytes": 1233316
+    },
+    "BTCUSDT_1h_1460d.csv": {
+      "sha256": "104dbb2bcbb1fa3dc5c01396fd6bf9a2ba750bf3aa9fe4f5bd50e850d0ea4eb6",
+      "size_bytes": 2556606
+    },
+    "BTCUSDT_1h_365d.csv": {
+      "sha256": "d9440f32bdba5e05af92b6ce0981664c0fe77146c21b071b4d5213bd81fe6be5",
+      "size_bytes": 631518
+    },
+    "BTCUSDT_4h_1460d.csv": {
+      "sha256": "6bb5aa852d7ed596f702c11cbfe327ac2b15c0d6ee589ff03a66dc6837c96caa",
+      "size_bytes": 644407
+    },
+    "BTCUSDT_4h_730d.csv": {
+      "sha256": "e8d4cdb2a80becc70224637f865236e4f3ceba58afb817c5d10dd68eafa62dce",
+      "size_bytes": 324336
+    },
+    "ETHUSDT_15m_180d.csv": {
+      "sha256": "719a628dc0e495d94d624270185bd8dba1ee5b06bd00177e9ac90f5b58722459",
+      "size_bytes": 1177986
+    },
+    "ETHUSDT_1h_1460d.csv": {
+      "sha256": "7299fa4414a27ad470a28ac6b1bb52d8cfc727f1990f011c84899f6cb0014216",
+      "size_bytes": 2408427
+    },
+    "ETHUSDT_1h_365d.csv": {
+      "sha256": "7e308c100a3470a36f467c248f3a3920bd791bfb924337f255fcaf40593aaaa2",
+      "size_bytes": 602416
+    },
+    "ETHUSDT_4h_1460d.csv": {
+      "sha256": "6c30f4367be82837283c75db7168e895bf5756992d0f32849aac503a948828f0",
+      "size_bytes": 606973
+    },
+    "ETHUSDT_4h_730d.csv": {
+      "sha256": "611ad3f2c2802102c998fd3949d78b09d00ca3c813d9ea28428b78e9c164d5a2",
+      "size_bytes": 303939
+    },
+    "exness_XAUUSD_H1.csv": {
+      "sha256": "58b07163503a6a17fb82b7ae8dd2afa137699d0fb2e88a7c03b2b599ceb223f0",
+      "size_bytes": 4373381
+    },
+    "exness_XAUUSD_H4.csv": {
+      "sha256": "1d82780c6e23a0483df333e5fd35eff5f30b71c3d1fac8c8dca14bd910dfc39f",
+      "size_bytes": 1190781
+    },
+    "exness_XAUUSD_M15.csv": {
+      "sha256": "f23fe88a79672f23213d96d9969a95151cd59f39b0618ad3aab0de0095bf15ec",
+      "size_bytes": 11666433
+    },
+    "exness_XAUUSD_M5_180d.csv": {
+      "sha256": "215710ded0ffd8b69d13780bcc606300801fd58af48e35f918962bac7653c520",
+      "size_bytes": 4140663
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12016\\DAT_ASCII_XAUUSD_M1_2016.csv": {
+      "sha256": "1934015f50b6d4fefdef5734bc06efcdefcaf67f138f7dd391a6febb6b166524",
+      "size_bytes": 23325390
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12016\\DAT_ASCII_XAUUSD_M1_2016.txt": {
+      "sha256": "c0d8c48829c4949251bca1d4092a7baba7d71198778ac40399c49b6b385876d4",
+      "size_bytes": 57875
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12017\\DAT_ASCII_XAUUSD_M1_2017.csv": {
+      "sha256": "b97c6ecb8dbc0fa11f8f32082498573b36f0a0276e51c843b5609b16fdeb0ad7",
+      "size_bytes": 23255760
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12017\\DAT_ASCII_XAUUSD_M1_2017.txt": {
+      "sha256": "7a2caa1117e115f32c96b2670aeb005901cb50aecc8f828a83ea2efe8960e36a",
+      "size_bytes": 32924
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12018\\DAT_ASCII_XAUUSD_M1_2018.csv": {
+      "sha256": "dc736f1df7fa3cf1f4e61b415e116efa651cdf16afb7b01eed1f9070979e9095",
+      "size_bytes": 23349348
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12018\\DAT_ASCII_XAUUSD_M1_2018.txt": {
+      "sha256": "469332ea93b4dfd6ee32e5df34cc42ed9167032881d0c653817a76981194104c",
+      "size_bytes": 44819
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12019\\DAT_ASCII_XAUUSD_M1_2019.csv": {
+      "sha256": "3e36b6d016333fda2282f6937c33d6ef999402e19c80415b61d794168c3cc843",
+      "size_bytes": 23277408
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12019\\DAT_ASCII_XAUUSD_M1_2019.txt": {
+      "sha256": "324c1e791d0b92761fcde3c6ea11423570a1701e1df18798a4b3d6b43158e942",
+      "size_bytes": 102274
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12020\\DAT_ASCII_XAUUSD_M1_2020.csv": {
+      "sha256": "f1fbe3572f49246291d53fbac8825f9004b1a387f192edafeb7aef336eefbeec",
+      "size_bytes": 23387166
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12020\\DAT_ASCII_XAUUSD_M1_2020.txt": {
+      "sha256": "ccc78b8aed098890514106f3ab179d40ad6cb0f0f58eca2181a3ab50ad565344",
+      "size_bytes": 22017
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12021\\DAT_ASCII_XAUUSD_M1_2021.csv": {
+      "sha256": "d819ff95bf3615c32124cbe141edef5cfeaa71c58a4066b32cfe84938808972f",
+      "size_bytes": 23327436
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12021\\DAT_ASCII_XAUUSD_M1_2021.txt": {
+      "sha256": "e00d93b358c6a9ba97adef70b27cf0b61000864737c90f04c0bbf5f530d6babf",
+      "size_bytes": 16960
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12022\\DAT_ASCII_XAUUSD_M1_2022.csv": {
+      "sha256": "bf411f17611f5c8fa59b8a62baca8e63c095902c5720567346e7b4ae134c3390",
+      "size_bytes": 23405448
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12022\\DAT_ASCII_XAUUSD_M1_2022.txt": {
+      "sha256": "5fefe0c5e8e675e87d5d6f9266b5800448e2ba6c915d5d2364d5ae5f450d96b0",
+      "size_bytes": 18522
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12023\\DAT_ASCII_XAUUSD_M1_2023.csv": {
+      "sha256": "74c909dc3140b2de4eccfbc57d1db9bbe9aa729afacfa4ce6446949c1f45224c",
+      "size_bytes": 20381592
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12023\\DAT_ASCII_XAUUSD_M1_2023.txt": {
+      "sha256": "534685f76ef9ac5ec5b6a82d52f534885f8d0f8a04191f3c193cbf8c65c60482",
+      "size_bytes": 65733
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12024\\DAT_ASCII_XAUUSD_M1_2024.csv": {
+      "sha256": "03dec44d8965c88eeba54e8ef5d13e31f28deca6f01fa727f9db55641bee5480",
+      "size_bytes": 23473032
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12024\\DAT_ASCII_XAUUSD_M1_2024.txt": {
+      "sha256": "73643098f3b941eebfe12372e80d6e69f17efa8a0ca302d78b827f409782253e",
+      "size_bytes": 19363
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12025\\DAT_ASCII_XAUUSD_M1_2025.csv": {
+      "sha256": "1b302280d4f95f9c8ecdbb293e5659ca8a86eed314a7a061635f9f73fe96c2bc",
+      "size_bytes": 23364726
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12025\\DAT_ASCII_XAUUSD_M1_2025.txt": {
+      "sha256": "37e989d8594ca9a06c64fae57d7b48aaa1c3844e96f6f9b51423d427b974a52e",
+      "size_bytes": 15531
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202601\\DAT_ASCII_XAUUSD_M1_202601.csv": {
+      "sha256": "4c162eec9d95fe1b1c99522e08fe320975379aee5b2a7a7cde131b6bf17f50a8",
+      "size_bytes": 1902582
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202601\\DAT_ASCII_XAUUSD_M1_202601.txt": {
+      "sha256": "b9f413ab398dcf7b30bbd0874d5633e3175e069110652ac7f9357b5112d89b61",
+      "size_bytes": 1157
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202602\\DAT_ASCII_XAUUSD_M1_202602.csv": {
+      "sha256": "8bc7ee80145393818809bbfb003ed62cf65305d85dc833f0317272e82ca00f52",
+      "size_bytes": 1810314
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202602\\DAT_ASCII_XAUUSD_M1_202602.txt": {
+      "sha256": "8fc2f3e5f989f73fb71e5d1552448a8dbb95b3ff90527aa582a28d895cb956ca",
+      "size_bytes": 1640
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202603\\DAT_ASCII_XAUUSD_M1_202603.csv": {
+      "sha256": "4bfc42a1d8c91933f51658123ec1feb06f345461f6ae1872b7db73492f40b3e1",
+      "size_bytes": 2019270
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202603\\DAT_ASCII_XAUUSD_M1_202603.txt": {
+      "sha256": "ad4ecdca60e990f1234b40fdab679e17a064f3faa20451a8ff58b14132f9724a",
+      "size_bytes": 1528
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202604\\DAT_ASCII_XAUUSD_M1_202604.csv": {
+      "sha256": "d11647ce8fd1b080d917ca2d76e61a8d86d5fc26aee9267435de1d3e7d524e02",
+      "size_bytes": 1912416
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202604\\DAT_ASCII_XAUUSD_M1_202604.txt": {
+      "sha256": "4da0903ebe1140178407c988ca9b1484858cfc8a206e75ebdc4f5c81eceb2ca2",
+      "size_bytes": 1281
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202605\\DAT_ASCII_XAUUSD_M1_202605.csv": {
+      "sha256": "b3420ff39f5a6e7f35efa5aa4ae20b3b5b4eb364bf33656ae27709cb3f2f478e",
+      "size_bytes": 1902252
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202605\\DAT_ASCII_XAUUSD_M1_202605.txt": {
+      "sha256": "fcc0b5f0d330f5af46781a96d2eb561064f9c2add69984905e2c557487449d5c",
+      "size_bytes": 1278
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202606\\DAT_ASCII_XAUUSD_M1_202606.csv": {
+      "sha256": "dc6c524ef6175c0686f6c4972e4029cda00b7b672a12228f482ff728d252288e",
+      "size_bytes": 1989504
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202606\\DAT_ASCII_XAUUSD_M1_202606.txt": {
+      "sha256": "91cd42008ad2afd29af2a88926c49ce4b80d673a5d343ff8a130766167b372fc",
+      "size_bytes": 1282
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202607\\DAT_ASCII_XAUUSD_M1_202607.csv": {
+      "sha256": "7e3767433c84de5a3d919909f342527654d64bef2fc02d4d92eb51f1ddc761d9",
+      "size_bytes": 2073324
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202607\\DAT_ASCII_XAUUSD_M1_202607.txt": {
+      "sha256": "420a8642eab83986240c059760c8b2a80c09151442b1551c8e75b9bc02ae42f4",
+      "size_bytes": 1282
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202608\\DAT_ASCII_XAUUSD_M1_202608.csv": {
+      "sha256": "fe8fde1f6430fe41cdfd98f8b1564d5733bc02a785ecc7c9bdf3d0933852d566",
+      "size_bytes": 1942842
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202608\\DAT_ASCII_XAUUSD_M1_202608.txt": {
+      "sha256": "b4ca78b3a5a67d44fc8c73db768278e66bb782b9a82abf1cf47e6f91ee16b8ae",
+      "size_bytes": 1280
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202609\\DAT_ASCII_XAUUSD_M1_202609.csv": {
+      "sha256": "bf1c0fa75cc9e6c2cc79cc2a15a715707b5487861eaa13293f47ae650ab3061f",
+      "size_bytes": 2018412
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202609\\DAT_ASCII_XAUUSD_M1_202609.txt": {
+      "sha256": "1642ad84861fc72e7e658d7c440a2e0bb714294ed77c83ea6dcc9fac2af86dec",
+      "size_bytes": 1340
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202610\\DAT_ASCII_XAUUSD_M1_202610.csv": {
+      "sha256": "e17146e6fc5c01862f9fa2ab5d36f2fa9bb4d9985c7804c159e71e1ae56e51a3",
+      "size_bytes": 2008248
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202610\\DAT_ASCII_XAUUSD_M1_202610.txt": {
+      "sha256": "83bb51ed87afd366339a95f277c233d8b3fe3a8d31072abce8c355189876c40f",
+      "size_bytes": 1281
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202611\\DAT_ASCII_XAUUSD_M1_202611.csv": {
+      "sha256": "5086573ffdaee37ee68390c9636a648a7beacbc9dcd09a096977f046cefbec16",
+      "size_bytes": 965646
+    },
+    "HISTDATA_COM_ASCII_XAUUSD_M12026\\HISTDATA_COM_ASCII_XAUUSD_M1202611\\DAT_ASCII_XAUUSD_M1_202611.txt": {
+      "sha256": "ec6a8d57c69c15c527a334c62807ff7d910bf1d9674536f083bd86ba0cf687f5",
+      "size_bytes": 661
+    },
+    "mt5_exness_XAUUSD_H1.csv": {
+      "sha256": "fffe94cbeb3a2c66c7e89ba41a769943d09464f8d56b398480d6dc3ed8f15a80",
+      "size_bytes": 2470649
+    },
+    "mt5_exness_XAUUSD_H4.csv": {
+      "sha256": "07e2dfc8a6df25f0a2a19f5685aacc5fb964be85f9c1ab49312ef3f9bab7aba4",
+      "size_bytes": 742502
+    },
+    "mt5_exness_XAUUSD_M15.csv": {
+      "sha256": "28c2b9d7b4ed5ee0f2d52f57b1912b50f1e6fc9aac37d143e6754fb61e3ef7c8",
+      "size_bytes": 9105227
+    },
+    "PAXGUSDT_15m_180d.csv": {
+      "sha256": "f55a5f496f1d278b793a30f13bec2aac65a35a15b4e9a079ce767cf70c0e3b9d",
+      "size_bytes": 1142236
+    },
+    "PAXGUSDT_15m_2300d.csv": {
+      "sha256": "e7e52a6ab83b36f76310fd6a1c219cf12356055a2eff8b5882d506e9d9730094",
+      "size_bytes": 14039487
+    },
+    "PAXGUSDT_1d_2300d.csv": {
+      "sha256": "de12d7c9c7f9b94d44f1ad9e830a95c283d3f3263e70d5219701a90535c2a57a",
+      "size_bytes": 151230
+    },
+    "PAXGUSDT_1h_1460d.csv": {
+      "sha256": "8fa9eeb659f7d7c816599663730bbc7fb7b62823c1fe71c19276e939f7bf6612",
+      "size_bytes": 2256153
+    },
+    "PAXGUSDT_1h_2300d.csv": {
+      "sha256": "1aa86d4db5a9e962fac98dcba3d18a55e9f29d7cb9b19ad2d486d78a4e39c3f1",
+      "size_bytes": 3545144
+    },
+    "PAXGUSDT_1h_365d.csv": {
+      "sha256": "eebb57ad6b8c66408c9929a3a330b93e31b06297e1d43391cf065edc7aa58b97",
+      "size_bytes": 585761
+    },
+    "PAXGUSDT_4h_1460d.csv": {
+      "sha256": "843808e5bce72963906ebe9fcf09199891506c50e44f5335b89cf7b4e9066334",
+      "size_bytes": 569882
+    },
+    "PAXGUSDT_4h_2300d.csv": {
+      "sha256": "7a68fe099e4652b5dcbf2b2d88220c1f70d49e7ca19de8245f9c1252fca3db92",
+      "size_bytes": 895581
+    },
+    "PAXGUSDT_4h_730d.csv": {
+      "sha256": "8c00b2152526ace9fb766d19dfe793924f3433788e7e7f35628dd7e488ae300d",
+      "size_bytes": 291865
+    },
+    "PAXGUSDT_5m_180d.csv": {
+      "sha256": "fc9856a291fb6da596ead06fae4cbd5d7deb17af710938c2e6f7019a36a3e58a",
+      "size_bytes": 3404819
+    },
+    "PAXGUSDT_5m_365d.csv": {
+      "sha256": "578f617a58dc0ae7980b0ece05f4b43a6b40b7adc3b614f3972c9b732b8272ec",
+      "size_bytes": 6911439
+    },
+    "SOLUSDT_4h_1460d.csv": {
+      "sha256": "34174640ec941fa2c8ec7d42528729c667368f9fab8170f53ab166d660a3a4d7",
+      "size_bytes": 555548
+    },
+    "yf_AUDUSD_X_1h_730d.csv": {
+      "sha256": "31593d9ef071d5065dd5e4e83e16324bae575b97171bda2243a85cd62de14a62",
+      "size_bytes": 1848929
+    },
+    "yf_EURJPY_X_1h_730d.csv": {
+      "sha256": "2744ec671a6b08231c2919587705207496057873067e0ca798a59f2181b35d6f",
+      "size_bytes": 1815551
+    },
+    "yf_EURUSD_X_1h_730d.csv": {
+      "sha256": "89d5b0ed45ec3c90dfaa3487e9dd33e81482ea7221198bb5d24ed0546f536460",
+      "size_bytes": 1833216
+    },
+    "yf_GBPJPY_X_1h_730d.csv": {
+      "sha256": "6fd22e8a9353edf55198cf00bf3ba1ff58557d3ba77d643b03b99b4b9cb4e229",
+      "size_bytes": 1816140
+    },
+    "yf_GBPUSD_X_1h_730d.csv": {
+      "sha256": "acd25de49a17325fcf43f8e13434d243780145ab3d88bff9e2607e65c840b61d",
+      "size_bytes": 1832914
+    },
+    "yf_GC_F_1d_max.csv": {
+      "sha256": "1e80081f4eb74c782cb22f4ba01b876729b8f70736ff40fd2836265b37c1f506",
+      "size_bytes": 616980
+    },
+    "yf_GC_F_1h_730d.csv": {
+      "sha256": "845bb17efb6b9464e139fd83245d8afbaa73c01909d7f73a4117eddd07bfd4dd",
+      "size_bytes": 1292106
+    },
+    "yf_GLD_1d_max.csv": {
+      "sha256": "2c8d3c62edfbf1c9be5d31ec4f500e153330747786d6775d94b18d14be62eaad",
+      "size_bytes": 604450
+    },
+    "yf_SI_F_1h_730d.csv": {
+      "sha256": "ebddaa8f53d141d60f5e3cfed594035dbb817276f18f28c57d3c47db12d0e3b7",
+      "size_bytes": 1446015
+    },
+    "yf_USDCAD_X_1h_730d.csv": {
+      "sha256": "2a588f22903aecb6c09c976aaf69059bf0374d0ebe0679d9c50175f647eee1c8",
+      "size_bytes": 1840879
+    },
+    "yf_USDJPY_X_1h_730d.csv": {
+      "sha256": "df1b834a97674853380c2cc0eddae1d5bd00b29cc5ff2b91b9bef74108679669",
+      "size_bytes": 1803459
+    }
+  }
+}

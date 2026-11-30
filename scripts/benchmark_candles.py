@@ -7,26 +7,26 @@ import asyncio
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.candles import CandleCache, CandleService
-from app.core.paths import resolve_paths
-from app.core.timeframes import Timeframe
-from app.db.connection import SQLiteConnectionManager
-from app.db.repositories import DataCatalogRepository, SettingsRepository
-from app.instruments.registry import SqliteInstrumentRegistry
-from app.market.duckdb_store import DuckDBMarketStore
-from app.providers.file_provider import FileProvider
+from app.candles import CandleCache, CandleService  # noqa: E402
+from app.core.paths import resolve_paths  # noqa: E402
+from app.core.timeframes import Timeframe  # noqa: E402
+from app.db.connection import SQLiteConnectionManager  # noqa: E402
+from app.db.repositories import DataCatalogRepository, SettingsRepository  # noqa: E402
+from app.instruments.registry import SqliteInstrumentRegistry  # noqa: E402
+from app.market.duckdb_store import DuckDBMarketStore  # noqa: E402
+from app.providers.file_provider import FileProvider  # noqa: E402
 
 BENCHMARK_TIMEFRAMES: list[tuple[Timeframe, datetime | None]] = [
-    (Timeframe.M1, datetime(2020, 12, 31, 23, 59, tzinfo=UTC)),
-    (Timeframe.M5, datetime(2020, 12, 31, 23, 59, tzinfo=UTC)),
-    (Timeframe.M15, datetime(2020, 12, 31, 23, 59, tzinfo=UTC)),
+    (Timeframe.M1, None),
+    (Timeframe.M5, None),
+    (Timeframe.M15, None),
     (Timeframe.H1, None),
     (Timeframe.H4, None),
     (Timeframe.D1, None),
@@ -35,7 +35,9 @@ BENCHMARK_TIMEFRAMES: list[tuple[Timeframe, datetime | None]] = [
 ]
 
 
-async def run_benchmark(*, symbol: str, limit: int, data_dir: Path | None) -> list[dict[str, object]]:
+async def run_benchmark(
+    *, symbol: str, limit: int, data_dir: Path | None
+) -> list[dict[str, object]]:
     paths = resolve_paths(data_dir_override=data_dir)
     if not paths.sqlite_path.exists():
         raise SystemExit(f"SQLite DB not found at {paths.sqlite_path}")

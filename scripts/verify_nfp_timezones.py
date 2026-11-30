@@ -31,9 +31,16 @@ def _json_default(obj: Any) -> Any:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Verify 2016-2020 1m data against US Non-Farm Payrolls timestamps."
+        description="Verify 1m data against US Non-Farm Payrolls timestamps."
     )
     parser.add_argument("--symbol", default="XAUUSD", help="Target instrument symbol.")
+    parser.add_argument("--start-year", type=int, default=2016, help="First year to verify.")
+    parser.add_argument("--end-year", type=int, default=2026, help="Last year to verify.")
+    parser.add_argument(
+        "--max-date",
+        default="2026-11-13",
+        help="Optional ISO YYYY-MM-DD upper bound (default: 2026-11-13).",
+    )
     parser.add_argument(
         "--data-dir",
         type=Path,
@@ -47,15 +54,22 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    max_d = date.fromisoformat(args.max_date) if args.max_date else None
     settings = Settings(data_dir=args.data_dir) if args.data_dir else Settings()
     paths = settings.resolve_paths()
     paths.ensure_exists()
 
     store = DuckDBMarketStore(paths.market_dir)
-    report = verify_nfp_releases(store, symbol=args.symbol)
+    report = verify_nfp_releases(
+        store,
+        symbol=args.symbol,
+        start_year=args.start_year,
+        end_year=args.end_year,
+        max_date=max_d,
+    )
     print(format_nfp_report_table(report))
 
-    out_path = paths.logs_dir / "nfp_verification_2016_2020.json"
+    out_path = paths.logs_dir / f"nfp_verification_{args.start_year}_{args.end_year}.json"
     out_path.write_text(
         json.dumps(asdict(report), indent=2, default=_json_default),
         encoding="utf-8",

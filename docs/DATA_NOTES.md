@@ -197,3 +197,66 @@ Measured with `scripts/benchmark_candles.py` (`limit=5000` bars per timeframe, d
 | `1M` | 131 | 1,078.5 | 53.0 | 6.3 |
 
 All timeframes satisfy `< 1.5 s` cold and `< 300 ms` warm targets while faithfully enforcing mixed-resolution range honesty (`1m` ends after `2020-12-31`, `2021–2024-04` finest `1H`, `2024-04–2026-08` finest `15m`, `2026-08+` finest `5m`).
+
+
+---
+
+## 9. Phase 1.2 Backfill: True 1m XAUUSD Data (2021 to Nov 2026)
+
+In Phase 1.2, 32 newly placed files (16 HistData `1m` CSVs plus 16 companion HistData `.txt` metadata logs) were discovered in `C:\Users\hp\Desktop\XauUsd bot\data` relative to the 50-file Phase 1 baseline and hashed into [source_hashes_baseline.json](file:///c:/Users/hp/Desktop/TradingAstra/docs/source_hashes_baseline.json) (**82/82 files verified unchanged before and after import**, `mismatches=0`). All 16 CSVs were imported read-only via [run_initial_import.py](file:///c:/Users/hp/Desktop/TradingAstra/scripts/run_initial_import.py) at `priority = 190` (`America/New_York`, bar `open` convention), bumping `XAUUSD` `data_version` to `2` without re-importing any of the 13 already-loaded Phase 1/1.1 sources.
+
+### 9.1 Discovered New Files & Import Summary
+
+All 16 CSVs use HistData headerless `;`-delimited 6-column format (`YYYYMMDD HHMMSS;O;H;L;C;V`), empirically `60s` (`1m`) bar spacing, `open`-time convention, no `bid`/`ask`/`spread` columns (`spread = NULL`), and `0` in the volume field on `100%` of rows (`non_zero_vols = 0`, `has_volume = 0`, tick volume/unpopulated). Each `.csv` has a paired HistData gap-log `.txt` file (`16,960 B` for 2021 down to `661 B` for 2026-11; not imported).
+
+| Source File | CSV Size (B) | TXT Size (B) | Raw Rows | Active 1m Rows | Quarantined | Quality Score | UTC Range (`open` time) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `DAT_ASCII_XAUUSD_M1_2021.csv` | 23,327,436 | 16,960 | 353,446 | 353,386 | 59 (+1 dup) | 77.01 | `2021-01-03T23:00Z .. 2021-12-31T21:58Z` |
+| `DAT_ASCII_XAUUSD_M1_2022.csv` | 23,405,448 | 18,522 | 354,628 | 354,568 | 59 (+1 dup) | 78.56 | `2022-01-02T23:00Z .. 2022-12-30T21:57Z` |
+| `DAT_ASCII_XAUUSD_M1_2023.csv` | 20,381,592 | 65,733 | 308,812 | 308,752 | 59 (+1 dup) | 69.72 | `2023-01-02T23:00Z .. 2023-12-29T21:57Z` |
+| `DAT_ASCII_XAUUSD_M1_2024.csv` | 23,473,032 | 19,363 | 355,652 | 355,592 | 59 (+1 dup) | 79.48 | `2024-01-01T23:00Z .. 2024-12-31T21:57Z` |
+| `DAT_ASCII_XAUUSD_M1_2025.csv` | 23,364,726 | 15,531 | 354,011 | 353,951 | 59 (+1 dup) | 79.45 | `2025-01-01T23:00Z .. 2025-12-31T21:57Z` |
+| `DAT_ASCII_XAUUSD_M1_202601.csv` | 1,902,582 | 1,157 | 28,827 | 28,827 | 0 | 85.72 | `2026-01-01T23:00Z .. 2026-01-30T21:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202602.csv` | 1,810,314 | 1,640 | 27,429 | 27,429 | 0 | 85.61 | `2026-02-01T23:06Z .. 2026-02-27T21:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202603.csv` | 2,019,270 | 1,528 | 30,595 | 30,595 | 0 | 87.50 | `2026-03-01T23:00Z .. 2026-04-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202604.csv` | 1,912,416 | 1,281 | 28,976 | 28,976 | 0 | 57.50 | `2026-04-01T04:00Z .. 2026-05-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202605.csv` | 1,902,252 | 1,278 | 28,822 | 28,822 | 0 | 85.72 | `2026-05-01T04:00Z .. 2026-06-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202606.csv` | 1,989,504 | 1,282 | 30,144 | 30,118 | 26 | 82.98 | `2026-06-01T04:00Z .. 2026-07-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202607.csv` | 2,073,324 | 1,282 | 31,414 | 31,138 | 276 | 55.25 | `2026-07-01T04:00Z .. 2026-07-31T20:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202608.csv` | 1,942,842 | 1,280 | 29,437 | 29,339 | 98 | 74.35 | `2026-08-02T22:00Z .. 2026-09-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202609.csv` | 2,018,412 | 1,340 | 30,582 | 30,208 | 371 (+3 dup) | 49.84 | `2026-09-01T04:00Z .. 2026-10-01T03:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202610.csv` | 2,008,248 | 1,281 | 30,428 | 29,998 | 427 (+3 dup) | 53.00 | `2026-10-01T04:00Z .. 2026-10-30T19:58Z` |
+| `DAT_ASCII_XAUUSD_M1_202611.csv` | 965,646 | 661 | 14,631 | 13,799 | 831 (+1 dup) | 53.00 | `2026-11-01T23:00Z .. 2026-11-13T21:58Z` |
+| **Total (Phase 1.2)** | — | — | **2,037,834** | **2,035,498** | **2,324** (+12 dup) | — | **`2021-01-03T23:00Z .. 2026-11-13T21:58Z`** |
+
+### 9.2 Timezone, DST, Rewind Anomalies & Seams
+
+- **Monthly Timezone Verification (`2021-01`..`2026-11` vs Exness UTC `M15`/`H1`/`H4`/`M5`):** `America/New_York` (`open` convention) won every year (`corr = 0.968–0.994`; `0.987–0.998` outside DST transition weeks), shifting between `UTC-05:00` (Nov–Mar) and `UTC-04:00` (Apr–Oct). Just as in `2016–2020` (`ADR-012`), HistData's EST/EDT clocks switched on European DST dates (last Sunday of March and last Sunday of October), creating the `19:00..19:58` repeat (`59` `out_of_order` + `1` `duplicate_exact`) on `2021-10-31`, `2022-10-30`, `2023-10-29`, `2024-10-27`, and `2025-10-26`.
+- **2026 Rewinds:** Monthly exports `202606`–`202611` contain repeated short 2-minute timestamp rewinds (`13`, `138`, `49`, `187`, `215`, `416` `out_of_order` steps paired with `13`, `138`, `49`, `184`, `212`, `415` `duplicate_conflict` rows + `7` `duplicate_exact`). All `2,029` invalid rewind rows in 2026 were quarantined in SQLite without aborting import.
+- **`2020 -> 2021` Seam:** `DAT_ASCII_XAUUSD_M1_2020.csv` ends `2020-12-31T21:58:00Z` (`close = 1897.92`) and `DAT_ASCII_XAUUSD_M1_2021.csv` starts `2021-01-03T23:00:00Z` (`open = 1905.00`): direct `1m -> 1m` gap `262,920s` (`73.03h`), price delta `+$7.08`. The intervening holiday hour and all overlapping coarse sources (`exness_XAUUSD_H1`/`H4`, `mt5_exness_XAUUSD_M15`/`H1`/`H4`, `exness_XAUUSD_M5_180d`) were reconciled automatically (`30` `source_seams` total, zero price discontinuity across `1H`/`15m`/`5m` comparisons).
+
+### 9.3 Updated XAUUSD Coverage & Resolution Distribution
+
+- **Total XAUUSD Parquet rows:** `4,066,152` stored (`4,018,355` active + `47,797` inactive overlapped coarse rows).
+- **Active `1m` coverage:** **`3,801,970` active `1m` bars** (`inactive = 0`) spanning `2016-01-03T23:01:00Z .. 2026-11-13T21:58:00Z` across all 11 years (`2016: 353,415`, `2017: 352,360`, `2018: 353,778`, `2019: 352,628`, `2020: 354,291`, `2021: 353,386`, `2022: 354,568`, `2023: 308,752`, `2024: 355,592`, `2025: 353,951`, `2026: 309,249`).
+- **Remaining non-1m coverage (`16` short gaps between 1m files):** `5` holiday/year-turn breaks (`1D` for 2016–2020 New Year breaks, `1H` for 2020->2021 New Year break), `10` brief rollover/month boundaries (`15m` for 2021–2026-06, `5m` for 2026-07..2026-11), plus `2026-11-13T21:59Z .. 2026-11-27T19:45Z` served natively at `5m` by `exness_XAUUSD_M5_180d.csv`.
+
+### 9.4 NFP Timezone Proof (2021–2026 & Full 2016–2026)
+
+Updated [nfp_verifier.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/ingestion/nfp_verifier.py) with official 2021–2026 BLS release exceptions (including `2025-10` shutdown cancellation, `2025-11-20`, `2026-02-11`, and `2026-07-02`):
+
+- **`2021–2026` (through `2026-11-13`):** **`54/70` (`77.14%`)** — `2021: 10/12`, `2022: 7/12`, `2023: 7/12`, `2024: 11/12`, `2025: 10/11`, `2026: 9/11`. Every failure is explained by either the 4 Good Friday / missing market windows (`2021-04-02`, `2023-03-10`, `2023-04-07`, `2026-04-03`), the 4 known European-DST November lag Fridays (`2021-11-05`, `2022-11-04`, `2023-11-03`, `2024-11-01` peaking at `11:30 UTC`), or 8 normal `±1..69m` gold microstructure peaks.
+- **`2016–2026` full span:** **`105/130` (`80.77%`)**.
+
+### 9.5 Phase 1.2 Candle Benchmarks (5,000 Bars over Full 3.80M 1m Dataset)
+
+| Timeframe | Bars Returned | Cold (ms) | Warm (ms) | Cache Size (KB) | Notes |
+|---|---:|---:|---:|---:|---|
+| `1m` | 5,000 | 147.6 | 119.2 | 0.0 | Direct partition-pruned 1m Parquet scan |
+| `5m` | 5,000 | 1,723.4 | 42.0 | 15,363.5 | Sorted SNAPPY (`25k` RGs); 2.2x larger full-history `3.80M -> 764k` build (`NY 17:00` build `1,470.2 ms`) |
+| `15m` | 5,000 | 1,021.3 | 35.0 | 5,405.9 | Direct constant-phase `BIGINT` grouping + PyArrow RG pruning |
+| `1H` | 5,000 | 887.7 | 23.5 | 1,518.4 | Direct constant-phase (`phase=1800` for `IST 00:00`) + PyArrow RG pruning |
+| `4H` | 5,000 | 956.3 | 23.5 | 405.6 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
+| `1D` | 3,384 | 1,010.9 | 26.2 | 84.2 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
+| `1W` | 569 | 996.9 | 23.0 | 16.6 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
+| `1M` | 131 | 1,046.7 | 25.0 | 5.7 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |

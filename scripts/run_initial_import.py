@@ -1,10 +1,12 @@
-"""Repeatable Phase 1 initial data import profile for Trading Astra.
+"""Repeatable initial data import profile for Trading Astra (Phases 1, 1.1, and 1.2).
 
 Reads strictly in read-only mode from `C:\\Users\\hp\\Desktop\\XauUsd bot\\data`
 (verified by SHA-256 hashes before and after execution) and imports:
-  - XAUUSD: HistData 2016-2020 (native 1m, verified timezone)
-            + Exness M5 (native 5m)
-            + MT5 Exness M15/H1/H4 (mixed 1D + intraday split without fake 1m)
+  - XAUUSD: HistData 2016-2020 (priority 200, native 1m, verified America/New_York)
+            + HistData 2021-2026-11 (priority 190, native 1m, verified America/New_York)
+            + Exness M5 180d (priority 150, native 5m, active after 2026-11-13)
+            + MT5 Exness M15/H1/H4 (priority 120/110/100, mixed 1D + intraday split)
+            + Exness H1/H4 (priority 95/90, UTC bid/ask gap fill)
   - EURUSD: Yahoo Finance 1h (native 1H only)
   - BTCUSD: Binance BTCUSDT 15m (resolved via broker alias BTCUSDT -> BTCUSD)
 """
@@ -41,15 +43,20 @@ from app.market.duckdb_store import DuckDBMarketStore  # noqa: E402
 from app.providers.file_provider import FileProvider  # noqa: E402
 
 DEFAULT_SOURCE_DIR = Path(r"C:\Users\hp\Desktop\XauUsd bot\data")
+DEFAULT_BASELINE_PATH = REPO_ROOT / "docs" / "source_hashes_baseline.json"
 
 
-def compute_source_hashes(source_dir: Path) -> dict[str, str]:
-    """Return `{relative_path: sha256}` for every file under `source_dir`."""
-    return {
-        str(p.relative_to(source_dir)): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted(source_dir.rglob("*"))
-        if p.is_file()
-    }
+def compute_source_hashes(source_dir: Path) -> dict[str, dict[str, Any]]:
+    """Return `{relative_path: {'sha256', 'size_bytes'}}` for every file under `source_dir`."""
+    out: dict[str, dict[str, Any]] = {}
+    for p in sorted(source_dir.rglob("*")):
+        if p.is_file():
+            data = p.read_bytes()
+            out[str(p.relative_to(source_dir))] = {
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size_bytes": len(data),
+            }
+    return out
 
 
 def main() -> int:
@@ -70,6 +77,11 @@ def main() -> int:
         "--histdata-tz",
         default=None,
         help="Optional override timezone for HistData files (default: use verifier result).",
+    )
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="Write updated source file SHA-256 manifest to docs/source_hashes_baseline.json.",
     )
     args = parser.parse_args()
 
@@ -141,6 +153,24 @@ def main() -> int:
         )
         profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 200))
 
+    for yr in range(2021, 2026):
+        csv_p = (
+            source_dir
+            / f"HISTDATA_COM_ASCII_XAUUSD_M1{yr}"
+            / f"DAT_ASCII_XAUUSD_M1_{yr}.csv"
+        )
+        profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 190))
+
+    for mo in range(1, 12):
+        ym = f"2026{mo:02d}"
+        csv_p = (
+            source_dir
+            / "HISTDATA_COM_ASCII_XAUUSD_M12026"
+            / f"HISTDATA_COM_ASCII_XAUUSD_M1{ym}"
+            / f"DAT_ASCII_XAUUSD_M1_{ym}.csv"
+        )
+        profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 190))
+
     profile_targets.extend(
         [
             (source_dir / "exness_XAUUSD_M5_180d.csv", "XAUUSD", "UTC", 150),
@@ -155,6 +185,7 @@ def main() -> int:
     )
 
     import_configs: list[ImportFileConfig] = []
+    skipped_already_imported: list[str] = []
     imported_paths_set: set[Path] = set()
     for path, raw_sym, tz_name, prio in profile_targets:
         if not path.is_file():
@@ -166,6 +197,9 @@ def main() -> int:
             print(f"ERROR: Could not resolve symbol/alias {raw_sym!r}", file=sys.stderr)
             return 1
         ins = inspect_data_file(path, registry=registry, catalog=catalog)
+        if ins.already_imported:
+            skipped_already_imported.append(path.name)
+            continue
         import_configs.append(
             ImportFileConfig(
                 file_path=str(path),
@@ -183,10 +217,16 @@ def main() -> int:
             )
         )
 
-    print(f"[4/5] Executing initial import job for {len(import_configs)} files...")
-    job_id = f"initial-{uuid.uuid4().hex[:10]}"
-    catalog.create_import_job(job_id, total_files=len(import_configs))
-    job_report = manager.run_import_job_sync(job_id, ImportJobRequest(files=import_configs))
+    print(
+        f"[4/5] Pending new profile files: {len(import_configs)} "
+        f"(already imported & preserved untouched: {len(skipped_already_imported)})"
+    )
+    if import_configs:
+        job_id = f"initial-{uuid.uuid4().hex[:10]}"
+        catalog.create_import_job(job_id, total_files=len(import_configs))
+        job_report = manager.run_import_job_sync(job_id, ImportJobRequest(files=import_configs))
+    else:
+        job_report = {"job_id": None, "files": [], "impacted_symbols": []}
 
     print("[5/5] Verifying source hashes unchanged & summarizing catalog coverage...")
     hashes_after = compute_source_hashes(source_dir)
@@ -194,6 +234,20 @@ def main() -> int:
         print("CRITICAL ERROR: Source directory hashes changed!", file=sys.stderr)
         return 2
     print(f"      READ-ONLY VERIFIED: All {len(hashes_after)} source file SHA-256 hashes match.")
+    if args.update_baseline:
+        DEFAULT_BASELINE_PATH.write_text(
+            json.dumps(
+                {
+                    "source_dir": str(source_dir),
+                    "total_files": len(hashes_after),
+                    "files": hashes_after,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"      Updated baseline hash manifest: {DEFAULT_BASELINE_PATH}")
 
     provider = FileProvider(store, catalog=catalog)
     imported_symbols = catalog.list_symbols_with_data()
@@ -213,6 +267,8 @@ def main() -> int:
             "applied_histdata_tz": chosen_hist_tz,
         },
         "job_report": job_report,
+        "skipped_already_imported_count": len(skipped_already_imported),
+        "skipped_already_imported": skipped_already_imported,
         "symbols": {},
         "skipped_files_count": len(skipped_files),
         "skipped_files": skipped_files,

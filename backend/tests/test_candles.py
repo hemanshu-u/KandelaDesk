@@ -17,6 +17,7 @@ from app.candles import (
     CandleCache,
     CandleService,
 )
+from app.candles.resampler import read_columnar_from_parquet_cache
 from app.core.anchors import DAILY_ANCHOR_PRESETS, DailyCandleAnchor
 from app.core.config import Settings
 from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc
@@ -691,3 +692,107 @@ def test_candle_service_works_unchanged_with_generic_data_provider(tmp_path: Pat
     assert rng.first_bar_utc == m15_bars[0].time_utc
     assert rng.last_bar_utc == m15_bars[-1].time_utc
     _ = Candle  # Verify public model re-export
+
+
+def test_constant_phase_ist_anchor_and_sorted_row_group_reader(tmp_path: Path) -> None:
+    store, catalog, settings_repo, _, _, service = _build_env(tmp_path)
+    bars = _generate_synthetic_1m_bars(
+        datetime(2024, 1, 2, 0, 0, tzinfo=UTC),
+        hours=24 * 8,
+        skip_weekends=True,
+    )
+    _seed_parquet_bars(
+        store=store,
+        catalog=catalog,
+        symbol="XAUUSD",
+        resolution=Timeframe.M1,
+        source_id="src-ist-test",
+        priority=200,
+        bars=bars,
+    )
+
+    ist_anchor = DAILY_ANCHOR_PRESETS["IST 00:00"]
+    settings_repo.set_daily_candle_anchor(ist_anchor)
+
+    for tf in ALL_CHART_TIMEFRAMES:
+        ref = _reference_resample(bars, target=tf, anchor=ist_anchor)
+        got = asyncio.run(service.get_candles(symbol="XAUUSD", timeframe=tf, limit=10_000))
+        assert got.time == [r["time"] for r in ref], f"Time mismatch on {tf.value} IST 00:00"
+        assert got.open == pytest.approx([r["open"] for r in ref])
+        assert got.high == pytest.approx([r["high"] for r in ref])
+        assert got.low == pytest.approx([r["low"] for r in ref])
+        assert got.close == pytest.approx([r["close"] for r in ref])
+        assert got.volume == pytest.approx([r["volume"] for r in ref])
+        assert got.spread == pytest.approx([r["spread"] for r in ref])
+
+    # Exercise PyArrow multi-row-group window/cursor slicing directly
+    start_dt = datetime(2024, 1, 1, 0, 0, tzinfo=UTC)
+    times = [start_dt + timedelta(minutes=i) for i in range(320)]
+    pq_path = tmp_path / "multi_rg.parquet"
+    tbl = pa.table(
+        {
+            "time_utc": pa.array(times, type=pa.timestamp("us", tz="UTC")),
+            "open": pa.array([float(i) for i in range(320)], type=pa.float64()),
+            "high": pa.array([float(i + 1) for i in range(320)], type=pa.float64()),
+            "low": pa.array([float(i - 1) for i in range(320)], type=pa.float64()),
+            "close": pa.array([float(i + 0.5) for i in range(320)], type=pa.float64()),
+            "volume": pa.array([1.0] * 320, type=pa.float64()),
+            "spread": pa.array([None] * 320, type=pa.float64()),
+            "spread_max": pa.array([None] * 320, type=pa.float64()),
+            "partial": pa.array([False] * 320, type=pa.bool_()),
+            "anchor_mismatch": pa.array([False] * 320, type=pa.bool_()),
+            "native_resolution": pa.array(["1m"] * 320, type=pa.string()),
+        }
+    )
+    pq.write_table(tbl, pq_path, row_group_size=100, compression="snappy")
+
+    # Straddle row groups 0..2 with before_utc + from_utc
+    window = read_columnar_from_parquet_cache(
+        cache_path=pq_path,
+        symbol="XAUUSD",
+        timeframe=Timeframe.M1,
+        anchor=ist_anchor,
+        data_version=1,
+        spans=[],
+        unavailable_ranges=[],
+        from_utc=times[50],
+        before_utc=times[220],
+        limit=100,
+    )
+    assert window.count == 100
+    assert window.has_more_left is True
+    assert window.time[0] == int(times[120].timestamp())
+    assert window.time[-1] == int(times[219].timestamp())
+
+    # Forward range starting at global min -> has_more_left is False
+    fwd_start = read_columnar_from_parquet_cache(
+        cache_path=pq_path,
+        symbol="XAUUSD",
+        timeframe=Timeframe.M1,
+        anchor=ist_anchor,
+        data_version=1,
+        spans=[],
+        unavailable_ranges=[],
+        from_utc=times[0],
+        to_utc=times[149],
+        limit=500,
+    )
+    assert fwd_start.count == 150
+    assert fwd_start.has_more_left is False
+
+    # Forward range starting after global min -> has_more_left is True
+    fwd_mid = read_columnar_from_parquet_cache(
+        cache_path=pq_path,
+        symbol="XAUUSD",
+        timeframe=Timeframe.M1,
+        anchor=ist_anchor,
+        data_version=1,
+        spans=[],
+        unavailable_ranges=[],
+        from_utc=times[10],
+        to_utc=times[120],
+        limit=50,
+    )
+    assert fwd_mid.count == 50
+    assert fwd_mid.has_more_left is True
+    assert fwd_mid.time[-1] == int(times[59].timestamp())

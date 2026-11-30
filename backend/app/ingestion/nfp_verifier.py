@@ -1,4 +1,4 @@
-"""Automated US Non-Farm Payrolls (NFP) 1m timestamp alignment proof (2016-2020)."""
+"""Automated US Non-Farm Payrolls (NFP) 1m timestamp alignment proof (2016-2026)."""
 
 from __future__ import annotations
 
@@ -11,9 +11,10 @@ from app.market.duckdb_store import DuckDBMarketStore
 
 NEW_YORK_TZ = ZoneInfo("America/New_York")
 
-# Months in 2016-2020 where the BLS Employment Situation released on a date
-# other than the first Friday of the month (holidays or BLS reference-week rule).
-NFP_RELEASE_DATE_OVERRIDES: dict[tuple[int, int], date] = {
+# Months in 2016-2026 where the BLS Employment Situation released on a date
+# other than the first Friday of the month (holidays, shutdown shifts, or reference-week rules).
+# `None` denotes months where no NFP report was released (October 2025 federal shutdown).
+NFP_RELEASE_DATE_OVERRIDES: dict[tuple[int, int], date | None] = {
     (2016, 1): date(2016, 1, 8),
     (2016, 7): date(2016, 7, 8),
     (2017, 3): date(2017, 3, 10),
@@ -23,6 +24,20 @@ NFP_RELEASE_DATE_OVERRIDES: dict[tuple[int, int], date] = {
     (2020, 1): date(2020, 1, 10),
     (2020, 5): date(2020, 5, 8),
     (2020, 7): date(2020, 7, 2),
+    (2021, 1): date(2021, 1, 8),
+    (2021, 10): date(2021, 10, 8),
+    (2022, 7): date(2022, 7, 8),
+    (2023, 3): date(2023, 3, 10),
+    (2023, 12): date(2023, 12, 8),
+    (2024, 3): date(2024, 3, 8),
+    (2025, 1): date(2025, 1, 10),
+    (2025, 7): date(2025, 7, 3),
+    (2025, 10): None,  # Federal appropriations lapse; Sep report delayed to Nov 20
+    (2025, 11): date(2025, 11, 20),
+    (2026, 1): date(2026, 1, 9),
+    (2026, 2): date(2026, 2, 11),
+    (2026, 5): date(2026, 5, 8),
+    (2026, 7): date(2026, 7, 2),
 }
 
 
@@ -59,8 +74,8 @@ class NfpVerificationReport:
     yearly_summary: dict[int, dict[str, float | int]]
 
 
-def get_nfp_release_date(year: int, month: int) -> date:
-    """Return the US BLS NFP release date for `(year, month)`."""
+def get_nfp_release_date(year: int, month: int) -> date | None:
+    """Return the US BLS NFP release date for `(year, month)` or None when skipped."""
     if (year, month) in NFP_RELEASE_DATE_OVERRIDES:
         return NFP_RELEASE_DATE_OVERRIDES[(year, month)]
     cur = date(year, month, 1)
@@ -69,12 +84,22 @@ def get_nfp_release_date(year: int, month: int) -> date:
     return cur
 
 
-def list_nfp_release_dates(start_year: int = 2016, end_year: int = 2020) -> list[date]:
-    """Return all monthly BLS NFP release dates in `[start_year, end_year]`."""
+def list_nfp_release_dates(
+    start_year: int = 2016,
+    end_year: int = 2020,
+    *,
+    max_date: date | None = None,
+) -> list[date]:
+    """Return all monthly BLS NFP release dates in `[start_year, end_year]` up to `max_date`."""
     dates: list[date] = []
     for yr in range(start_year, end_year + 1):
         for mo in range(1, 13):
-            dates.append(get_nfp_release_date(yr, mo))
+            rel_d = get_nfp_release_date(yr, mo)
+            if rel_d is None:
+                continue
+            if max_date is not None and rel_d > max_date:
+                continue
+            dates.append(rel_d)
     return dates
 
 
@@ -84,10 +109,11 @@ def verify_nfp_releases(
     symbol: str = "XAUUSD",
     start_year: int = 2016,
     end_year: int = 2020,
+    max_date: date | None = None,
 ) -> NfpVerificationReport:
     """Check whether max-range 1m bar in 12:00-14:00 UTC hits 13:30 (EST) / 12:30 (EDT)."""
     files = store.resolve_glob_files(store.symbol_resolution_glob(symbol, Timeframe.M1))
-    dates = list_nfp_release_dates(start_year, end_year)
+    dates = list_nfp_release_dates(start_year, end_year, max_date=max_date)
     results: list[NfpCheckResult] = []
 
     if not files:

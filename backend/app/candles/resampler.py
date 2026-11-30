@@ -12,6 +12,7 @@ from typing import Any
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from app.candles.alignment import (
@@ -196,38 +197,60 @@ def _build_slices_union_sql(
     symbol: str,
     slices: list[PlannedSourceSlice],
 ) -> tuple[str, list[Any]]:
-    """Build parameterized `UNION ALL` SQL reading only overlapping active Parquet partitions."""
-    files_by_res: dict[Timeframe, list[str]] = {}
-    cols_by_res: dict[Timeframe, set[str]] = {}
+    """Build coalesced per-resolution `UNION ALL` SQL across overlapping Parquet partitions."""
+    slices_by_res: dict[Timeframe, list[PlannedSourceSlice]] = defaultdict(list)
+    for slc in slices:
+        slices_by_res[slc.native_resolution].append(slc)
+
+    ordered_resolutions = sorted(slices_by_res, key=lambda tf: RESOLUTION_RANK[tf])
     slice_queries: list[str] = []
     bind_params: list[Any] = []
 
-    for slc in slices:
-        if slc.native_resolution not in files_by_res:
-            all_files = store.resolve_glob_files(
-                store.symbol_resolution_glob(symbol, slc.native_resolution)
-            )
-            files_by_res[slc.native_resolution] = all_files
-            cols_by_res[slc.native_resolution] = (
-                _inspect_parquet_columns_fast(all_files) if all_files else set()
-            )
+    for res in ordered_resolutions:
+        all_files = store.resolve_glob_files(store.symbol_resolution_glob(symbol, res))
+        if not all_files:
+            continue
+        cols = _inspect_parquet_columns_fast(all_files)
+        res_slices = slices_by_res[res]
 
-        res_files = _prune_files_for_window(
-            files_by_res[slc.native_resolution],
-            slc.start_utc,
-            slc.end_utc_excl,
-        )
-        if not res_files:
+        pruned_files_set: set[str] = set()
+        non_empty_intervals: list[tuple[datetime, datetime]] = []
+        for slc in res_slices:
+            matched = _prune_files_for_window(all_files, slc.start_utc, slc.end_utc_excl)
+            if not matched:
+                continue
+            pruned_files_set.update(matched)
+            non_empty_intervals.append((slc.start_utc, slc.end_utc_excl))
+
+        if not pruned_files_set or not non_empty_intervals:
             continue
 
-        cols = cols_by_res[slc.native_resolution]
+        res_files = sorted(pruned_files_set)
         vol_expr = "volume" if "volume" in cols else "NULL::DOUBLE AS volume"
         spr_expr = "spread" if "spread" in cols else "NULL::DOUBLE AS spread"
         active_filter = (
             " AND COALESCE(is_active, TRUE) = TRUE" if "is_active" in cols else ""
         )
-        rank = RESOLUTION_RANK[slc.native_resolution]
-        step_s = native_step_seconds(slc.native_resolution)
+        rank = RESOLUTION_RANK[res]
+        step_s = native_step_seconds(res)
+
+        has_finer = any(RESOLUTION_RANK[other] < rank for other in ordered_resolutions)
+        if not has_finer:
+            # Finest resolution (e.g. all 1m slices) is never clipped by finer sources;
+            # emit a single continuous Parquet scan across [min_start, max_end_excl).
+            min_s = min(s for s, _ in non_empty_intervals)
+            max_e = max(e for _, e in non_empty_intervals)
+            range_pred = "time_utc >= ? AND time_utc < ?"
+            range_params: list[Any] = [min_s, max_e]
+        elif len(non_empty_intervals) == 1:
+            range_pred = "time_utc >= ? AND time_utc < ?"
+            range_params = [non_empty_intervals[0][0], non_empty_intervals[0][1]]
+        else:
+            preds = " OR ".join(
+                "(time_utc >= ? AND time_utc < ?)" for _ in non_empty_intervals
+            )
+            range_pred = f"({preds})"
+            range_params = [val for pair in non_empty_intervals for val in pair]
 
         slice_queries.append(
             f"""
@@ -239,16 +262,47 @@ def _build_slices_union_sql(
                 close,
                 {vol_expr},
                 {spr_expr},
-                '{slc.native_resolution.value}'::VARCHAR AS native_res,
+                '{res.value}'::VARCHAR AS native_res,
                 {rank}::INTEGER AS native_rank,
                 {step_s}::BIGINT AS native_step_s
             FROM read_parquet(?)
-            WHERE time_utc >= ? AND time_utc < ?{active_filter}
+            WHERE {range_pred}{active_filter}
             """
         )
-        bind_params.extend([res_files, slc.start_utc, slc.end_utc_excl])
+        bind_params.append(res_files)
+        bind_params.extend(range_params)
 
     return " UNION ALL ".join(slice_queries), bind_params
+
+
+def _pick_pre_agg_grid(epochs: list[int]) -> tuple[int, int] | None:
+    """Pick `(pre_step_s, phase_s)` if all boundaries fall on a constant-phase sub-hourly grid."""
+    if not epochs:
+        return None
+    for cand in (3600, 1800, 900, 300):
+        phases = {ep % cand for ep in epochs}
+        if len(phases) == 1:
+            return cand, next(iter(phases))
+    return None
+
+
+def _pick_direct_phase(epochs: list[int], step_s: int) -> int | None:
+    """Return constant `epoch % step_s` phase when all day boundaries share one offset."""
+    if not epochs or step_s > 3600:
+        return None
+    phases = {ep % step_s for ep in epochs}
+    if len(phases) == 1:
+        return next(iter(phases))
+    return None
+
+
+def _resolution_rank_case_sql(rank_expr: str) -> str:
+    """Map integer `min(native_rank)` back to canonical Timeframe string without VARCHAR arg_min."""
+    whens = " ".join(
+        f"WHEN {rank} THEN '{tf.value}'"
+        for tf, rank in sorted(RESOLUTION_RANK.items(), key=lambda item: item[1])
+    )
+    return f"CASE {rank_expr} {whens} ELSE '1m' END"
 
 
 def build_parquet_cache_duckdb(
@@ -280,8 +334,11 @@ def build_parquet_cache_duckdb(
         avail_end_excl=avail_end_excl,
     )
     out_sql_path = tmp_parquet.as_posix().replace("'", "''")
+    has_coarse_slices = any(RESOLUTION_RANK[s.native_resolution] >= 4 for s in slices)
 
     with store.connect() as conn:
+        conn.execute("SET preserve_insertion_order = false;")
+        rank_case_sql = _resolution_rank_case_sql("min_native_rank")
         if target_timeframe in (
             Timeframe.H2,
             Timeframe.H4,
@@ -289,7 +346,7 @@ def build_parquet_cache_duckdb(
             Timeframe.W1,
             Timeframe.MN1,
         ):
-            all_hourly = bool(day_start_epochs) and all((ep % 3600) == 0 for ep in day_start_epochs)
+            pre_grid = _pick_pre_agg_grid(day_start_epochs)
             if target_timeframe in (Timeframe.D1, Timeframe.W1, Timeframe.MN1):
                 buckets_pa = generate_coarse_buckets_table(
                     avail_start, avail_end_excl, target_timeframe, anchor
@@ -297,7 +354,7 @@ def build_parquet_cache_duckdb(
                 b_epochs = [
                     int(v.timestamp()) for v in buckets_pa.column("bucket_start").to_pylist()
                 ]
-                all_hourly = bool(b_epochs) and all((ep % 3600) == 0 for ep in b_epochs)
+                pre_grid = _pick_pre_agg_grid(b_epochs)
                 conn.register("anchor_buckets", buckets_pa)
                 bucket_join_cte = """
                     bucketed AS (
@@ -305,7 +362,7 @@ def build_parquet_cache_duckdb(
                             ab.bucket_start,
                             ab.bucket_end,
                             p.*
-                        FROM pre_1h AS p
+                        FROM pre_agg AS p
                         ASOF JOIN anchor_buckets AS ab
                             ON p.h_utc >= ab.bucket_start
                         WHERE p.h_utc < ab.bucket_end
@@ -339,7 +396,7 @@ def build_parquet_cache_duckdb(
                                         // {step_s}) + 1) * {step_s}) * INTERVAL '1 SECOND'
                             ) AS bucket_end,
                             p.*
-                        FROM pre_1h AS p
+                        FROM pre_agg AS p
                         ASOF JOIN anchor_days AS ad
                             ON p.h_utc >= ad.day_start
                         WHERE p.h_utc < ad.day_end
@@ -365,36 +422,54 @@ def build_parquet_cache_duckdb(
                     )
                 """
 
-            all_subhourly_inputs = all(
-                native_step_seconds(s.native_resolution) <= 3600 for s in slices
-            )
-            if all_hourly and all_subhourly_inputs:
-                # Two-stage hash pre-aggregation (~2M -> ~60k hourly bins) eliminates 2M ASOF sort
+            if pre_grid is not None:
+                pre_step_s, pre_phase = pre_grid
+                # Two-stage constant-phase hash pre-aggregation collapses sub-hourly bars
+                # (~3.8M -> ~65k bins for ANY fixed or whole-hour DST anchor) while leaving
+                # native >= 1H coarse rows unbinned so ASOF JOIN & anchor_mismatch stay exact.
+                pre_bin_expr = (
+                    f"((CAST(epoch(time_utc) AS BIGINT) - {pre_phase}) // {pre_step_s}) "
+                    f"* {pre_step_s} + {pre_phase}"
+                )
+                coarse_mm_sql = (
+                    "bool_or(is_coarse AND min_native_rank >= 4 AND "
+                    "(ABS(CAST(epoch(min_t) AS BIGINT) - CAST(epoch(bucket_start) AS BIGINT)) "
+                    "% native_step_s) != 0)"
+                    if has_coarse_slices
+                    else "FALSE"
+                )
                 sql = f"""
                 COPY (
                     WITH raw_bars AS (
                         {union_sql}
                     ),
-                    pre_1h AS (
+                    pre_grouped AS (
                         SELECT
-                            to_timestamp((CAST(epoch(time_utc) AS BIGINT) // 3600) * 3600)
-                                ::TIMESTAMPTZ AS h_utc,
+                            CASE
+                                WHEN native_rank < 4 AND native_step_s <= {pre_step_s}
+                                    THEN {pre_bin_expr}
+                                ELSE CAST(epoch(time_utc) AS BIGINT)
+                            END AS pre_ep,
+                            (native_rank >= 4 OR native_step_s > {pre_step_s}) AS is_coarse,
                             min(time_utc) AS min_t,
                             max(time_utc) AS max_t,
                             arg_min(open, time_utc) AS open,
                             max(high) AS high,
                             min(low) AS low,
                             arg_max(close, time_utc) AS close,
-                            CASE WHEN count(volume) = 0 THEN NULL ELSE sum(volume) END AS volume,
+                            sum(volume) AS vol_sum,
+                            count(volume) AS vol_cnt,
                             arg_max(spread, time_utc) AS spread,
                             max(CASE WHEN spread IS NOT NULL THEN time_utc END) AS spread_t,
                             max(spread) AS spread_max,
-                            arg_min(native_res, native_rank) AS native_res,
-                            min(native_rank) AS native_rank,
+                            min(native_rank) AS min_native_rank,
                             min(native_step_s) AS native_step_s,
                             sum(native_step_s) AS covered_seconds
                         FROM raw_bars
-                        GROUP BY 1
+                        GROUP BY 1, 2
+                    ),
+                    pre_agg AS (
+                        SELECT to_timestamp(pre_ep)::TIMESTAMPTZ AS h_utc, * FROM pre_grouped
                     ),
                     {bucket_join_cte},
                     grouped AS (
@@ -405,13 +480,16 @@ def build_parquet_cache_duckdb(
                             max(high) AS high,
                             min(low) AS low,
                             arg_max(close, max_t) AS close,
-                            CASE WHEN count(volume) = 0 THEN NULL ELSE sum(volume) END AS volume,
+                            CASE
+                                WHEN COALESCE(sum(vol_cnt), 0) = 0 THEN NULL
+                                ELSE sum(vol_sum)
+                            END AS volume,
                             arg_max(spread, spread_t) AS spread,
                             max(spread_max) AS spread_max,
-                            arg_min(native_res, native_rank) AS native_resolution,
+                            min(min_native_rank) AS min_native_rank,
                             min(native_step_s) AS finest_native_step_s,
                             sum(covered_seconds) AS covered_seconds,
-                            FALSE AS anchor_mismatch
+                            {coarse_mm_sql} AS anchor_mismatch
                         FROM bucketed
                         GROUP BY bucket_start, bucket_end
                     )
@@ -424,7 +502,7 @@ def build_parquet_cache_duckdb(
                         volume,
                         spread,
                         spread_max,
-                        native_resolution,
+                        {rank_case_sql} AS native_resolution,
                         ({partial_sql}) AS partial,
                         anchor_mismatch
                     FROM grouped
@@ -440,54 +518,49 @@ def build_parquet_cache_duckdb(
                 )
         else:
             step_s = native_step_seconds(target_timeframe)
-            all_step_aligned = bool(day_start_epochs) and all(
-                (ep % step_s) == 0 for ep in day_start_epochs
-            )
-            if all_step_aligned and step_s <= 3600:
-                # Direct O(N) hash grouping when every anchor boundary aligns to step_s
+            direct_phase = _pick_direct_phase(day_start_epochs, step_s)
+            if direct_phase is not None:
+                # Direct O(N) integer hash grouping when anchor boundaries share one phase;
+                # keep output sorted ascending so warm reads prune tail/cursor row groups.
+                direct_bin_expr = (
+                    f"((CAST(epoch(time_utc) AS BIGINT) - {direct_phase}) // {step_s}) "
+                    f"* {step_s} + {direct_phase}"
+                )
+                mismatch_sql = (
+                    f"""bool_or(
+                                CASE
+                                    WHEN native_rank >= 4 THEN
+                                        ABS(CAST(epoch(time_utc) AS BIGINT) - ({direct_bin_expr}))
+                                        % native_step_s != 0
+                                    ELSE FALSE
+                                END
+                            )"""
+                    if has_coarse_slices
+                    else "FALSE"
+                )
                 sql = f"""
                 COPY (
                     WITH raw_bars AS (
                         {union_sql}
                     ),
-                    bucketed AS (
-                        SELECT
-                            to_timestamp((CAST(epoch(time_utc) AS BIGINT) // {step_s}) * {step_s})
-                                ::TIMESTAMPTZ AS bucket_start,
-                            to_timestamp(
-                                ((CAST(epoch(time_utc) AS BIGINT) // {step_s}) + 1) * {step_s}
-                            )::TIMESTAMPTZ AS bucket_end,
-                            raw.*
-                        FROM raw_bars AS raw
-                    ),
                     grouped AS (
                         SELECT
-                            bucket_start AS bucket_open_utc,
-                            bucket_end,
-                            arg_min(open, bucketed.time_utc) AS open,
+                            {direct_bin_expr} AS b_ep,
+                            arg_min(open, time_utc) AS open,
                             max(high) AS high,
                             min(low) AS low,
-                            arg_max(close, bucketed.time_utc) AS close,
-                            CASE WHEN count(volume) = 0 THEN NULL ELSE sum(volume) END AS volume,
-                            arg_max(spread, bucketed.time_utc) AS spread,
+                            arg_max(close, time_utc) AS close,
+                            sum(volume) AS volume,
+                            arg_max(spread, time_utc) AS spread,
                             max(spread) AS spread_max,
-                            arg_min(native_res, native_rank) AS native_resolution,
-                            min(native_step_s) AS finest_native_step_s,
+                            min(native_rank) AS min_native_rank,
                             sum(native_step_s) AS covered_seconds,
-                            bool_or(
-                                native_rank >= 4
-                                AND (
-                                    ABS(
-                                        CAST(epoch(bucketed.time_utc) AS BIGINT)
-                                        - CAST(epoch(bucket_start) AS BIGINT)
-                                    ) % native_step_s
-                                ) != 0
-                            ) AS anchor_mismatch
-                        FROM bucketed
-                        GROUP BY bucket_start, bucket_end
+                            {mismatch_sql} AS anchor_mismatch
+                        FROM raw_bars
+                        GROUP BY 1
                     )
                     SELECT
-                        bucket_open_utc AS time_utc,
+                        to_timestamp(b_ep)::TIMESTAMPTZ AS time_utc,
                         open,
                         high,
                         low,
@@ -495,11 +568,11 @@ def build_parquet_cache_duckdb(
                         volume,
                         spread,
                         spread_max,
-                        native_resolution,
-                        ({partial_sql}) AS partial,
+                        {rank_case_sql} AS native_resolution,
+                        (covered_seconds < {step_s}) AS partial,
                         anchor_mismatch
                     FROM grouped
-                    ORDER BY time_utc ASC
+                    ORDER BY b_ep ASC
                 ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION SNAPPY, ROW_GROUP_SIZE 25000)
                 """
             else:
@@ -775,6 +848,212 @@ def read_native_1m_window_duckdb(
     )
 
 
+_CACHE_READ_COLUMNS: list[str] = [
+    "time_utc",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "spread",
+    "spread_max",
+    "partial",
+    "anchor_mismatch",
+    "native_resolution",
+]
+
+
+def _arrow_table_to_columnar(
+    *,
+    table: pa.Table,
+    symbol: str,
+    timeframe: Timeframe,
+    anchor: DailyCandleAnchor,
+    data_version: int,
+    has_more_left: bool,
+    spans: list[CoverageSpan],
+    unavailable_ranges: list[UnavailableRange],
+) -> ColumnarCandles:
+    times_col = table["time_utc"]
+    ts_list: list[int] = (
+        pc.cast(times_col, pa.timestamp("s", tz="UTC")).cast(pa.int64()).to_pylist()
+    )
+    return ColumnarCandles(
+        symbol=symbol,
+        timeframe=timeframe,
+        anchor=anchor,
+        data_version=data_version,
+        count=len(ts_list),
+        has_more_left=has_more_left,
+        time=ts_list,
+        open=table["open"].to_pylist(),
+        high=table["high"].to_pylist(),
+        low=table["low"].to_pylist(),
+        close=table["close"].to_pylist(),
+        volume=table["volume"].to_pylist(),
+        spread=table["spread"].to_pylist(),
+        spread_max=table["spread_max"].to_pylist(),
+        partial=table["partial"].to_pylist(),
+        anchor_mismatch=table["anchor_mismatch"].to_pylist(),
+        native_resolution=table["native_resolution"].to_pylist(),
+        native_resolution_by_range=spans,
+        unavailable_ranges=unavailable_ranges,
+    )
+
+
+def _try_read_sorted_parquet_pyarrow(
+    *,
+    cache_path: Path,
+    symbol: str,
+    timeframe: Timeframe,
+    anchor: DailyCandleAnchor,
+    data_version: int,
+    spans: list[CoverageSpan],
+    unavailable_ranges: list[UnavailableRange],
+    from_s: datetime | None,
+    to_s: datetime | None,
+    before_s: datetime | None,
+    limit: int,
+    order_desc: bool,
+) -> ColumnarCandles | None:
+    """Fast O(log R) row-group pruning reader for ascending sorted Parquet caches."""
+    try:
+        with pq.ParquetFile(cache_path) as pf:
+            n_rgs = pf.num_row_groups
+            if n_rgs == 0:
+                return ColumnarCandles(
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    anchor=anchor,
+                    data_version=data_version,
+                    count=0,
+                    has_more_left=False,
+                    native_resolution_by_range=spans,
+                    unavailable_ranges=unavailable_ranges,
+                )
+
+            time_idx = pf.schema_arrow.get_field_index("time_utc")
+            if time_idx < 0:
+                return None
+
+            meta = pf.metadata
+            rg_bounds: list[tuple[int, datetime, datetime]] = []
+            prev_max: datetime | None = None
+            for rg_idx in range(n_rgs):
+                col_meta = meta.row_group(rg_idx).column(time_idx)
+                stats = col_meta.statistics
+                if stats is None or not stats.has_min_max or stats.min is None or stats.max is None:
+                    return None
+                rg_min = ensure_utc(stats.min)
+                rg_max = ensure_utc(stats.max)
+                if prev_max is not None and rg_min < prev_max:
+                    return None
+                prev_max = rg_max
+                rg_bounds.append((rg_idx, rg_min, rg_max))
+
+            global_min = rg_bounds[0][1]
+            cand_rgs = [
+                item
+                for item in rg_bounds
+                if not (
+                    (from_s is not None and item[2] < from_s)
+                    or (to_s is not None and item[1] > to_s)
+                    or (before_s is not None and item[1] >= before_s)
+                )
+            ]
+            if not cand_rgs:
+                return ColumnarCandles(
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    anchor=anchor,
+                    data_version=data_version,
+                    count=0,
+                    has_more_left=False,
+                    native_resolution_by_range=spans,
+                    unavailable_ranges=unavailable_ranges,
+                )
+
+            def _read_filtered_rg(rg_idx: int, rg_min: datetime, rg_max: datetime) -> pa.Table:
+                tbl = pf.read_row_group(rg_idx, columns=_CACHE_READ_COLUMNS)
+                t_col = tbl["time_utc"]
+                mask: pa.Array | None = None
+                if from_s is not None and rg_min < from_s:
+                    m = pc.greater_equal(t_col, pa.scalar(from_s, type=t_col.type))
+                    mask = m if mask is None else pc.and_(mask, m)
+                if to_s is not None and rg_max > to_s:
+                    m = pc.less_equal(t_col, pa.scalar(to_s, type=t_col.type))
+                    mask = m if mask is None else pc.and_(mask, m)
+                if before_s is not None and rg_max >= before_s:
+                    m = pc.less(t_col, pa.scalar(before_s, type=t_col.type))
+                    mask = m if mask is None else pc.and_(mask, m)
+                return tbl.filter(mask) if mask is not None else tbl
+
+            chunks: list[pa.Table] = []
+            total_rows = 0
+            if order_desc:
+                for rg_idx, rg_min, rg_max in reversed(cand_rgs):
+                    chunk = _read_filtered_rg(rg_idx, rg_min, rg_max)
+                    if chunk.num_rows > 0:
+                        chunks.append(chunk)
+                        total_rows += chunk.num_rows
+                        if total_rows > limit:
+                            break
+                if not chunks:
+                    return ColumnarCandles(
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        anchor=anchor,
+                        data_version=data_version,
+                        count=0,
+                        has_more_left=False,
+                        native_resolution_by_range=spans,
+                        unavailable_ranges=unavailable_ranges,
+                    )
+                chunks.reverse()
+                combined = pa.concat_tables(chunks) if len(chunks) > 1 else chunks[0]
+                has_more_left = total_rows > limit
+                if total_rows > limit:
+                    combined = combined.slice(total_rows - limit, limit)
+            else:
+                for rg_idx, rg_min, rg_max in cand_rgs:
+                    chunk = _read_filtered_rg(rg_idx, rg_min, rg_max)
+                    if chunk.num_rows > 0:
+                        chunks.append(chunk)
+                        total_rows += chunk.num_rows
+                        if total_rows >= limit:
+                            break
+                if not chunks:
+                    return ColumnarCandles(
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        anchor=anchor,
+                        data_version=data_version,
+                        count=0,
+                        has_more_left=False,
+                        native_resolution_by_range=spans,
+                        unavailable_ranges=unavailable_ranges,
+                    )
+                combined = pa.concat_tables(chunks) if len(chunks) > 1 else chunks[0]
+                if total_rows > limit:
+                    combined = combined.slice(0, limit)
+                has_more_left = bool(
+                    combined.num_rows > 0 and from_s is not None and global_min < from_s
+                )
+    except (OSError, pa.ArrowInvalid):
+        return None
+
+    return _arrow_table_to_columnar(
+        table=combined,
+        symbol=symbol,
+        timeframe=timeframe,
+        anchor=anchor,
+        data_version=data_version,
+        has_more_left=has_more_left,
+        spans=spans,
+        unavailable_ranges=unavailable_ranges,
+    )
+
+
 def read_columnar_from_parquet_cache(
     *,
     cache_path: Path,
@@ -790,20 +1069,55 @@ def read_columnar_from_parquet_cache(
     limit: int = 2000,
 ) -> ColumnarCandles:
     """Read a requested slice/cursor window cleanly from a cached candle Parquet file."""
+    from_s = ensure_utc(from_utc) if from_utc is not None else None
+    to_s = ensure_utc(to_utc) if to_utc is not None else None
+    before_s = ensure_utc(before_utc) if before_utc is not None else None
+    order_desc = before_utc is not None or from_utc is None
+
+    if (from_s is not None and to_s is not None and from_s > to_s) or (
+        from_s is not None and before_s is not None and from_s >= before_s
+    ):
+        return ColumnarCandles(
+            symbol=symbol,
+            timeframe=timeframe,
+            anchor=anchor,
+            data_version=data_version,
+            count=0,
+            has_more_left=False,
+            native_resolution_by_range=spans,
+            unavailable_ranges=unavailable_ranges,
+        )
+
+    fast_result = _try_read_sorted_parquet_pyarrow(
+        cache_path=cache_path,
+        symbol=symbol,
+        timeframe=timeframe,
+        anchor=anchor,
+        data_version=data_version,
+        spans=spans,
+        unavailable_ranges=unavailable_ranges,
+        from_s=from_s,
+        to_s=to_s,
+        before_s=before_s,
+        limit=limit,
+        order_desc=order_desc,
+    )
+    if fast_result is not None:
+        return fast_result
+
     where_parts: list[str] = []
     params: list[Any] = [cache_path.as_posix()]
-    if from_utc is not None:
+    if from_s is not None:
         where_parts.append("time_utc >= ?")
-        params.append(ensure_utc(from_utc))
-    if to_utc is not None:
+        params.append(from_s)
+    if to_s is not None:
         where_parts.append("time_utc <= ?")
-        params.append(ensure_utc(to_utc))
-    if before_utc is not None:
+        params.append(to_s)
+    if before_s is not None:
         where_parts.append("time_utc < ?")
-        params.append(ensure_utc(before_utc))
+        params.append(before_s)
 
     where_sql = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
-    order_desc = before_utc is not None or from_utc is None
     fetch_limit = limit + 1
 
     sql = f"""

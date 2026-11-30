@@ -138,6 +138,19 @@ def test_nfp_proof_detects_summer_timezone_offset_error(tmp_path: Path) -> None:
     assert jul_res.detected_offset_minutes == 60
 
 
+def test_nfp_release_schedule_2021_2026_bls_exceptions() -> None:
+    from datetime import date
+
+    from app.ingestion.nfp_verifier import list_nfp_release_dates
+
+    dates_21_26 = list_nfp_release_dates(2021, 2026, max_date=date(2026, 11, 13))
+    assert len(dates_21_26) == 70  # 2021-2026 thru Nov 2026 minus Oct 2025 BLS shutdown
+    assert date(2025, 10, 3) not in dates_21_26
+    assert date(2025, 11, 20) in dates_21_26
+    assert date(2026, 2, 11) in dates_21_26
+    assert date(2026, 7, 2) in dates_21_26
+
+
 def test_nfp_proof_real_data_mode(request: pytest.FixtureRequest) -> None:
     """Real-data NFP alignment check across 2016-2020 (enabled via `--real-data`)."""
     run_real = bool(request.config.getoption("--real-data")) or (
