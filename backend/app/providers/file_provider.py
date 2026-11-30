@@ -32,6 +32,11 @@ class FileProvider(DataProvider):
         self._store = store
         self._catalog = catalog
 
+    @property
+    def store(self) -> DuckDBMarketStore:
+        """Expose underlying DuckDB/Parquet store for vectorized aggregation adapters."""
+        return self._store
+
     def capabilities(self) -> ProviderCapabilities:
         return ProviderCapabilities(
             supports_live=False,
