@@ -1,0 +1,134 @@
+# Trading Astra — System Architecture (Phase 0)
+
+## 1. Permanent Project Rules
+
+1. **No hardcoded symbols:** XAUUSD is just the first preset. All instrument specifications (`digits`, `pip_size`, `tick_size`, `tick_value`, `contract_size`, `lot_min/max/step`, currencies, aliases) come exclusively from `InstrumentRegistry`.
+2. **One `DataProvider` interface:** All historical and live market data flows through `DataProvider` (`backend/app/providers/base.py`). `FileProvider` (Parquet via DuckDB) and future live providers (such as MT5 in Phase 13) plug in behind the same contract with zero changes to chart, replay, or trading code.
+3. **`1m` (or tick) data is the single source of truth:** Higher timeframes (`5m`, `15m`, `30m`, `1H`, `4H`, `1D`, `1W`, `1M`) are always derived from base data, never stored as independent conflicting truth.
+4. **One `TradingEngine`:** Manual replay trading (Phase 6), automated strategy runs (Phase 14), and live/paper execution (Phase 13) share the exact same trading engine (Phase 4).
+5. **UTC everywhere internally:** All timestamps stored in SQLite, Parquet, DuckDB, and Python/API contracts are UTC (ISO-8601 `Z`/`+00:00` or integer UTC epoch ms). Local timezone conversion happens strictly at UI display time.
+6. **Headless core:** Market storage, data providers, replay, trading, and alerts live in Python with zero UI framework dependencies and full unit test coverage.
+7. **Original design:** No TradingView code, branding, or assets. Open-source libraries only with documented licenses.
+
+---
+
+## 2. Process Model & Sidecar Architecture
+
+```mermaid
+flowchart LR
+  subgraph Electron["Electron Desktop Shell (apps/desktop)"]
+    Main["Main Process (main.ts)\nSidecar Lifecycle + IPC + Logs"]
+    Preload["Preload Bridge (preload.ts)\ncontextIsolation + sandbox"]
+  end
+
+  subgraph Renderer["React + Vite UI (apps/renderer)"]
+    UI["Shell & System Page\nApiClient + WsClient"]
+  end
+
+  subgraph Backend["Python Sidecar (backend/app)"]
+    API["FastAPI REST (/api/v1)\nAuth + Request ID + Error Envelope"]
+    WS["WebSocket Hub (/ws)\nEnvelope + Heartbeat + Echo"]
+    Core["Core Contracts\nInstrumentRegistry / DataProvider\nReplayClock (stub) / TradingEngine (stub)"]
+    SQLite[("SQLite (WAL)\napp_meta, settings, instruments")]
+    DuckDB[("DuckDB + Parquet\nmarket/<SYMBOL>/...")]
+  end
+
+  Main <-->|"IPC"| Preload
+  Preload <-->|"window.astraDesktop"| UI
+  Main -->|"Spawns & monitors\nASTRA_PARENT_PID + Token"| Backend
+  UI <-->|"HTTP Bearer Token\n127.0.0.1:<port>"| API
+  UI <-->|"WS ?token=...\n127.0.0.1:<port>"| WS
+  API --> Core
+  WS --> Core
+  Core --> SQLite
+  Core --> DuckDB
+```
+
+### Sidecar Security & Orphan Prevention (Windows First)
+1. **Loopback binding:** `Settings.host` validates strictly against `{"127.0.0.1", "localhost", "::1"}` and defaults to `127.0.0.1` on an ephemeral free port selected by Electron. Binding `0.0.0.0` is rejected.
+2. **Per-launch auth token:** Electron generates a 32-byte random hex token (`ASTRA_AUTH_TOKEN`), passed via environment variables (not CLI args) to the Python sidecar and via Electron IPC to the renderer. Every `/api/v1/*` request and `/ws` handshake validates this token in constant time (`hmac.compare_digest`).
+3. **Triple-layer Windows orphan prevention:**
+   - Graceful HTTP `POST /api/v1/system/shutdown` during normal Electron quit.
+   - `taskkill /PID <pid> /T /F` process-tree kill fallback in `BackendSidecarManager`.
+   - `ParentProcessWatchdog` inside Python (`kernel32.OpenProcess(SYNCHRONIZE)` + `WaitForSingleObject` on `ASTRA_PARENT_PID`) plus a Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) in `run_sidecar.py`, so even if Electron crashes or is terminated via Task Manager, no `python.exe` sidecar or reloader worker remains alive.
+4. **Crash recovery:** Unexpected backend exit triggers `"reconnecting"` state with up to 3 automatic restart attempts (`800ms`, `1600ms`, `3200ms` backoff). Persistent startup/runtime failure transitions to `"error"` with **Retry** and **Open Logs** controls.
+
+---
+
+## 3. Data Directory & Storage Layout
+
+Default Windows data root: `%APPDATA%\TradingAstra\` (overridable via `ASTRA_DATA_DIR`; logs overridable via `ASTRA_LOG_DIR`).
+
+```text
+%APPDATA%\TradingAstra\
+├── db\
+│   └── trading_astra.db      SQLite (WAL mode, foreign_keys=ON, versioned SQL migrations)
+├── market\
+│   └── <SYMBOL>\
+│       └── timeframe_base=1m\
+│           └── year=YYYY\
+│               └── month=MM\
+│                   └── part-*.parquet
+├── logs\
+│   ├── backend.log           Rotating structured JSON logs (5 MB x 5)
+│   └── electron.log          Electron main process JSON logs (5 MB x 5)
+├── backups\
+├── exports\
+└── cache\
+```
+
+### Parquet Schema Convention (Implemented for reads in Phase 0; ingestion in Phase 1)
+- Partition layout: `market/<SYMBOL>/timeframe_base=1m/year=YYYY/month=MM/part-*.parquet`
+- Columns:
+  - `time_utc`: `TIMESTAMP WITH TIME ZONE` (UTC)
+  - `open`: `DOUBLE` (`float64`)
+  - `high`: `DOUBLE` (`float64`)
+  - `low`: `DOUBLE` (`float64`)
+  - `close`: `DOUBLE` (`float64`)
+  - `volume`: `DOUBLE` (`float64`, `>= 0`)
+  - `spread`: `DOUBLE` nullable (`float64 | None`)
+  - `source`: `VARCHAR` (`str | None`)
+
+---
+
+## 4. API & WebSocket Wire Contracts
+
+### REST (`/api/v1`)
+- `GET /api/v1/health`: status, `app_version`, `backend_version`, `uptime_seconds`, `db_status` (`sqlite`, `duckdb`, `sqlite_schema_version`), `data_dir`.
+- `GET /api/v1/system/info`: OS, OS build, architecture, Python version, resolved paths, sidecar `pid`.
+- `POST /api/v1/system/shutdown`: clean shutdown signal from Electron.
+- Every response includes `X-Request-ID`.
+- Every error returns `{ "error": { "code": "...", "message": "...", "details": { "request_id": "...", ... } } }`.
+- TypeScript types in `packages/shared-types` are generated directly from the backend OpenAPI + Pydantic schemas via `npm run generate:types`.
+
+### WebSocket (`/ws`) Envelope
+All WebSocket messages across every phase use one uniform envelope:
+```json
+{
+  "type": "heartbeat",
+  "channel": "system.heartbeat",
+  "ts": 1700000000000,
+  "payload": {}
+}
+```
+- **Implemented in Phase 0:** `system.heartbeat` (`heartbeat` tick, `ping` -> `pong`) and `system.echo` (`echo`).
+- **Reserved channel namespaces:** `replay.*` (Phase 3), `trade.*` (Phase 4/6), `alert.*` (Phase 9), `market.live.*` (Phase 13).
+
+---
+
+## 5. Core Interfaces & Phase Boundaries
+
+- **`Instrument` & `InstrumentRegistry`** (`backend/app/instruments/`): SQLite-backed CRUD + case-insensitive canonical & broker alias resolution + JSON preset loader (`presets.json`).
+- **`DataProvider` & `FileProvider`** (`backend/app/providers/`): Async data contract (`get_symbols`, `get_history`, `get_range`, `subscribe_live`, `unsubscribe_live`, `capabilities`) + `Bar` model + `FileProvider` reading 1m Parquet via `DuckDBMarketStore`.
+- **`Timeframe` & UTC Helpers** (`backend/app/core/timeframes.py`): Canonical timeframes (`1m`..`1M`) and strict UTC conversion utilities (no resampling until Phase 2).
+- **`ReplayClock` (Phase 3 contract)** (`backend/app/replay/contracts.py`): Owns deterministic UTC simulation cursor (`stopped`, `playing`, `paused`, `step_forward`, `seek`). Never executes orders directly; notifies `TradingEngine` and UI when time advances.
+- **`TradingEngine` (Phase 4 contract)** (`backend/app/engine/contracts.py`): Owns order validation against `Instrument` specs, fills, position accounting, SL/TP triggers, and equity/margin calculation across manual, strategy, and live modes. Never reads Parquet files directly or touches UI state.
+- **`AlertRule` & `AlertEvaluator` (Phase 9 contract)** (`backend/app/core/contracts.py`): Evaluates price/indicator rules against closed or live bars in UTC and emits `alert.*` notifications without mutating orders or chart state.
+
+---
+
+## 6. Third-Party Open-Source Licenses
+
+All dependencies are open-source (no proprietary or TradingView code/assets):
+- **Backend:** FastAPI (MIT), Uvicorn (BSD-3-Clause), Pydantic & pydantic-settings (MIT), DuckDB (MIT), PyArrow (Apache-2.0), tzdata (Apache-2.0), pytest (MIT), httpx2 (BSD-3-Clause), ruff (MIT), mypy (MIT).
+- **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).

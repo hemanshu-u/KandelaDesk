@@ -1,0 +1,93 @@
+"""Export FastAPI OpenAPI schema plus core Pydantic contract schemas to JSON."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from pydantic.json_schema import models_json_schema
+
+from app.core.config import Settings
+from app.core.contracts import AlertConditionType, AlertRule
+from app.core.logging import close_logging
+from app.core.timeframes import Timeframe
+from app.engine.contracts import (
+    AccountSnapshot,
+    OrderRequest,
+    OrderSide,
+    OrderType,
+    PositionSnapshot,
+)
+from app.instruments.models import AssetClass, Instrument, TradingHoursHint
+from app.main import create_app
+from app.providers.models import Bar, ProviderCapabilities
+from app.replay.contracts import ReplayClockState, ReplayStatus
+from app.ws.schemas import WsEchoPayload, WsEnvelope, WsHeartbeatPayload, WsPongPayload
+
+
+def build_combined_openapi_schema() -> dict[str, Any]:
+    """Build the OpenAPI 3.1 document including all Phase 0 shared contract schemas."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            app = create_app(
+                Settings(data_dir=Path(tmp) / "schema_export", dev_mode=False),
+                console_logging=False,
+            )
+            schema = app.openapi()
+        finally:
+            close_logging()
+
+    contract_models = [
+        (Instrument, "validation"),
+        (TradingHoursHint, "validation"),
+        (Bar, "validation"),
+        (ProviderCapabilities, "validation"),
+        (WsEnvelope, "validation"),
+        (WsHeartbeatPayload, "validation"),
+        (WsPongPayload, "validation"),
+        (WsEchoPayload, "validation"),
+        (ReplayClockState, "validation"),
+        (OrderRequest, "validation"),
+        (PositionSnapshot, "validation"),
+        (AccountSnapshot, "validation"),
+        (AlertRule, "validation"),
+    ]
+    _, top_level = models_json_schema(
+        contract_models,  # type: ignore[arg-type]
+        ref_template="#/components/schemas/{model}",
+    )
+    components = schema.setdefault("components", {})
+    schemas = components.setdefault("schemas", {})
+    for name, model_schema in top_level.get("$defs", {}).items():
+        schemas.setdefault(name, model_schema)
+
+    # Also register standalone string enums referenced by contracts or TypeScript helpers.
+    enum_types = {
+        "Timeframe": [t.value for t in Timeframe],
+        "AssetClass": [a.value for a in AssetClass],
+        "ReplayStatus": [s.value for s in ReplayStatus],
+        "OrderSide": [s.value for s in OrderSide],
+        "OrderType": [t.value for t in OrderType],
+        "AlertConditionType": [c.value for c in AlertConditionType],
+    }
+    for enum_name, values in enum_types.items():
+        schemas.setdefault(enum_name, {"type": "string", "enum": values})
+
+    return schema
+
+
+def main() -> None:
+    """Write combined OpenAPI schema JSON to the output file path passed on argv."""
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python -m app.core.schema_export <output_path>")
+    output_path = Path(sys.argv[1]).resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    schema = build_combined_openapi_schema()
+    output_path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+backend/.venv/
+.venv/
+
+# Build outputs
+dist/
+release/
+build/
+*.tsbuildinfo
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Logs & local data
+*.log
+.astra-test-data/
+.env
+.env.local
+
+# OS
+Thumbs.db
+.DS_Store

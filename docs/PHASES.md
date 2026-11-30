@@ -1,0 +1,19 @@
+# Trading Astra — Roadmap & Phase Status
+
+| Phase | Name | Status | Scope Summary |
+|---:|---|---|---|
+| **0** | **Foundation & Architecture** | **Complete** | Monorepo, Electron sidecar lifecycle, FastAPI/WS foundation, SQLite migrations, DuckDB/Parquet check, core contracts (`InstrumentRegistry`, `DataProvider`, `Timeframe`, stub contracts), minimal dark UI shell, `DATA_NOTES.md`, full docs & test suite |
+| **1** | **Data Manager** | Planned | CSV/Parquet ingestion pipeline, UTC normalization & DST verification, `1m` Parquet writer, symbol preset seeding UI |
+| **2** | **Candle Engine + Chart** | Planned | `1m` -> higher-TF resampling engine, lightweight high-FPS custom chart canvas, dark/light theme toggle |
+| **3** | **Replay Engine** | Planned | Deterministic `ReplayClock`, step forward/back, speed control, `replay.*` WS events |
+| **4** | **Trading Engine** | Planned | Headless `TradingEngine` implementation (orders, positions, SL/TP, spread, margin, PnL) |
+| **5** | **Sessions + Dashboard** | Planned | SQLite session/account persistence, session launcher, dashboard overview |
+| **6** | **Trading UI** | Planned | Order ticket, DOM/quick trade bar, position/order manager, chart trade overlays |
+| **7** | **Drawing Tools** | Planned | Trendlines, channels, fibs, rectangles, text annotations persisted per session |
+| **8** | **Indicators** | Planned | Built-in technical indicators computed headless + overlay/pane rendering |
+| **9** | **Alerts** | Planned | `AlertRule` engine evaluation (`alert.*` WS events), sound/desktop notifications |
+| **10** | **Analytics + Journal** | Planned | Trade journal, equity curve, R-multiples, drawdown/winrate stats, CSV/report export |
+| **11** | **Workspace + Polish** | Planned | Multi-pane layouts, keyboard shortcuts, settings persistence, performance polish |
+| **12** | **Packaging + QA** | Planned | Bundled Python runtime (PyInstaller/embed), Windows NSIS/MSIX installer, E2E QA |
+| **13** | **MT5 Live Integration** | Planned | `MT5DataProvider` + live/paper execution adapter plugging into `DataProvider` & `TradingEngine` |
+| **14** | **Strategy Automation** | Planned | Headless strategy runner using `TradingEngine` for backtests and automated execution |

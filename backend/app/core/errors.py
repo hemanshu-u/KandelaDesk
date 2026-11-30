@@ -1,0 +1,130 @@
+"""Structured error definitions and consistent JSON error response models."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class ErrorCode(StrEnum):
+    """Canonical machine-readable error codes returned by REST and WebSocket endpoints."""
+
+    BAD_REQUEST = "BAD_REQUEST"
+    UNAUTHORIZED = "UNAUTHORIZED"
+    FORBIDDEN = "FORBIDDEN"
+    NOT_FOUND = "NOT_FOUND"
+    CONFLICT = "CONFLICT"
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    UNSUPPORTED_OPERATION = "UNSUPPORTED_OPERATION"
+    STORAGE_ERROR = "STORAGE_ERROR"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+class ErrorBody(BaseModel):
+    """Inner error payload matching the standard REST error contract."""
+
+    code: str
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ErrorResponse(BaseModel):
+    """Top-level REST error envelope: `{ "error": { "code", "message", "details" } }`."""
+
+    error: ErrorBody
+
+
+class AstraError(Exception):
+    """Base domain/application exception mapped cleanly to HTTP error responses."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: ErrorCode = ErrorCode.INTERNAL_ERROR,
+        status_code: int = 500,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.status_code = status_code
+        self.details = details or {}
+
+
+class BadRequestError(AstraError):
+    """Raised when caller inputs violate semantic preconditions."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.BAD_REQUEST,
+            status_code=400,
+            details=details,
+        )
+
+
+class UnauthorizedError(AstraError):
+    """Raised when an auth token is missing or invalid."""
+
+    def __init__(
+        self,
+        message: str = "Missing or invalid authentication token.",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.UNAUTHORIZED,
+            status_code=401,
+            details=details,
+        )
+
+
+class NotFoundError(AstraError):
+    """Raised when a requested resource does not exist."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.NOT_FOUND,
+            status_code=404,
+            details=details,
+        )
+
+
+class ConflictError(AstraError):
+    """Raised on uniqueness or state conflicts."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.CONFLICT,
+            status_code=409,
+            details=details,
+        )
+
+
+class UnsupportedOperationError(AstraError):
+    """Raised when a capability (e.g. live streaming on FileProvider) is unsupported."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.UNSUPPORTED_OPERATION,
+            status_code=501,
+            details=details,
+        )
+
+
+class StorageError(AstraError):
+    """Raised on SQLite or DuckDB/Parquet read/write failures."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            code=ErrorCode.STORAGE_ERROR,
+            status_code=500,
+            details=details,
+        )

@@ -1,0 +1,62 @@
+"""Tests for configuration, paths, host enforcement, errors, and timeframe helpers."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.core.constants import DATA_SUBDIRS
+from app.core.paths import resolve_paths
+from app.core.timeframes import (
+    Timeframe,
+    ensure_utc,
+    format_iso_utc,
+    from_utc_ms,
+    parse_iso_utc,
+    to_utc_ms,
+)
+
+
+def test_host_must_be_loopback() -> None:
+    with pytest.raises(ValidationError):
+        Settings(host="0.0.0.0", auth_token="abc")
+
+    ok = Settings(host="127.0.0.1", auth_token="abc")
+    assert ok.host == "127.0.0.1"
+
+
+def test_paths_resolution_and_subfolders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ASTRA_DATA_DIR", str(tmp_path / "env_data"))
+    paths = resolve_paths()
+    assert paths.data_dir == (tmp_path / "env_data").resolve()
+    paths.ensure_exists()
+
+    for sub in DATA_SUBDIRS:
+        assert (paths.data_dir / sub).is_dir()
+
+
+def test_timeframes_and_utc_helpers() -> None:
+    assert Timeframe.M1.duration_seconds == 60
+    assert Timeframe.M5.fixed_duration == timedelta(minutes=5)
+    assert Timeframe.H1.fixed_duration == timedelta(hours=1)
+    assert Timeframe.D1.fixed_duration == timedelta(days=1)
+    assert Timeframe.W1.fixed_duration == timedelta(weeks=1)
+    assert Timeframe.MN1.fixed_duration is None
+    assert not Timeframe.MN1.is_fixed_duration
+
+    with pytest.raises(ValueError):
+        ensure_utc(datetime(2026, 1, 1, 12, 0, 0))
+
+    est = timezone(timedelta(hours=-5))
+    local_dt = datetime(2026, 1, 1, 7, 0, 0, tzinfo=est)
+    utc_dt = ensure_utc(local_dt)
+    assert utc_dt == datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+
+    ms = to_utc_ms(utc_dt)
+    assert from_utc_ms(ms) == utc_dt
+    assert format_iso_utc(utc_dt) == "2026-01-01T12:00:00Z"
+    assert parse_iso_utc("2026-01-01T12:00:00Z") == utc_dt

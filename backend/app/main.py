@@ -1,0 +1,217 @@
+"""FastAPI application factory, lifecycle hooks, middleware, and error handlers."""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.health import router as health_router
+from app.api.system import router as system_router
+from app.core.config import Settings
+from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
+from app.core.errors import AstraError, ErrorBody, ErrorCode, ErrorResponse
+from app.core.logging import close_logging, configure_logging, reset_request_id, set_request_id
+from app.core.watchdog import ParentProcessWatchdog
+from app.db.connection import SQLiteConnectionManager
+from app.db.migrations import run_migrations
+from app.market.duckdb_store import DuckDBMarketStore
+from app.ws.hub import WebSocketHub
+from app.ws.hub import router as ws_router
+
+logger = logging.getLogger("trading_astra.main")
+
+
+def _error_json_response(
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    request_id: str,
+    details: dict[str, object] | None = None,
+) -> JSONResponse:
+    merged_details: dict[str, object] = {"request_id": request_id}
+    if details:
+        merged_details.update(details)
+    body = ErrorResponse(
+        error=ErrorBody(code=code, message=message, details=merged_details)
+    )
+    return JSONResponse(
+        status_code=status_code,
+        content=body.model_dump(),
+        headers={REQUEST_ID_HEADER: request_id},
+    )
+
+
+def _default_shutdown_trigger() -> None:
+    """Trigger process termination signal for graceful sidecar exit."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    console_logging: bool | None = None,
+    shutdown_callback: Callable[[], None] | None = None,
+) -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    resolved_settings = settings or Settings()
+    paths = resolved_settings.resolve_paths()
+    paths.ensure_exists()
+
+    enable_console = (
+        console_logging
+        if console_logging is not None
+        else resolved_settings.dev_mode
+    )
+    configure_logging(
+        paths.backend_log_path,
+        level=resolved_settings.log_level,
+        console=enable_console,
+    )
+
+    sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
+    schema_version = run_migrations(sqlite_mgr)
+    duckdb_store = DuckDBMarketStore(paths.market_dir)
+    ws_hub = WebSocketHub()
+
+    logger.info(
+        "Initialized %s backend (sqlite schema v%d, data_dir=%s)",
+        APP_NAME,
+        schema_version,
+        paths.data_dir,
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        watchdog: ParentProcessWatchdog | None = None
+        if resolved_settings.parent_pid is not None:
+            watchdog = ParentProcessWatchdog(resolved_settings.parent_pid)
+            watchdog.start()
+            logger.info(
+                "Started parent-process watchdog for pid=%s",
+                resolved_settings.parent_pid,
+            )
+        try:
+            yield
+        finally:
+            if watchdog is not None:
+                watchdog.stop()
+            logger.info("Trading Astra backend shutdown complete.")
+            close_logging()
+
+    app = FastAPI(
+        title="Trading Astra Backend API",
+        version=resolved_settings.backend_version,
+        lifespan=lifespan,
+        docs_url="/docs" if resolved_settings.dev_mode else None,
+        redoc_url=None,
+        responses={
+            401: {"model": ErrorResponse},
+            404: {"model": ErrorResponse},
+            422: {"model": ErrorResponse},
+            500: {"model": ErrorResponse},
+        },
+    )
+
+    app.state.settings = resolved_settings
+    app.state.paths = paths
+    app.state.sqlite = sqlite_mgr
+    app.state.duckdb = duckdb_store
+    app.state.ws_hub = ws_hub
+    app.state.started_monotonic = time.monotonic()
+    app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|null|file://)$",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[REQUEST_ID_HEADER],
+    )
+
+    @app.middleware("http")
+    async def request_id_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        incoming_id = request.headers.get(REQUEST_ID_HEADER, "").strip()
+        request_id = incoming_id if incoming_id else uuid.uuid4().hex
+        request.state.request_id = request_id
+        token = set_request_id(request_id)
+        try:
+            response = await call_next(request)
+            response.headers[REQUEST_ID_HEADER] = request_id
+            logger.info("%s %s -> %s", request.method, request.url.path, response.status_code)
+            return response
+        finally:
+            reset_request_id(token)
+
+    @app.exception_handler(AstraError)
+    async def handle_astra_error(request: Request, exc: AstraError) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", "-")
+        logger.warning("AstraError [%s]: %s", exc.code.value, exc.message)
+        return _error_json_response(
+            status_code=exc.status_code,
+            code=exc.code.value,
+            message=exc.message,
+            request_id=request_id,
+            details=exc.details,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", "-")
+        return _error_json_response(
+            status_code=422,
+            code=ErrorCode.VALIDATION_ERROR.value,
+            message="Request validation failed.",
+            request_id=request_id,
+            details={"errors": exc.errors()},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        request: Request,
+        exc: StarletteHTTPException,
+    ) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", "-")
+        code = ErrorCode.NOT_FOUND.value if exc.status_code == 404 else ErrorCode.BAD_REQUEST.value
+        return _error_json_response(
+            status_code=exc.status_code,
+            code=code,
+            message=str(exc.detail),
+            request_id=request_id,
+            details={"status_code": exc.status_code},
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", "-")
+        logger.exception("Unhandled backend exception: %s", exc)
+        return _error_json_response(
+            status_code=500,
+            code=ErrorCode.INTERNAL_ERROR.value,
+            message="An unexpected internal server error occurred.",
+            request_id=request_id,
+        )
+
+    app.include_router(health_router, prefix=API_V1_PREFIX)
+    app.include_router(system_router, prefix=API_V1_PREFIX)
+    app.include_router(ws_router)
+
+    return app

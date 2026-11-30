@@ -1,0 +1,156 @@
+[
+  {
+    "symbol": "XAUUSD",
+    "display_name": "Gold vs US Dollar",
+    "asset_class": "metal",
+    "digits": 2,
+    "pip_size": 0.1,
+    "tick_size": 0.01,
+    "tick_value": 1.0,
+    "contract_size": 100.0,
+    "lot_min": 0.01,
+    "lot_max": 100.0,
+    "lot_step": 0.01,
+    "base_currency": "XAU",
+    "quote_currency": "USD",
+    "margin_currency": "USD",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 23:00 - Fri 22:00 (daily break ~22:00-23:00 UTC)"],
+      "notes": "Spot gold CFD standard 100 troy oz contract"
+    },
+    "broker_aliases": ["XAUUSD.m", "XAUUSDm", "XAU/USD", "GOLD"]
+  },
+  {
+    "symbol": "EURUSD",
+    "display_name": "Euro vs US Dollar",
+    "asset_class": "forex",
+    "digits": 5,
+    "pip_size": 0.0001,
+    "tick_size": 0.00001,
+    "tick_value": 1.0,
+    "contract_size": 100000.0,
+    "lot_min": 0.01,
+    "lot_max": 100.0,
+    "lot_step": 0.01,
+    "base_currency": "EUR",
+    "quote_currency": "USD",
+    "margin_currency": "EUR",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 22:00 - Fri 22:00"],
+      "notes": "24/5 FX spot"
+    },
+    "broker_aliases": ["EURUSD.m", "EURUSDm", "EUR/USD"]
+  },
+  {
+    "symbol": "GBPUSD",
+    "display_name": "British Pound vs US Dollar",
+    "asset_class": "forex",
+    "digits": 5,
+    "pip_size": 0.0001,
+    "tick_size": 0.00001,
+    "tick_value": 1.0,
+    "contract_size": 100000.0,
+    "lot_min": 0.01,
+    "lot_max": 100.0,
+    "lot_step": 0.01,
+    "base_currency": "GBP",
+    "quote_currency": "USD",
+    "margin_currency": "GBP",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 22:00 - Fri 22:00"],
+      "notes": "24/5 FX spot"
+    },
+    "broker_aliases": ["GBPUSD.m", "GBPUSDm", "GBP/USD"]
+  },
+  {
+    "symbol": "USDJPY",
+    "display_name": "US Dollar vs Japanese Yen",
+    "asset_class": "forex",
+    "digits": 3,
+    "pip_size": 0.01,
+    "tick_size": 0.001,
+    "tick_value": 100.0,
+    "contract_size": 100000.0,
+    "lot_min": 0.01,
+    "lot_max": 100.0,
+    "lot_step": 0.01,
+    "base_currency": "USD",
+    "quote_currency": "JPY",
+    "margin_currency": "USD",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 22:00 - Fri 22:00"],
+      "notes": "Quote currency JPY"
+    },
+    "broker_aliases": ["USDJPY.m", "USDJPYm", "USD/JPY"]
+  },
+  {
+    "symbol": "US30",
+    "display_name": "Wall Street 30 Index CFD",
+    "asset_class": "index",
+    "digits": 1,
+    "pip_size": 1.0,
+    "tick_size": 0.1,
+    "tick_value": 0.1,
+    "contract_size": 1.0,
+    "lot_min": 0.01,
+    "lot_max": 50.0,
+    "lot_step": 0.01,
+    "base_currency": "US30",
+    "quote_currency": "USD",
+    "margin_currency": "USD",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 23:00 - Fri 21:00 (daily maintenance break)"],
+      "notes": "US equity index CFD"
+    },
+    "broker_aliases": ["US30.m", "DJ30", "DJI", "WS30"]
+  },
+  {
+    "symbol": "NAS100",
+    "display_name": "US Tech 100 Index CFD",
+    "asset_class": "index",
+    "digits": 2,
+    "pip_size": 1.0,
+    "tick_size": 0.01,
+    "tick_value": 0.01,
+    "contract_size": 1.0,
+    "lot_min": 0.01,
+    "lot_max": 50.0,
+    "lot_step": 0.01,
+    "base_currency": "NAS100",
+    "quote_currency": "USD",
+    "margin_currency": "USD",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["Sun 23:00 - Fri 21:00 (daily maintenance break)"],
+      "notes": "US tech index CFD"
+    },
+    "broker_aliases": ["NAS100.m", "USTEC", "NDX100", "US100"]
+  },
+  {
+    "symbol": "BTCUSD",
+    "display_name": "Bitcoin vs US Dollar",
+    "asset_class": "crypto",
+    "digits": 2,
+    "pip_size": 1.0,
+    "tick_size": 0.01,
+    "tick_value": 0.01,
+    "contract_size": 1.0,
+    "lot_min": 0.01,
+    "lot_max": 20.0,
+    "lot_step": 0.01,
+    "base_currency": "BTC",
+    "quote_currency": "USD",
+    "margin_currency": "USD",
+    "trading_hours": {
+      "timezone": "UTC",
+      "sessions": ["24/7"],
+      "notes": "Continuous crypto market"
+    },
+    "broker_aliases": ["BTCUSD.m", "BTCUSDT", "XBTUSD", "BTC/USD"]
+  }
+]
