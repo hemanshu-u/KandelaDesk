@@ -4,15 +4,19 @@ import type {
   HealthResponse,
   SidecarStatusSnapshot,
   SystemInfoResponse,
+  WsDataImportProgressPayload,
   WsHeartbeatPayload,
 } from '@trading-astra/shared-types';
 import { AstraApiClient } from './api/client';
 import { AstraWebSocketClient, type WsConnectionState } from './api/wsClient';
+import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
 import { StatusBar } from './components/StatusBar';
+import { DataPage } from './pages/DataPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
+import { DEFAULT_DISPLAY_TIMEZONE } from './utils/timezone';
 
 interface AppProps {
   bridge?: AstraDesktopBridge;
@@ -51,7 +55,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [lastHeartbeat, setLastHeartbeat] = useState<HeartbeatSnapshot | null>(null);
   const [lastPongTs, setLastPongTs] = useState<number | null>(null);
   const [lastEchoReply, setLastEchoReply] = useState<string | null>(null);
+  const [displayTimezone, setDisplayTimezone] = useState<string>(DEFAULT_DISPLAY_TIMEZONE);
+  const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
 
+  const preferredNonUtcTzRef = useRef<string>(DEFAULT_DISPLAY_TIMEZONE);
   const wsClientRef = useRef<AstraWebSocketClient | null>(null);
 
   useEffect(() => {
@@ -105,12 +112,18 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   useEffect(() => {
     if (!apiClient) return;
     let active = true;
-    void Promise.all([apiClient.getHealth(), apiClient.getSystemInfo()])
-      .then(([h, info]) => {
+    void Promise.all([apiClient.getHealth(), apiClient.getSystemInfo(), apiClient.getSettings()])
+      .then(([h, info, settingsRes]) => {
         if (!active) return;
         setApiError(null);
         setHealth(h);
         setSystemInfo(info);
+        if (settingsRes?.display_timezone) {
+          setDisplayTimezone(settingsRes.display_timezone);
+          if (settingsRes.display_timezone !== 'UTC') {
+            preferredNonUtcTzRef.current = settingsRes.display_timezone;
+          }
+        }
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -148,6 +161,29 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           }
         } else if (envelope.channel === 'system.echo' && envelope.type === 'echo') {
           setLastEchoReply(JSON.stringify(envelope.payload));
+        } else if (envelope.channel.startsWith('data.import.')) {
+          const payload = envelope.payload as Partial<WsDataImportProgressPayload> & {
+            error?: string;
+            report?: Record<string, unknown>;
+          };
+          if (typeof payload.job_id === 'string') {
+            setLiveImportEvent({
+              jobId: payload.job_id,
+              eventType: envelope.type,
+              progress:
+                typeof payload.progress === 'number'
+                  ? payload.progress
+                  : envelope.type === 'completed'
+                    ? 1
+                    : 0,
+              stage: typeof payload.stage === 'string' ? payload.stage : envelope.type,
+              fileName: payload.file_name,
+              symbol: payload.symbol,
+              rowsProcessed: payload.rows_processed,
+              error: payload.error,
+              report: payload.report,
+            });
+          }
         }
       },
     });
@@ -172,6 +208,32 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     if (!bridge) return;
     void bridge.openLogsFolder();
   }, [bridge]);
+
+  const handleChangeDisplayTimezone = useCallback(
+    (nextTz: string) => {
+      if (nextTz !== 'UTC' && nextTz !== 'Etc/UTC') {
+        preferredNonUtcTzRef.current = nextTz;
+      }
+      setDisplayTimezone(nextTz);
+      if (apiClient) {
+        void apiClient
+          .setDisplayTimezone(nextTz)
+          .then((updated) => {
+            setDisplayTimezone(updated.display_timezone);
+          })
+          .catch(() => {
+            // Keep optimistic UI zone if transient offline; retried on reconnect
+          });
+      }
+    },
+    [apiClient],
+  );
+
+  const handleToggleUtc = useCallback(() => {
+    const isUtc = displayTimezone === 'UTC' || displayTimezone === 'Etc/UTC';
+    const nextTz = isUtc ? preferredNonUtcTzRef.current : 'UTC';
+    handleChangeDisplayTimezone(nextTz);
+  }, [displayTimezone, handleChangeDisplayTimezone]);
 
   if (!hasEverConnected && sidecarStatus.state !== 'ready') {
     return (
@@ -225,6 +287,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               lastHeartbeat={lastHeartbeat}
               lastPongTs={lastPongTs}
               lastEchoReply={lastEchoReply}
+              displayTimezone={displayTimezone}
               onRefresh={() => void refreshSystemData()}
               onSendPing={() => wsClientRef.current?.sendPing()}
               onSendEcho={(text) =>
@@ -243,10 +306,11 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           )}
 
           {activePage === 'data' && (
-            <PlaceholderPage
-              title="Data Manager"
-              phaseLabel="Phase 1"
-              summary="CSV/Parquet dataset import, instrument presets, and UTC normalization tools will live here."
+            <DataPage
+              apiClient={apiClient}
+              bridge={bridge}
+              displayTimezone={displayTimezone}
+              liveImportEvent={liveImportEvent}
             />
           )}
 
@@ -254,7 +318,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             <PlaceholderPage
               title="Settings"
               phaseLabel="Phase 2+"
-              summary="Theme selection (dark/light), display timezone, and workspace preferences will live here."
+              summary="Theme selection (dark/light), chart appearance, and workspace preferences will live here. Display timezone is live in the status bar."
             />
           )}
         </main>
@@ -264,6 +328,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         sidecarState={sidecarStatus.state}
         wsState={wsState}
         appVersion={appVersion}
+        displayTimezone={displayTimezone}
+        onChangeDisplayTimezone={handleChangeDisplayTimezone}
+        onToggleUtc={handleToggleUtc}
       />
     </div>
   );

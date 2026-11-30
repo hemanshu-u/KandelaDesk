@@ -20,6 +20,9 @@ function createMockBridge(initialStatus: SidecarStatusSnapshot) {
     retryBackend,
     openLogsFolder,
     getAppVersion: vi.fn().mockResolvedValue('0.1.0'),
+    selectFiles: vi.fn().mockResolvedValue([]),
+    selectFolder: vi.fn().mockResolvedValue(null),
+    saveExportFile: vi.fn().mockResolvedValue({ ok: true, path: 'C:\\report.json' }),
   };
 
   return {
@@ -93,6 +96,16 @@ describe('Renderer Shell and System Page', () => {
     globalThis.WebSocket = StubWebSocket as unknown as typeof WebSocket;
     globalThis.fetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = String(input);
+      if (url.endsWith('/api/v1/settings')) {
+        return new Response(
+          JSON.stringify({
+            display_timezone: 'Asia/Kolkata',
+            daily_candle_anchor: '00:00',
+            values: { display_timezone: 'Asia/Kolkata', daily_candle_anchor: '00:00' },
+          }),
+          { status: 200 }
+        );
+      }
       if (url.endsWith('/api/v1/health')) {
         return new Response(
           JSON.stringify({

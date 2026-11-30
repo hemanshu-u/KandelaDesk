@@ -132,3 +132,20 @@ All WebSocket messages across every phase use one uniform envelope:
 All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Backend:** FastAPI (MIT), Uvicorn (BSD-3-Clause), Pydantic & pydantic-settings (MIT), DuckDB (MIT), PyArrow (Apache-2.0), tzdata (Apache-2.0), pytest (MIT), httpx2 (BSD-3-Clause), ruff (MIT), mypy (MIT).
 - **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).
+
+## Phase 1 Additions (Data Manager)
+
+- **Resolution-Aware Parquet Layout:**
+  - Native 1-minute data: `%APPDATA%\TradingAstra\market\<SYMBOL>\timeframe_base=1m\year=YYYY\month=MM\part-<source_id>.parquet`
+  - Native coarser data (never synthesized into fake 1m bars): `%APPDATA%\TradingAstra\market\<SYMBOL>\resolution=<5m|15m|30m|1H|4H|1D>\year=YYYY\month=MM\part-<source_id>.parquet`
+  - Arrow/Parquet schema (17 columns): `time_utc` (TIMESTAMP UTC bar OPEN time), `open`, `high`, `low`, `close`, `volume` (nullable), `spread` (nullable), `bid_open..bid_close` (nullable), `ask_open..ask_close` (nullable), `source_id`, `is_active` (bool).
+- **SQLite Migration `0003_data_manager.sql`:** Adds `data_sources`, `data_segments`, `import_jobs`, `validation_issues`, `quarantined_rows`, `source_seams`, and seeds `settings` keys `display_timezone='Asia/Kolkata'` and `daily_candle_anchor='00:00'` (reserved for Phase 2).
+- **Backend Packages & Routers:**
+  - `backend/app/ingestion/`: streaming format detector, DST-aware UTC converter, HistData `.txt` gap parser, month-by-month timezone verification tool, priority overlap reconciler + seam calculator, chunked atomic staging importer (`clean_orphaned_staging_dirs` on startup).
+  - `backend/app/validation/`: 10-check streaming validator, asset-class & holiday gap classifier, transparent 0–100 quality scorer, JSON/CSV report exporters.
+  - `backend/app/providers/FileProvider`: implements resolution-aware `get_history(..., resolution=...)` (filtering `is_active = TRUE`) and `get_resolution_coverage(symbol)`.
+  - REST routers: `/api/v1/settings`, `/api/v1/instruments` (with `409 Conflict` delete guard when market data exists), `/api/v1/data/*`.
+  - WebSocket broadcast channel: `data.import.*` (`progress`, `completed`, `failed`, `cancelled`).
+- **Electron & Frontend:**
+  - `dialog:open-files`, `dialog:open-folder`, and `dialog:save-file` IPC bridges in Electron `main.ts`/`preload.ts`.
+  - `DataPage` (`Library`, `Import Wizard`, `Validation & Quarantine`, `Instruments`), visual Resolution Coverage timeline bar, dual-timezone previews, and persistent global Display Timezone toggle (`IST UTC+05:30` default / one-click `UTC` / IANA selector) in `StatusBar`.

@@ -1,0 +1,645 @@
+"""SQLite repositories for application settings and Data Manager catalog state."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from app.core.constants import (
+    DEFAULT_DAILY_CANDLE_ANCHOR,
+    DEFAULT_DISPLAY_TIMEZONE,
+    SETTING_DAILY_CANDLE_ANCHOR,
+    SETTING_DISPLAY_TIMEZONE,
+)
+from app.core.errors import BadRequestError, NotFoundError
+from app.core.timeframes import Timeframe, format_iso_utc, parse_iso_utc, utc_now
+from app.db.connection import SQLiteConnectionManager
+from app.providers.models import QualityBreakdown, ResolutionCoverageSegment
+
+
+class SettingsRepository:
+    """Manages key/value settings persisted in SQLite `settings`."""
+
+    def __init__(self, conn_mgr: SQLiteConnectionManager) -> None:
+        self._conn_mgr = conn_mgr
+
+    def get(self, key: str, default: str | None = None) -> str | None:
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = ?;",
+                (key,),
+            ).fetchone()
+            return str(row["value"]) if row is not None else default
+
+    def set(self, key: str, value: str) -> None:
+        now = format_iso_utc(utc_now())
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO settings (key, value, updated_at_utc)
+                VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at_utc = excluded.updated_at_utc;
+                """,
+                (key, value, now),
+            )
+
+    def get_all(self) -> dict[str, str]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute("SELECT key, value FROM settings ORDER BY key ASC;").fetchall()
+            return {str(r["key"]): str(r["value"]) for r in rows}
+
+    def get_display_timezone(self) -> str:
+        val = self.get(SETTING_DISPLAY_TIMEZONE, DEFAULT_DISPLAY_TIMEZONE)
+        return val or DEFAULT_DISPLAY_TIMEZONE
+
+    def set_display_timezone(self, timezone_name: str) -> str:
+        cleaned = timezone_name.strip()
+        if not cleaned:
+            raise BadRequestError("Display timezone must not be empty.")
+        try:
+            ZoneInfo(cleaned)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise BadRequestError(
+                f"Invalid IANA timezone: {timezone_name!r}.",
+                details={"timezone": timezone_name},
+            ) from exc
+        self.set(SETTING_DISPLAY_TIMEZONE, cleaned)
+        return cleaned
+
+    def get_daily_candle_anchor(self) -> str:
+        return (
+            self.get(SETTING_DAILY_CANDLE_ANCHOR, DEFAULT_DAILY_CANDLE_ANCHOR)
+            or DEFAULT_DAILY_CANDLE_ANCHOR
+        )
+
+
+class DataCatalogRepository:
+    """SQLite persistence for imported data sources, segments, jobs, issues, quarantine, seams."""
+
+    def __init__(self, conn_mgr: SQLiteConnectionManager) -> None:
+        self._conn_mgr = conn_mgr
+
+    # ------------------------------------------------------------------
+    # Import Jobs
+    # ------------------------------------------------------------------
+
+    def create_import_job(self, job_id: str, *, total_files: int = 1) -> None:
+        now = format_iso_utc(utc_now())
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO import_jobs (
+                    id, status, progress, stage, total_files, processed_files, started_at
+                ) VALUES (?, 'pending', 0.0, 'queued', ?, 0, ?);
+                """,
+                (job_id, total_files, now),
+            )
+
+    def update_import_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        progress: float | None = None,
+        stage: str | None = None,
+        processed_files: int | None = None,
+        finished_at: str | None = None,
+        error: str | None = None,
+        report: dict[str, Any] | None = None,
+    ) -> None:
+        updates: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if progress is not None:
+            updates.append("progress = ?")
+            params.append(float(progress))
+        if stage is not None:
+            updates.append("stage = ?")
+            params.append(stage)
+        if processed_files is not None:
+            updates.append("processed_files = ?")
+            params.append(int(processed_files))
+        if finished_at is not None:
+            updates.append("finished_at = ?")
+            params.append(finished_at)
+        if error is not None:
+            updates.append("error = ?")
+            params.append(error)
+        if report is not None:
+            updates.append("report_json = ?")
+            params.append(json.dumps(report))
+        if not updates:
+            return
+        params.append(job_id)
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                f"UPDATE import_jobs SET {', '.join(updates)} WHERE id = ?;",
+                params,
+            )
+
+    def get_import_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM import_jobs WHERE id = ?;",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._job_row_to_dict(row)
+
+    def list_import_jobs(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM import_jobs ORDER BY started_at DESC LIMIT ?;",
+                (limit,),
+            ).fetchall()
+            return [self._job_row_to_dict(r) for r in rows]
+
+    @staticmethod
+    def _job_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        report_raw = row["report_json"]
+        return {
+            "id": str(row["id"]),
+            "status": str(row["status"]),
+            "progress": float(row["progress"]),
+            "stage": str(row["stage"]),
+            "total_files": int(row["total_files"]),
+            "processed_files": int(row["processed_files"]),
+            "started_at": str(row["started_at"]),
+            "finished_at": str(row["finished_at"]) if row["finished_at"] is not None else None,
+            "error": str(row["error"]) if row["error"] is not None else None,
+            "report": json.loads(report_raw) if report_raw else None,
+        }
+
+    # ------------------------------------------------------------------
+    # Sources & Segments
+    # ------------------------------------------------------------------
+
+    def find_sources_by_hash(self, file_hash: str) -> list[dict[str, Any]]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM data_sources WHERE file_hash = ? AND status = 'completed';",
+                (file_hash,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_source(self, source_id: str) -> dict[str, Any] | None:
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM data_sources WHERE id = ?;",
+                (source_id,),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    def list_sources_for_symbol(self, symbol: str) -> list[dict[str, Any]]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT ds.*
+                FROM data_sources ds
+                JOIN data_segments seg ON seg.source_id = ds.id
+                WHERE seg.symbol = ?
+                ORDER BY ds.priority DESC, ds.imported_at DESC;
+                """,
+                (symbol,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def insert_source(
+        self,
+        *,
+        source_id: str,
+        name: str,
+        file_path: str,
+        file_hash: str,
+        imported_at: str,
+        importer_version: str,
+        original_timezone: str,
+        priority: int,
+        row_count: int,
+        status: str,
+        spread_unit: str | None = None,
+        notes: str | None = None,
+    ) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO data_sources (
+                    id, name, file_path, file_hash, imported_at, importer_version,
+                    original_timezone, priority, row_count, status, spread_unit, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    source_id,
+                    name,
+                    file_path,
+                    file_hash,
+                    imported_at,
+                    importer_version,
+                    original_timezone,
+                    priority,
+                    row_count,
+                    status,
+                    spread_unit,
+                    notes,
+                ),
+            )
+
+    def update_source_priority(self, source_id: str, priority: int) -> list[str]:
+        """Update source priority and return impacted symbols."""
+        with self._conn_mgr.transaction() as conn:
+            existing = conn.execute(
+                "SELECT id FROM data_sources WHERE id = ?;",
+                (source_id,),
+            ).fetchone()
+            if existing is None:
+                raise NotFoundError(
+                    f"Data source {source_id!r} not found.",
+                    details={"source_id": source_id},
+                )
+            conn.execute(
+                "UPDATE data_sources SET priority = ? WHERE id = ?;",
+                (priority, source_id),
+            )
+            sym_rows = conn.execute(
+                "SELECT DISTINCT symbol FROM data_segments WHERE source_id = ?;",
+                (source_id,),
+            ).fetchall()
+            return [str(r["symbol"]) for r in sym_rows]
+
+    def insert_segment(
+        self,
+        *,
+        segment_id: str,
+        symbol: str,
+        native_resolution: Timeframe,
+        start_utc: datetime,
+        end_utc: datetime,
+        row_count: int,
+        source_id: str,
+        quality_breakdown: QualityBreakdown,
+        has_spread: bool,
+        spread_from_utc: datetime | None,
+        has_volume: bool,
+        is_active: bool = True,
+        notes: str | None = None,
+    ) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO data_segments (
+                    id, symbol, native_resolution, start_utc, end_utc, row_count,
+                    source_id, quality_score, quality_breakdown_json, has_spread,
+                    spread_from_utc, has_volume, is_active, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    segment_id,
+                    symbol,
+                    native_resolution.value,
+                    format_iso_utc(start_utc),
+                    format_iso_utc(end_utc),
+                    row_count,
+                    source_id,
+                    quality_breakdown.total_score,
+                    quality_breakdown.model_dump_json(),
+                    1 if has_spread else 0,
+                    format_iso_utc(spread_from_utc) if spread_from_utc else None,
+                    1 if has_volume else 0,
+                    1 if is_active else 0,
+                    notes,
+                ),
+            )
+
+    def update_segment_validation(
+        self,
+        *,
+        segment_id: str,
+        quality_breakdown: QualityBreakdown,
+        has_spread: bool,
+        spread_from_utc: datetime | None,
+        has_volume: bool,
+        notes: str | None = None,
+    ) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE data_segments
+                SET quality_score = ?,
+                    quality_breakdown_json = ?,
+                    has_spread = ?,
+                    spread_from_utc = ?,
+                    has_volume = ?,
+                    notes = COALESCE(?, notes)
+                WHERE id = ?;
+                """,
+                (
+                    quality_breakdown.total_score,
+                    quality_breakdown.model_dump_json(),
+                    1 if has_spread else 0,
+                    format_iso_utc(spread_from_utc) if spread_from_utc else None,
+                    1 if has_volume else 0,
+                    notes,
+                    segment_id,
+                ),
+            )
+
+    def update_segment_active_state(self, segment_id: str, is_active: bool) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                "UPDATE data_segments SET is_active = ? WHERE id = ?;",
+                (1 if is_active else 0, segment_id),
+            )
+
+    def get_segments_for_symbol(self, symbol: str) -> list[ResolutionCoverageSegment]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT seg.*, ds.name AS source_name, ds.priority AS source_priority
+                FROM data_segments seg
+                JOIN data_sources ds ON ds.id = seg.source_id
+                WHERE seg.symbol = ?
+                ORDER BY seg.start_utc ASC, ds.priority DESC;
+                """,
+                (symbol,),
+            ).fetchall()
+            return [self._row_to_coverage_segment(r) for r in rows]
+
+    @staticmethod
+    def _row_to_coverage_segment(row: sqlite3.Row) -> ResolutionCoverageSegment:
+        breakdown = QualityBreakdown.model_validate_json(str(row["quality_breakdown_json"]))
+        spread_from_raw = row["spread_from_utc"]
+        return ResolutionCoverageSegment(
+            segment_id=str(row["id"]),
+            symbol=str(row["symbol"]),
+            native_resolution=Timeframe(str(row["native_resolution"])),
+            start_utc=parse_iso_utc(str(row["start_utc"])),
+            end_utc=parse_iso_utc(str(row["end_utc"])),
+            row_count=int(row["row_count"]),
+            source_id=str(row["source_id"]),
+            source_name=str(row["source_name"]),
+            priority=int(row["source_priority"]),
+            quality_score=float(row["quality_score"]),
+            quality_breakdown=breakdown,
+            has_spread=bool(int(row["has_spread"])),
+            spread_from_utc=parse_iso_utc(str(spread_from_raw)) if spread_from_raw else None,
+            has_volume=bool(int(row["has_volume"])),
+            is_active=bool(int(row["is_active"])),
+            notes=str(row["notes"]) if row["notes"] is not None else None,
+        )
+
+    def has_data_for_symbol(self, symbol: str) -> bool:
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM data_segments WHERE symbol = ? LIMIT 1;",
+                (symbol,),
+            ).fetchone()
+            return row is not None
+
+    def list_symbols_with_data(self) -> list[str]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT symbol FROM data_segments ORDER BY symbol ASC;"
+            ).fetchall()
+            return [str(r["symbol"]) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Issues, Quarantine & Seams
+    # ------------------------------------------------------------------
+
+    def add_validation_issues(
+        self,
+        *,
+        job_id: str,
+        source_id: str | None,
+        symbol: str,
+        issues: list[dict[str, Any]],
+    ) -> None:
+        if not issues:
+            return
+        with self._conn_mgr.transaction() as conn:
+            conn.executemany(
+                """
+                INSERT INTO validation_issues (
+                    job_id, source_id, symbol, severity, type,
+                    start_utc, end_utc, count, details_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                [
+                    (
+                        job_id,
+                        source_id,
+                        symbol,
+                        str(issue["severity"]),
+                        str(issue["type"]),
+                        issue.get("start_utc"),
+                        issue.get("end_utc"),
+                        int(issue.get("count", 1)),
+                        json.dumps(issue.get("details", {})),
+                    )
+                    for issue in issues
+                ],
+            )
+
+    def clear_issues_for_symbol(self, symbol: str) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute("DELETE FROM validation_issues WHERE symbol = ?;", (symbol,))
+
+    def list_issues(
+        self,
+        *,
+        symbol: str | None = None,
+        job_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(symbol)
+        if job_id:
+            clauses.append("job_id = ?")
+            params.append(job_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM validation_issues {where} ORDER BY id ASC;",
+                params,
+            ).fetchall()
+            return [
+                {
+                    "id": int(r["id"]),
+                    "job_id": str(r["job_id"]),
+                    "source_id": str(r["source_id"]) if r["source_id"] is not None else None,
+                    "symbol": str(r["symbol"]),
+                    "severity": str(r["severity"]),
+                    "type": str(r["type"]),
+                    "start_utc": str(r["start_utc"]) if r["start_utc"] is not None else None,
+                    "end_utc": str(r["end_utc"]) if r["end_utc"] is not None else None,
+                    "count": int(r["count"]),
+                    "details": json.loads(str(r["details_json"])),
+                }
+                for r in rows
+            ]
+
+    def add_quarantined_rows(
+        self,
+        *,
+        job_id: str,
+        source_id: str | None,
+        symbol: str,
+        rows: list[dict[str, Any]],
+    ) -> None:
+        if not rows:
+            return
+        with self._conn_mgr.transaction() as conn:
+            conn.executemany(
+                """
+                INSERT INTO quarantined_rows (
+                    job_id, source_id, symbol, row_number, raw_time, time_utc, reason, raw_row_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                [
+                    (
+                        job_id,
+                        source_id,
+                        symbol,
+                        r.get("row_number"),
+                        r.get("raw_time"),
+                        r.get("time_utc"),
+                        str(r["reason"]),
+                        json.dumps(r.get("raw_row", {})),
+                    )
+                    for r in rows
+                ],
+            )
+
+    def list_quarantined_rows(
+        self,
+        *,
+        symbol: str | None = None,
+        job_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(symbol)
+        if job_id:
+            clauses.append("job_id = ?")
+            params.append(job_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM quarantined_rows {where} ORDER BY id ASC LIMIT ?;",
+                params,
+            ).fetchall()
+            return [
+                {
+                    "id": int(r["id"]),
+                    "job_id": str(r["job_id"]),
+                    "source_id": str(r["source_id"]) if r["source_id"] is not None else None,
+                    "symbol": str(r["symbol"]),
+                    "row_number": int(r["row_number"]) if r["row_number"] is not None else None,
+                    "raw_time": str(r["raw_time"]) if r["raw_time"] is not None else None,
+                    "time_utc": str(r["time_utc"]) if r["time_utc"] is not None else None,
+                    "reason": str(r["reason"]),
+                    "raw_row": json.loads(str(r["raw_row_json"])),
+                }
+                for r in rows
+            ]
+
+    def count_quarantined_rows(
+        self,
+        *,
+        symbol: str | None = None,
+        job_id: str | None = None,
+    ) -> int:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(symbol)
+        if job_id:
+            clauses.append("job_id = ?")
+            params.append(job_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._conn_mgr.connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM quarantined_rows {where};",
+                params,
+            ).fetchone()
+            return int(row["cnt"]) if row else 0
+
+    def replace_seams_for_symbol(self, symbol: str, seams: list[dict[str, Any]]) -> None:
+        with self._conn_mgr.transaction() as conn:
+            conn.execute("DELETE FROM source_seams WHERE symbol = ?;", (symbol,))
+            if not seams:
+                return
+            conn.executemany(
+                """
+                INSERT INTO source_seams (
+                    id, symbol, left_source_id, right_source_id,
+                    left_resolution, right_resolution, seam_time_utc,
+                    overlap_start_utc, overlap_end_utc, overlap_bars,
+                    max_price_diff, mean_abs_price_diff, gap_seconds, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                [
+                    (
+                        str(s["id"]),
+                        symbol,
+                        str(s["left_source_id"]),
+                        str(s["right_source_id"]),
+                        str(s["left_resolution"]),
+                        str(s["right_resolution"]),
+                        str(s["seam_time_utc"]),
+                        s.get("overlap_start_utc"),
+                        s.get("overlap_end_utc"),
+                        int(s.get("overlap_bars", 0)),
+                        s.get("max_price_diff"),
+                        s.get("mean_abs_price_diff"),
+                        s.get("gap_seconds"),
+                        s.get("notes"),
+                    )
+                    for s in seams
+                ],
+            )
+
+    def list_seams_for_symbol(self, symbol: str) -> list[dict[str, Any]]:
+        with self._conn_mgr.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM source_seams WHERE symbol = ? ORDER BY seam_time_utc ASC;",
+                (symbol,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def delete_symbol_catalog(self, symbol: str) -> None:
+        """Remove all catalog rows for `symbol` and orphaned single-symbol data_sources."""
+        with self._conn_mgr.transaction() as conn:
+            source_rows = conn.execute(
+                "SELECT DISTINCT source_id FROM data_segments WHERE symbol = ?;",
+                (symbol,),
+            ).fetchall()
+            source_ids = [str(r["source_id"]) for r in source_rows]
+
+            conn.execute("DELETE FROM source_seams WHERE symbol = ?;", (symbol,))
+            conn.execute("DELETE FROM validation_issues WHERE symbol = ?;", (symbol,))
+            conn.execute("DELETE FROM quarantined_rows WHERE symbol = ?;", (symbol,))
+            conn.execute("DELETE FROM data_segments WHERE symbol = ?;", (symbol,))
+
+            for sid in source_ids:
+                still_used = conn.execute(
+                    "SELECT 1 FROM data_segments WHERE source_id = ? LIMIT 1;",
+                    (sid,),
+                ).fetchone()
+                if still_used is None:
+                    conn.execute("DELETE FROM data_sources WHERE id = ?;", (sid,))

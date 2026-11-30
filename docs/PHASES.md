@@ -3,7 +3,7 @@
 | Phase | Name | Status | Scope Summary |
 |---:|---|---|---|
 | **0** | **Foundation & Architecture** | **Complete** | Monorepo, Electron sidecar lifecycle, FastAPI/WS foundation, SQLite migrations, DuckDB/Parquet check, core contracts (`InstrumentRegistry`, `DataProvider`, `Timeframe`, stub contracts), minimal dark UI shell, `DATA_NOTES.md`, full docs & test suite |
-| **1** | **Data Manager** | Planned | CSV/Parquet ingestion pipeline, UTC normalization & DST verification, `1m` Parquet writer, symbol preset seeding UI |
+| **1** | **Data Manager** | **Complete** | Resolution-aware Parquet/SQLite catalog, streaming read-only importer, month-by-month TZ verifier, 10-check validator & quarantine, Data Manager UI, IST/UTC global display switcher |
 | **2** | **Candle Engine + Chart** | Planned | `1m` -> higher-TF resampling engine, lightweight high-FPS custom chart canvas, dark/light theme toggle |
 | **3** | **Replay Engine** | Planned | Deterministic `ReplayClock`, step forward/back, speed control, `replay.*` WS events |
 | **4** | **Trading Engine** | Planned | Headless `TradingEngine` implementation (orders, positions, SL/TP, spread, margin, PnL) |

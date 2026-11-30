@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { SidecarStatusSnapshot } from '@trading-astra/shared-types';
@@ -139,6 +139,63 @@ function registerIpcHandlers(): void {
       };
     }
   });
+
+  ipcMain.handle('dialog:open-files', async () => {
+    const opts = {
+      title: 'Select Historical Market Data Files',
+      properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>,
+      filters: [
+        { name: 'Market Data', extensions: ['csv', 'tsv', 'txt', 'parquet'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const res = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, opts)
+      : await dialog.showOpenDialog(opts);
+    return res.canceled ? [] : res.filePaths;
+  });
+
+  ipcMain.handle('dialog:open-folder', async () => {
+    const opts = {
+      title: 'Select Folder Containing Historical Market Data',
+      properties: ['openDirectory'] as Array<'openDirectory'>,
+    };
+    const res = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, opts)
+      : await dialog.showOpenDialog(opts);
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+
+  ipcMain.handle(
+    'dialog:save-file',
+    async (
+      _event,
+      defaultName: string,
+      content: string,
+      filters?: Array<{ name: string; extensions: string[] }>,
+    ) => {
+      const opts = {
+        title: 'Save Exported Report',
+        defaultPath: defaultName,
+        filters: filters ?? [{ name: 'All Files', extensions: ['*'] }],
+      };
+      const res = mainWindow
+        ? await dialog.showSaveDialog(mainWindow, opts)
+        : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) {
+        return { ok: false };
+      }
+      try {
+        writeFileSync(res.filePath, content, 'utf-8');
+        return { ok: true, path: res.filePath };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  );
 }
 
 async function shutdownAndQuit(): Promise<void> {

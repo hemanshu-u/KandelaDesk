@@ -190,10 +190,1832 @@
           }
         }
       }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Settings",
+        "description": "Return persisted application settings including active display timezone.",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/display-timezone": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Display Timezone",
+        "description": "Validate and persist the user's preferred IANA display timezone.",
+        "operationId": "update_display_timezone_api_v1_settings_display_timezone_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDisplayTimezoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instruments": {
+      "get": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "List Instruments",
+        "description": "List registered instruments (with data-presence flag) and built-in presets.",
+        "operationId": "list_instruments_api_v1_instruments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Create Instrument",
+        "description": "Create a new instrument definition in SQLite.",
+        "operationId": "create_instrument_api_v1_instruments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Instrument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instruments/{symbol}": {
+      "put": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Update Instrument",
+        "description": "Create or update an existing instrument definition.",
+        "operationId": "update_instrument_api_v1_instruments__symbol__put",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Instrument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Delete Instrument",
+        "description": "Delete an instrument unless historical market data exists for it (409).",
+        "operationId": "delete_instrument_api_v1_instruments__symbol__delete",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteInstrumentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/instruments/presets": {
+      "post": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Add Instrument From Preset",
+        "description": "Register an instrument from the built-in JSON presets file.",
+        "operationId": "add_instrument_from_preset_api_v1_instruments_presets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPresetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/scan-folder": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Scan Folder",
+        "description": "Discover importable market data files in a folder without modifying any source file.",
+        "operationId": "scan_folder_api_v1_data_scan_folder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanFolderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/inspect-files": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Inspect Files",
+        "description": "Auto-detect file structure, columns, resolutions, and preview rows.",
+        "operationId": "inspect_files_api_v1_data_inspect_files_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectFilesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/verify-timezone": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Verify Timezone",
+        "description": "Run month-by-month alignment between a target file and a UTC reference file.",
+        "operationId": "verify_timezone_api_v1_data_verify_timezone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyTimezoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimezoneVerificationReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/imports": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Start Import Job",
+        "description": "Launch an atomic, streaming, cancel-safe background import job.",
+        "operationId": "start_import_job_api_v1_data_imports_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportJobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "List Import Jobs",
+        "description": "Return recent import and revalidation job snapshots.",
+        "operationId": "list_import_jobs_api_v1_data_imports_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/imports/{job_id}": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Import Job",
+        "description": "Return current progress and completion report for an import job.",
+        "operationId": "get_import_job_api_v1_data_imports__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/imports/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Cancel Import Job",
+        "description": "Cancel an active background import job cleanly without committing staged data.",
+        "operationId": "cancel_import_job_api_v1_data_imports__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/library": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "List Library",
+        "description": "Return summary cards and resolution coverage for all imported instruments.",
+        "operationId": "list_library_api_v1_data_library_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLibraryListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/library/{symbol}": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Library Detail",
+        "description": "Return full segments, sources, seams, validation issues, and quarantined rows.",
+        "operationId": "get_library_detail_api_v1_data_library__symbol__get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolLibraryDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Delete Symbol Data",
+        "description": "Delete all imported Parquet files and catalog metadata for a symbol.",
+        "operationId": "delete_symbol_data_api_v1_data_library__symbol__delete",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSymbolDataResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/library/{symbol}/revalidate": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Revalidate Symbol",
+        "description": "Re-run all validation checks against stored active bars for a symbol.",
+        "operationId": "revalidate_symbol_api_v1_data_library__symbol__revalidate_post",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevalidateSymbolResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/library/{symbol}/export": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Export Validation Report",
+        "description": "Export a symbol's validation report as downloadable JSON or CSV.",
+        "operationId": "export_validation_report_api_v1_data_library__symbol__export_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/data/sources/{source_id}/priority": {
+      "put": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Update Source Priority",
+        "description": "Change a source's overlap priority and re-reconcile active Parquet rows.",
+        "operationId": "update_source_priority_api_v1_data_sources__source_id__priority_put",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSourcePriorityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSourcePriorityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AddPresetRequest": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "AddPresetRequest",
+        "description": "Request to register an instrument from built-in presets."
+      },
+      "AppSettingsResponse": {
+        "properties": {
+          "display_timezone": {
+            "type": "string",
+            "title": "Display Timezone"
+          },
+          "daily_candle_anchor": {
+            "type": "string",
+            "title": "Daily Candle Anchor"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_timezone",
+          "daily_candle_anchor"
+        ],
+        "title": "AppSettingsResponse",
+        "description": "Persisted display/application settings returned by `/api/v1/settings`."
+      },
+      "AssetClass": {
+        "type": "string",
+        "enum": [
+          "forex",
+          "metal",
+          "index",
+          "crypto",
+          "stock",
+          "commodity",
+          "other"
+        ],
+        "title": "AssetClass",
+        "description": "Canonical instrument asset class categories."
+      },
+      "BarTimestampConvention": {
+        "type": "string",
+        "enum": [
+          "open",
+          "close"
+        ],
+        "title": "BarTimestampConvention",
+        "description": "Whether source timestamps represent bar OPEN time or bar CLOSE time."
+      },
+      "CancelImportResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "cancelled"
+        ],
+        "title": "CancelImportResponse",
+        "description": "Result of requesting cancellation of a running import job."
+      },
+      "ColumnMapping": {
+        "properties": {
+          "time_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Column"
+          },
+          "date_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Column"
+          },
+          "time_only_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Only Column"
+          },
+          "open_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Column"
+          },
+          "high_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Column"
+          },
+          "low_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Column"
+          },
+          "close_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Column"
+          },
+          "volume_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Column"
+          },
+          "spread_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Column"
+          },
+          "bid_open_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Open Column"
+          },
+          "bid_high_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid High Column"
+          },
+          "bid_low_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Low Column"
+          },
+          "bid_close_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Close Column"
+          },
+          "ask_open_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Open Column"
+          },
+          "ask_high_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask High Column"
+          },
+          "ask_low_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Low Column"
+          },
+          "ask_close_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Close Column"
+          }
+        },
+        "type": "object",
+        "title": "ColumnMapping",
+        "description": "Maps source file column names or 0-based positional indices (`col_0`) to Astra fields."
+      },
+      "DataLibraryListResponse": {
+        "properties": {
+          "symbols": {
+            "items": {
+              "$ref": "#/components/schemas/SymbolLibrarySummary"
+            },
+            "type": "array",
+            "title": "Symbols"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbols"
+        ],
+        "title": "DataLibraryListResponse",
+        "description": "All symbols with imported historical data."
+      },
+      "DataSourceSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "file_hash": {
+            "type": "string",
+            "title": "File Hash"
+          },
+          "imported_at": {
+            "type": "string",
+            "title": "Imported At"
+          },
+          "importer_version": {
+            "type": "string",
+            "title": "Importer Version"
+          },
+          "original_timezone": {
+            "type": "string",
+            "title": "Original Timezone"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "spread_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Unit"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "file_path",
+          "file_hash",
+          "imported_at",
+          "importer_version",
+          "original_timezone",
+          "priority",
+          "row_count",
+          "status"
+        ],
+        "title": "DataSourceSummary",
+        "description": "Persisted metadata for an imported source file."
+      },
       "DbStatus": {
         "properties": {
           "sqlite": {
@@ -217,6 +2039,77 @@
         ],
         "title": "DbStatus",
         "description": "Health status for embedded SQLite and DuckDB stores."
+      },
+      "DeleteInstrumentResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "deleted"
+        ],
+        "title": "DeleteInstrumentResponse",
+        "description": "Confirmation payload after deleting an unused instrument."
+      },
+      "DeleteSymbolDataResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "deleted_parquet_files": {
+            "type": "integer",
+            "title": "Deleted Parquet Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "deleted_parquet_files"
+        ],
+        "title": "DeleteSymbolDataResponse",
+        "description": "Confirmation payload after deleting a symbol's stored market data."
+      },
+      "DetectedSegmentPreview": {
+        "properties": {
+          "resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "approx_start_row": {
+            "type": "integer",
+            "title": "Approx Start Row"
+          },
+          "approx_end_row": {
+            "type": "integer",
+            "title": "Approx End Row"
+          },
+          "sample_start_raw": {
+            "type": "string",
+            "title": "Sample Start Raw"
+          },
+          "sample_end_raw": {
+            "type": "string",
+            "title": "Sample End Raw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resolution",
+          "approx_start_row",
+          "approx_end_row",
+          "sample_start_raw",
+          "sample_end_raw"
+        ],
+        "title": "DetectedSegmentPreview",
+        "description": "Preview of a contiguous resolution regime discovered in a file."
       },
       "ErrorBody": {
         "properties": {
@@ -254,6 +2147,162 @@
         ],
         "title": "ErrorResponse",
         "description": "Top-level REST error envelope: `{ \"error\": { \"code\", \"message\", \"details\" } }`."
+      },
+      "FileInspectionResult": {
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          },
+          "file_hash": {
+            "type": "string",
+            "title": "File Hash"
+          },
+          "file_format": {
+            "type": "string",
+            "title": "File Format"
+          },
+          "delimiter": {
+            "type": "string",
+            "title": "Delimiter"
+          },
+          "decimal_separator": {
+            "type": "string",
+            "title": "Decimal Separator"
+          },
+          "has_header": {
+            "type": "boolean",
+            "title": "Has Header"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "timestamp_format": {
+            "$ref": "#/components/schemas/TimestampFormat"
+          },
+          "has_explicit_offset": {
+            "type": "boolean",
+            "title": "Has Explicit Offset"
+          },
+          "column_mapping": {
+            "$ref": "#/components/schemas/ColumnMapping"
+          },
+          "detected_resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Detected Resolutions"
+          },
+          "segment_previews": {
+            "items": {
+              "$ref": "#/components/schemas/DetectedSegmentPreview"
+            },
+            "type": "array",
+            "title": "Segment Previews"
+          },
+          "bar_timestamp_convention": {
+            "$ref": "#/components/schemas/BarTimestampConvention",
+            "default": "open"
+          },
+          "convention_reason": {
+            "type": "string",
+            "title": "Convention Reason",
+            "default": ""
+          },
+          "suggested_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Symbol"
+          },
+          "resolved_registry_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Registry Symbol"
+          },
+          "suggested_timezone": {
+            "type": "string",
+            "title": "Suggested Timezone",
+            "default": "UTC"
+          },
+          "companion_gap_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Companion Gap File"
+          },
+          "estimated_rows": {
+            "type": "integer",
+            "title": "Estimated Rows",
+            "default": 0
+          },
+          "already_imported": {
+            "type": "boolean",
+            "title": "Already Imported",
+            "default": false
+          },
+          "preview_head": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewRow"
+            },
+            "type": "array",
+            "title": "Preview Head"
+          },
+          "preview_tail": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewRow"
+            },
+            "type": "array",
+            "title": "Preview Tail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_path",
+          "file_name",
+          "file_size_bytes",
+          "file_hash",
+          "file_format",
+          "delimiter",
+          "decimal_separator",
+          "has_header",
+          "columns",
+          "timestamp_format",
+          "has_explicit_offset",
+          "column_mapping",
+          "detected_resolutions"
+        ],
+        "title": "FileInspectionResult",
+        "description": "Auto-detected file structure, mapping, timezone hint, and head/tail previews."
       },
       "HealthResponse": {
         "properties": {
@@ -293,6 +2342,896 @@
         "title": "HealthResponse",
         "description": "Payload returned by `GET /api/v1/health`."
       },
+      "ImportFileConfig": {
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_timezone": {
+            "type": "string",
+            "title": "Source Timezone",
+            "default": "UTC"
+          },
+          "delimiter": {
+            "type": "string",
+            "title": "Delimiter",
+            "default": ","
+          },
+          "decimal_separator": {
+            "type": "string",
+            "title": "Decimal Separator",
+            "default": "."
+          },
+          "has_header": {
+            "type": "boolean",
+            "title": "Has Header",
+            "default": true
+          },
+          "timestamp_format": {
+            "$ref": "#/components/schemas/TimestampFormat",
+            "default": "auto"
+          },
+          "column_mapping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColumnMapping"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bar_timestamp_convention": {
+            "$ref": "#/components/schemas/BarTimestampConvention",
+            "default": "open"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 100
+          },
+          "overwrite_existing": {
+            "type": "boolean",
+            "title": "Overwrite Existing",
+            "default": false
+          },
+          "companion_gap_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Companion Gap File"
+          },
+          "spread_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_path",
+          "symbol"
+        ],
+        "title": "ImportFileConfig",
+        "description": "Per-file parameters submitted to start an import job."
+      },
+      "ImportJobListResponse": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/ImportJobSummary"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "title": "ImportJobListResponse",
+        "description": "List of recorded import and revalidation jobs."
+      },
+      "ImportJobRequest": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFileConfig"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "ImportJobRequest",
+        "description": "Batch or single-file import job payload."
+      },
+      "ImportJobSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "total_files": {
+            "type": "integer",
+            "title": "Total Files"
+          },
+          "processed_files": {
+            "type": "integer",
+            "title": "Processed Files"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "progress",
+          "stage",
+          "total_files",
+          "processed_files",
+          "started_at"
+        ],
+        "title": "ImportJobSummary",
+        "description": "Status snapshot for a background import job."
+      },
+      "InspectFilesRequest": {
+        "properties": {
+          "file_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "File Paths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_paths"
+        ],
+        "title": "InspectFilesRequest",
+        "description": "Request to inspect one or more source files without modifying them."
+      },
+      "InspectFilesResponse": {
+        "properties": {
+          "inspections": {
+            "items": {
+              "$ref": "#/components/schemas/FileInspectionResult"
+            },
+            "type": "array",
+            "title": "Inspections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inspections"
+        ],
+        "title": "InspectFilesResponse",
+        "description": "Auto-detected file metadata and head/tail previews."
+      },
+      "Instrument": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "asset_class": {
+            "$ref": "#/components/schemas/AssetClass"
+          },
+          "digits": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Digits"
+          },
+          "pip_size": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Pip Size"
+          },
+          "tick_size": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Tick Size"
+          },
+          "tick_value": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Tick Value"
+          },
+          "contract_size": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Contract Size"
+          },
+          "lot_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Lot Min"
+          },
+          "lot_max": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Lot Max"
+          },
+          "lot_step": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Lot Step"
+          },
+          "base_currency": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Base Currency"
+          },
+          "quote_currency": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Quote Currency"
+          },
+          "margin_currency": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Margin Currency"
+          },
+          "trading_hours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradingHoursHint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "broker_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Broker Aliases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "display_name",
+          "asset_class",
+          "digits",
+          "pip_size",
+          "tick_size",
+          "tick_value",
+          "contract_size",
+          "lot_min",
+          "lot_max",
+          "lot_step",
+          "base_currency",
+          "quote_currency",
+          "margin_currency"
+        ],
+        "title": "Instrument",
+        "description": "Canonical instrument specification stored in the InstrumentRegistry."
+      },
+      "InstrumentItemResponse": {
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/Instrument"
+          },
+          "has_data": {
+            "type": "boolean",
+            "title": "Has Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instrument",
+          "has_data"
+        ],
+        "title": "InstrumentItemResponse",
+        "description": "Instrument paired with whether imported market data currently exists for it."
+      },
+      "InstrumentListResponse": {
+        "properties": {
+          "instruments": {
+            "items": {
+              "$ref": "#/components/schemas/InstrumentItemResponse"
+            },
+            "type": "array",
+            "title": "Instruments"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/Instrument"
+            },
+            "type": "array",
+            "title": "Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instruments",
+          "presets"
+        ],
+        "title": "InstrumentListResponse",
+        "description": "Registered instruments plus available built-in JSON presets."
+      },
+      "MonthlyTimezoneMatch": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "overlap_bars": {
+            "type": "integer",
+            "title": "Overlap Bars"
+          },
+          "detected_offset_minutes": {
+            "type": "integer",
+            "title": "Detected Offset Minutes"
+          },
+          "detected_offset_label": {
+            "type": "string",
+            "title": "Detected Offset Label"
+          },
+          "mean_abs_error": {
+            "type": "number",
+            "title": "Mean Abs Error"
+          },
+          "correlation_score": {
+            "type": "number",
+            "title": "Correlation Score"
+          },
+          "is_dst_shift_from_prev": {
+            "type": "boolean",
+            "title": "Is Dst Shift From Prev",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "overlap_bars",
+          "detected_offset_minutes",
+          "detected_offset_label",
+          "mean_abs_error",
+          "correlation_score"
+        ],
+        "title": "MonthlyTimezoneMatch",
+        "description": "Month-by-month alignment result comparing a target file against a UTC reference."
+      },
+      "PreviewRow": {
+        "properties": {
+          "row_number": {
+            "type": "integer",
+            "title": "Row Number"
+          },
+          "raw_time": {
+            "type": "string",
+            "title": "Raw Time"
+          },
+          "parsed_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parsed Utc"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread"
+          },
+          "parse_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parse Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_number",
+          "raw_time"
+        ],
+        "title": "PreviewRow",
+        "description": "Single raw vs parsed row shown in import preview before execution."
+      },
+      "QualityBreakdown": {
+        "properties": {
+          "integrity_score": {
+            "type": "number",
+            "maximum": 35.0,
+            "minimum": 0.0,
+            "title": "Integrity Score"
+          },
+          "completeness_score": {
+            "type": "number",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Completeness Score"
+          },
+          "consistency_score": {
+            "type": "number",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Consistency Score"
+          },
+          "richness_score": {
+            "type": "number",
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Richness Score"
+          },
+          "total_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Total Score"
+          },
+          "deductions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deductions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "integrity_score",
+          "completeness_score",
+          "consistency_score",
+          "richness_score",
+          "total_score"
+        ],
+        "title": "QualityBreakdown",
+        "description": "Transparent 0-100 quality score breakdown per segment or symbol."
+      },
+      "QuarantinedRowItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "row_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Number"
+          },
+          "raw_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Time"
+          },
+          "time_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Utc"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "raw_row": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Raw Row"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_id",
+          "symbol",
+          "reason"
+        ],
+        "title": "QuarantinedRowItem",
+        "description": "Persisted rejected row sample preserved for user inspection."
+      },
+      "ResolutionCoverageSegment": {
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "title": "Segment Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "native_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Utc"
+          },
+          "row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Row Count"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 100
+          },
+          "quality_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Quality Score"
+          },
+          "quality_breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityBreakdown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_spread": {
+            "type": "boolean",
+            "title": "Has Spread",
+            "default": false
+          },
+          "spread_from_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread From Utc"
+          },
+          "has_volume": {
+            "type": "boolean",
+            "title": "Has Volume",
+            "default": false
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_id",
+          "symbol",
+          "native_resolution",
+          "start_utc",
+          "end_utc",
+          "row_count",
+          "source_id",
+          "source_name",
+          "quality_score"
+        ],
+        "title": "ResolutionCoverageSegment",
+        "description": "Describes native resolution availability and quality for a date segment."
+      },
+      "RevalidateSymbolResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "revalidated_segments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Revalidated Segments"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/SymbolLibraryDetailResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "revalidated_segments",
+          "detail"
+        ],
+        "title": "RevalidateSymbolResponse",
+        "description": "Result after revalidating all stored segments for a symbol."
+      },
+      "ScanFolderFileItem": {
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_path",
+          "file_name",
+          "file_size_bytes"
+        ],
+        "title": "ScanFolderFileItem",
+        "description": "Single importable file discovered while scanning a source directory."
+      },
+      "ScanFolderRequest": {
+        "properties": {
+          "folder_path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Folder Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_path"
+        ],
+        "title": "ScanFolderRequest",
+        "description": "Request to discover importable market files in a folder (read-only)."
+      },
+      "ScanFolderResponse": {
+        "properties": {
+          "folder_path": {
+            "type": "string",
+            "title": "Folder Path"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScanFolderFileItem"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_path",
+          "files",
+          "count"
+        ],
+        "title": "ScanFolderResponse",
+        "description": "Discovered data files returned by `/api/v1/data/scan-folder`."
+      },
       "ShutdownResponse": {
         "properties": {
           "status": {
@@ -306,6 +3245,312 @@
         ],
         "title": "ShutdownResponse",
         "description": "Payload returned by `POST /api/v1/system/shutdown`."
+      },
+      "SourceSeamSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "left_source_id": {
+            "type": "string",
+            "title": "Left Source Id"
+          },
+          "right_source_id": {
+            "type": "string",
+            "title": "Right Source Id"
+          },
+          "left_resolution": {
+            "type": "string",
+            "title": "Left Resolution"
+          },
+          "right_resolution": {
+            "type": "string",
+            "title": "Right Resolution"
+          },
+          "seam_time_utc": {
+            "type": "string",
+            "title": "Seam Time Utc"
+          },
+          "overlap_start_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlap Start Utc"
+          },
+          "overlap_end_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlap End Utc"
+          },
+          "overlap_bars": {
+            "type": "integer",
+            "title": "Overlap Bars",
+            "default": 0
+          },
+          "max_price_diff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price Diff"
+          },
+          "mean_abs_price_diff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Abs Price Diff"
+          },
+          "gap_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Seconds"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "left_source_id",
+          "right_source_id",
+          "left_resolution",
+          "right_resolution",
+          "seam_time_utc"
+        ],
+        "title": "SourceSeamSummary",
+        "description": "Recorded transition/overlap metrics where adjacent sources meet."
+      },
+      "StartImportResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "StartImportResponse",
+        "description": "Acknowledgement returned when an import job starts in the background."
+      },
+      "SymbolLibraryDetailResponse": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/SymbolLibrarySummary"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DataSourceSummary"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ResolutionCoverageSegment"
+            },
+            "type": "array",
+            "title": "Segments"
+          },
+          "seams": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSeamSummary"
+            },
+            "type": "array",
+            "title": "Seams"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssueItem"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "quarantined_rows": {
+            "items": {
+              "$ref": "#/components/schemas/QuarantinedRowItem"
+            },
+            "type": "array",
+            "title": "Quarantined Rows"
+          },
+          "quarantined_total": {
+            "type": "integer",
+            "title": "Quarantined Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "sources",
+          "segments",
+          "seams",
+          "issues",
+          "quarantined_rows",
+          "quarantined_total"
+        ],
+        "title": "SymbolLibraryDetailResponse",
+        "description": "Full Data Library diagnostic view for a single symbol."
+      },
+      "SymbolLibrarySummary": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "instrument": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instrument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolutions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resolutions"
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Utc"
+          },
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "segment_count": {
+            "type": "integer",
+            "title": "Segment Count"
+          },
+          "overall_quality_score": {
+            "type": "number",
+            "title": "Overall Quality Score"
+          },
+          "has_spread": {
+            "type": "boolean",
+            "title": "Has Spread"
+          },
+          "spread_from_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread From Utc"
+          },
+          "has_volume": {
+            "type": "boolean",
+            "title": "Has Volume"
+          },
+          "issue_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Issue Counts"
+          },
+          "quarantined_count": {
+            "type": "integer",
+            "title": "Quarantined Count",
+            "default": 0
+          },
+          "seam_count": {
+            "type": "integer",
+            "title": "Seam Count",
+            "default": 0
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ResolutionCoverageSegment"
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "resolutions",
+          "total_rows",
+          "segment_count",
+          "overall_quality_score",
+          "has_spread",
+          "has_volume"
+        ],
+        "title": "SymbolLibrarySummary",
+        "description": "Rollup metrics for a symbol in the Data Library."
       },
       "SystemInfoResponse": {
         "properties": {
@@ -360,6 +3605,293 @@
         ],
         "title": "SystemInfoResponse",
         "description": "Payload returned by `GET /api/v1/system/info`."
+      },
+      "Timeframe": {
+        "type": "string",
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "30m",
+          "1H",
+          "4H",
+          "1D",
+          "1W",
+          "1M"
+        ],
+        "title": "Timeframe",
+        "description": "Canonical chart and data timeframes supported across Trading Astra."
+      },
+      "TimestampFormat": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "histdata_compact",
+          "iso_8601",
+          "date_time_split",
+          "epoch_seconds",
+          "epoch_millis"
+        ],
+        "title": "TimestampFormat",
+        "description": "Supported timestamp encodings during raw file import."
+      },
+      "TimezoneVerificationReport": {
+        "properties": {
+          "target_file": {
+            "type": "string",
+            "title": "Target File"
+          },
+          "reference_file": {
+            "type": "string",
+            "title": "Reference File"
+          },
+          "months_analyzed": {
+            "type": "integer",
+            "title": "Months Analyzed"
+          },
+          "recommended_timezone": {
+            "type": "string",
+            "title": "Recommended Timezone"
+          },
+          "recommended_bar_convention": {
+            "$ref": "#/components/schemas/BarTimestampConvention",
+            "default": "open"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "dst_transitions_detected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dst Transitions Detected"
+          },
+          "monthly_results": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyTimezoneMatch"
+            },
+            "type": "array",
+            "title": "Monthly Results"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_file",
+          "reference_file",
+          "months_analyzed",
+          "recommended_timezone",
+          "confidence"
+        ],
+        "title": "TimezoneVerificationReport",
+        "description": "Full overlap verification report recommending the best source timezone."
+      },
+      "TradingHoursHint": {
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Timezone",
+            "default": "UTC"
+          },
+          "sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "TradingHoursHint",
+        "description": "Optional descriptive market schedule metadata (for display/session hints)."
+      },
+      "UpdateDisplayTimezoneRequest": {
+        "properties": {
+          "display_timezone": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Display Timezone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_timezone"
+        ],
+        "title": "UpdateDisplayTimezoneRequest",
+        "description": "Payload for updating the app-wide IANA display timezone."
+      },
+      "UpdateSourcePriorityRequest": {
+        "properties": {
+          "priority": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Priority"
+          }
+        },
+        "type": "object",
+        "required": [
+          "priority"
+        ],
+        "title": "UpdateSourcePriorityRequest",
+        "description": "Request to update a source's overlap precedence priority."
+      },
+      "UpdateSourcePriorityResponse": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "impacted_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Impacted Symbols"
+          },
+          "seams_by_symbol": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/SourceSeamSummary"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Seams By Symbol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "priority",
+          "impacted_symbols"
+        ],
+        "title": "UpdateSourcePriorityResponse",
+        "description": "Updated priority and recomputed overlap seams."
+      },
+      "ValidationIssueItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Utc"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_id",
+          "symbol",
+          "severity",
+          "type",
+          "count"
+        ],
+        "title": "ValidationIssueItem",
+        "description": "Persisted validation issue row."
+      },
+      "VerifyTimezoneRequest": {
+        "properties": {
+          "target_file": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target File"
+          },
+          "reference_file": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_file",
+          "reference_file"
+        ],
+        "title": "VerifyTimezoneRequest",
+        "description": "Request to compare a target source file against a known-UTC reference."
       },
       "AccountSnapshot": {
         "description": "Account balance, equity, margin, and currency snapshot.",
@@ -468,22 +4000,8 @@
         "title": "AlertRule",
         "type": "object"
       },
-      "AssetClass": {
-        "description": "Canonical instrument asset class categories.",
-        "enum": [
-          "forex",
-          "metal",
-          "index",
-          "crypto",
-          "stock",
-          "commodity",
-          "other"
-        ],
-        "title": "AssetClass",
-        "type": "string"
-      },
       "Bar": {
-        "description": "Single OHLCV market bar normalized to UTC.",
+        "description": "Single OHLCV market bar normalized to UTC (bar OPEN time).",
         "properties": {
           "time_utc": {
             "format": "date-time",
@@ -507,9 +4025,17 @@
             "type": "number"
           },
           "volume": {
-            "minimum": 0.0,
-            "title": "Volume",
-            "type": "number"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Volume"
           },
           "spread": {
             "anyOf": [
@@ -523,6 +4049,114 @@
             ],
             "default": null,
             "title": "Spread"
+          },
+          "bid_open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bid Open"
+          },
+          "bid_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bid High"
+          },
+          "bid_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bid Low"
+          },
+          "bid_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bid Close"
+          },
+          "ask_open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ask Open"
+          },
+          "ask_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ask High"
+          },
+          "ask_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ask Low"
+          },
+          "ask_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ask Close"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Id"
           },
           "source": {
             "anyOf": [
@@ -542,125 +4176,9 @@
           "open",
           "high",
           "low",
-          "close",
-          "volume"
+          "close"
         ],
         "title": "Bar",
-        "type": "object"
-      },
-      "Instrument": {
-        "description": "Canonical instrument specification stored in the InstrumentRegistry.",
-        "properties": {
-          "symbol": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Symbol",
-            "type": "string"
-          },
-          "display_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Display Name",
-            "type": "string"
-          },
-          "asset_class": {
-            "$ref": "#/components/schemas/AssetClass"
-          },
-          "digits": {
-            "maximum": 10,
-            "minimum": 0,
-            "title": "Digits",
-            "type": "integer"
-          },
-          "pip_size": {
-            "exclusiveMinimum": 0.0,
-            "title": "Pip Size",
-            "type": "number"
-          },
-          "tick_size": {
-            "exclusiveMinimum": 0.0,
-            "title": "Tick Size",
-            "type": "number"
-          },
-          "tick_value": {
-            "exclusiveMinimum": 0.0,
-            "title": "Tick Value",
-            "type": "number"
-          },
-          "contract_size": {
-            "exclusiveMinimum": 0.0,
-            "title": "Contract Size",
-            "type": "number"
-          },
-          "lot_min": {
-            "exclusiveMinimum": 0.0,
-            "title": "Lot Min",
-            "type": "number"
-          },
-          "lot_max": {
-            "exclusiveMinimum": 0.0,
-            "title": "Lot Max",
-            "type": "number"
-          },
-          "lot_step": {
-            "exclusiveMinimum": 0.0,
-            "title": "Lot Step",
-            "type": "number"
-          },
-          "base_currency": {
-            "maxLength": 16,
-            "minLength": 1,
-            "title": "Base Currency",
-            "type": "string"
-          },
-          "quote_currency": {
-            "maxLength": 16,
-            "minLength": 1,
-            "title": "Quote Currency",
-            "type": "string"
-          },
-          "margin_currency": {
-            "maxLength": 16,
-            "minLength": 1,
-            "title": "Margin Currency",
-            "type": "string"
-          },
-          "trading_hours": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TradingHoursHint"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "broker_aliases": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Broker Aliases",
-            "type": "array"
-          }
-        },
-        "required": [
-          "symbol",
-          "display_name",
-          "asset_class",
-          "digits",
-          "pip_size",
-          "tick_size",
-          "tick_value",
-          "contract_size",
-          "lot_min",
-          "lot_max",
-          "lot_step",
-          "base_currency",
-          "quote_currency",
-          "margin_currency"
-        ],
-        "title": "Instrument",
         "type": "object"
       },
       "OrderRequest": {
@@ -905,52 +4423,53 @@
         "title": "ReplayStatus",
         "type": "string"
       },
-      "Timeframe": {
-        "description": "Canonical chart and data timeframes supported across Trading Astra.",
-        "enum": [
-          "1m",
-          "5m",
-          "15m",
-          "30m",
-          "1H",
-          "4H",
-          "1D",
-          "1W",
-          "1M"
-        ],
-        "title": "Timeframe",
-        "type": "string"
-      },
-      "TradingHoursHint": {
-        "description": "Optional descriptive market schedule metadata (for display/session hints).",
+      "WsDataImportProgressPayload": {
+        "description": "Payload streamed on `data.import.progress`.",
         "properties": {
-          "timezone": {
-            "default": "UTC",
-            "minLength": 1,
-            "title": "Timezone",
+          "job_id": {
+            "title": "Job Id",
             "type": "string"
           },
-          "sessions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Sessions",
-            "type": "array"
+          "file_index": {
+            "title": "File Index",
+            "type": "integer"
           },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Notes"
+          "total_files": {
+            "title": "Total Files",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "number"
+          },
+          "rows_processed": {
+            "default": 0,
+            "title": "Rows Processed",
+            "type": "integer"
           }
         },
-        "title": "TradingHoursHint",
+        "required": [
+          "job_id",
+          "file_index",
+          "total_files",
+          "file_name",
+          "symbol",
+          "stage",
+          "progress"
+        ],
+        "title": "WsDataImportProgressPayload",
         "type": "object"
       },
       "WsEchoPayload": {
@@ -1040,6 +4559,42 @@
         },
         "title": "WsPongPayload",
         "type": "object"
+      },
+      "IssueSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "warning",
+          "error"
+        ]
+      },
+      "IssueType": {
+        "type": "string",
+        "enum": [
+          "duplicate_exact",
+          "duplicate_conflict",
+          "out_of_order",
+          "invalid_ohlc",
+          "invalid_price",
+          "zero_range_streak",
+          "price_jump_outlier",
+          "extreme_range_outlier",
+          "gap_expected_weekend",
+          "gap_expected_holiday",
+          "gap_known_source",
+          "gap_unexplained",
+          "all_zero_volume",
+          "missing_volume",
+          "spread_missing",
+          "spread_all_zero",
+          "spread_partial_zero",
+          "spread_negative",
+          "spread_implausible",
+          "mixed_resolution_split",
+          "dst_ambiguous_time",
+          "dst_nonexistent_time",
+          "source_seam"
+        ]
       }
     }
   }

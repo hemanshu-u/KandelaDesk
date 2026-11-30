@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import cast
+from typing import Any, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from pydantic import ValidationError
@@ -45,6 +45,20 @@ class WebSocketHub:
     def active_count(self) -> int:
         """Return number of currently connected WebSocket clients."""
         return len(self._connections)
+
+    async def broadcast(self, message: dict[str, Any]) -> None:
+        """Broadcast a structured envelope dictionary to every connected client."""
+        if not self._connections:
+            return
+        envelope = WsEnvelope.model_validate(message).model_dump()
+        dead: list[WebSocket] = []
+        for conn in list(self._connections):
+            try:
+                await conn.send_json(envelope)
+            except Exception:
+                dead.append(conn)
+        for conn in dead:
+            self._connections.discard(conn)
 
     async def handle_connection(
         self,

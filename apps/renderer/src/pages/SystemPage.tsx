@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { HealthResponse, SystemInfoResponse } from '@trading-astra/shared-types';
 import type { WsConnectionState } from '../api/wsClient';
+import { formatUtcInTimeZone } from '../utils/timezone';
 
 export interface HeartbeatSnapshot {
   seq: number;
@@ -17,6 +18,7 @@ interface SystemPageProps {
   lastHeartbeat: HeartbeatSnapshot | null;
   lastPongTs: number | null;
   lastEchoReply: string | null;
+  displayTimezone: string;
   onRefresh: () => void;
   onSendPing: () => void;
   onSendEcho: (text: string) => void;
@@ -32,6 +34,7 @@ export function SystemPage({
   lastHeartbeat,
   lastPongTs,
   lastEchoReply,
+  displayTimezone,
   onRefresh,
   onSendPing,
   onSendEcho,
@@ -140,13 +143,17 @@ export function SystemPage({
             <dd className="mono">system.heartbeat</dd>
             <dt>Last Seq</dt>
             <dd className="mono">{lastHeartbeat ? `#${lastHeartbeat.seq}` : 'Waiting...'}</dd>
-            <dt>Last Heartbeat (UTC)</dt>
+            <dt>Last Heartbeat</dt>
             <dd className="mono">
-              {lastHeartbeat ? new Date(lastHeartbeat.tsUtcMs).toISOString() : 'Waiting...'}
+              {lastHeartbeat
+                ? formatUtcInTimeZone(lastHeartbeat.tsUtcMs, displayTimezone)
+                : 'Waiting...'}
             </dd>
-            <dt>Last Pong (UTC)</dt>
+            <dt>Last Pong</dt>
             <dd className="mono">
-              {lastPongTs ? new Date(lastPongTs).toISOString() : 'Not pinged yet'}
+              {lastPongTs
+                ? formatUtcInTimeZone(lastPongTs, displayTimezone)
+                : 'Not pinged yet'}
             </dd>
             <dt>Last Echo Reply</dt>
             <dd className="mono">{lastEchoReply ?? 'None yet'}</dd>

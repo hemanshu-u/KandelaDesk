@@ -31,6 +31,47 @@ export type WsEnvelope<TPayload = Record<string, unknown>> = {
 export type WsHeartbeatPayload = components['schemas']['WsHeartbeatPayload'];
 export type WsPongPayload = components['schemas']['WsPongPayload'];
 export type WsEchoPayload = components['schemas']['WsEchoPayload'];
+export type WsDataImportProgressPayload = components['schemas']['WsDataImportProgressPayload'];
+
+export type AppSettingsResponse = components['schemas']['AppSettingsResponse'];
+export type UpdateDisplayTimezoneRequest = components['schemas']['UpdateDisplayTimezoneRequest'];
+export type InstrumentItemResponse = components['schemas']['InstrumentItemResponse'];
+export type InstrumentListResponse = components['schemas']['InstrumentListResponse'];
+export type AddPresetRequest = components['schemas']['AddPresetRequest'];
+export type DeleteInstrumentResponse = components['schemas']['DeleteInstrumentResponse'];
+
+export type QualityBreakdown = components['schemas']['QualityBreakdown'];
+export type ResolutionCoverageSegment = components['schemas']['ResolutionCoverageSegment'];
+export type ColumnMapping = components['schemas']['ColumnMapping'];
+export type PreviewRow = components['schemas']['PreviewRow'];
+export type DetectedSegmentPreview = components['schemas']['DetectedSegmentPreview'];
+export type FileInspectionResult = components['schemas']['FileInspectionResult'];
+export type TimestampFormat = components['schemas']['TimestampFormat'];
+export type BarTimestampConvention = components['schemas']['BarTimestampConvention'];
+export type IssueSeverity = components['schemas']['IssueSeverity'];
+export type IssueType = components['schemas']['IssueType'];
+export type MonthlyTimezoneMatch = components['schemas']['MonthlyTimezoneMatch'];
+export type TimezoneVerificationReport = components['schemas']['TimezoneVerificationReport'];
+export type ImportFileConfig = components['schemas']['ImportFileConfig'];
+export type ImportJobRequest = components['schemas']['ImportJobRequest'];
+export type ImportJobSummary = components['schemas']['ImportJobSummary'];
+
+export type ScanFolderFileItem = components['schemas']['ScanFolderFileItem'];
+export type ScanFolderResponse = components['schemas']['ScanFolderResponse'];
+export type InspectFilesResponse = components['schemas']['InspectFilesResponse'];
+export type StartImportResponse = components['schemas']['StartImportResponse'];
+export type CancelImportResponse = components['schemas']['CancelImportResponse'];
+export type ImportJobListResponse = components['schemas']['ImportJobListResponse'];
+export type DataSourceSummary = components['schemas']['DataSourceSummary'];
+export type SourceSeamSummary = components['schemas']['SourceSeamSummary'];
+export type ValidationIssueItem = components['schemas']['ValidationIssueItem'];
+export type QuarantinedRowItem = components['schemas']['QuarantinedRowItem'];
+export type SymbolLibrarySummary = components['schemas']['SymbolLibrarySummary'];
+export type DataLibraryListResponse = components['schemas']['DataLibraryListResponse'];
+export type SymbolLibraryDetailResponse = components['schemas']['SymbolLibraryDetailResponse'];
+export type UpdateSourcePriorityResponse = components['schemas']['UpdateSourcePriorityResponse'];
+export type RevalidateSymbolResponse = components['schemas']['RevalidateSymbolResponse'];
+export type DeleteSymbolDataResponse = components['schemas']['DeleteSymbolDataResponse'];
 
 export type ReplayStatus = components['schemas']['ReplayStatus'];
 export type ReplayClockState = components['schemas']['ReplayClockState'];
@@ -71,4 +112,11 @@ export interface AstraDesktopBridge {
   retryBackend: () => Promise<SidecarStatusSnapshot>;
   openLogsFolder: () => Promise<{ ok: boolean; path: string; error?: string }>;
   getAppVersion: () => Promise<string>;
+  selectFiles: () => Promise<string[]>;
+  selectFolder: () => Promise<string | null>;
+  saveExportFile: (
+    defaultName: string,
+    content: string,
+    filters?: Array<{ name: string; extensions: string[] }>,
+  ) => Promise<{ ok: boolean; path?: string; error?: string }>;
 }

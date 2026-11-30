@@ -35,3 +35,19 @@
 ## ADR-009: HistData Timezone Handling Note (for Phase 1)
 - **Decision:** Record empirical evidence in `DATA_NOTES.md` that the user's `DAT_ASCII_XAUUSD_M1_2020.csv` timestamps reflect **US Eastern local time with DST (`America/New_York`)** (`UTC-5` in January, `UTC-4` in July), not fixed `UTC-5`.
 - **Why:** Assuming fixed `UTC-5` silently shifts summer bars by 1 hour; Phase 1 ingestion must provide explicit timezone configuration and DST overlap verification.
+
+## ADR-010: `httpx2` Audit (Phase 1 Step 0 Housekeeping)
+- **Decision:** Keep `httpx2==2.16.2` in `backend/requirements.txt` and `pyproject.toml` (`dev` test dependency) rather than switching back to `httpx`.
+- **Why:** Inspection via `pip show httpx2`, PyPI (`https://pypi.org/project/httpx2/`), GitHub (`https://github.com/pydantic/httpx2`), and `starlette/testclient.py` confirmed that `httpx2` is **not** a typo or lookalike: it is the official Pydantic-maintained continuation of `httpx` (authored by Tom Christie, BSD-3-Clause). `fastapi==0.165.0` depends on `starlette==1.10.0`, whose `starlette.testclient` imports `httpx2` first and emits `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead` when only `httpx` is installed.
+
+### ADR-011: Float64 Price Storage Rounded to Instrument Digits on Import
+- **Decision:** Store OHLC and bid/ask quote columns as IEEE-754 `float64` in Parquet, rounding each imported bar price to `instrument.digits` (plus derived spread rounded similarly) during row normalization before validation and Parquet serialization.
+- **Why:** DuckDB and PyArrow execute vectorized aggregations, OHLC math, and spread calculations natively on `float64` without fixed-point scaling boilerplate across asset classes whose digits span `2` (`XAUUSD`) through `5` (`EURUSD`), while rounding on import eliminates CSV/Yahoo float tails (e.g., `1651.2300000000002` -> `1651.23`).
+
+### ADR-012: Empirical HistData Timezone Verification Over Static Documentation (`America/New_York` + DST Fall-Back Quarantine)
+- **Decision:** Default HistData imports to `America/New_York` (backed by month-by-month UTC reference verification) rather than static fixed `EST` (`UTC-05:00`), and quarantine repeated non-monotonic fallback bars transparently rather than mutating source timestamps silently.
+- **Why:** Month-by-month alignment of `DAT_ASCII_XAUUSD_M1_2020.csv` against UTC `exness_XAUUSD_H1.csv` showed seasonal shifts between `UTC-05:00` (winter) and `UTC-04:00` (summer) across 49 of 52 weeks (`confidence=0.974`), proving fixed `EST` would shift April–October data by 1 full hour. Remaining repeated wall-clock fall-back bars on EU DST transition Sundays (`2019-10-27` and `2020-10-25`) are captured as non-monotonic rows in `quarantined_rows` so the user can audit every rejected row.
+
+### ADR-013: Priority Overlap Retention via `is_active` Flag and Derived Quote-Price Spread
+- **Decision:** Never delete losing rows when two sources overlap; mark losing rows `is_active = FALSE` inside their source Parquet partitions and filter `is_active = TRUE` in `FileProvider`. For bid/ask sources without an explicit `spread` column (Exness CSVs), compute `spread = round(ask_close - bid_close, digits)` in quote-currency price units (`spread_unit='price'`) and populate `bid_*` / `ask_*`.
+- **Why:** Retaining `is_active = FALSE` rows makes overlap priority changes reversible (`PUT /api/v1/data/sources/{id}/priority`) without re-reading raw source files, and storing quote-currency spread consistently alongside `spread_unit` prevents confusion between price units (Exness `0.02`) and broker points (MT5 `20`).

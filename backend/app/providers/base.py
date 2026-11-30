@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from app.core.timeframes import Timeframe
-from app.providers.models import Bar, ProviderCapabilities
+from app.providers.models import Bar, ProviderCapabilities, ResolutionCoverageSegment
 
 BarCallback = Callable[[Bar], Awaitable[None] | None]
 
@@ -22,7 +22,7 @@ class DataProvider(ABC):
 
     @abstractmethod
     def capabilities(self) -> ProviderCapabilities:
-        """Return capability flags and supported timeframes for this provider."""
+        """Return capability flags and supported native resolutions for this provider."""
         ...
 
     @abstractmethod
@@ -37,13 +37,26 @@ class DataProvider(ABC):
         start_utc: datetime,
         end_utc: datetime,
         timeframe: Timeframe = Timeframe.M1,
+        *,
+        resolution: Timeframe | None = None,
     ) -> list[Bar]:
-        """Fetch historical bars in `[start_utc, end_utc]` ordered chronologically in UTC."""
+        """Fetch historical bars in `[start_utc, end_utc]` ordered chronologically in UTC.
+
+        When `resolution` is specified (or `timeframe`), returns native bars stored at
+        that resolution without fabricating finer data or resampling.
+        """
         ...
 
     @abstractmethod
     async def get_range(self, symbol: str) -> tuple[datetime, datetime] | None:
-        """Return `(first_utc, last_utc)` available for `symbol`, or `None` if empty."""
+        """Return `(first_utc, last_utc)` available across all native resolutions."""
+        ...
+
+    @abstractmethod
+    async def get_resolution_coverage(
+        self, symbol: str
+    ) -> list[ResolutionCoverageSegment]:
+        """Return native-resolution coverage segments across `symbol`'s date range."""
         ...
 
     @abstractmethod

@@ -26,6 +26,18 @@ const bridge: AstraDesktopBridge = {
     }>,
 
   getAppVersion: () => ipcRenderer.invoke('system:app-version') as Promise<string>,
+  selectFiles: () => ipcRenderer.invoke('dialog:open-files') as Promise<string[]>,
+  selectFolder: () => ipcRenderer.invoke('dialog:open-folder') as Promise<string | null>,
+  saveExportFile: (
+    defaultName: string,
+    content: string,
+    filters?: Array<{ name: string; extensions: string[] }>,
+  ) =>
+    ipcRenderer.invoke('dialog:save-file', defaultName, content, filters) as Promise<{
+      ok: boolean;
+      path?: string;
+      error?: string;
+    }>,
 };
 
 contextBridge.exposeInMainWorld('astraDesktop', bridge);

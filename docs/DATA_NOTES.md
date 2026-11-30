@@ -128,3 +128,45 @@ Cross-checking `DAT_ASCII_XAUUSD_M1_2020.csv` against explicit-UTC `exness_XAUUS
    - `exness_XAUUSD_*` exhibits float64 rounding tails (`3650.8360000000002`); `yf_*` exhibits float32 precision tails (`1.0800302028656006`, `2391.199951171875`). Phase 1 should normalize/round only if configured or store clean `float64` while keeping instrument `digits` for display.
 6. **Symbol naming variants across sources:**
    - Yahoo exports use `yf_EURUSD_X_*`, `yf_GC_F_*` (gold futures), `yf_GLD_*` (ETF), Binance uses `PAXGUSDT`, `BTCUSDT`. Phase 1 importer must map via `InstrumentRegistry` / `broker_aliases` or prompt the user cleanly—never hardcode symbol parsing.
+
+## Phase 1 Verification & Initial Import Findings
+
+### 1. Empirical Timezone Verification (`verify_source_timezone`)
+Running the month-by-month verifier on `DAT_ASCII_XAUUSD_M1_2020.csv` vs `exness_XAUUSD_H1.csv` (UTC) across all 12 overlapping months of 2020 produced:
+- **Recommended IANA zone:** `America/New_York` (**confidence `0.974`**, `open` convention)
+- **Monthly shifts observed:** `2020-01`..`2020-03` at `UTC-05:00` (MAE `0.15..0.65`, corr `0.965..0.996`), `2020-04`..`2020-10` at `UTC-04:00` (MAE `0.21..0.61`), switching back in `2020-11`..`2020-12` to `UTC-05:00` (corr `0.995..0.998`).
+- **Important Subtlety Discovered:** Across 2016–2018 HistData files opened every Sunday at `18:01`; in 2019–2020, HistData switched between `UTC-05:00` and `UTC-04:00` on **European DST transition Sundays** (`2020-03-29` spring, `2019-10-27` / `2020-10-25` fall-back) while US Gold market opened on US DST dates (`17:00` during the 2–3 week March overlap). Consequently, `America/New_York` aligns 49 of 52 weeks/year (vs `EST` being off by 1 hour for 7 months/year), while the raw fall-back hour repeat (`59` rows on `2019-10-27` and `59` rows on `2020-10-25`, totaling `118` rows) is cleanly quarantined in `quarantined_rows` rather than silently corrupting timestamps.
+- Running the verifier against `mt5_exness_XAUUSD_H1.csv` yielded low confidence (`0.607`) because `mt5_exness_XAUUSD_H1.csv` contains **1D daily bars throughout all of 2020** (not switching to 1H until `2021-03-02T23:00:00Z`), confirming why `exness_XAUUSD_H1.csv` is the proper 1H UTC reference for 2020.
+
+### 2. Multi-Regime Behavior Discovered in `mt5_exness` Files
+- `mt5_exness_XAUUSD_H1.csv` & `mt5_exness_XAUUSD_H4.csv`: each contains `1,325` `1D` daily bars (`2016-11-22` .. `2021-03-02`) before switching cleanly to `1H` (`33,974` rows) / `4H` (`9,189` rows). Spread begins usable (`> 0`) on `2021-07-02T20:00:00Z`.
+- `mt5_exness_XAUUSD_M15.csv`: contains **three** distinct contiguous native regimes — `1D` (`1,325` rows, `2016-11-22..2021-03-02`), then an intermediate **`1H` regime** (`1,988` rows, `2021-03-02T23:00Z..2021-07-02T10:00Z`), and finally **`15m`** (`127,822` rows, `2021-07-02T10:15:00Z..2026-11-27T19:30:00Z`) where spread becomes usable immediately at `2021-07-02T10:15:00Z`. The Phase 1 importer splits all three automatically without fabricating finer data.
+
+### 3. Spread Representation & Derived Spread Formula
+- **MT5 Exness exports (`mt5_exness_*.csv`)** store broker-reported integer **points** in column `spread` (`0` prior to `2021-07-02`, typically `12..35` points = `$0.12..$0.35` afterward, tagged `spread_unit='points'` / raw column).
+- **Exness Bid/Ask exports (`exness_XAUUSD_*.csv`)** provide Bid in `open/high/low/close` and Ask in `ask_open/ask_high/ask_low/ask_close`. On import, Trading Astra populates `bid_*` & `ask_*` and computes derived `spread = round(ask_close - bid_close, instrument.digits)` in **quote-currency price units** (`$0.02` on gold, `0` when bid=ask in early 2020).
+
+### 4. Initial Import Profile Summary (`scripts/run_initial_import.py`)
+- **Read-Only Check:** All 50 source files in `C:\Users\hp\Desktop\XauUsd bot\data` verified identical by SHA-256 before and after import.
+- **XAUUSD** (`1,978,852` total bars, `2016-01-03T23:01:00Z .. 2026-11-27T19:40:00Z`, `12` seams, `118` quarantined rows):
+  - `1m`: `DAT_ASCII_XAUUSD_M1_2016..2020.csv` (`353,415` + `352,360` + `353,778` + `352,628` + `354,291` rows; quality scores `75.22 .. 86.48`; no spread/volume)
+  - `5m`: `exness_XAUUSD_M5_180d.csv` (`35,432` rows, `2026-06-01T20:00Z..2026-11-27T19:40Z`, score `93.09`, spread + volume)
+  - `15m`: `mt5_exness_XAUUSD_M15.csv` (`127,822` rows, `2021-07-02T10:15Z..2026-11-27T19:30Z`, score `77.30`, spread from start + volume)
+  - `1H`: `mt5_exness_XAUUSD_H1.csv` (`33,974` rows, `2021-03-02T23:00Z..2026-11-27T19:00Z`, score `81.45`, spread usable from `2021-07-02T20:00Z`) + `mt5_exness_XAUUSD_M15.csv` `1H` sub-segment (`1,988` rows, `2021-03-02..2021-07-02`, score `76.61`)
+  - `4H`: `mt5_exness_XAUUSD_H4.csv` (`9,189` rows, `2021-03-03T00:00Z..2026-11-27T16:00Z`, score `88.61`, spread usable from `2021-07-02T20:00Z`)
+  - `1D`: three `1,325`-row segments (`2016-11-22..2021-03-02`, identical closes `max_diff=0.0`) from the pre-intraday head of the three `mt5_exness` files (score `88.45`)
+  - **2020/2021 Seam Note:** Between the end of HistData `1m` (`2020-12-31T21:58:00Z`) and the start of `mt5_exness` intraday (`2021-03-02T23:00:00Z`), intraday resolution (`1m`/`1H`) has a `5,274,120s` (~61-day) boundary gap covered by the `1D` daily bars (`exness_XAUUSD_H1.csv` and `exness_XAUUSD_H4.csv` also exist in the source folder starting `2020-01-07` if sub-daily bars are desired for Jan–Feb 2021 before `1m` arrives).
+- **EURUSD** (`17,295` rows, `2024-02-12T00:00:00Z .. 2026-11-27T22:00:00Z`, native `1H` only, score `84.24`, 0 quarantined) via `yf_EURUSD_X_1h_730d.csv`.
+- **BTCUSD** (`17,280` rows, `2026-06-01T13:45:00Z .. 2026-11-28T13:30:00Z`, native `15m` only, score `80.0`, 0 quarantined) via `BTCUSDT_15m_180d.csv` (mapped by alias `BTCUSDT -> BTCUSD`).
+- **Skipped non-profile files (34):** duplicate/longer-window crypto files (`BTCUSDT_1h/4h`, `ETHUSDT_*`, `PAXGUSDT_*`, `SOLUSDT_*`), alternative Exness snapshots (`exness_XAUUSD_H1/H4/M15.csv`), and additional Yahoo Finance forex/metals/ETF CSVs (`yf_*`) left ready for optional manual import.
+
+## How to Add Missing 1m Years Later (2021–2026)
+
+Because Trading Astra's storage and `FileProvider` are **resolution-aware**:
+1. Obtain genuine 1-minute historical files (e.g., Dukascopy, Exness tick-derived 1m, or HistData `2021..2026`) in any supported format (`CSV`, `TSV`, `TXT`, or `Parquet`). Do **not** convert or edit coarser 5m/15m/1H data.
+2. Open the **Data** tab -> **Import Wizard** (or run the Python `ImportJobManager` programmatically).
+3. Select the new 1m files, verify their source timezone against an overlapping UTC reference (`exness_XAUUSD_H1.csv`), and set **Overlap Priority >= 200** (higher than `150`/`120`/`110`/`100` used by coarser sources).
+4. Execute the import. The importer writes native `1m` Parquet files strictly into:
+   `%APPDATA%\TradingAstra\market\<SYMBOL>\timeframe_base=1m\year=YYYY\month=MM\part-<source_id>.parquet`
+   while leaving existing `resolution=5m/15m/1H/4H` segments completely intact.
+5. In the **Data Library**, the coverage timeline bar automatically updates to show green `1m` bars across `2016–2026`, and downstream Phase 2 resamplers / Phase 3 replay will automatically prefer genuine `1m` truth wherever available without any code changes or re-importing of existing years.

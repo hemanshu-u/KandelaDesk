@@ -64,10 +64,468 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Return persisted application settings including active display timezone.
+         */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/display-timezone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Display Timezone
+         * @description Validate and persist the user's preferred IANA display timezone.
+         */
+        put: operations["update_display_timezone_api_v1_settings_display_timezone_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instruments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Instruments
+         * @description List registered instruments (with data-presence flag) and built-in presets.
+         */
+        get: operations["list_instruments_api_v1_instruments_get"];
+        put?: never;
+        /**
+         * Create Instrument
+         * @description Create a new instrument definition in SQLite.
+         */
+        post: operations["create_instrument_api_v1_instruments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instruments/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Instrument
+         * @description Create or update an existing instrument definition.
+         */
+        put: operations["update_instrument_api_v1_instruments__symbol__put"];
+        post?: never;
+        /**
+         * Delete Instrument
+         * @description Delete an instrument unless historical market data exists for it (409).
+         */
+        delete: operations["delete_instrument_api_v1_instruments__symbol__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instruments/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Instrument From Preset
+         * @description Register an instrument from the built-in JSON presets file.
+         */
+        post: operations["add_instrument_from_preset_api_v1_instruments_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/scan-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan Folder
+         * @description Discover importable market data files in a folder without modifying any source file.
+         */
+        post: operations["scan_folder_api_v1_data_scan_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/inspect-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Files
+         * @description Auto-detect file structure, columns, resolutions, and preview rows.
+         */
+        post: operations["inspect_files_api_v1_data_inspect_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/verify-timezone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Timezone
+         * @description Run month-by-month alignment between a target file and a UTC reference file.
+         */
+        post: operations["verify_timezone_api_v1_data_verify_timezone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Import Jobs
+         * @description Return recent import and revalidation job snapshots.
+         */
+        get: operations["list_import_jobs_api_v1_data_imports_get"];
+        put?: never;
+        /**
+         * Start Import Job
+         * @description Launch an atomic, streaming, cancel-safe background import job.
+         */
+        post: operations["start_import_job_api_v1_data_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/imports/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Import Job
+         * @description Return current progress and completion report for an import job.
+         */
+        get: operations["get_import_job_api_v1_data_imports__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/imports/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Import Job
+         * @description Cancel an active background import job cleanly without committing staged data.
+         */
+        post: operations["cancel_import_job_api_v1_data_imports__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Library
+         * @description Return summary cards and resolution coverage for all imported instruments.
+         */
+        get: operations["list_library_api_v1_data_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/library/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library Detail
+         * @description Return full segments, sources, seams, validation issues, and quarantined rows.
+         */
+        get: operations["get_library_detail_api_v1_data_library__symbol__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Symbol Data
+         * @description Delete all imported Parquet files and catalog metadata for a symbol.
+         */
+        delete: operations["delete_symbol_data_api_v1_data_library__symbol__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/library/{symbol}/revalidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revalidate Symbol
+         * @description Re-run all validation checks against stored active bars for a symbol.
+         */
+        post: operations["revalidate_symbol_api_v1_data_library__symbol__revalidate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/library/{symbol}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Validation Report
+         * @description Export a symbol's validation report as downloadable JSON or CSV.
+         */
+        get: operations["export_validation_report_api_v1_data_library__symbol__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/sources/{source_id}/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Source Priority
+         * @description Change a source's overlap priority and re-reconcile active Parquet rows.
+         */
+        put: operations["update_source_priority_api_v1_data_sources__source_id__priority_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddPresetRequest
+         * @description Request to register an instrument from built-in presets.
+         */
+        AddPresetRequest: {
+            /** Symbol */
+            symbol: string;
+        };
+        /**
+         * AppSettingsResponse
+         * @description Persisted display/application settings returned by `/api/v1/settings`.
+         */
+        AppSettingsResponse: {
+            /** Display Timezone */
+            display_timezone: string;
+            /** Daily Candle Anchor */
+            daily_candle_anchor: string;
+            /** Values */
+            values?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * AssetClass
+         * @description Canonical instrument asset class categories.
+         * @enum {string}
+         */
+        AssetClass: "forex" | "metal" | "index" | "crypto" | "stock" | "commodity" | "other";
+        /**
+         * BarTimestampConvention
+         * @description Whether source timestamps represent bar OPEN time or bar CLOSE time.
+         * @enum {string}
+         */
+        BarTimestampConvention: "open" | "close";
+        /**
+         * CancelImportResponse
+         * @description Result of requesting cancellation of a running import job.
+         */
+        CancelImportResponse: {
+            /** Job Id */
+            job_id: string;
+            /** Cancelled */
+            cancelled: boolean;
+        };
+        /**
+         * ColumnMapping
+         * @description Maps source file column names or 0-based positional indices (`col_0`) to Astra fields.
+         */
+        ColumnMapping: {
+            /** Time Column */
+            time_column?: string | null;
+            /** Date Column */
+            date_column?: string | null;
+            /** Time Only Column */
+            time_only_column?: string | null;
+            /** Open Column */
+            open_column?: string | null;
+            /** High Column */
+            high_column?: string | null;
+            /** Low Column */
+            low_column?: string | null;
+            /** Close Column */
+            close_column?: string | null;
+            /** Volume Column */
+            volume_column?: string | null;
+            /** Spread Column */
+            spread_column?: string | null;
+            /** Bid Open Column */
+            bid_open_column?: string | null;
+            /** Bid High Column */
+            bid_high_column?: string | null;
+            /** Bid Low Column */
+            bid_low_column?: string | null;
+            /** Bid Close Column */
+            bid_close_column?: string | null;
+            /** Ask Open Column */
+            ask_open_column?: string | null;
+            /** Ask High Column */
+            ask_high_column?: string | null;
+            /** Ask Low Column */
+            ask_low_column?: string | null;
+            /** Ask Close Column */
+            ask_close_column?: string | null;
+        };
+        /**
+         * DataLibraryListResponse
+         * @description All symbols with imported historical data.
+         */
+        DataLibraryListResponse: {
+            /** Symbols */
+            symbols: components["schemas"]["SymbolLibrarySummary"][];
+        };
+        /**
+         * DataSourceSummary
+         * @description Persisted metadata for an imported source file.
+         */
+        DataSourceSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** File Path */
+            file_path: string;
+            /** File Hash */
+            file_hash: string;
+            /** Imported At */
+            imported_at: string;
+            /** Importer Version */
+            importer_version: string;
+            /** Original Timezone */
+            original_timezone: string;
+            /** Priority */
+            priority: number;
+            /** Row Count */
+            row_count: number;
+            /** Status */
+            status: string;
+            /** Spread Unit */
+            spread_unit?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /**
          * DbStatus
          * @description Health status for embedded SQLite and DuckDB stores.
@@ -79,6 +537,41 @@ export interface components {
             duckdb: string;
             /** Sqlite Schema Version */
             sqlite_schema_version: number;
+        };
+        /**
+         * DeleteInstrumentResponse
+         * @description Confirmation payload after deleting an unused instrument.
+         */
+        DeleteInstrumentResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * DeleteSymbolDataResponse
+         * @description Confirmation payload after deleting a symbol's stored market data.
+         */
+        DeleteSymbolDataResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Deleted Parquet Files */
+            deleted_parquet_files: number;
+        };
+        /**
+         * DetectedSegmentPreview
+         * @description Preview of a contiguous resolution regime discovered in a file.
+         */
+        DetectedSegmentPreview: {
+            resolution: components["schemas"]["Timeframe"];
+            /** Approx Start Row */
+            approx_start_row: number;
+            /** Approx End Row */
+            approx_end_row: number;
+            /** Sample Start Raw */
+            sample_start_raw: string;
+            /** Sample End Raw */
+            sample_end_raw: string;
         };
         /**
          * ErrorBody
@@ -102,6 +595,70 @@ export interface components {
             error: components["schemas"]["ErrorBody"];
         };
         /**
+         * FileInspectionResult
+         * @description Auto-detected file structure, mapping, timezone hint, and head/tail previews.
+         */
+        FileInspectionResult: {
+            /** File Path */
+            file_path: string;
+            /** File Name */
+            file_name: string;
+            /** File Size Bytes */
+            file_size_bytes: number;
+            /** File Hash */
+            file_hash: string;
+            /** File Format */
+            file_format: string;
+            /** Delimiter */
+            delimiter: string;
+            /** Decimal Separator */
+            decimal_separator: string;
+            /** Has Header */
+            has_header: boolean;
+            /** Columns */
+            columns: string[];
+            timestamp_format: components["schemas"]["TimestampFormat"];
+            /** Has Explicit Offset */
+            has_explicit_offset: boolean;
+            column_mapping: components["schemas"]["ColumnMapping"];
+            /** Detected Resolutions */
+            detected_resolutions: components["schemas"]["Timeframe"][];
+            /** Segment Previews */
+            segment_previews?: components["schemas"]["DetectedSegmentPreview"][];
+            /** @default open */
+            bar_timestamp_convention: components["schemas"]["BarTimestampConvention"];
+            /**
+             * Convention Reason
+             * @default
+             */
+            convention_reason: string;
+            /** Suggested Symbol */
+            suggested_symbol?: string | null;
+            /** Resolved Registry Symbol */
+            resolved_registry_symbol?: string | null;
+            /**
+             * Suggested Timezone
+             * @default UTC
+             */
+            suggested_timezone: string;
+            /** Companion Gap File */
+            companion_gap_file?: string | null;
+            /**
+             * Estimated Rows
+             * @default 0
+             */
+            estimated_rows: number;
+            /**
+             * Already Imported
+             * @default false
+             */
+            already_imported: boolean;
+            /** Preview Head */
+            preview_head?: components["schemas"]["PreviewRow"][];
+            /** Preview Tail */
+            preview_tail?: components["schemas"]["PreviewRow"][];
+        };
+        /**
          * HealthResponse
          * @description Payload returned by `GET /api/v1/health`.
          */
@@ -119,12 +676,479 @@ export interface components {
             data_dir: string;
         };
         /**
+         * ImportFileConfig
+         * @description Per-file parameters submitted to start an import job.
+         */
+        ImportFileConfig: {
+            /** File Path */
+            file_path: string;
+            /** Symbol */
+            symbol: string;
+            /** Source Name */
+            source_name?: string | null;
+            /**
+             * Source Timezone
+             * @default UTC
+             */
+            source_timezone: string;
+            /**
+             * Delimiter
+             * @default ,
+             */
+            delimiter: string;
+            /**
+             * Decimal Separator
+             * @default .
+             */
+            decimal_separator: string;
+            /**
+             * Has Header
+             * @default true
+             */
+            has_header: boolean;
+            /** @default auto */
+            timestamp_format: components["schemas"]["TimestampFormat"];
+            column_mapping?: components["schemas"]["ColumnMapping"] | null;
+            /** @default open */
+            bar_timestamp_convention: components["schemas"]["BarTimestampConvention"];
+            /**
+             * Priority
+             * @default 100
+             */
+            priority: number;
+            /**
+             * Overwrite Existing
+             * @default false
+             */
+            overwrite_existing: boolean;
+            /** Companion Gap File */
+            companion_gap_file?: string | null;
+            /** Spread Unit */
+            spread_unit?: string | null;
+        };
+        /**
+         * ImportJobListResponse
+         * @description List of recorded import and revalidation jobs.
+         */
+        ImportJobListResponse: {
+            /** Jobs */
+            jobs: components["schemas"]["ImportJobSummary"][];
+        };
+        /**
+         * ImportJobRequest
+         * @description Batch or single-file import job payload.
+         */
+        ImportJobRequest: {
+            /** Files */
+            files: components["schemas"]["ImportFileConfig"][];
+        };
+        /**
+         * ImportJobSummary
+         * @description Status snapshot for a background import job.
+         */
+        ImportJobSummary: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Progress */
+            progress: number;
+            /** Stage */
+            stage: string;
+            /** Total Files */
+            total_files: number;
+            /** Processed Files */
+            processed_files: number;
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Report */
+            report?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * InspectFilesRequest
+         * @description Request to inspect one or more source files without modifying them.
+         */
+        InspectFilesRequest: {
+            /** File Paths */
+            file_paths: string[];
+        };
+        /**
+         * InspectFilesResponse
+         * @description Auto-detected file metadata and head/tail previews.
+         */
+        InspectFilesResponse: {
+            /** Inspections */
+            inspections: components["schemas"]["FileInspectionResult"][];
+        };
+        /**
+         * Instrument
+         * @description Canonical instrument specification stored in the InstrumentRegistry.
+         */
+        Instrument: {
+            /** Symbol */
+            symbol: string;
+            /** Display Name */
+            display_name: string;
+            asset_class: components["schemas"]["AssetClass"];
+            /** Digits */
+            digits: number;
+            /** Pip Size */
+            pip_size: number;
+            /** Tick Size */
+            tick_size: number;
+            /** Tick Value */
+            tick_value: number;
+            /** Contract Size */
+            contract_size: number;
+            /** Lot Min */
+            lot_min: number;
+            /** Lot Max */
+            lot_max: number;
+            /** Lot Step */
+            lot_step: number;
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /** Margin Currency */
+            margin_currency: string;
+            trading_hours?: components["schemas"]["TradingHoursHint"] | null;
+            /** Broker Aliases */
+            broker_aliases?: string[];
+        };
+        /**
+         * InstrumentItemResponse
+         * @description Instrument paired with whether imported market data currently exists for it.
+         */
+        InstrumentItemResponse: {
+            instrument: components["schemas"]["Instrument"];
+            /** Has Data */
+            has_data: boolean;
+        };
+        /**
+         * InstrumentListResponse
+         * @description Registered instruments plus available built-in JSON presets.
+         */
+        InstrumentListResponse: {
+            /** Instruments */
+            instruments: components["schemas"]["InstrumentItemResponse"][];
+            /** Presets */
+            presets: components["schemas"]["Instrument"][];
+        };
+        /**
+         * MonthlyTimezoneMatch
+         * @description Month-by-month alignment result comparing a target file against a UTC reference.
+         */
+        MonthlyTimezoneMatch: {
+            /** Month */
+            month: string;
+            /** Overlap Bars */
+            overlap_bars: number;
+            /** Detected Offset Minutes */
+            detected_offset_minutes: number;
+            /** Detected Offset Label */
+            detected_offset_label: string;
+            /** Mean Abs Error */
+            mean_abs_error: number;
+            /** Correlation Score */
+            correlation_score: number;
+            /**
+             * Is Dst Shift From Prev
+             * @default false
+             */
+            is_dst_shift_from_prev: boolean;
+        };
+        /**
+         * PreviewRow
+         * @description Single raw vs parsed row shown in import preview before execution.
+         */
+        PreviewRow: {
+            /** Row Number */
+            row_number: number;
+            /** Raw Time */
+            raw_time: string;
+            /** Parsed Utc */
+            parsed_utc?: string | null;
+            /** Open */
+            open?: number | null;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
+            /** Close */
+            close?: number | null;
+            /** Volume */
+            volume?: number | null;
+            /** Spread */
+            spread?: number | null;
+            /** Parse Error */
+            parse_error?: string | null;
+        };
+        /**
+         * QualityBreakdown
+         * @description Transparent 0-100 quality score breakdown per segment or symbol.
+         */
+        QualityBreakdown: {
+            /** Integrity Score */
+            integrity_score: number;
+            /** Completeness Score */
+            completeness_score: number;
+            /** Consistency Score */
+            consistency_score: number;
+            /** Richness Score */
+            richness_score: number;
+            /** Total Score */
+            total_score: number;
+            /** Deductions */
+            deductions?: string[];
+        };
+        /**
+         * QuarantinedRowItem
+         * @description Persisted rejected row sample preserved for user inspection.
+         */
+        QuarantinedRowItem: {
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: string;
+            /** Source Id */
+            source_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Row Number */
+            row_number?: number | null;
+            /** Raw Time */
+            raw_time?: string | null;
+            /** Time Utc */
+            time_utc?: string | null;
+            /** Reason */
+            reason: string;
+            /** Raw Row */
+            raw_row?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ResolutionCoverageSegment
+         * @description Describes native resolution availability and quality for a date segment.
+         */
+        ResolutionCoverageSegment: {
+            /** Segment Id */
+            segment_id: string;
+            /** Symbol */
+            symbol: string;
+            native_resolution: components["schemas"]["Timeframe"];
+            /**
+             * Start Utc
+             * Format: date-time
+             */
+            start_utc: string;
+            /**
+             * End Utc
+             * Format: date-time
+             */
+            end_utc: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Name */
+            source_name: string;
+            /**
+             * Priority
+             * @default 100
+             */
+            priority: number;
+            /** Quality Score */
+            quality_score: number;
+            quality_breakdown?: components["schemas"]["QualityBreakdown"] | null;
+            /**
+             * Has Spread
+             * @default false
+             */
+            has_spread: boolean;
+            /** Spread From Utc */
+            spread_from_utc?: string | null;
+            /**
+             * Has Volume
+             * @default false
+             */
+            has_volume: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * RevalidateSymbolResponse
+         * @description Result after revalidating all stored segments for a symbol.
+         */
+        RevalidateSymbolResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Revalidated Segments */
+            revalidated_segments: {
+                [key: string]: unknown;
+            }[];
+            detail: components["schemas"]["SymbolLibraryDetailResponse"];
+        };
+        /**
+         * ScanFolderFileItem
+         * @description Single importable file discovered while scanning a source directory.
+         */
+        ScanFolderFileItem: {
+            /** File Path */
+            file_path: string;
+            /** File Name */
+            file_name: string;
+            /** File Size Bytes */
+            file_size_bytes: number;
+        };
+        /**
+         * ScanFolderRequest
+         * @description Request to discover importable market files in a folder (read-only).
+         */
+        ScanFolderRequest: {
+            /** Folder Path */
+            folder_path: string;
+        };
+        /**
+         * ScanFolderResponse
+         * @description Discovered data files returned by `/api/v1/data/scan-folder`.
+         */
+        ScanFolderResponse: {
+            /** Folder Path */
+            folder_path: string;
+            /** Files */
+            files: components["schemas"]["ScanFolderFileItem"][];
+            /** Count */
+            count: number;
+        };
+        /**
          * ShutdownResponse
          * @description Payload returned by `POST /api/v1/system/shutdown`.
          */
         ShutdownResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * SourceSeamSummary
+         * @description Recorded transition/overlap metrics where adjacent sources meet.
+         */
+        SourceSeamSummary: {
+            /** Id */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            /** Left Source Id */
+            left_source_id: string;
+            /** Right Source Id */
+            right_source_id: string;
+            /** Left Resolution */
+            left_resolution: string;
+            /** Right Resolution */
+            right_resolution: string;
+            /** Seam Time Utc */
+            seam_time_utc: string;
+            /** Overlap Start Utc */
+            overlap_start_utc?: string | null;
+            /** Overlap End Utc */
+            overlap_end_utc?: string | null;
+            /**
+             * Overlap Bars
+             * @default 0
+             */
+            overlap_bars: number;
+            /** Max Price Diff */
+            max_price_diff?: number | null;
+            /** Mean Abs Price Diff */
+            mean_abs_price_diff?: number | null;
+            /** Gap Seconds */
+            gap_seconds?: number | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * StartImportResponse
+         * @description Acknowledgement returned when an import job starts in the background.
+         */
+        StartImportResponse: {
+            /** Job Id */
+            job_id: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * SymbolLibraryDetailResponse
+         * @description Full Data Library diagnostic view for a single symbol.
+         */
+        SymbolLibraryDetailResponse: {
+            summary: components["schemas"]["SymbolLibrarySummary"];
+            /** Sources */
+            sources: components["schemas"]["DataSourceSummary"][];
+            /** Segments */
+            segments: components["schemas"]["ResolutionCoverageSegment"][];
+            /** Seams */
+            seams: components["schemas"]["SourceSeamSummary"][];
+            /** Issues */
+            issues: components["schemas"]["ValidationIssueItem"][];
+            /** Quarantined Rows */
+            quarantined_rows: components["schemas"]["QuarantinedRowItem"][];
+            /** Quarantined Total */
+            quarantined_total: number;
+        };
+        /**
+         * SymbolLibrarySummary
+         * @description Rollup metrics for a symbol in the Data Library.
+         */
+        SymbolLibrarySummary: {
+            /** Symbol */
+            symbol: string;
+            instrument?: components["schemas"]["Instrument"] | null;
+            /** Resolutions */
+            resolutions: string[];
+            /** Start Utc */
+            start_utc?: string | null;
+            /** End Utc */
+            end_utc?: string | null;
+            /** Total Rows */
+            total_rows: number;
+            /** Segment Count */
+            segment_count: number;
+            /** Overall Quality Score */
+            overall_quality_score: number;
+            /** Has Spread */
+            has_spread: boolean;
+            /** Spread From Utc */
+            spread_from_utc?: string | null;
+            /** Has Volume */
+            has_volume: boolean;
+            /** Issue Counts */
+            issue_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Quarantined Count
+             * @default 0
+             */
+            quarantined_count: number;
+            /**
+             * Seam Count
+             * @default 0
+             */
+            seam_count: number;
+            /** Segments */
+            segments?: components["schemas"]["ResolutionCoverageSegment"][];
         };
         /**
          * SystemInfoResponse
@@ -149,6 +1173,127 @@ export interface components {
             logs_dir: string;
             /** Pid */
             pid: number;
+        };
+        /**
+         * Timeframe
+         * @description Canonical chart and data timeframes supported across Trading Astra.
+         * @enum {string}
+         */
+        Timeframe: "1m" | "5m" | "15m" | "30m" | "1H" | "4H" | "1D" | "1W" | "1M";
+        /**
+         * TimestampFormat
+         * @description Supported timestamp encodings during raw file import.
+         * @enum {string}
+         */
+        TimestampFormat: "auto" | "histdata_compact" | "iso_8601" | "date_time_split" | "epoch_seconds" | "epoch_millis";
+        /**
+         * TimezoneVerificationReport
+         * @description Full overlap verification report recommending the best source timezone.
+         */
+        TimezoneVerificationReport: {
+            /** Target File */
+            target_file: string;
+            /** Reference File */
+            reference_file: string;
+            /** Months Analyzed */
+            months_analyzed: number;
+            /** Recommended Timezone */
+            recommended_timezone: string;
+            /** @default open */
+            recommended_bar_convention: components["schemas"]["BarTimestampConvention"];
+            /** Confidence */
+            confidence: number;
+            /** Dst Transitions Detected */
+            dst_transitions_detected?: string[];
+            /** Monthly Results */
+            monthly_results?: components["schemas"]["MonthlyTimezoneMatch"][];
+            /** Notes */
+            notes?: string[];
+        };
+        /**
+         * TradingHoursHint
+         * @description Optional descriptive market schedule metadata (for display/session hints).
+         */
+        TradingHoursHint: {
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+            /** Sessions */
+            sessions?: string[];
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * UpdateDisplayTimezoneRequest
+         * @description Payload for updating the app-wide IANA display timezone.
+         */
+        UpdateDisplayTimezoneRequest: {
+            /** Display Timezone */
+            display_timezone: string;
+        };
+        /**
+         * UpdateSourcePriorityRequest
+         * @description Request to update a source's overlap precedence priority.
+         */
+        UpdateSourcePriorityRequest: {
+            /** Priority */
+            priority: number;
+        };
+        /**
+         * UpdateSourcePriorityResponse
+         * @description Updated priority and recomputed overlap seams.
+         */
+        UpdateSourcePriorityResponse: {
+            /** Source Id */
+            source_id: string;
+            /** Priority */
+            priority: number;
+            /** Impacted Symbols */
+            impacted_symbols: string[];
+            /** Seams By Symbol */
+            seams_by_symbol?: {
+                [key: string]: components["schemas"]["SourceSeamSummary"][];
+            };
+        };
+        /**
+         * ValidationIssueItem
+         * @description Persisted validation issue row.
+         */
+        ValidationIssueItem: {
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: string;
+            /** Source Id */
+            source_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Severity */
+            severity: string;
+            /** Type */
+            type: string;
+            /** Start Utc */
+            start_utc?: string | null;
+            /** End Utc */
+            end_utc?: string | null;
+            /** Count */
+            count: number;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * VerifyTimezoneRequest
+         * @description Request to compare a target source file against a known-UTC reference.
+         */
+        VerifyTimezoneRequest: {
+            /** Target File */
+            target_file: string;
+            /** Reference File */
+            reference_file: string;
         };
         /**
          * AccountSnapshot
@@ -211,14 +1356,8 @@ export interface components {
             created_at_utc: string | null;
         };
         /**
-         * AssetClass
-         * @description Canonical instrument asset class categories.
-         * @enum {string}
-         */
-        AssetClass: "forex" | "metal" | "index" | "crypto" | "stock" | "commodity" | "other";
-        /**
          * Bar
-         * @description Single OHLCV market bar normalized to UTC.
+         * @description Single OHLCV market bar normalized to UTC (bar OPEN time).
          */
         Bar: {
             /**
@@ -234,55 +1373,66 @@ export interface components {
             low: number;
             /** Close */
             close: number;
-            /** Volume */
-            volume: number;
+            /**
+             * Volume
+             * @default null
+             */
+            volume: number | null;
             /**
              * Spread
              * @default null
              */
             spread: number | null;
             /**
+             * Bid Open
+             * @default null
+             */
+            bid_open: number | null;
+            /**
+             * Bid High
+             * @default null
+             */
+            bid_high: number | null;
+            /**
+             * Bid Low
+             * @default null
+             */
+            bid_low: number | null;
+            /**
+             * Bid Close
+             * @default null
+             */
+            bid_close: number | null;
+            /**
+             * Ask Open
+             * @default null
+             */
+            ask_open: number | null;
+            /**
+             * Ask High
+             * @default null
+             */
+            ask_high: number | null;
+            /**
+             * Ask Low
+             * @default null
+             */
+            ask_low: number | null;
+            /**
+             * Ask Close
+             * @default null
+             */
+            ask_close: number | null;
+            /**
+             * Source Id
+             * @default null
+             */
+            source_id: string | null;
+            /**
              * Source
              * @default null
              */
             source: string | null;
-        };
-        /**
-         * Instrument
-         * @description Canonical instrument specification stored in the InstrumentRegistry.
-         */
-        Instrument: {
-            /** Symbol */
-            symbol: string;
-            /** Display Name */
-            display_name: string;
-            asset_class: components["schemas"]["AssetClass"];
-            /** Digits */
-            digits: number;
-            /** Pip Size */
-            pip_size: number;
-            /** Tick Size */
-            tick_size: number;
-            /** Tick Value */
-            tick_value: number;
-            /** Contract Size */
-            contract_size: number;
-            /** Lot Min */
-            lot_min: number;
-            /** Lot Max */
-            lot_max: number;
-            /** Lot Step */
-            lot_step: number;
-            /** Base Currency */
-            base_currency: string;
-            /** Quote Currency */
-            quote_currency: string;
-            /** Margin Currency */
-            margin_currency: string;
-            /** @default null */
-            trading_hours: components["schemas"]["TradingHoursHint"] | null;
-            /** Broker Aliases */
-            broker_aliases?: string[];
         };
         /**
          * OrderRequest
@@ -420,28 +1570,29 @@ export interface components {
          */
         ReplayStatus: "stopped" | "playing" | "paused";
         /**
-         * Timeframe
-         * @description Canonical chart and data timeframes supported across Trading Astra.
-         * @enum {string}
+         * WsDataImportProgressPayload
+         * @description Payload streamed on `data.import.progress`.
          */
-        Timeframe: "1m" | "5m" | "15m" | "30m" | "1H" | "4H" | "1D" | "1W" | "1M";
-        /**
-         * TradingHoursHint
-         * @description Optional descriptive market schedule metadata (for display/session hints).
-         */
-        TradingHoursHint: {
+        WsDataImportProgressPayload: {
+            /** Job Id */
+            job_id: string;
+            /** File Index */
+            file_index: number;
+            /** Total Files */
+            total_files: number;
+            /** File Name */
+            file_name: string;
+            /** Symbol */
+            symbol: string;
+            /** Stage */
+            stage: string;
+            /** Progress */
+            progress: number;
             /**
-             * Timezone
-             * @default UTC
+             * Rows Processed
+             * @default 0
              */
-            timezone: string;
-            /** Sessions */
-            sessions?: string[];
-            /**
-             * Notes
-             * @default null
-             */
-            notes: string | null;
+            rows_processed: number;
         };
         /**
          * WsEchoPayload
@@ -492,6 +1643,10 @@ export interface components {
              */
             client_ts: number | null;
         };
+        /** @enum {string} */
+        IssueSeverity: "info" | "warning" | "error";
+        /** @enum {string} */
+        IssueType: "duplicate_exact" | "duplicate_conflict" | "out_of_order" | "invalid_ohlc" | "invalid_price" | "zero_range_streak" | "price_jump_outlier" | "extreme_range_outlier" | "gap_expected_weekend" | "gap_expected_holiday" | "gap_known_source" | "gap_unexplained" | "all_zero_volume" | "missing_volume" | "spread_missing" | "spread_all_zero" | "spread_partial_zero" | "spread_negative" | "spread_implausible" | "mixed_resolution_split" | "dst_ambiguous_time" | "dst_nonexistent_time" | "source_seam";
     };
     responses: never;
     parameters: never;
@@ -629,6 +1784,1184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShutdownResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_display_timezone_api_v1_settings_display_timezone_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDisplayTimezoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_instruments_api_v1_instruments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_instrument_api_v1_instruments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Instrument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentItemResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_instrument_api_v1_instruments__symbol__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Instrument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentItemResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_instrument_api_v1_instruments__symbol__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteInstrumentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_instrument_from_preset_api_v1_instruments_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPresetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentItemResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    scan_folder_api_v1_data_scan_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanFolderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    inspect_files_api_v1_data_inspect_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectFilesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verify_timezone_api_v1_data_verify_timezone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyTimezoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimezoneVerificationReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_import_jobs_api_v1_data_imports_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_import_job_api_v1_data_imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartImportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_import_job_api_v1_data_imports__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_import_job_api_v1_data_imports__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelImportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_library_api_v1_data_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLibraryListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_library_detail_api_v1_data_library__symbol__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SymbolLibraryDetailResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_symbol_data_api_v1_data_library__symbol__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteSymbolDataResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revalidate_symbol_api_v1_data_library__symbol__revalidate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevalidateSymbolResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_validation_report_api_v1_data_library__symbol__export_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_source_priority_api_v1_data_sources__source_id__priority_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSourcePriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateSourcePriorityResponse"];
                 };
             };
             /** @description Unauthorized */

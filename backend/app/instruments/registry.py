@@ -217,6 +217,21 @@ class SqliteInstrumentRegistry:
         if not cleaned:
             return False
         with self._conn_mgr.transaction() as conn:
+            seg_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='data_segments';"
+            ).fetchone()
+            if seg_table is not None:
+                seg_row = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM data_segments WHERE symbol = ?;",
+                    (cleaned,),
+                ).fetchone()
+                seg_count = int(seg_row["cnt"]) if seg_row else 0
+                if seg_count > 0:
+                    raise ConflictError(
+                        f"Cannot delete instrument {cleaned!r} because {seg_count} imported "
+                        "data segment(s) reference it. Delete symbol data first.",
+                        details={"symbol": cleaned, "segment_count": seg_count},
+                    )
             cursor = conn.execute(
                 "DELETE FROM instruments WHERE symbol = ?;",
                 (cleaned,),

@@ -1,8 +1,26 @@
 import type {
   ApiErrorResponse,
+  AppSettingsResponse,
   BackendConnectionConfig,
+  CancelImportResponse,
+  DataLibraryListResponse,
+  DeleteInstrumentResponse,
+  DeleteSymbolDataResponse,
   HealthResponse,
+  ImportJobListResponse,
+  ImportJobRequest,
+  ImportJobSummary,
+  InspectFilesResponse,
+  Instrument,
+  InstrumentItemResponse,
+  InstrumentListResponse,
+  RevalidateSymbolResponse,
+  ScanFolderResponse,
+  StartImportResponse,
+  SymbolLibraryDetailResponse,
   SystemInfoResponse,
+  TimezoneVerificationReport,
+  UpdateSourcePriorityResponse,
 } from '@trading-astra/shared-types';
 
 export class AstraApiError extends Error {
@@ -48,7 +66,154 @@ export class AstraApiClient {
     return this.requestJson<SystemInfoResponse>('/api/v1/system/info');
   }
 
+  async getSettings(): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings');
+  }
+
+  async setDisplayTimezone(displayTimezone: string): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/display-timezone', {
+      method: 'PUT',
+      body: JSON.stringify({ display_timezone: displayTimezone }),
+    });
+  }
+
+  async listInstruments(): Promise<InstrumentListResponse> {
+    return this.requestJson<InstrumentListResponse>('/api/v1/instruments');
+  }
+
+  async createInstrument(instrument: Instrument): Promise<InstrumentItemResponse> {
+    return this.requestJson<InstrumentItemResponse>('/api/v1/instruments', {
+      method: 'POST',
+      body: JSON.stringify(instrument),
+    });
+  }
+
+  async updateInstrument(symbol: string, instrument: Instrument): Promise<InstrumentItemResponse> {
+    return this.requestJson<InstrumentItemResponse>(
+      `/api/v1/instruments/${encodeURIComponent(symbol)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(instrument),
+      },
+    );
+  }
+
+  async addInstrumentPreset(symbol: string): Promise<InstrumentItemResponse> {
+    return this.requestJson<InstrumentItemResponse>('/api/v1/instruments/presets', {
+      method: 'POST',
+      body: JSON.stringify({ symbol }),
+    });
+  }
+
+  async deleteInstrument(symbol: string): Promise<DeleteInstrumentResponse> {
+    return this.requestJson<DeleteInstrumentResponse>(
+      `/api/v1/instruments/${encodeURIComponent(symbol)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async scanFolder(folderPath: string): Promise<ScanFolderResponse> {
+    return this.requestJson<ScanFolderResponse>('/api/v1/data/scan-folder', {
+      method: 'POST',
+      body: JSON.stringify({ folder_path: folderPath }),
+    });
+  }
+
+  async inspectFiles(filePaths: string[]): Promise<InspectFilesResponse> {
+    return this.requestJson<InspectFilesResponse>('/api/v1/data/inspect-files', {
+      method: 'POST',
+      body: JSON.stringify({ file_paths: filePaths }),
+    });
+  }
+
+  async verifyTimezone(
+    targetFile: string,
+    referenceFile: string,
+  ): Promise<TimezoneVerificationReport> {
+    return this.requestJson<TimezoneVerificationReport>('/api/v1/data/verify-timezone', {
+      method: 'POST',
+      body: JSON.stringify({ target_file: targetFile, reference_file: referenceFile }),
+    });
+  }
+
+  async startImport(request: ImportJobRequest): Promise<StartImportResponse> {
+    return this.requestJson<StartImportResponse>('/api/v1/data/imports', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async listImportJobs(limit = 50): Promise<ImportJobListResponse> {
+    return this.requestJson<ImportJobListResponse>(`/api/v1/data/imports?limit=${limit}`);
+  }
+
+  async getImportJob(jobId: string): Promise<ImportJobSummary> {
+    return this.requestJson<ImportJobSummary>(
+      `/api/v1/data/imports/${encodeURIComponent(jobId)}`,
+    );
+  }
+
+  async cancelImportJob(jobId: string): Promise<CancelImportResponse> {
+    return this.requestJson<CancelImportResponse>(
+      `/api/v1/data/imports/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST' },
+    );
+  }
+
+  async listLibrary(): Promise<DataLibraryListResponse> {
+    return this.requestJson<DataLibraryListResponse>('/api/v1/data/library');
+  }
+
+  async getLibraryDetail(symbol: string): Promise<SymbolLibraryDetailResponse> {
+    return this.requestJson<SymbolLibraryDetailResponse>(
+      `/api/v1/data/library/${encodeURIComponent(symbol)}`,
+    );
+  }
+
+  async revalidateSymbol(symbol: string): Promise<RevalidateSymbolResponse> {
+    return this.requestJson<RevalidateSymbolResponse>(
+      `/api/v1/data/library/${encodeURIComponent(symbol)}/revalidate`,
+      { method: 'POST' },
+    );
+  }
+
+  async exportValidationReport(symbol: string, format: 'json' | 'csv'): Promise<string> {
+    return this.requestText(
+      `/api/v1/data/library/${encodeURIComponent(symbol)}/export?format=${format}`,
+    );
+  }
+
+  async deleteSymbolData(symbol: string): Promise<DeleteSymbolDataResponse> {
+    return this.requestJson<DeleteSymbolDataResponse>(
+      `/api/v1/data/library/${encodeURIComponent(symbol)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async updateSourcePriority(
+    sourceId: string,
+    priority: number,
+  ): Promise<UpdateSourcePriorityResponse> {
+    return this.requestJson<UpdateSourcePriorityResponse>(
+      `/api/v1/data/sources/${encodeURIComponent(sourceId)}/priority`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ priority }),
+      },
+    );
+  }
+
+  async requestText(path: string, init?: RequestInit): Promise<string> {
+    const response = await this.performFetch(path, init);
+    return response.text();
+  }
+
   async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await this.performFetch(path, init);
+    return (await response.json()) as T;
+  }
+
+  private async performFetch(path: string, init?: RequestInit): Promise<Response> {
     const requestId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
@@ -107,6 +272,6 @@ export class AstraApiClient {
       });
     }
 
-    return (await response.json()) as T;
+    return response;
   }
 }

@@ -16,7 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.data import router as data_router
 from app.api.health import router as health_router
+from app.api.instruments import router as instruments_router
+from app.api.settings import router as settings_router
 from app.api.system import router as system_router
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
@@ -25,7 +28,11 @@ from app.core.logging import close_logging, configure_logging, reset_request_id,
 from app.core.watchdog import ParentProcessWatchdog
 from app.db.connection import SQLiteConnectionManager
 from app.db.migrations import run_migrations
+from app.db.repositories import DataCatalogRepository, SettingsRepository
+from app.ingestion.importer import ImportJobManager, clean_orphaned_staging_dirs
+from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
+from app.providers.file_provider import FileProvider
 from app.ws.hub import WebSocketHub
 from app.ws.hub import router as ws_router
 
@@ -82,8 +89,27 @@ def create_app(
 
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     schema_version = run_migrations(sqlite_mgr)
+    removed_staging = clean_orphaned_staging_dirs(paths.staging_dir)
+    if removed_staging:
+        logger.warning(
+            "Cleaned %d orphaned import staging director(ies) from previous run.",
+            removed_staging,
+        )
+
     duckdb_store = DuckDBMarketStore(paths.market_dir)
     ws_hub = WebSocketHub()
+    settings_repo = SettingsRepository(sqlite_mgr)
+    catalog_repo = DataCatalogRepository(sqlite_mgr)
+    registry = SqliteInstrumentRegistry(sqlite_mgr)
+    registry.seed_presets()
+    file_provider = FileProvider(duckdb_store, catalog=catalog_repo)
+    import_manager = ImportJobManager(
+        paths=paths,
+        store=duckdb_store,
+        catalog=catalog_repo,
+        registry=registry,
+        ws_broadcast=ws_hub.broadcast,
+    )
 
     logger.info(
         "Initialized %s backend (sqlite schema v%d, data_dir=%s)",
@@ -129,6 +155,11 @@ def create_app(
     app.state.sqlite = sqlite_mgr
     app.state.duckdb = duckdb_store
     app.state.ws_hub = ws_hub
+    app.state.settings_repo = settings_repo
+    app.state.catalog_repo = catalog_repo
+    app.state.registry = registry
+    app.state.file_provider = file_provider
+    app.state.import_manager = import_manager
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 
@@ -212,6 +243,9 @@ def create_app(
 
     app.include_router(health_router, prefix=API_V1_PREFIX)
     app.include_router(system_router, prefix=API_V1_PREFIX)
+    app.include_router(settings_router, prefix=API_V1_PREFIX)
+    app.include_router(instruments_router, prefix=API_V1_PREFIX)
+    app.include_router(data_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

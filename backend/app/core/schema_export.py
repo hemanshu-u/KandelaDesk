@@ -21,11 +21,36 @@ from app.engine.contracts import (
     OrderType,
     PositionSnapshot,
 )
+from app.ingestion.models import (
+    BarTimestampConvention,
+    ColumnMapping,
+    DetectedSegmentPreview,
+    FileInspectionResult,
+    ImportFileConfig,
+    ImportJobRequest,
+    ImportJobSummary,
+    MonthlyTimezoneMatch,
+    PreviewRow,
+    TimestampFormat,
+    TimezoneVerificationReport,
+)
 from app.instruments.models import AssetClass, Instrument, TradingHoursHint
 from app.main import create_app
-from app.providers.models import Bar, ProviderCapabilities
+from app.providers.models import (
+    Bar,
+    ProviderCapabilities,
+    QualityBreakdown,
+    ResolutionCoverageSegment,
+)
 from app.replay.contracts import ReplayClockState, ReplayStatus
-from app.ws.schemas import WsEchoPayload, WsEnvelope, WsHeartbeatPayload, WsPongPayload
+from app.validation.models import IssueSeverity, IssueType
+from app.ws.schemas import (
+    WsDataImportProgressPayload,
+    WsEchoPayload,
+    WsEnvelope,
+    WsHeartbeatPayload,
+    WsPongPayload,
+)
 
 
 def build_combined_openapi_schema() -> dict[str, Any]:
@@ -45,10 +70,22 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (TradingHoursHint, "validation"),
         (Bar, "validation"),
         (ProviderCapabilities, "validation"),
+        (QualityBreakdown, "validation"),
+        (ResolutionCoverageSegment, "validation"),
+        (ColumnMapping, "validation"),
+        (PreviewRow, "validation"),
+        (DetectedSegmentPreview, "validation"),
+        (FileInspectionResult, "validation"),
+        (MonthlyTimezoneMatch, "validation"),
+        (TimezoneVerificationReport, "validation"),
+        (ImportFileConfig, "validation"),
+        (ImportJobRequest, "validation"),
+        (ImportJobSummary, "validation"),
         (WsEnvelope, "validation"),
         (WsHeartbeatPayload, "validation"),
         (WsPongPayload, "validation"),
         (WsEchoPayload, "validation"),
+        (WsDataImportProgressPayload, "validation"),
         (ReplayClockState, "validation"),
         (OrderRequest, "validation"),
         (PositionSnapshot, "validation"),
@@ -68,6 +105,10 @@ def build_combined_openapi_schema() -> dict[str, Any]:
     enum_types = {
         "Timeframe": [t.value for t in Timeframe],
         "AssetClass": [a.value for a in AssetClass],
+        "TimestampFormat": [f.value for f in TimestampFormat],
+        "BarTimestampConvention": [c.value for c in BarTimestampConvention],
+        "IssueSeverity": [s.value for s in IssueSeverity],
+        "IssueType": [t.value for t in IssueType],
         "ReplayStatus": [s.value for s in ReplayStatus],
         "OrderSide": [s.value for s in OrderSide],
         "OrderType": [t.value for t in OrderType],

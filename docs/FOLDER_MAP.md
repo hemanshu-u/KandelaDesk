@@ -12,30 +12,33 @@ TradingAstra/
 │   │   └── src/logger.ts         Electron rotating file logger & path resolver
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
 │       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar
-│       ├── src/pages/            SystemPage + Phase 1/2/5 placeholders
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, data/ (Wizard, Library, Validation, Registry)
+│       ├── src/pages/            SystemPage, DataPage + Phase 2/5 placeholders
+│       ├── src/utils/            Display timezone formatter (`Asia/Kolkata` / UTC) & report download helpers
 │       ├── src/styles/           CSS theme tokens (tokens.css) + layout (global.css)
 │       └── src/test/             Vitest unit/component tests
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               FastAPI app factory, lifespan, middleware, error handlers
+│   │   ├── main.py               FastAPI app factory, lifespan, middleware, error handlers, startup staging cleanup
 │   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
 │   │   ├── core/                 Config/paths, logging, errors, timeframes, watchdog, AlertRule
-│   │   ├── api/                  REST v1 routers (/health, /system/info, /system/shutdown)
-│   │   ├── ws/                   WebSocket hub (/ws), envelope schemas, heartbeat/echo
-│   │   ├── db/                   SQLite WAL manager + migration runner + *.sql migrations
-│   │   ├── market/               DuckDB connection + Parquet glob query helper
-│   │   ├── providers/            DataProvider ABC, Bar/Capabilities models, FileProvider stub
-│   │   ├── instruments/          Instrument model, presets.json, SqliteInstrumentRegistry
+│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data)
+│   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0003 *.sql migrations
+│   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
+│   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
+│   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, reconciler, streaming importer
+│   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
+│   │   ├── instruments/          Instrument model, presets.json, SqliteInstrumentRegistry (with delete guard)
 │   │   ├── engine/               Phase 4 TradingEngine contract + README (no logic yet)
 │   │   └── replay/               Phase 3 ReplayClock contract + README (no logic yet)
-│   ├── tests/                    pytest suite
+│   ├── tests/                    pytest suite (28 unit, validation, ingestion, & REST/WS tests)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
 │   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON
 ├── docs/                         Architecture, coding rules, data discovery, decisions, phases
-├── scripts/                      Dev runner, schema/type generator, sidecar integration test
+├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import profile
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide
 ```

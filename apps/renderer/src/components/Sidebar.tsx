@@ -8,7 +8,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: ReadonlyArray<{ id: NavPage; label: string; tag?: string }> = [
   { id: 'dashboard', label: 'Dashboard', tag: 'Phase 5' },
-  { id: 'data', label: 'Data', tag: 'Phase 1' },
+  { id: 'data', label: 'Data', tag: 'Live' },
   { id: 'settings', label: 'Settings', tag: 'Phase 2' },
   { id: 'system', label: 'System', tag: 'Live' },
 ];
@@ -20,7 +20,7 @@ export function Sidebar({ activePage, onSelectPage, onOpenLogs }: SidebarProps) 
         <div className="brand-mark">TA</div>
         <div>
           <div className="brand-name">Trading Astra</div>
-          <div className="brand-sub">Phase 0 Foundation</div>
+          <div className="brand-sub">Phase 1 Data Manager</div>
         </div>
       </div>
 

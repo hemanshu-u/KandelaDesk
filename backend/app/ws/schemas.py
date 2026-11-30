@@ -36,3 +36,16 @@ class WsEchoPayload(BaseModel):
 
     echo: dict[str, Any]
     received_ts: int
+
+
+class WsDataImportProgressPayload(BaseModel):
+    """Payload streamed on `data.import.progress`."""
+
+    job_id: str
+    file_index: int
+    total_files: int
+    file_name: str
+    symbol: str
+    stage: str
+    progress: float
+    rows_processed: int = 0

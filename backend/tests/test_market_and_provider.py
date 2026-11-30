@@ -76,6 +76,7 @@ async def assert_provider_contract_empty(provider: DataProvider) -> None:
     end = datetime(2026, 1, 2, 0, 0, tzinfo=UTC)
     assert await provider.get_history("MISSING", start, end) == []
     assert await provider.get_range("MISSING") is None
+    assert await provider.get_resolution_coverage("MISSING") == []
 
 
 async def assert_provider_contract_populated(
@@ -101,9 +102,40 @@ async def assert_provider_contract_populated(
         if i > 0:
             assert bars[i - 1].time_utc <= bar.time_utc
 
+    coverage = await provider.get_resolution_coverage(symbol)
+    assert len(coverage) >= 1
+
     # Reversed range must fail clearly
     with pytest.raises(BadRequestError):
         await provider.get_history(symbol, last_utc + timedelta(minutes=1), first_utc)
+
+
+def _write_native_5m_parquet(market_dir: Path, symbol: str = "TESTUSD") -> Path:
+    target_dir = (
+        market_dir / symbol / "resolution=5m" / "year=2026" / "month=02"
+    )
+    target_dir.mkdir(parents=True, exist_ok=True)
+    parquet_path = target_dir / "part-src1.parquet"
+
+    t0 = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)
+    table = pa.table(
+        {
+            "time_utc": pa.array(
+                [t0 + timedelta(minutes=5 * i) for i in range(2)],
+                type=pa.timestamp("us", tz="UTC"),
+            ),
+            "open": pa.array([200.0, 201.0], type=pa.float64()),
+            "high": pa.array([202.0, 203.0], type=pa.float64()),
+            "low": pa.array([199.0, 200.5], type=pa.float64()),
+            "close": pa.array([201.0, 202.5], type=pa.float64()),
+            "volume": pa.array([50.0, 60.0], type=pa.float64()),
+            "spread": pa.array([0.4, 0.5], type=pa.float64()),
+            "source_id": pa.array(["src1", "src1"], type=pa.string()),
+            "is_active": pa.array([True, False], type=pa.bool_()),
+        }
+    )
+    pq.write_table(table, parquet_path)
+    return parquet_path
 
 
 def test_file_provider_contract_empty_and_populated(tmp_path: Path) -> None:
@@ -117,16 +149,32 @@ def test_file_provider_contract_empty_and_populated(tmp_path: Path) -> None:
         _write_sample_parquet(market_dir, "TESTUSD")
         await assert_provider_contract_populated(provider, "TESTUSD")
 
-        # Unsupported live subscription and unsupported timeframe in Phase 0
+        # Coarser resolution with no files returns empty without fabricating or resampling
+        empty_h1 = await provider.get_history(
+            "TESTUSD",
+            datetime(2026, 1, 5, 0, 0, tzinfo=UTC),
+            datetime(2026, 1, 6, 0, 0, tzinfo=UTC),
+            resolution=Timeframe.H1,
+        )
+        assert empty_h1 == []
+
+        # Native 5m file served cleanly and filters out inactive overlap rows
+        _write_native_5m_parquet(market_dir, "TESTUSD")
+        bars_5m = await provider.get_history(
+            "TESTUSD",
+            datetime(2026, 2, 1, 0, 0, tzinfo=UTC),
+            datetime(2026, 2, 1, 1, 0, tzinfo=UTC),
+            resolution=Timeframe.M5,
+        )
+        assert len(bars_5m) == 1
+        assert bars_5m[0].open == 200.0
+        assert bars_5m[0].source_id == "src1"
+
+        cov = await provider.get_resolution_coverage("TESTUSD")
+        assert {seg.native_resolution for seg in cov} == {Timeframe.M1, Timeframe.M5}
+
+        # Unsupported live subscription
         with pytest.raises(UnsupportedOperationError):
             await provider.subscribe_live("TESTUSD", lambda _bar: None)
-
-        with pytest.raises(UnsupportedOperationError):
-            await provider.get_history(
-                "TESTUSD",
-                datetime(2026, 1, 5, 0, 0, tzinfo=UTC),
-                datetime(2026, 1, 6, 0, 0, tzinfo=UTC),
-                Timeframe.H1,
-            )
 
     asyncio.run(_run())
