@@ -611,3 +611,249 @@ pre,
   color: var(--text-muted);
   font-size: 12px;
 }
+
+.main-content.main-content-chart {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chart-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chart-select,
+.chart-input {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  height: 28px;
+}
+
+.chart-symbol-select {
+  font-weight: 600;
+  min-width: 170px;
+}
+
+.tf-group,
+.scale-group,
+.jump-date-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tf-btn {
+  position: relative;
+  padding: 4px 8px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tf-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tf-btn.active {
+  background-color: var(--accent-muted);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.tf-btn.unavailable,
+.tf-btn:disabled {
+  color: var(--text-muted);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tf-partial-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--status-warn);
+  margin-left: 3px;
+  vertical-align: super;
+}
+
+.btn-compact {
+  padding: 4px 9px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.btn-active {
+  border-color: var(--accent);
+  background-color: var(--accent-muted);
+  color: var(--accent);
+}
+
+.ohlc-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.legend-group,
+.legend-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.legend-symbol {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.legend-k {
+  color: var(--text-muted);
+}
+
+.legend-time {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.val-up {
+  color: var(--chart-up);
+}
+
+.val-down {
+  color: var(--chart-down);
+}
+
+.banner-info {
+  background-color: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.chart-stage {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--chart-bg);
+}
+
+.chart-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.chart-canvas-host {
+  width: 100%;
+  height: 100%;
+}
+
+.chart-overlay-pill {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 5;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.chart-overlay-left {
+  right: auto;
+  left: 12px;
+}
+
+.chart-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.chart-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  padding: 2px 4px;
+}
+
+.anchor-compact-wrap {
+  position: relative;
+}
+
+.anchor-popover {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  z-index: 30;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}

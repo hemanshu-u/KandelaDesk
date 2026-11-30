@@ -1,5 +1,6 @@
-import type { SidecarLifecycleState } from '@trading-astra/shared-types';
+import type { DailyCandleAnchor, SidecarLifecycleState } from '@trading-astra/shared-types';
 import type { WsConnectionState } from '../api/wsClient';
+import { formatAnchorLabel } from '../chart/anchors';
 import {
   COMMON_IANA_TIMEZONES,
   getTimeZoneDisplayLabel,
@@ -10,8 +11,11 @@ interface StatusBarProps {
   wsState: WsConnectionState;
   appVersion: string;
   displayTimezone: string;
+  dailyCandleAnchor: DailyCandleAnchor;
+  uiTheme: 'dark' | 'light';
   onChangeDisplayTimezone: (tz: string) => void;
   onToggleUtc: () => void;
+  onToggleTheme: () => void;
 }
 
 function backendBadgeClass(state: SidecarLifecycleState): string {
@@ -31,8 +35,11 @@ export function StatusBar({
   wsState,
   appVersion,
   displayTimezone,
+  dailyCandleAnchor,
+  uiTheme,
   onChangeDisplayTimezone,
   onToggleUtc,
+  onToggleTheme,
 }: StatusBarProps) {
   const backendLabel =
     sidecarState === 'ready'
@@ -100,6 +107,20 @@ export function StatusBar({
             ))}
           </select>
         </div>
+        <span
+          className="badge"
+          title={`Daily/Weekly/Monthly candle boundary: ${dailyCandleAnchor.tz} ${dailyCandleAnchor.time}`}
+        >
+          Anchor: {formatAnchorLabel(dailyCandleAnchor)}
+        </span>
+        <button
+          type="button"
+          className="tz-pill"
+          onClick={onToggleTheme}
+          title="Toggle Dark / Light theme"
+        >
+          Theme: {uiTheme === 'dark' ? 'Dark' : 'Light'}
+        </button>
         <span className="status-item mono">v{appVersion}</span>
       </div>
     </footer>

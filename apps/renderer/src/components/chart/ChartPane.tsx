@@ -1,0 +1,518 @@
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  PriceScaleMode,
+  createChart,
+  type CandlestickData,
+  type HistogramData,
+  type IChartApi,
+  type ISeriesApi,
+  type LogicalRange,
+  type TickMarkType,
+  type Time,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from 'react';
+import type { CandleFeed, ChartBar, ChartScaleMode } from '../../chart/types';
+import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
+
+export interface ChartPaneHandle {
+  resetView: () => void;
+  fitAllLoaded: () => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+}
+
+interface ChartPaneProps {
+  feed: CandleFeed | null;
+  bars: ChartBar[];
+  hasMoreLeft: boolean;
+  loadingInitial: boolean;
+  loadingMore: boolean;
+  digits: number;
+  displayTimezone: string;
+  theme: 'dark' | 'light';
+  scaleMode: ChartScaleMode;
+  autoScale: boolean;
+  invertScale: boolean;
+  onCrosshairBar: (bar: ChartBar | null) => void;
+  onNeedOlderHistory: () => void;
+  onLiveBar?: (bar: ChartBar) => void;
+  onVisibleTimeRangeChange?: (fromEpochSec: number, toEpochSec: number) => void;
+}
+
+interface ThemeColors {
+  bg: string;
+  text: string;
+  border: string;
+  grid: string;
+  crosshair: string;
+  up: string;
+  down: string;
+  volUp: string;
+  volDown: string;
+}
+
+function getThemeColors(theme: 'dark' | 'light'): ThemeColors {
+  if (theme === 'light') {
+    return {
+      bg: '#ffffff',
+      text: '#334155',
+      border: '#cbd5e1',
+      grid: 'rgba(148, 163, 184, 0.28)',
+      crosshair: '#64748b',
+      up: '#16a34a',
+      down: '#dc2626',
+      volUp: 'rgba(22, 163, 74, 0.35)',
+      volDown: 'rgba(220, 38, 38, 0.35)',
+    };
+  }
+  return {
+    bg: '#0e131b',
+    text: '#9aa9be',
+    border: '#273447',
+    grid: 'rgba(45, 59, 80, 0.45)',
+    crosshair: '#64748b',
+    up: '#22c55e',
+    down: '#ef4444',
+    volUp: 'rgba(34, 197, 94, 0.42)',
+    volDown: 'rgba(239, 68, 68, 0.42)',
+  };
+}
+
+function toPriceScaleMode(mode: ChartScaleMode): PriceScaleMode {
+  if (mode === 'log') return PriceScaleMode.Logarithmic;
+  if (mode === 'percent') return PriceScaleMode.Percentage;
+  return PriceScaleMode.Normal;
+}
+
+export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function ChartPane(
+  {
+    feed,
+    bars,
+    hasMoreLeft,
+    loadingInitial,
+    loadingMore,
+    digits,
+    displayTimezone,
+    theme,
+    scaleMode,
+    autoScale,
+    invertScale,
+    onCrosshairBar,
+    onNeedOlderHistory,
+    onLiveBar,
+    onVisibleTimeRangeChange,
+  },
+  ref,
+) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+
+  const barMapRef = useRef<Map<number, ChartBar>>(new Map());
+  const prevMetaRef = useRef<{ feedKey: string; firstTime: number | null; length: number }>({
+    feedKey: '',
+    firstTime: null,
+    length: 0,
+  });
+
+  const displayTzRef = useRef(displayTimezone);
+  const hasMoreLeftRef = useRef(hasMoreLeft);
+  const onCrosshairRef = useRef(onCrosshairBar);
+  const onNeedOlderRef = useRef(onNeedOlderHistory);
+  const onVisibleChangeRef = useRef(onVisibleTimeRangeChange);
+
+  useEffect(() => {
+    displayTzRef.current = displayTimezone;
+    chartRef.current?.applyOptions({
+      localization: {
+        timeFormatter: (t: Parameters<typeof formatCrosshairTime>[0]) =>
+          formatCrosshairTime(t, displayTzRef.current),
+      },
+      timeScale: {
+        tickMarkFormatter: (
+          t: Parameters<typeof formatChartTick>[0],
+          tickMarkType: Parameters<typeof formatChartTick>[1],
+        ) => formatChartTick(t, tickMarkType, displayTzRef.current),
+      },
+    });
+  }, [displayTimezone]);
+
+  useEffect(() => {
+    hasMoreLeftRef.current = hasMoreLeft;
+  }, [hasMoreLeft]);
+
+  useEffect(() => {
+    onCrosshairRef.current = onCrosshairBar;
+  }, [onCrosshairBar]);
+
+  useEffect(() => {
+    onNeedOlderRef.current = onNeedOlderHistory;
+  }, [onNeedOlderHistory]);
+
+  useEffect(() => {
+    onVisibleChangeRef.current = onVisibleTimeRangeChange;
+  }, [onVisibleTimeRangeChange]);
+
+  const colors = useMemo(() => getThemeColors(theme), [theme]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      resetView: () => {
+        const chart = chartRef.current;
+        if (!chart) return;
+        const len = barMapRef.current.size;
+        if (len > 140) {
+          chart.timeScale().setVisibleLogicalRange({ from: len - 140, to: len + 4 });
+        } else {
+          chart.timeScale().fitContent();
+        }
+        chart.priceScale('right').applyOptions({ autoScale: true });
+      },
+      fitAllLoaded: () => {
+        chartRef.current?.timeScale().fitContent();
+      },
+      zoomIn: () => {
+        const ts = chartRef.current?.timeScale();
+        const range = ts?.getVisibleLogicalRange();
+        if (!ts || !range) return;
+        const span = Math.max(10, range.to - range.from);
+        const mid = (range.from + range.to) / 2;
+        const nextHalf = (span * 0.72) / 2;
+        ts.setVisibleLogicalRange({ from: mid - nextHalf, to: mid + nextHalf });
+      },
+      zoomOut: () => {
+        const ts = chartRef.current?.timeScale();
+        const range = ts?.getVisibleLogicalRange();
+        if (!ts || !range) return;
+        const span = range.to - range.from;
+        const mid = (range.from + range.to) / 2;
+        const nextHalf = (span * 1.38) / 2;
+        ts.setVisibleLogicalRange({ from: mid - nextHalf, to: mid + nextHalf });
+      },
+    }),
+    [],
+  );
+
+  // Create chart instance once per mount
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const initialColors = getThemeColors(theme);
+    const chart = createChart(container, {
+      width: Math.max(320, container.clientWidth || 800),
+      height: Math.max(260, container.clientHeight || 480),
+      layout: {
+        background: { type: ColorType.Solid, color: initialColors.bg },
+        textColor: initialColors.text,
+        attributionLogo: true,
+      },
+      grid: {
+        vertLines: { color: initialColors.grid },
+        horzLines: { color: initialColors.grid },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: initialColors.crosshair, width: 1, style: 2 },
+        horzLine: { color: initialColors.crosshair, width: 1, style: 2 },
+      },
+      rightPriceScale: {
+        borderColor: initialColors.border,
+        mode: toPriceScaleMode(scaleMode),
+        autoScale,
+        invertScale,
+      },
+      localization: {
+        timeFormatter: (t: Time) => formatCrosshairTime(t, displayTzRef.current),
+      },
+      timeScale: {
+        borderColor: initialColors.border,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 6,
+        tickMarkFormatter: (t: Time, tickMarkType: TickMarkType) =>
+          formatChartTick(t, tickMarkType, displayTzRef.current),
+      },
+    });
+
+    const candleSeries = chart.addSeries(
+      CandlestickSeries,
+      {
+        upColor: initialColors.up,
+        downColor: initialColors.down,
+        borderUpColor: initialColors.up,
+        borderDownColor: initialColors.down,
+        wickUpColor: initialColors.up,
+        wickDownColor: initialColors.down,
+        priceFormat: {
+          type: 'price',
+          precision: digits,
+          minMove: 10 ** -digits,
+        },
+      },
+      0,
+    );
+
+    chartRef.current = chart;
+    candleSeriesRef.current = candleSeries;
+
+    const handleCrosshair = (param: { time?: Parameters<typeof extractUtcEpochSeconds>[0] }) => {
+      if (param.time === undefined) {
+        onCrosshairRef.current(null);
+        return;
+      }
+      const sec = extractUtcEpochSeconds(param.time);
+      if (sec === null) {
+        onCrosshairRef.current(null);
+        return;
+      }
+      onCrosshairRef.current(barMapRef.current.get(sec) ?? null);
+    };
+    chart.subscribeCrosshairMove(handleCrosshair);
+
+    const handleLogicalRange = (range: LogicalRange | null) => {
+      if (!range) return;
+      if (hasMoreLeftRef.current && range.from < 35) {
+        onNeedOlderRef.current();
+      }
+      const visibleTimeRange = chart.timeScale().getVisibleRange();
+      if (visibleTimeRange) {
+        const f = extractUtcEpochSeconds(visibleTimeRange.from);
+        const t = extractUtcEpochSeconds(visibleTimeRange.to);
+        if (f !== null && t !== null) {
+          onVisibleChangeRef.current?.(f, t);
+        }
+      }
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleLogicalRange);
+
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            const { width, height } = entry.contentRect;
+            if (width > 50 && height > 50) {
+              chart.applyOptions({ width: Math.floor(width), height: Math.floor(height) });
+            }
+          })
+        : null;
+    observer?.observe(container);
+
+    return () => {
+      observer?.disconnect();
+      chart.unsubscribeCrosshairMove(handleCrosshair);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleLogicalRange);
+      chart.remove();
+      chartRef.current = null;
+      candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+    };
+    // Mount/unmount lifecycle only; dynamic props synchronize via effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Subscribe to CandleFeed real-time / replay push channel
+  useEffect(() => {
+    if (!feed || !onLiveBar) return undefined;
+    return feed.subscribe(onLiveBar);
+  }, [feed, onLiveBar]);
+
+  // Synchronize theme & scale options cleanly
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries) return;
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: colors.bg },
+        textColor: colors.text,
+      },
+      grid: {
+        vertLines: { color: colors.grid },
+        horzLines: { color: colors.grid },
+      },
+      crosshair: {
+        vertLine: { color: colors.crosshair },
+        horzLine: { color: colors.crosshair },
+      },
+      rightPriceScale: {
+        borderColor: colors.border,
+        mode: toPriceScaleMode(scaleMode),
+        autoScale,
+        invertScale,
+      },
+      timeScale: {
+        borderColor: colors.border,
+      },
+    });
+    candleSeries.applyOptions({
+      upColor: colors.up,
+      downColor: colors.down,
+      borderUpColor: colors.up,
+      borderDownColor: colors.down,
+      wickUpColor: colors.up,
+      wickDownColor: colors.down,
+      priceFormat: {
+        type: 'price',
+        precision: digits,
+        minMove: 10 ** -digits,
+      },
+    });
+  }, [colors, digits, scaleMode, autoScale, invertScale]);
+
+  // Push OHLC + optional volume histogram data while preserving scroll position on left prepend
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries) return;
+
+    const nextMap = new Map<number, ChartBar>();
+    const candleData: CandlestickData<UTCTimestamp>[] = [];
+    const volumeData: HistogramData<UTCTimestamp>[] = [];
+    let hasAnyVolume = false;
+
+    for (const bar of bars) {
+      nextMap.set(bar.time, bar);
+      const ts = bar.time as UTCTimestamp;
+      candleData.push({
+        time: ts,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+      });
+      if (bar.volume !== null) {
+        hasAnyVolume = true;
+        volumeData.push({
+          time: ts,
+          value: bar.volume,
+          color: bar.close >= bar.open ? colors.volUp : colors.volDown,
+        });
+      }
+    }
+    barMapRef.current = nextMap;
+
+    const prevMeta = prevMetaRef.current;
+    const feedKey = feed?.key ?? '';
+    const firstTime = bars[0]?.time ?? null;
+    const isLeftPrepend =
+      prevMeta.feedKey === feedKey &&
+      prevMeta.length > 0 &&
+      bars.length > prevMeta.length &&
+      prevMeta.firstTime !== null &&
+      firstTime !== null &&
+      firstTime < prevMeta.firstTime;
+
+    const prevRange = isLeftPrepend ? chart.timeScale().getVisibleLogicalRange() : null;
+    candleSeries.setData(candleData);
+
+    if (hasAnyVolume) {
+      if (!volumeSeriesRef.current) {
+        volumeSeriesRef.current = chart.addSeries(
+          HistogramSeries,
+          {
+            priceFormat: { type: 'volume' },
+            priceLineVisible: false,
+            lastValueVisible: false,
+          },
+          1,
+        );
+        chart.panes()[1]?.setHeight(88);
+      }
+      volumeSeriesRef.current.setData(volumeData);
+    } else if (volumeSeriesRef.current) {
+      chart.removeSeries(volumeSeriesRef.current);
+      volumeSeriesRef.current = null;
+    }
+
+    if (isLeftPrepend && prevRange) {
+      const addedCount = bars.length - prevMeta.length;
+      chart.timeScale().setVisibleLogicalRange({
+        from: prevRange.from + addedCount,
+        to: prevRange.to + addedCount,
+      });
+    } else if (prevMeta.feedKey !== feedKey && bars.length > 0) {
+      if (bars.length > 140) {
+        chart.timeScale().setVisibleLogicalRange({
+          from: bars.length - 140,
+          to: bars.length + 4,
+        });
+      } else {
+        chart.timeScale().fitContent();
+      }
+    }
+
+    prevMetaRef.current = {
+      feedKey,
+      firstTime,
+      length: bars.length,
+    };
+  }, [bars, colors, feed]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const ts = chartRef.current?.timeScale();
+    if (!ts) return;
+    const range = ts.getVisibleLogicalRange();
+    if (!range) return;
+    const span = Math.max(10, range.to - range.from);
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      const mid = (range.from + range.to) / 2;
+      ts.setVisibleLogicalRange({ from: mid - span * 0.36, to: mid + span * 0.36 });
+    } else if (e.key === '-') {
+      e.preventDefault();
+      const mid = (range.from + range.to) / 2;
+      ts.setVisibleLogicalRange({ from: mid - span * 0.69, to: mid + span * 0.69 });
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const shift = Math.max(2, Math.floor(span * 0.12));
+      ts.setVisibleLogicalRange({ from: range.from - shift, to: range.to - shift });
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const shift = Math.max(2, Math.floor(span * 0.12));
+      ts.setVisibleLogicalRange({ from: range.from + shift, to: range.to + shift });
+    }
+  };
+
+  return (
+    <div
+      className="chart-canvas-wrap"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      aria-label="Market candlestick chart"
+    >
+      <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
+      {loadingInitial && (
+        <div className="chart-overlay-pill" role="status">
+          Loading candles...
+        </div>
+      )}
+      {!loadingInitial && loadingMore && (
+        <div className="chart-overlay-pill chart-overlay-left" role="status">
+          Loading older history...
+        </div>
+      )}
+      {!loadingInitial && bars.length === 0 && (
+        <div className="chart-empty-state">
+          <div className="empty-title">No bars in this range</div>
+          <div className="muted-note">
+            Adjust timeframe, jump to an available date, or import data in Data Manager.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});

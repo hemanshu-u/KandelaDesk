@@ -3,6 +3,10 @@ import type {
   AppSettingsResponse,
   BackendConnectionConfig,
   CancelImportResponse,
+  ChartCoverageResponse,
+  ChartSymbolPrefsResponse,
+  ColumnarCandles,
+  DailyCandleAnchorSettingsResponse,
   DataLibraryListResponse,
   DeleteInstrumentResponse,
   DeleteSymbolDataResponse,
@@ -18,8 +22,12 @@ import type {
   ScanFolderResponse,
   StartImportResponse,
   SymbolLibraryDetailResponse,
+  SymbolRangeInfo,
   SystemInfoResponse,
+  Timeframe,
   TimezoneVerificationReport,
+  UpdateChartSymbolPrefsRequest,
+  UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
 } from '@trading-astra/shared-types';
 
@@ -75,6 +83,76 @@ export class AstraApiClient {
       method: 'PUT',
       body: JSON.stringify({ display_timezone: displayTimezone }),
     });
+  }
+
+  async getDailyCandleAnchor(): Promise<DailyCandleAnchorSettingsResponse> {
+    return this.requestJson<DailyCandleAnchorSettingsResponse>('/api/v1/settings/daily-candle-anchor');
+  }
+
+  async setDailyCandleAnchor(
+    payload: UpdateDailyCandleAnchorRequest,
+  ): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/daily-candle-anchor', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async setUiTheme(uiTheme: 'dark' | 'light'): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/theme', {
+      method: 'PUT',
+      body: JSON.stringify({ ui_theme: uiTheme }),
+    });
+  }
+
+  async getChartSymbolPrefs(symbol: string): Promise<ChartSymbolPrefsResponse> {
+    return this.requestJson<ChartSymbolPrefsResponse>(
+      `/api/v1/settings/chart-prefs/${encodeURIComponent(symbol)}`,
+    );
+  }
+
+  async setChartSymbolPrefs(
+    symbol: string,
+    payload: UpdateChartSymbolPrefsRequest,
+  ): Promise<ChartSymbolPrefsResponse> {
+    return this.requestJson<ChartSymbolPrefsResponse>(
+      `/api/v1/settings/chart-prefs/${encodeURIComponent(symbol)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async getChartRange(symbol: string): Promise<SymbolRangeInfo> {
+    return this.requestJson<SymbolRangeInfo>(
+      `/api/v1/chart/range?symbol=${encodeURIComponent(symbol)}`,
+    );
+  }
+
+  async getChartCoverage(symbol: string): Promise<ChartCoverageResponse> {
+    return this.requestJson<ChartCoverageResponse>(
+      `/api/v1/chart/coverage?symbol=${encodeURIComponent(symbol)}`,
+    );
+  }
+
+  async getChartCandles(params: {
+    symbol: string;
+    timeframe: Timeframe;
+    from?: string | number;
+    to?: string | number;
+    before?: string | number;
+    limit?: number;
+  }): Promise<ColumnarCandles> {
+    const qs = new URLSearchParams({
+      symbol: params.symbol,
+      timeframe: params.timeframe,
+    });
+    if (params.from !== undefined) qs.set('from', String(params.from));
+    if (params.to !== undefined) qs.set('to', String(params.to));
+    if (params.before !== undefined) qs.set('before', String(params.before));
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    return this.requestJson<ColumnarCandles>(`/api/v1/chart/candles?${qs.toString()}`);
   }
 
   async listInstruments(): Promise<InstrumentListResponse> {

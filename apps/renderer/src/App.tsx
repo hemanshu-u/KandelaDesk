@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AstraDesktopBridge,
+  DailyCandleAnchor,
   HealthResponse,
   SidecarStatusSnapshot,
   SystemInfoResponse,
+  UpdateDailyCandleAnchorRequest,
   WsDataImportProgressPayload,
   WsHeartbeatPayload,
 } from '@trading-astra/shared-types';
@@ -13,10 +15,27 @@ import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
 import { StatusBar } from './components/StatusBar';
+import { ChartPage } from './pages/ChartPage';
 import { DataPage } from './pages/DataPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
 import { DEFAULT_DISPLAY_TIMEZONE } from './utils/timezone';
+
+const DEFAULT_DAILY_ANCHOR: DailyCandleAnchor = { tz: 'America/New_York', time: '17:00' };
+
+function normalizeAnchorSetting(raw: unknown): DailyCandleAnchor {
+  if (raw && typeof raw === 'object' && 'tz' in raw && 'time' in raw) {
+    const obj = raw as { tz?: unknown; time?: unknown };
+    if (typeof obj.tz === 'string' && typeof obj.time === 'string') {
+      return { tz: obj.tz, time: obj.time };
+    }
+  }
+  if (typeof raw === 'string' && /^\d{2}:\d{2}$/.test(raw.trim())) {
+    return { tz: 'UTC', time: raw.trim() };
+  }
+  return DEFAULT_DAILY_ANCHOR;
+}
 
 interface AppProps {
   bridge?: AstraDesktopBridge;
@@ -56,7 +75,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [lastPongTs, setLastPongTs] = useState<number | null>(null);
   const [lastEchoReply, setLastEchoReply] = useState<string | null>(null);
   const [displayTimezone, setDisplayTimezone] = useState<string>(DEFAULT_DISPLAY_TIMEZONE);
+  const [dailyCandleAnchor, setDailyCandleAnchor] =
+    useState<DailyCandleAnchor>(DEFAULT_DAILY_ANCHOR);
+  const [uiTheme, setUiTheme] = useState<'dark' | 'light'>('dark');
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', uiTheme);
+  }, [uiTheme]);
 
   const preferredNonUtcTzRef = useRef<string>(DEFAULT_DISPLAY_TIMEZONE);
   const wsClientRef = useRef<AstraWebSocketClient | null>(null);
@@ -123,6 +149,12 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           if (settingsRes.display_timezone !== 'UTC') {
             preferredNonUtcTzRef.current = settingsRes.display_timezone;
           }
+        }
+        if (settingsRes?.daily_candle_anchor !== undefined) {
+          setDailyCandleAnchor(normalizeAnchorSetting(settingsRes.daily_candle_anchor));
+        }
+        if (settingsRes?.ui_theme === 'light' || settingsRes?.ui_theme === 'dark') {
+          setUiTheme(settingsRes.ui_theme);
         }
       })
       .catch((err: unknown) => {
@@ -235,6 +267,38 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     handleChangeDisplayTimezone(nextTz);
   }, [displayTimezone, handleChangeDisplayTimezone]);
 
+  const handleChangeUiTheme = useCallback(
+    (nextTheme: 'dark' | 'light') => {
+      setUiTheme(nextTheme);
+      if (apiClient) {
+        void apiClient
+          .setUiTheme(nextTheme)
+          .then((updated) => {
+            if (updated.ui_theme === 'light' || updated.ui_theme === 'dark') {
+              setUiTheme(updated.ui_theme);
+            }
+          })
+          .catch(() => {
+            // Keep optimistic UI theme
+          });
+      }
+    },
+    [apiClient],
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    handleChangeUiTheme(uiTheme === 'dark' ? 'light' : 'dark');
+  }, [uiTheme, handleChangeUiTheme]);
+
+  const handleChangeDailyAnchor = useCallback(
+    async (payload: UpdateDailyCandleAnchorRequest) => {
+      if (!apiClient) return;
+      const updated = await apiClient.setDailyCandleAnchor(payload);
+      setDailyCandleAnchor(normalizeAnchorSetting(updated.daily_candle_anchor));
+    },
+    [apiClient],
+  );
+
   if (!hasEverConnected && sidecarStatus.state !== 'ready') {
     return (
       <StartupScreen
@@ -276,7 +340,18 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           onOpenLogs={handleOpenLogs}
         />
 
-        <main className="main-content">
+        <main className={`main-content ${activePage === 'chart' ? 'main-content-chart' : ''}`}>
+          {activePage === 'chart' && (
+            <ChartPage
+              apiClient={apiClient}
+              displayTimezone={displayTimezone}
+              dailyCandleAnchor={dailyCandleAnchor}
+              uiTheme={uiTheme}
+              onChangeAnchor={handleChangeDailyAnchor}
+              onToggleTheme={handleToggleTheme}
+            />
+          )}
+
           {activePage === 'system' && (
             <SystemPage
               health={health}
@@ -315,10 +390,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           )}
 
           {activePage === 'settings' && (
-            <PlaceholderPage
-              title="Settings"
-              phaseLabel="Phase 2+"
-              summary="Theme selection (dark/light), chart appearance, and workspace preferences will live here. Display timezone is live in the status bar."
+            <SettingsPage
+              uiTheme={uiTheme}
+              displayTimezone={displayTimezone}
+              dailyCandleAnchor={dailyCandleAnchor}
+              onChangeUiTheme={handleChangeUiTheme}
+              onChangeDisplayTimezone={handleChangeDisplayTimezone}
+              onToggleUtc={handleToggleUtc}
+              onChangeDailyAnchor={handleChangeDailyAnchor}
             />
           )}
         </main>
@@ -329,8 +408,11 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         wsState={wsState}
         appVersion={appVersion}
         displayTimezone={displayTimezone}
+        dailyCandleAnchor={dailyCandleAnchor}
+        uiTheme={uiTheme}
         onChangeDisplayTimezone={handleChangeDisplayTimezone}
         onToggleUtc={handleToggleUtc}
+        onToggleTheme={handleToggleTheme}
       />
     </div>
   );

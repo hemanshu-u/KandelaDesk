@@ -1,4 +1,4 @@
-export type NavPage = 'dashboard' | 'data' | 'settings' | 'system';
+export type NavPage = 'dashboard' | 'chart' | 'data' | 'settings' | 'system';
 
 interface SidebarProps {
   activePage: NavPage;
@@ -7,10 +7,11 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: ReadonlyArray<{ id: NavPage; label: string; tag?: string }> = [
-  { id: 'dashboard', label: 'Dashboard', tag: 'Phase 5' },
+  { id: 'chart', label: 'Chart', tag: 'Live' },
   { id: 'data', label: 'Data', tag: 'Live' },
-  { id: 'settings', label: 'Settings', tag: 'Phase 2' },
+  { id: 'settings', label: 'Settings', tag: 'Live' },
   { id: 'system', label: 'System', tag: 'Live' },
+  { id: 'dashboard', label: 'Dashboard', tag: 'Phase 5' },
 ];
 
 export function Sidebar({ activePage, onSelectPage, onOpenLogs }: SidebarProps) {
@@ -20,7 +21,7 @@ export function Sidebar({ activePage, onSelectPage, onOpenLogs }: SidebarProps) 
         <div className="brand-mark">TA</div>
         <div>
           <div className="brand-name">Trading Astra</div>
-          <div className="brand-sub">Phase 1 Data Manager</div>
+          <div className="brand-sub">Phase 2 Charts</div>
         </div>
       </div>
 
