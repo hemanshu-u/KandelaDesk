@@ -221,12 +221,11 @@ class SessionManager:
     def get_active_chart_bounds(
         self, *, symbol: str, replay_id: str | None
     ) -> tuple[datetime | None, datetime | None]:
-        """Return `(min_utc, as_of_utc)` bounds enforced on `/chart/*` when session is open."""
-        if self._active_session_id is None:
+        """Return `(min_utc, as_of_utc)` bounds enforced on `/chart/*` for a session `replay_id`."""
+        if self._active_session_id is None or replay_id is None:
             return (None, None)
         norm_sym = symbol.strip().upper()
-        if replay_id is not None:
-            self.ensure_replay_allowed(replay_id)
+        self.ensure_replay_allowed(replay_id)
         if self._active_symbol != norm_sym:
             return (None, None)
         eng = (

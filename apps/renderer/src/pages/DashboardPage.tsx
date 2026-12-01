@@ -322,7 +322,7 @@ export function DashboardPage({
             <button type="button" className="btn" onClick={onResumeActiveChart}>
               <Play size={14} aria-hidden="true" />
               <span>
-                Resume Chart
+                Resume Session
                 {activeBannerSession ? `: ${activeBannerSession.name}` : ''}
               </span>
             </button>

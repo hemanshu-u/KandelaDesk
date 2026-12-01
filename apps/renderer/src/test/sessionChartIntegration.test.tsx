@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
+  AstraDesktopBridge,
   SessionEndResponse,
   SessionOpenResponse,
   SessionRecord,
   SessionSummary,
+  SidecarStatusSnapshot,
   WsEnvelope,
 } from '@trading-astra/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +52,7 @@ vi.mock('lightweight-charts', async () => {
 });
 
 import { AstraApiClient } from '../api/client';
+import { App } from '../App';
 import { ChartPage } from '../pages/ChartPage';
 
 function makeSession(overrides: Partial<SessionRecord> = {}): SessionRecord {
@@ -557,5 +560,187 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
     });
 
     expect(screen.getAllByText('9950.00').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('opens sessions inside Dashboard view while keeping Main Chart separate in pure Explorer mode', async () => {
+    const origFetch = globalThis.fetch;
+    const origWs = globalThis.WebSocket;
+    class LocalWs {
+      readyState = 1;
+      onopen: ((ev: unknown) => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      constructor() {
+        queueMicrotask(() => this.onopen?.({}));
+      }
+      send = vi.fn();
+      close = vi.fn();
+    }
+    globalThis.WebSocket = LocalWs as unknown as typeof WebSocket;
+
+    const sessionRec = makeSession({ id: 'sess-sep-1', name: 'London Breakout', status: 'paused' });
+    const openPayload: SessionOpenResponse = {
+      ...makeOpenData(false),
+      session: { ...sessionRec, status: 'active' },
+    };
+
+    const requestedUrls: string[] = [];
+    const baseMock = makeMockFetch();
+    globalThis.fetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.endsWith('/api/v1/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            app_version: '0.1.0',
+            backend_version: '0.1.0',
+            uptime_seconds: 1,
+            db_status: { sqlite: 'ok', duckdb: 'ok', sqlite_schema_version: 7 },
+            data_dir: 'C:/data',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/system/info')) {
+        return new Response(
+          JSON.stringify({
+            os: 'Windows',
+            os_version: '11',
+            architecture: 'x64',
+            python_version: '3.13',
+            data_dir: 'C:/data',
+            db_dir: 'C:/data/db',
+            market_dir: 'C:/data/market',
+            logs_dir: 'C:/data/logs',
+            pid: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/settings')) {
+        return new Response(
+          JSON.stringify({
+            display_timezone: 'Asia/Kolkata',
+            daily_candle_anchor: { tz: 'America/New_York', time: '17:00' },
+            daily_candle_anchor_label: 'NY 17:00',
+            ui_theme: 'dark',
+            values: {},
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/sessions/active')) {
+        return new Response(JSON.stringify({ active: false }), { status: 200 });
+      }
+      if (url.includes('/api/v1/sessions/sess-sep-1/open')) {
+        return new Response(JSON.stringify(openPayload), { status: 200 });
+      }
+      if (url.includes('/api/v1/sessions?')) {
+        return new Response(
+          JSON.stringify({
+            items: [sessionRec],
+            total: 1,
+            limit: 24,
+            offset: 0,
+            sort_by: 'last_opened',
+            sort_desc: true,
+            filter_status: null,
+            active_session_id: null,
+            stats: {
+              total_sessions: 1,
+              active_sessions: 0,
+              paused_sessions: 1,
+              draft_sessions: 0,
+              ended_sessions: 0,
+              archived_sessions: 0,
+              total_net_pnl: '0.00',
+              best_strategy: 'ORB Strategy',
+              best_strategy_net_pnl: '0.00',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/v1/replay/state')) {
+        return new Response(
+          JSON.stringify({
+            active: false,
+            state: null,
+            tail_candle: null,
+            available_timeframes: [],
+            last_position: null,
+          }),
+          { status: 200 },
+        );
+      }
+      return baseMock(input, init);
+    });
+
+    const readySnap: SidecarStatusSnapshot = {
+      state: 'ready',
+      attempt: 0,
+      maxAttempts: 3,
+      message: 'Ready',
+      config: {
+        baseUrl: 'http://127.0.0.1:49999',
+        wsUrl: 'ws://127.0.0.1:49999/ws',
+        token: 'tok',
+        appVersion: '0.1.0',
+      },
+    };
+    const bridge: AstraDesktopBridge = {
+      getSidecarStatus: vi.fn().mockResolvedValue(readySnap),
+      onSidecarStatus: vi.fn().mockReturnValue(() => undefined),
+      retryBackend: vi.fn().mockResolvedValue(readySnap),
+      openLogsFolder: vi.fn().mockResolvedValue({ ok: true, path: 'C:/logs' }),
+      getAppVersion: vi.fn().mockResolvedValue('0.1.0'),
+      selectFiles: vi.fn().mockResolvedValue([]),
+      selectFolder: vi.fn().mockResolvedValue(null),
+      saveExportFile: vi.fn().mockResolvedValue({ ok: true }),
+    };
+
+    try {
+      render(<App bridge={bridge} initialPage="dashboard" />);
+
+      // Open a saved session from Dashboard -> renders inside Dashboard view (not Chart tab)
+      const openCardBtn = await screen.findByRole('button', { name: 'Open' });
+      fireEvent.click(openCardBtn);
+
+      expect(await screen.findByLabelText('Active session bar')).toBeInTheDocument();
+      expect(screen.getByText('London Breakout')).toBeInTheDocument();
+      expect(screen.getByLabelText('Chart symbol')).toBeDisabled();
+
+      // Switch to Main Chart -> pure normal Explorer chart (no SessionHeader, symbol unlocked, no replay_id param)
+      const callsBeforeMainChart = requestedUrls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Chart' }));
+
+      await waitFor(() => {
+        expect(screen.queryByLabelText('Active session bar')).not.toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Chart symbol')).not.toBeDisabled();
+
+      await waitFor(() => {
+        const mainChartCalls = requestedUrls
+          .slice(callsBeforeMainChart)
+          .filter((u) => u.includes('/api/v1/chart/candles'));
+        expect(mainChartCalls.length).toBeGreaterThanOrEqual(1);
+        expect(mainChartCalls.every((u) => !u.includes('replay_id='))).toBe(true);
+      });
+
+      // Switch back to Dashboard -> resumes right back into the open Backtest Session workspace
+      fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+      expect(await screen.findByLabelText('Active session bar')).toBeInTheDocument();
+      expect(screen.getByText('London Breakout')).toBeInTheDocument();
+
+      // Session -> Back to Dashboard closes session and returns to Dashboard list
+      fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Back to Dashboard/i }));
+      expect(await screen.findByText('Dashboard — Backtest Sessions')).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = origFetch;
+      globalThis.WebSocket = origWs;
+    }
   });
 });

@@ -189,6 +189,16 @@ def test_full_session_api_ws_restart_range_readonly_and_explorer(tmp_path: Path)
             for ts in candles["time"]
         )
 
+        # Normal Main Chart queries without replay_id remain unclipped while session is open,
+        # and Explorer replay/state ignores the active Dashboard session's replay_id.
+        main_candles = client.get(
+            "/api/v1/chart/candles?symbol=XAUUSD&timeframe=1m&limit=500",
+            headers=headers,
+        ).json()
+        assert max(main_candles["time"]) > int(replay_start.timestamp())
+        exp_state = client.get("/api/v1/replay/state?symbol=XAUUSD", headers=headers).json()
+        assert exp_state["active"] is False
+
         # Open a market BUY and limit BUY, step forward, Option A rewind, measure step latency
         o1 = client.post(
             "/api/v1/trading/orders",

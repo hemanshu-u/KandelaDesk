@@ -134,18 +134,18 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     (openRes: SessionOpenResponse, warnings: SessionValidationWarningSchema[]) => {
       setActiveSessionOpenData(openRes);
       setActiveSessionId(openRes.session.id);
-      setActivePage('chart');
+      setActivePage('dashboard');
       if (openRes.read_only) {
         pushAppToast(
           'info',
           'Read-Only Session Opened',
-          `"${openRes.session.name}" is ended — scrubbing chart enabled, new trades disabled.`,
+          `"${openRes.session.name}" is ended — scrubbing enabled, new trades disabled.`,
         );
       } else {
         pushAppToast(
           'info',
           'Session started',
-          `"${openRes.session.name}" (${openRes.session.symbol}) ready on Chart.`,
+          `"${openRes.session.name}" (${openRes.session.symbol}) ready in Backtest Workspace.`,
         );
       }
       for (const w of [...warnings, ...(openRes.warnings ?? [])]) {
@@ -245,8 +245,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const handleSelectPage = useCallback(
     (page: NavPage) => {
-      if (page === 'chart' && activeSessionId && apiClient) {
-        setActivePage('chart');
+      if (page === 'dashboard' && activeSessionId && apiClient) {
+        setActivePage('dashboard');
         void apiClient
           .openSession(activeSessionId)
           .then((res) => {
@@ -467,6 +467,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   }
 
   const appVersion = activeConfig?.appVersion ?? health?.app_version ?? '0.1.0';
+  const sessionWorkspaceActive = activePage === 'dashboard' && activeSessionOpenData !== null;
+  const showFullBleedChart = activePage === 'chart' || sessionWorkspaceActive;
 
   return (
     <div className="app-shell">
@@ -499,10 +501,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           onOpenLogs={handleOpenLogs}
         />
 
-        <main className={`main-content ${activePage === 'chart' ? 'main-content-chart' : ''}`}>
+        <main className={`main-content ${showFullBleedChart ? 'main-content-chart' : ''}`}>
           {activePage === 'chart' && (
             <ChartPage
-              key={activeSessionOpenData ? `session-${activeSessionOpenData.session.id}` : 'explorer'}
+              key="explorer"
               apiClient={apiClient}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
@@ -511,11 +513,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               pinnedTimeframes={layoutPrefs.pinnedTimeframes}
               bottomDockOpen={layoutPrefs.bottomDockOpen}
               bottomDockTab={layoutPrefs.bottomDockTab}
-              initialSessionOpenData={activeSessionOpenData}
+              initialSessionOpenData={null}
               pendingSessionToasts={appToasts}
               onDismissPendingToast={handleDismissAppToast}
-              onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
-              onReturnToDashboard={handleReturnToDashboard}
               onTogglePinTimeframe={handleTogglePinTimeframe}
               onSelectDockTab={handleSelectBottomDockTab}
               onCloseDock={handleCloseBottomDock}
@@ -547,7 +547,34 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             />
           )}
 
-          {activePage === 'dashboard' && (
+          {activePage === 'dashboard' && activeSessionOpenData && (
+            <ChartPage
+              key={`session-${activeSessionOpenData.session.id}`}
+              apiClient={apiClient}
+              displayTimezone={displayTimezone}
+              dailyCandleAnchor={dailyCandleAnchor}
+              uiTheme={uiTheme}
+              wsState={wsState}
+              pinnedTimeframes={layoutPrefs.pinnedTimeframes}
+              bottomDockOpen={layoutPrefs.bottomDockOpen}
+              bottomDockTab={layoutPrefs.bottomDockTab}
+              initialSessionOpenData={activeSessionOpenData}
+              pendingSessionToasts={appToasts}
+              onDismissPendingToast={handleDismissAppToast}
+              onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
+              onReturnToDashboard={handleReturnToDashboard}
+              onTogglePinTimeframe={handleTogglePinTimeframe}
+              onSelectDockTab={handleSelectBottomDockTab}
+              onCloseDock={handleCloseBottomDock}
+              onSubscribeWs={subscribeWsMessage}
+              onChangeAnchor={handleChangeDailyAnchor}
+              onChangeDisplayTimezone={handleChangeDisplayTimezone}
+              onToggleUtc={handleToggleUtc}
+              onToggleTheme={handleToggleTheme}
+            />
+          )}
+
+          {activePage === 'dashboard' && !activeSessionOpenData && (
             <DashboardPage
               apiClient={apiClient}
               displayTimezone={displayTimezone}
@@ -561,17 +588,17 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               }}
               onResumeActiveChart={() => {
                 if (!apiClient || !activeSessionId) {
-                  setActivePage('chart');
-                  return;
-                }
-                if (activeSessionOpenData?.session.id === activeSessionId) {
-                  setActivePage('chart');
                   return;
                 }
                 void apiClient
                   .openSession(activeSessionId)
                   .then((res) => handleSessionOpened(res, res.warnings ?? []))
-                  .catch(() => setActivePage('chart'));
+                  .catch((err: unknown) => {
+                    if (err instanceof AstraApiError && err.status === 404) {
+                      setActiveSessionId(null);
+                      setActiveSessionOpenData(null);
+                    }
+                  });
               }}
               onGoToData={() => setActivePage('data')}
               onSubscribeWs={subscribeWsMessage}
@@ -614,7 +641,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         onToggleUtc={handleToggleUtc}
       />
 
-      {activePage !== 'chart' && <ToastContainer toasts={appToasts} />}
+      {!showFullBleedChart && <ToastContainer toasts={appToasts} />}
     </div>
   );
 }

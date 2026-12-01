@@ -436,16 +436,21 @@ async def get_replay_state(
     """Fetch active replay state snapshot (by `replay_id` or `symbol`) and last position."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
+    sm = _get_session_manager(request)
+    active_session_replay_id = sm.active_replay_id if sm is not None else None
 
     engine: ReplayEngine | None = None
     if replay_id is not None:
         engine = manager.get_session(replay_id)
     elif symbol is not None:
-        engine = manager.get_active_for_symbol(symbol)
+        candidate = manager.get_active_for_symbol(symbol)
+        if candidate is not None and candidate.snapshot().replay_id != active_session_replay_id:
+            engine = candidate
     else:
-        sessions = manager.list_sessions()
-        if sessions:
-            engine = manager.get_session(sessions[0].replay_id)
+        for state in manager.list_sessions():
+            if state.replay_id != active_session_replay_id:
+                engine = manager.get_session(state.replay_id)
+                break
 
     sym_lookup = (
         symbol.strip().upper() if symbol else (engine.snapshot().symbol if engine else None)
