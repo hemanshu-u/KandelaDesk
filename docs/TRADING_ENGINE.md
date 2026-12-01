@@ -86,3 +86,38 @@ To guarantee strict causality (zero look-ahead) and `1m` vs `1D` timeframe parit
    - Mon `15:00 UTC` entry -> crosses Mon close (`1x`), Tue close (`1x`), Wed close (`3x` = `-$30`), Thu (`1x`), Fri (`1x`), skips Sat/Sun (`0x`) = `7` nights (`-$70.00`) upon Monday bar arrival (`21:00 UTC` EDT vs `22:00 UTC` EST). `BTCUSD` (`AssetClass.CRYPTO`) charges `1x` every calendar night including Saturday & Sunday (`7` nights/week).
 5. **Cross-Currency Conversion (`USDJPY` on `EUR` account, `USDJPY=150`, `EURUSD=1.10`):**
    - `1.00` lot BUY `150.000 -> 151.000`: `+100,000 JPY / 150 / 1.10 = 606.06 EUR`. Missing rates reject immediately with `EngineErrorCode.MISSING_CONVERSION_RATE`.
+
+## Phase 4B Default Values Reference (Core Engine)
+
+All Phase 4B features on `AccountConfig` preserve exact Phase 4A zero-cost / off behavior by default:
+- `spread_model`: `None` -> `ZeroSpread()`
+- `commission_model`: `None` -> `ZeroCommission()`
+- `slippage_model`: `None` -> `ZeroSlippage()`
+- `swap_config`: `None` (`SwapConfig(enabled=False, triple_swap_weekday=2, charge_weekends=None)`)
+- `margin_price_basis`: `MarginPriceBasis.CURRENT_PRICE` on `AccountConfig` (note: REST `POST /api/v1/trading/attach` defaults to `MarginPriceBasis.OPEN_PRICE` per ADR-042)
+- `margin_call`: `None` (`MarginCallConfig(enabled=False, level=Decimal("1.00"))`)
+- `stop_out`: `None` (`StopOutConfig(enabled=False, level=Decimal("0.50"), order=StopOutOrder.LARGEST_LOSS_FIRST, cancel_pending_orders=True)`)
+- `risk`: `None` (`RiskConfig` defaults all caps to `None`, `daily_loss_basis=EQUITY`, `drawdown_mode=STATIC`, `breach_response=CLOSE_ALL_AND_LOCK`)
+- `challenge`: `None` (`ChallengeConfig` defaults `enabled=True` when instantiated, caps `None`, `min_trading_days=0`, `breach_position_action=CLOSE_ALL`)
+- `default_break_even`: `None`
+- `default_trailing_stop`: `None`
+- `AccountConfig` core defaults: `currency="USD"`, `leverage=100`, `mode=AccountMode.HEDGING`, `intrabar_policy=IntrabarPolicy.PESSIMISTIC`, `equity_sample_interval_seconds=3600`, `money_decimals=2`
+
+## Phase 4C Runtime, Light Snapshots & Helpers Reference
+
+### Light Snapshots (`snapshot_light()` / `restore_light()`)
+- [LightEngineSnapshot](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/calculations.py) stores only active open positions, resting pending orders, active OCO groups, scalar ledger/risk/swap state, per-symbol `last_bar` references, and integer truncation indices (`event_count`, `equity_count`, `order_history_count`, `position_history_count`).
+- Memory and serialized byte size stay O(active positions/orders) rather than growing with closed trades or `event_log` length.
+
+### TradingRuntime & Option A Rewind (`backend/app/trading/`)
+- **Rewind Flow (`on_rewind`):** On any backward `step_back` or `seek` to cursor `T`:
+  1. Partition journal entries at `cursor_utc <= T` (surviving) vs `> T` (discarded).
+  2. If `T < baseline.cursor_utc`, rebuild clean starting engine at `target_bar`. Otherwise locate the latest thinned checkpoint with `cursor_utc <= T`, restore it via `engine.restore_light`, and restore matching active excursion telemetry (`MAE`/`MFE`).
+  3. Stream native historical bars strictly in `(ckpt_pos, target_pos]` via `ReplayWindowStore.iter_bar_chunks` (zero future data).
+  4. Re-execute any surviving journal commands in `(ckpt, T]` at their exact `cursor_utc` in `journal_seq` order as replay reaches each bar.
+  5. Truncate future checkpoints/journal `> T`, emit `trading.rewound` & `trading.state`.
+- **Time Convention:** `EngineEvent.time_utc` continues recording the **bar OPEN UTC** timestamp (or initial order/trade action bar open) identically to Phase 4A/4B. All `/api/v1/trading/events`, `/equity`, `/orders` history, and WS `trading.event` / `trading.update` frames include an additive `bar_close_utc` field (`open + native_resolution` via anchor) for UI display clarity.
+- **Pre-Trade Helpers & Telemetry (`calculations.py`, `TradingRuntime`):**
+  - `calculate_risk_size`: computes lot size from `risk_percent` (on `balance` or `equity`) or fixed `risk_amount`, using SL distance (`price`/`pips`/`ticks`/`points` or `entry_price` + `sl_price`), converting `quote_currency -> account_currency` via `ConversionProvider`, flooring (`ROUND_FLOOR`) to `lot_step`, clamping to `[lot_min, lot_max]` with `clamp_note`, and reporting exact risk amount and pip value.
+  - `preview_order` & `preview_position_modify`: zero-side-effect margin impact, free margin after, margin level after, estimated open commission, estimated spread cost, SL/TP P&L in account currency, R:R ratio, pip value, and exact validation rejection code/reason.
+  - Runtime excursion telemetry tracks `initial_sl`, `initial_risk_money`, `mfe_money`, `mae_money`, `mfe_price`, `mae_price`, and `r_multiple` across open and closed trades.

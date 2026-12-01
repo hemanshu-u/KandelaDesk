@@ -26,23 +26,24 @@ TradingAstra/
 │   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
 │   │   ├── core/                 Config/paths, logging, errors, timeframes (1m..1M + 2H), daily anchor helpers, watchdog, AlertRule
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
-│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay)
-│   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*
+│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay, /trading)
+│   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*, trading.*
 │   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0006 *.sql migrations
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
 │   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
 │   │   ├── instruments/          Instrument model (`margin_mode`), presets.json, SqliteInstrumentRegistry (with delete guard)
-│   │   ├── engine/               Headless Phase 4A/4B TradingEngineCore (models, pricing, costs, risk, conversion, margin, orders, fills, account, events, scenarios)
-│   │   └── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, CheckpointProvider stub, SQLite repo
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A/4B engine + benchmarks + scenarios 01..22, REST/WS API)
+│   │   ├── engine/               Headless Phase 4A/4B/4C TradingEngineCore (models, pricing, costs, risk, conversion, margin, orders, fills, account, events, calculations, scenarios)
+│   │   ├── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, ReplayRuntimeHook & CheckpointProvider, SQLite repo
+│   │   └── trading/              Headless Phase 4C TradingRuntime, TradingManager, thinned checkpoints, command journal, REST Pydantic schemas
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A/4B/4C engine/runtime/API/WS + benchmarks + scenarios 01..22)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
 │   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON
 ├── docs/                         Architecture, UI layout contract, coding rules, data discovery, decisions, phases, phase reports & screenshots (docs/ui/)
-├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle benchmark, UI layout verifier
+├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle benchmark, UI layout verifier, demo_trading.py
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide
 ```
