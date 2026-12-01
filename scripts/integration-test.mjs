@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,6 +273,235 @@ async function runPackagedAppTest(tmpBase) {
   console.log('[integration]   PASS (packaged Windows app launched, authenticated, and exited cleanly)');
 }
 
+function getFreeLoopbackPort() {
+  return new Promise((resolvePort, rejectPort) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', rejectPort);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      if (!addr || typeof addr === 'string') {
+        srv.close();
+        rejectPort(new Error('Could not acquire loopback port'));
+        return;
+      }
+      const { port } = addr;
+      srv.close((err) => (err ? rejectPort(err) : resolvePort(port)));
+    });
+  });
+}
+
+async function waitForHttpReady(baseUrl, headers, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${baseUrl}/api/v1/health`, { headers });
+      if (res.ok) return;
+    } catch {
+      // Wait for uvicorn bind
+    }
+    await sleep(150);
+  }
+  throw new Error('Backend sidecar failed health readiness check for Replay E2E test');
+}
+
+async function seedTempReplayXauusd(baseUrl, headers, tmpBase) {
+  await fetch(`${baseUrl}/api/v1/instruments/presets`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol: 'XAUUSD' }),
+  });
+
+  const csvDir = join(tmpBase, 'seed-csv');
+  mkdirSync(csvDir, { recursive: true });
+  const csvPath = join(csvDir, 'xauusd_2023_1m.csv');
+  const lines = [];
+  const baseMs = Date.parse('2023-06-15T11:30:00Z');
+  for (let i = 0; i < 120; i += 1) {
+    const dt = new Date(baseMs + i * 60_000);
+    const yyyy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
+    const hh = String(dt.getUTCHours()).padStart(2, '0');
+    const min = String(dt.getUTCMinutes()).padStart(2, '0');
+    const px = (1955.0 + i * 0.1).toFixed(2);
+    lines.push(`${yyyy}.${mm}.${dd},${hh}:${min},${px},${(Number(px) + 0.5).toFixed(2)},${(Number(px) - 0.5).toFixed(2)},${(Number(px) + 0.1).toFixed(2)},10`);
+  }
+  writeFileSync(csvPath, lines.join('\n') + '\n', 'utf-8');
+
+  const inspectRes = await fetch(`${baseUrl}/api/v1/data/import/inspect`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file_paths: [csvPath] }),
+  });
+  const inspected = await inspectRes.json();
+  const f = inspected.files?.[0];
+  if (!f) throw new Error('Replay E2E inspect failed');
+
+  const startImport = await fetch(`${baseUrl}/api/v1/data/import/start`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      files: [
+        {
+          file_path: f.file_path,
+          symbol: 'XAUUSD',
+          source_name: 'E2E-Seed',
+          priority: 200,
+          source_timezone: 'UTC',
+          bar_timestamp_convention: 'open',
+          column_mapping: f.detected_mapping,
+        },
+      ],
+    }),
+  });
+  const { job_id: jobId } = await startImport.json();
+  const deadline = Date.now() + 25_000;
+  while (Date.now() < deadline) {
+    const jobsRes = await fetch(`${baseUrl}/api/v1/data/import/jobs`, { headers });
+    const jobs = await jobsRes.json();
+    const job = (jobs.jobs ?? []).find((j) => j.job_id === jobId);
+    if (job?.status === 'completed') return;
+    if (job?.status === 'failed') throw new Error(`Import failed: ${job.error_message}`);
+    await sleep(150);
+  }
+  throw new Error('Timed out importing synthetic XAUUSD CSV for Replay E2E');
+}
+
+async function runReplayE2ETest(tmpBase) {
+  console.log('[integration] 5/5 Phase 3 End-to-End Replay Flow (XAUUSD)...');
+  const pythonBin = join(rootDir, 'backend', '.venv', 'Scripts', 'python.exe');
+  const port = await getFreeLoopbackPort();
+  const token = randomBytes(16).toString('hex');
+  const realDataDir = process.env.APPDATA ? join(process.env.APPDATA, 'TradingAstra') : '';
+  const hasRealXauusd =
+    Boolean(realDataDir) &&
+    existsSync(join(realDataDir, 'db', 'trading_astra.sqlite')) &&
+    existsSync(join(realDataDir, 'market', 'XAUUSD'));
+
+  const dataDir = hasRealXauusd ? realDataDir : join(tmpBase, 'replay-e2e-data');
+  const logsDir = join(tmpBase, 'replay-e2e-logs');
+  mkdirSync(logsDir, { recursive: true });
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const headers = { 'X-Astra-Token': token };
+
+  const proc = spawn(pythonBin, ['-m', 'app.run_sidecar'], {
+    cwd: join(rootDir, 'backend'),
+    stdio: 'ignore',
+    shell: false,
+    env: {
+      ...process.env,
+      ASTRA_HOST: '127.0.0.1',
+      ASTRA_PORT: String(port),
+      ASTRA_AUTH_TOKEN: token,
+      ASTRA_DATA_DIR: dataDir,
+      ASTRA_LOG_DIR: logsDir,
+      ASTRA_DEV_MODE: '0',
+      PYTHONPATH: join(rootDir, 'backend'),
+      PYTHONUNBUFFERED: '1',
+    },
+  });
+
+  try {
+    await waitForHttpReady(baseUrl, headers);
+    await assertUnauthenticatedRejected(baseUrl);
+    if (!hasRealXauusd) {
+      await seedTempReplayXauusd(baseUrl, headers, tmpBase);
+    }
+
+    const startRes = await fetch(`${baseUrl}/api/v1/replay/start`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: 'XAUUSD',
+        start_utc: '2023-06-15T12:15:00Z',
+        viewed_timeframe: '1m',
+        speed: 30,
+      }),
+    });
+    if (!startRes.ok) {
+      throw new Error(`/replay/start failed with HTTP ${startRes.status}: ${await startRes.text()}`);
+    }
+    const started = await startRes.json();
+    const replayId = started.state.replay_id;
+    if (started.state.native_resolution_at_cursor !== '1m') {
+      throw new Error(`Expected 1m native at 2023-06-15, got ${started.state.native_resolution_at_cursor}`);
+    }
+
+    // Measure step forward responsiveness
+    const stepTimesMs = [];
+    for (let i = 0; i < 5; i += 1) {
+      const t0 = performance.now();
+      const sRes = await fetch(`${baseUrl}/api/v1/replay/step`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ replay_id: replayId, direction: 'forward', steps: 1 }),
+      });
+      if (!sRes.ok) throw new Error(`/replay/step failed: ${sRes.status}`);
+      stepTimesMs.push(performance.now() - t0);
+    }
+
+    // Switch to 1H mid-replay verifying forming candle & strict zero look-ahead
+    const tfRes = await fetch(`${baseUrl}/api/v1/replay/step-unit`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replay_id: replayId, viewed_timeframe: '1H' }),
+    });
+    if (!tfRes.ok) throw new Error(`/replay/step-unit failed: ${tfRes.status}`);
+    const tfBody = await tfRes.json();
+    if (!tfBody.tail_candle || tfBody.tail_candle.forming !== true) {
+      throw new Error(`Expected live forming 1H candle at 12:21Z, got ${JSON.stringify(tfBody.tail_candle)}`);
+    }
+
+    const candlesRes = await fetch(
+      `${baseUrl}/api/v1/chart/candles?symbol=XAUUSD&timeframe=1H&replay_id=${encodeURIComponent(replayId)}&limit=10`,
+      { headers },
+    );
+    const candles = await candlesRes.json();
+    const cutoffSec = Math.floor(Date.parse(tfBody.state.replay_time_utc) / 1000);
+    if ((candles.time ?? []).some((t) => t >= cutoffSec)) {
+      throw new Error('Zero-look-ahead violation: candle timestamp >= replay_time_utc');
+    }
+
+    // Play briefly & pause cleanly
+    await fetch(`${baseUrl}/api/v1/replay/play`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+    await sleep(300);
+    await fetch(`${baseUrl}/api/v1/replay/pause`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+
+    // Exit replay & request backend shutdown
+    const stopRes = await fetch(`${baseUrl}/api/v1/replay/stop`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+    if (!stopRes.ok) throw new Error(`/replay/stop failed: ${stopRes.status}`);
+
+    await fetch(`${baseUrl}/api/v1/system/shutdown`, { method: 'POST', headers });
+    await waitForPidGone(proc.pid);
+    const leftovers = listAstraPythonPids(logsDir);
+    if (leftovers.length > 0) {
+      throw new Error(`Orphan python processes after Replay E2E test: ${leftovers.join(', ')}`);
+    }
+    const maxStepMs = Math.max(...stepTimesMs).toFixed(1);
+    console.log(
+      `[integration]   PASS (Replay E2E ${hasRealXauusd ? 'real-XAUUSD' : 'seeded-XAUUSD'}, max step=${maxStepMs}ms, 0 orphan python processes)`,
+    );
+  } finally {
+    if (proc.pid && isPidAlive(proc.pid)) {
+      forceKillPid(proc.pid);
+      await waitForPidGone(proc.pid);
+    }
+  }
+}
+
 async function main() {
   const tmpBase = mkdtempSync(join(tmpdir(), 'astra-integ-'));
   try {
@@ -278,6 +509,7 @@ async function main() {
     await runForcedKillTest(tmpBase);
     await runBackendRecoveryTest(tmpBase);
     await runPackagedAppTest(tmpBase);
+    await runReplayE2ETest(tmpBase);
     console.log('\nALL WINDOWS INTEGRATION TESTS PASSED.');
   } finally {
     await sleep(400);

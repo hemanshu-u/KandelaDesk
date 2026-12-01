@@ -121,7 +121,7 @@ All WebSocket messages across every phase use one uniform envelope:
 - **`Instrument` & `InstrumentRegistry`** (`backend/app/instruments/`): SQLite-backed CRUD + case-insensitive canonical & broker alias resolution + JSON preset loader (`presets.json`).
 - **`DataProvider` & `FileProvider`** (`backend/app/providers/`): Async data contract (`get_symbols`, `get_history`, `get_range`, `subscribe_live`, `unsubscribe_live`, `capabilities`) + `Bar` model + `FileProvider` reading 1m Parquet via `DuckDBMarketStore`.
 - **`Timeframe` & UTC Helpers** (`backend/app/core/timeframes.py`): Canonical timeframes (`1m`..`1M`) and strict UTC conversion utilities (no resampling until Phase 2).
-- **`ReplayClock` (Phase 3 contract)** (`backend/app/replay/contracts.py`): Owns deterministic UTC simulation cursor (`stopped`, `playing`, `paused`, `step_forward`, `seek`). Never executes orders directly; notifies `TradingEngine` and UI when time advances.
+- **`ReplayClock` & `ReplayEngine` (Phase 3)** ([replay/](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/replay)): Owns deterministic UTC simulation cursor (`idle`, `playing`, `paused`, `ended`), bounded LRU `ReplayWindowStore` over `DataProvider`, reversible step/seek symmetry, gap & resolution transitions, `CheckpointProvider` hooks for Phase 4, and SQLite last-position persistence. Broadcasts `replay.state`, `replay.tick` (`<= 30 Hz`), and `replay.event` over WebSocket.
 - **`TradingEngine` (Phase 4 contract)** (`backend/app/engine/contracts.py`): Owns order validation against `Instrument` specs, fills, position accounting, SL/TP triggers, and equity/margin calculation across manual, strategy, and live modes. Never reads Parquet files directly or touches UI state.
 - **`AlertRule` & `AlertEvaluator` (Phase 9 contract)** (`backend/app/core/contracts.py`): Evaluates price/indicator rules against closed or live bars in UTC and emits `alert.*` notifications without mutating orders or chart state.
 
@@ -164,3 +164,16 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Chart Viewer UI (`apps/renderer/`):**
   - `CandleFeed` abstraction + `HistoricalCandleFeed` (LRU page cache + request deduplication) + framework-agnostic `ChartStore` (`src/chart/`).
   - Reusable `<ChartPane>` backed by TradingView `lightweight-charts@5.3.0` (Apache-2.0), conditional volume histogram sub-pane, DST-aware `Intl` time axis & crosshair formatting (`src/utils/chartTime.ts`), hover/idle OHLC legend (`OhlcLegend.tsx`), Dark/Light theme CSS tokens, `ChartPage` (`ErrorBoundary`-wrapped) & `SettingsPage`.
+
+## Phase 3 Additions (Replay Engine)
+
+- **Headless Replay Engine (`backend/app/replay/`):**
+  - `ReplayWindowStore` slices `plan_finest_native_slices` intervals from `DataProvider` into resolution-scaled chunks capped by LRU (`max_chunks=6`, `max_bars=25,000`), keeping full-year 1m replay memory bounded without holding all bars in RAM.
+  - `ReplayEngine` & `ReplayManager` track monotonic `seq`, `cursor_utc` (last revealed bar open), `replay_time_utc` (`cursor_utc + native_step`), `native_resolution_at_cursor`, speed presets (`1..300 bars/s` + `timeframe_per_sec`), `step_unit` (`native` vs `timeframe`), drift-corrected `asyncio` loop coalesced to `<= ~30 Hz`, gap classification (`weekend`, `holiday`, `data_gap`), `resolution_changed`, `data_changed` (auto-pause & reload on `data_version` bump), `ended`, and Phase 4 `CheckpointProvider` rewind guard.
+- **SQLite Migration `0005_replay_positions.sql`:** Adds `replay_last_positions` per symbol so Replay UI offers one-click resume from the last saved cursor.
+- **Server-Side Zero Look-Ahead (`backend/app/candles/`, `/api/v1/chart/*`):**
+  - Optional `replay_id` and `as_of` query parameters constrain `/api/v1/chart/candles`, `/api/v1/chart/coverage`, and `/api/v1/chart/range` strictly to bars closing `<= replay_time_utc`.
+  - Reads closed buckets strictly `< curr_b_open` from Parquet cache while computing any active incomplete candle live from `DataProvider` (`forming = True`, never persisted to Parquet cache) and hiding post-cursor spans/unavailable metadata.
+- **Replay API & UI (`backend/app/api/replay.py`, `apps/renderer/`):**
+  - `/api/v1/replay/{start,play,pause,step,seek,speed,step-unit,stop,state,last-position}` plus `replay.state`, `replay.tick`, and `replay.event` WS streams.
+  - `ReplayCandleFeed` + `ReplayStore` + `<ReplayControlsBar>` / `<ReplayBanner>` / `<ReplayShortcutsPopover>`, chart click cut-line picker with right-side dim overlay, `series.update()` incremental tail painting, automatic `seq`-gap/reconnect resync, unavailable finer timeframe disabling, and scoped keyboard shortcuts (`Space`, `←`, `→`, `Shift+→`, `↑`, `↓`, `Esc`).

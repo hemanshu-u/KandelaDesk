@@ -12,8 +12,9 @@ TradingAstra/
 │   │   └── src/logger.ts         Electron rotating file logger & path resolver
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
 │       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
-│       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed LRU cache, ChartStore, anchor presets
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, chart/ (ChartPane, OhlcLegend), data/
+│       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets
+│       ├── src/replay/           ReplayStore state machine & display-TZ DD-MM-YYYY HH:MM <-> UTC helpers
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, chart/, data/, replay/ (ReplayControlsBar, ReplayBanner, ReplayShortcutsPopover)
 │       ├── src/pages/            ChartPage, DataPage, SettingsPage, SystemPage + Dashboard placeholder
 │       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, export helpers
 │       ├── src/styles/           Dark + Light CSS tokens (tokens.css) + layout (global.css)
@@ -24,17 +25,17 @@ TradingAstra/
 │   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
 │   │   ├── core/                 Config/paths, logging, errors, timeframes (1m..1M + 2H), daily anchor helpers, watchdog, AlertRule
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
-│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart)
-│   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*
-│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0004 *.sql migrations
+│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay)
+│   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0005 *.sql migrations
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
 │   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
 │   │   ├── instruments/          Instrument model, presets.json, SqliteInstrumentRegistry (with delete guard)
 │   │   ├── engine/               Phase 4 TradingEngine contract + README (no logic yet)
-│   │   └── replay/               Phase 3 ReplayClock contract + README (no logic yet)
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles engine, REST/WS API tests)
+│   │   └── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, CheckpointProvider stub, SQLite repo
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, zero-look-ahead, REST/WS API)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/

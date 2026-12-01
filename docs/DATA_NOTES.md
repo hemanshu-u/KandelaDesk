@@ -260,3 +260,13 @@ Updated [nfp_verifier.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/i
 | `1D` | 3,384 | 1,010.9 | 26.2 | 84.2 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
 | `1W` | 569 | 996.9 | 23.0 | 16.6 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
 | `1M` | 131 | 1,046.7 | 25.0 | 5.7 | Two-stage adaptive constant-phase pre-agg + PyArrow RG pruning |
+
+## 10. Phase 3 Replay Boundary Behavior & Real-Data Benchmarks
+
+- **`XAUUSD` `1m -> 5m` transition (`2026-11-13`):** Active `1m` coverage ends with bar open `2026-11-13T21:58:00Z` (close `21:59:00Z`, `priority = 190`). Advancing `+1` step crosses the Friday-to-Sunday closure cleanly to the first active `5m` bar at `2026-11-15T23:00:00Z`, emitting both `resolution_changed` (`1m -> 5m`) and `gap_skipped` (`kind = weekend`), and disabling finer timeframes (`1m`) in UI/step logic without fabricating bars.
+- **Gap taxonomy during replay:** Any positive gap `(prev_close_utc, next_open_utc)` is classified through `app.validation.gaps.classify_gap` (`weekend`, `holiday`, or `data_gap`), with minor `< 15m` gaps recorded on `state.last_gap` and major gaps surfaced as banners.
+- **Observed real-data Replay benchmarks (`XAUUSD`, `3.80M` `1m` rows, `2023-06-15T12:15Z`):**
+  - `ReplayEngine.create` initialization (sweep-line index + edge chunk load): `2,658.2 ms` (`~2.66 s`).
+  - `1m` native `step_forward(1)` + `tail_candle` (30 steps): avg `0.19 ms`, max `0.40 ms`.
+  - `1H` viewed timeframe with `1m` steps + live forming tail (30 steps): avg `0.98 ms`, max `1.79 ms`.
+  - Full 12-month `2023` seek + step sweep (`ReplayWindowStore` `max_chunks=6, max_bars=25,000`): steady-state delta `12.62 MB`, peak `15.34 MB` (`cached_bars=5,455`, `cached_chunks=6`).
