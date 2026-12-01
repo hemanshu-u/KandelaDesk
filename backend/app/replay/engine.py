@@ -21,6 +21,7 @@ from app.replay.contracts import (
     GapKind,
     NoopCheckpointProvider,
     ReplayClockState,
+    ReplayRuntimeHook,
     ReplayStatus,
     SpeedMode,
     StepUnit,
@@ -164,6 +165,21 @@ class ReplayEngine:
         )
         self._lock = asyncio.Lock()
         self._play_task: asyncio.Task[None] | None = None
+        self._runtime_hook: ReplayRuntimeHook | None = None
+
+    @property
+    def exclusive_lock(self) -> asyncio.Lock:
+        """Single exclusive lock serializing replay ticks with attached trading commands."""
+        return self._lock
+
+    @property
+    def runtime_hook(self) -> ReplayRuntimeHook | None:
+        """Attached TradingRuntime hook, if any."""
+        return self._runtime_hook
+
+    def set_runtime_hook(self, hook: ReplayRuntimeHook | None) -> None:
+        """Attach or detach an atomic trading runtime hook."""
+        self._runtime_hook = hook
 
     @classmethod
     async def create(
@@ -436,6 +452,11 @@ class ReplayEngine:
             at_utc=bar.close_utc,
             details={"data_version": current_version},
         )
+        if self._runtime_hook is not None:
+            await self._runtime_hook.on_data_changed(
+                new_data_version=current_version,
+                replay_state=self.snapshot(),
+            )
         await self._emit_state()
         if self._on_event is not None:
             await _maybe_await(self._on_event(self._state.replay_id, ev))
@@ -455,6 +476,8 @@ class ReplayEngine:
         emit = False
         async with self._lock:
             await self._check_data_version_unlocked()
+            if self._runtime_hook is not None:
+                self._runtime_hook.ensure_can_advance()
             if (self._pos.chunk_id, self._pos.bar_index) >= (
                 self._store.last_pos.chunk_id,
                 self._store.last_pos.bar_index,
@@ -583,16 +606,20 @@ class ReplayEngine:
         *,
         unit: StepUnit | None = None,
     ) -> ReplayStepResult:
-        """Rewind replay by `steps` units cleanly unless blocked by open Phase 4 trades."""
+        """Rewind replay by `steps` units; Option A runtime rewinds trading state atomically."""
         if steps < 1:
             raise BadRequestError("steps must be >= 1.")
         paused_task = False
         async with self._lock:
-            if self._checkpoint_provider.has_open_orders_or_positions(self._state.replay_id):
+            if (
+                self._runtime_hook is None
+                and self._checkpoint_provider.has_open_orders_or_positions(self._state.replay_id)
+            ):
                 raise ConflictError(
                     "Cannot step backward while open orders or positions exist.",
                     details={"replay_id": self._state.replay_id},
                 )
+            prev_pos = self._pos
             if self._state.status == ReplayStatus.PLAYING:
                 self._state.status = ReplayStatus.PAUSED
                 paused_task = True
@@ -649,6 +676,17 @@ class ReplayEngine:
             ) and self._state.status == ReplayStatus.ENDED:
                 self._state.status = ReplayStatus.PAUSED
             self._sync_position_fields(cur_pos, cur_bar, events=events, gap=None)
+            if self._runtime_hook is not None and (cur_pos.chunk_id, cur_pos.bar_index) != (
+                prev_pos.chunk_id,
+                prev_pos.bar_index,
+            ):
+                await self._runtime_hook.on_rewind(
+                    target_pos=cur_pos,
+                    target_bar=cur_bar,
+                    store=self._store,
+                    seq=self._state.seq,
+                    replay_state=self.snapshot(),
+                )
             result = ReplayStepResult(state=self.snapshot(), revealed_bars=[], events=events)
         if paused_task:
             await self._cancel_play_task()
@@ -658,14 +696,50 @@ class ReplayEngine:
                 await _maybe_await(self._on_event(self._state.replay_id, ev))
         return result
 
+    async def _feed_forward_jump_unlocked(
+        self,
+        *,
+        old_pos: BarPos,
+        target_pos: BarPos,
+    ) -> int:
+        """Feed every intervening bar in `(old_pos, target_pos]` to attached runtime hook."""
+        hook = self._runtime_hook
+        if hook is None:
+            return 0
+        hook.ensure_can_advance()
+        total_est = self._store.estimate_bar_count(old_pos, target_pos)
+        processed = 0
+        try:
+            async for batch in self._store.iter_bar_chunks(
+                old_pos, target_pos, batch_size=2048
+            ):
+                await hook.on_forward_seek_chunk(
+                    batch,
+                    processed_count=processed,
+                    total_estimate=total_est,
+                    replay_id=self._state.replay_id,
+                )
+                processed += len(batch)
+        except Exception as exc:
+            self._state.status = ReplayStatus.PAUSED
+            await hook.on_playback_error(exc, self.snapshot())
+            raise ConflictError(
+                f"Trading runtime faulted during forward jump: {exc}",
+                details={"replay_id": self._state.replay_id},
+            ) from exc
+        return processed
+
     async def seek(self, target_utc: datetime) -> ReplayStepResult:
-        """Jump cursor deterministically to `target_utc` (blocked on backward seeks with trades)."""
+        """Jump cursor deterministically to `target_utc` with runtime forward/rewind sync."""
         target = ensure_utc(target_utc, assume_utc_if_naive=False)
         paused_task = False
+        emit_tick_result: ReplayStepResult | None = None
         async with self._lock:
             is_backward = target < self._state.cursor_utc
-            if is_backward and self._checkpoint_provider.has_open_orders_or_positions(
-                self._state.replay_id
+            if (
+                self._runtime_hook is None
+                and is_backward
+                and self._checkpoint_provider.has_open_orders_or_positions(self._state.replay_id)
             ):
                 raise ConflictError(
                     "Cannot seek backward while open orders or positions exist.",
@@ -675,25 +749,50 @@ class ReplayEngine:
                 self._state.status = ReplayStatus.PAUSED
                 paused_task = True
             self._next_seq()
+            old_pos = self._pos
             pos, bar, snap_notice = await self._store.snap_to_bar(target)
+            old_key = (old_pos.chunk_id, old_pos.bar_index)
+            new_key = (pos.chunk_id, pos.bar_index)
+            hook = self._runtime_hook
+            processed_jump = 0
+            if hook is not None and new_key > old_key:
+                processed_jump = await self._feed_forward_jump_unlocked(
+                    old_pos=old_pos, target_pos=pos
+                )
+
             self._state.snap_notice = snap_notice
             events: list[ReplayEvent] = []
-            if (pos.chunk_id, pos.bar_index) >= (
-                self._store.last_pos.chunk_id,
-                self._store.last_pos.bar_index,
-            ):
+            if new_key >= (self._store.last_pos.chunk_id, self._store.last_pos.bar_index):
                 self._state.status = ReplayStatus.ENDED
             elif self._state.status == ReplayStatus.ENDED:
                 self._state.status = ReplayStatus.PAUSED
             self._sync_position_fields(pos, bar, events=events, gap=None)
+
+            if hook is not None:
+                snap_state = self.snapshot()
+                if new_key < old_key:
+                    await hook.on_rewind(
+                        target_pos=pos,
+                        target_bar=bar,
+                        store=self._store,
+                        seq=self._state.seq,
+                        replay_state=snap_state,
+                    )
+                elif new_key > old_key:
+                    await hook.on_forward_jump_complete(
+                        seq=self._state.seq,
+                        replay_state=snap_state,
+                        processed_bars=processed_jump,
+                    )
             result = ReplayStepResult(state=self.snapshot(), revealed_bars=[bar], events=events)
+            emit_tick_result = result
         if paused_task:
             await self._cancel_play_task()
         await self._emit_state()
-        if self._on_event is not None:
-            for ev in result.events:
+        if self._on_event is not None and emit_tick_result is not None:
+            for ev in emit_tick_result.events:
                 await _maybe_await(self._on_event(self._state.replay_id, ev))
-        return result
+        return emit_tick_result
 
     async def next_day_open(self) -> ReplayStepResult:
         """Jump cursor cleanly to the first valid bar of the next trading day."""
@@ -705,6 +804,7 @@ class ReplayEngine:
             self._next_seq()
             events: list[ReplayEvent] = []
             self._state.snap_notice = None
+            old_pos = self._pos
             _, next_day_start = get_bucket_bounds(
                 self._state.replay_time_utc,
                 Timeframe.D1,
@@ -713,13 +813,30 @@ class ReplayEngine:
             found = await self._store.find_bar_at_or_after(next_day_start)
             if found is None:
                 pos, bar = self._store.last_pos, self._store.last_bar
-                self._state.status = ReplayStatus.ENDED
-                gap = _classify_crossed_gap(
-                    self._current_bar.close_utc,
-                    bar.bar.time_utc,
-                    instrument=self._instrument,
+                hit_end = True
+            else:
+                pos, bar = found
+                hit_end = (pos.chunk_id, pos.bar_index) >= (
+                    self._store.last_pos.chunk_id,
+                    self._store.last_pos.bar_index,
                 )
-                self._sync_position_fields(pos, bar, events=events, gap=gap)
+            hook = self._runtime_hook
+            old_key = (old_pos.chunk_id, old_pos.bar_index)
+            new_key = (pos.chunk_id, pos.bar_index)
+            processed_jump = 0
+            if hook is not None and new_key > old_key:
+                processed_jump = await self._feed_forward_jump_unlocked(
+                    old_pos=old_pos, target_pos=pos
+                )
+
+            gap = _classify_crossed_gap(
+                self._current_bar.close_utc,
+                bar.bar.time_utc,
+                instrument=self._instrument,
+            )
+            self._sync_position_fields(pos, bar, events=events, gap=gap)
+            if hit_end:
+                self._state.status = ReplayStatus.ENDED
                 events.append(
                     ReplayEvent(
                         event_type="ended",
@@ -728,27 +845,12 @@ class ReplayEngine:
                         at_utc=bar.close_utc,
                     )
                 )
-            else:
-                pos, bar = found
-                gap = _classify_crossed_gap(
-                    self._current_bar.close_utc,
-                    bar.bar.time_utc,
-                    instrument=self._instrument,
+            if hook is not None and new_key > old_key:
+                await hook.on_forward_jump_complete(
+                    seq=self._state.seq,
+                    replay_state=self.snapshot(),
+                    processed_bars=processed_jump,
                 )
-                self._sync_position_fields(pos, bar, events=events, gap=gap)
-                if (pos.chunk_id, pos.bar_index) >= (
-                    self._store.last_pos.chunk_id,
-                    self._store.last_pos.bar_index,
-                ):
-                    self._state.status = ReplayStatus.ENDED
-                    events.append(
-                        ReplayEvent(
-                            event_type="ended",
-                            message=f"Reached end of stored history for {self._state.symbol}.",
-                            seq=self._state.seq,
-                            at_utc=bar.close_utc,
-                        )
-                    )
             result = ReplayStepResult(state=self.snapshot(), revealed_bars=[bar], events=events)
         if paused_task:
             await self._cancel_play_task()
@@ -759,6 +861,8 @@ class ReplayEngine:
         return result
 
     async def _advance_unlocked(self, *, steps: int, unit: StepUnit) -> ReplayStepResult:
+        if self._runtime_hook is not None:
+            self._runtime_hook.ensure_can_advance()
         self._next_seq()
         self._state.snap_notice = None
         events: list[ReplayEvent] = []
@@ -822,7 +926,22 @@ class ReplayEngine:
                     at_utc=cur_bar.close_utc,
                 )
             )
-        return ReplayStepResult(state=self.snapshot(), revealed_bars=revealed, events=events)
+        snap_state = self.snapshot()
+        if self._runtime_hook is not None and revealed:
+            try:
+                self._runtime_hook.on_bars_revealed(
+                    revealed,
+                    seq=self._state.seq,
+                    replay_state=snap_state,
+                )
+            except Exception as exc:
+                self._state.status = ReplayStatus.PAUSED
+                await self._runtime_hook.on_playback_error(exc, self.snapshot())
+                raise ConflictError(
+                    f"Trading runtime faulted during bar processing: {exc}",
+                    details={"replay_id": self._state.replay_id},
+                ) from exc
+        return ReplayStepResult(state=snap_state, revealed_bars=revealed, events=events)
 
     async def _advance_one_timeframe_target(
         self,
@@ -880,6 +999,7 @@ class ReplayEngine:
                 step_result: ReplayStepResult | None = None
                 ended_after = False
                 data_changed = False
+                runtime_faulted = False
                 async with self._lock:
                     if self._state.status != ReplayStatus.PLAYING:
                         return
@@ -902,13 +1022,19 @@ class ReplayEngine:
                             )
                             else StepUnit.NATIVE
                         )
-                        step_result = await self._advance_unlocked(
-                            steps=steps_to_run,
-                            unit=unit,
-                        )
-                        ended_after = step_result.state.status == ReplayStatus.ENDED
+                        try:
+                            step_result = await self._advance_unlocked(
+                                steps=steps_to_run,
+                                unit=unit,
+                            )
+                            ended_after = step_result.state.status == ReplayStatus.ENDED
+                        except ConflictError:
+                            runtime_faulted = True
 
                 if data_changed:
+                    return
+                if runtime_faulted:
+                    await self._emit_state()
                     return
                 if step_result is not None and (
                     step_result.revealed_bars or step_result.events
@@ -1035,7 +1161,10 @@ class ReplayManager:
         engine = self._sessions.pop(replay_id, None)
         if engine is None:
             return None
+        hook = engine.runtime_hook
         snap = await engine.stop()
+        if hook is not None:
+            await hook.on_replay_stopped(replay_id)
         if self._by_symbol.get(snap.symbol) == replay_id:
             del self._by_symbol[snap.symbol]
         self._persist_position(snap)

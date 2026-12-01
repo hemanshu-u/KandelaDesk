@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from app.replay.models import ReplayState, RevealedBar
+    from app.replay.window_store import BarPos, ReplayWindowStore
 
 from pydantic import BaseModel, Field
 
@@ -111,3 +116,76 @@ class NoopCheckpointProvider:
     def restore_snapshot(self, replay_id: str, snapshot: dict[str, Any]) -> None:
         """No-op restore until Phase 4 attaches account/order state."""
         _ = (replay_id, snapshot)
+
+
+@runtime_checkable
+class ReplayRuntimeHook(Protocol):
+    """Hook binding an attached TradingRuntime atomically into ReplayEngine ticks & rewinds."""
+
+    def ensure_can_advance(self) -> None:
+        """Raise ConflictError when attached runtime blocks forward bar progression."""
+        ...
+
+    def on_bars_revealed(
+        self,
+        bars: Sequence[RevealedBar],
+        *,
+        seq: int,
+        replay_state: ReplayState,
+    ) -> None:
+        """Feed revealed bars sequentially into the trading engine before tick broadcast."""
+        ...
+
+    async def on_forward_seek_chunk(
+        self,
+        bars: Sequence[RevealedBar],
+        *,
+        processed_count: int,
+        total_estimate: int,
+        replay_id: str,
+    ) -> None:
+        """Process an intermediate chunk during forward seek / next-day jump with progress."""
+        ...
+
+    async def on_forward_jump_complete(
+        self,
+        *,
+        seq: int,
+        replay_state: ReplayState,
+        processed_bars: int,
+    ) -> None:
+        """Finalize state and emit update after forward jump completes."""
+        ...
+
+    async def on_rewind(
+        self,
+        *,
+        target_pos: BarPos,
+        target_bar: RevealedBar,
+        store: ReplayWindowStore,
+        seq: int,
+        replay_state: ReplayState,
+    ) -> None:
+        """Rewind the attached trading runtime state deterministically to `target_bar`."""
+        ...
+
+    async def on_data_changed(
+        self,
+        *,
+        new_data_version: int,
+        replay_state: ReplayState,
+    ) -> None:
+        """Notify attached runtime that market data changed (transitioning to stale)."""
+        ...
+
+    async def on_playback_error(
+        self,
+        exc: Exception,
+        replay_state: ReplayState,
+    ) -> None:
+        """Handle unexpected internal engine errors by faulting runtime cleanly."""
+        ...
+
+    async def on_replay_stopped(self, replay_id: str) -> None:
+        """Notify bound coordinator when the replay session stops or shuts down."""
+        ...

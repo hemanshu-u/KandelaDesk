@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import OrderedDict
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -494,3 +495,47 @@ class ReplayWindowStore:
             return []
         tail = await self.collect_bars_up_to(start_pos, max_pos, limit=5_000)
         return [first_bar, *tail]
+
+    def estimate_bar_count(self, start_excl: BarPos, end_incl: BarPos) -> int:
+        """Estimate bar count strictly in `(start_excl, end_incl]` from chunk metadata."""
+        if (start_excl.chunk_id, start_excl.bar_index) >= (end_incl.chunk_id, end_incl.bar_index):
+            return 0
+        total = 0
+        for cid in range(start_excl.chunk_id, end_incl.chunk_id + 1):
+            meta = self._chunks[cid]
+            step_s = max(1, native_step_seconds(meta.native_resolution))
+            est_chunk = max(1, int((meta.end_utc_excl - meta.start_utc).total_seconds() // step_s))
+            if cid == start_excl.chunk_id and cid == end_incl.chunk_id:
+                total += max(0, end_incl.bar_index - start_excl.bar_index)
+            elif cid == start_excl.chunk_id:
+                total += max(0, est_chunk - start_excl.bar_index - 1)
+            elif cid == end_incl.chunk_id:
+                total += end_incl.bar_index + 1
+            else:
+                total += est_chunk
+        return max(1, total)
+
+    async def iter_bar_chunks(
+        self,
+        start_excl: BarPos,
+        end_incl: BarPos,
+        *,
+        batch_size: int = 2048,
+    ) -> AsyncIterator[tuple[RevealedBar, ...]]:
+        """Stream revealed bars in `(start_excl, end_incl]` chunk-by-chunk with bounded memory."""
+        if (start_excl.chunk_id, start_excl.bar_index) >= (end_incl.chunk_id, end_incl.bar_index):
+            return
+        step = max(1, batch_size)
+        for cid in range(start_excl.chunk_id, end_incl.chunk_id + 1):
+            chunk = await self.ensure_chunk(cid)
+            if not chunk.bars:
+                continue
+            lo = (start_excl.bar_index + 1) if cid == start_excl.chunk_id else 0
+            hi = (end_incl.bar_index + 1) if cid == end_incl.chunk_id else len(chunk.bars)
+            if lo >= hi:
+                continue
+            pos = lo
+            while pos < hi:
+                nxt = min(pos + step, hi)
+                yield chunk.bars[pos:nxt]
+                pos = nxt
