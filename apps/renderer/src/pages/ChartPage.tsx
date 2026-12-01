@@ -525,6 +525,7 @@ export function ChartPage({
               timeframe={state.activeTimeframe}
               digits={digits}
               bar={displayBar}
+              loading={state.loadingInitial}
               displayTimezone={displayTimezone}
               anchor={state.anchor}
               coverage={state.coverage}

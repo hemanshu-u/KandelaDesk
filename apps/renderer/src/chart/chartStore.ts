@@ -28,6 +28,7 @@ export class ChartStore {
   private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
   private currentFeed: CandleFeed | null = null;
   private loadGeneration = 0;
+  private initGeneration = 0;
   private viewportSeq = 0;
   private loadingMoreLock = false;
   private displayTimezone = 'Asia/Kolkata';
@@ -86,6 +87,7 @@ export class ChartStore {
   }
 
   setAnchor(anchor: DailyCandleAnchor): void {
+    if (this.state.anchor.tz === anchor.tz && this.state.anchor.time === anchor.time) return;
     this.setState({ anchor });
   }
 
@@ -171,12 +173,14 @@ export class ChartStore {
     anchor: DailyCandleAnchor,
     preferredSymbol?: string,
   ): Promise<void> {
+    const initGen = ++this.initGeneration;
     this.setState({ loadingInitial: true, error: null, anchor });
     try {
       const [instRes, libRes] = await Promise.all([
         apiClient.listInstruments(),
         apiClient.listLibrary(),
       ]);
+      if (initGen !== this.initGeneration) return;
       const dataSymbols = new Set(libRes.symbols.map((s) => s.symbol));
       const allInstruments = instRes.instruments.map((item) => item.instrument);
       const populatedInstruments = allInstruments.filter((inst) => dataSymbols.has(inst.symbol));
@@ -205,6 +209,7 @@ export class ChartStore {
         this.setState({ loadingInitial: false });
       }
     } catch (err) {
+      if (initGen !== this.initGeneration) return;
       this.setState({
         loadingInitial: false,
         error: err instanceof Error ? err.message : 'Failed to initialize chart instruments.',
@@ -228,9 +233,21 @@ export class ChartStore {
     this.loadingMoreLock = false;
 
     this.dismissedNoticeKey = null;
+    const symbolChanged =
+      this.state.activeSymbol !== '' && params.symbol !== this.state.activeSymbol;
     this.setState({
       activeSymbol: params.symbol,
       activeTimeframe: params.timeframe ?? this.state.activeTimeframe,
+      ...(symbolChanged
+        ? {
+            bars: [],
+            coverage: null,
+            spans: [],
+            unavailableRanges: [],
+            visibleRangeSec: null,
+            bannerNotice: null,
+          }
+        : {}),
       loadingInitial: true,
       loadingMore: false,
       error: null,

@@ -18,6 +18,7 @@ interface OhlcLegendProps {
   timeframe: Timeframe;
   digits: number;
   bar: ChartBar | null;
+  loading?: boolean;
   displayTimezone: string;
   anchor: DailyCandleAnchor;
   coverage: ChartCoverageResponse | null;
@@ -34,6 +35,7 @@ export function OhlcLegend({
   timeframe,
   digits,
   bar,
+  loading = false,
   displayTimezone,
   anchor,
   coverage,
@@ -111,6 +113,7 @@ export function OhlcLegend({
   };
 
   if (!bar) {
+    if (!symbol || loading) return null;
     return (
       <div className="ohlc-legend-overlay" aria-label="OHLC legend">
         <div className="ohlc-legend-top">

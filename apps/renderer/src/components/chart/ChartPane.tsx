@@ -18,6 +18,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -152,6 +153,12 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const [confirmWipeX, setConfirmWipeX] = useState<number | null>(null);
   const hoverCutRef = useRef<{ x: number; timeSec: number } | null>(null);
   const wipeTimerRef = useRef<number | null>(null);
+  const lastSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const resizeRafRef = useRef<number | null>(null);
+  const revealRafRef = useRef<number | null>(null);
+  const suppressRangeRef = useRef<boolean>(false);
+  const didMountOptionsRef = useRef<boolean>(false);
+  const didMountTzRef = useRef<boolean>(false);
   const displayTzRef = useRef(displayTimezone);
   const hasMoreLeftRef = useRef(hasMoreLeft);
   const onCrosshairRef = useRef(onCrosshairBar);
@@ -192,6 +199,10 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 
   useEffect(() => {
     displayTzRef.current = displayTimezone;
+    if (!didMountTzRef.current) {
+      didMountTzRef.current = true;
+      return;
+    }
     chartRef.current?.applyOptions({
       localization: {
         timeFormatter: (t: Parameters<typeof formatCrosshairTime>[0]) =>
@@ -263,15 +274,21 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     [],
   );
 
-  // Create chart instance once per mount
-  useEffect(() => {
+  // Create chart instance once per mount at exact layout size before first paint
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    container.style.opacity = '0';
+    const rect = container.getBoundingClientRect();
+    const initWidth = Math.max(320, Math.floor(rect.width || container.clientWidth || 800));
+    const initHeight = Math.max(240, Math.floor(rect.height || container.clientHeight || 480));
+    lastSizeRef.current = { width: initWidth, height: initHeight };
+
     const initialColors = getThemeColors(theme);
     const chart = createChart(container, {
-      width: Math.max(320, container.clientWidth || 800),
-      height: Math.max(260, container.clientHeight || 480),
+      width: initWidth,
+      height: initHeight,
       layout: {
         background: { type: ColorType.Solid, color: initialColors.bg },
         textColor: initialColors.text,
@@ -437,7 +454,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     chartClickApi.subscribeClick?.(handleClick);
 
     const handleLogicalRange = (range: LogicalRange | null) => {
-      if (!range || barMapRef.current.size === 0) return;
+      if (suppressRangeRef.current || !range || barMapRef.current.size === 0) return;
       if (hasMoreLeftRef.current && range.from < 35) {
         onNeedOlderRef.current();
       }
@@ -457,15 +474,40 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         ? new ResizeObserver((entries) => {
             const entry = entries[0];
             if (!entry) return;
-            const { width, height } = entry.contentRect;
-            if (width > 50 && height > 50) {
-              chart.applyOptions({ width: Math.floor(width), height: Math.floor(height) });
+            const nextW = Math.floor(entry.contentRect.width);
+            const nextH = Math.floor(entry.contentRect.height);
+            if (
+              nextW > 50 &&
+              nextH > 50 &&
+              (nextW !== lastSizeRef.current.width || nextH !== lastSizeRef.current.height)
+            ) {
+              if (resizeRafRef.current !== null) {
+                window.cancelAnimationFrame(resizeRafRef.current);
+              }
+              resizeRafRef.current = window.requestAnimationFrame(() => {
+                resizeRafRef.current = null;
+                if (
+                  nextW !== lastSizeRef.current.width ||
+                  nextH !== lastSizeRef.current.height
+                ) {
+                  lastSizeRef.current = { width: nextW, height: nextH };
+                  chart.applyOptions({ width: nextW, height: nextH });
+                }
+              });
             }
           })
         : null;
     observer?.observe(container);
 
     return () => {
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = null;
+      }
+      if (revealRafRef.current !== null) {
+        window.cancelAnimationFrame(revealRafRef.current);
+        revealRafRef.current = null;
+      }
       observer?.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshair);
       chartClickApi.unsubscribeClick?.(handleClick);
@@ -485,11 +527,15 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     return feed.subscribe(onLiveBar);
   }, [feed, onLiveBar]);
 
-  // Synchronize theme & scale options cleanly
+  // Synchronize theme & scale options cleanly when changed after mount
   useEffect(() => {
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
     if (!chart || !candleSeries) return;
+    if (!didMountOptionsRef.current) {
+      didMountOptionsRef.current = true;
+      return;
+    }
     chart.applyOptions({
       layout: {
         background: { type: ColorType.Solid, color: colors.bg },
@@ -529,7 +575,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   }, [colors, digits, scaleMode, autoScale, invertScale]);
 
   // Push OHLC + optional volume histogram data while preserving scroll position on left prepend
-  useEffect(() => {
+  useLayoutEffect(() => {
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
     if (!chart || !candleSeries) return;
@@ -624,62 +670,104 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       isLeftPrepend || (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length)
         ? chart.timeScale().getVisibleLogicalRange()
         : null;
-    candleSeries.setData(candleData);
+    const isInitialOrFeedSwitch = prevMeta.length === 0 || prevMeta.feedKey !== feedKey;
+    const hostEl = containerRef.current;
 
-    if (hasAnyVolume) {
-      if (!volumeSeriesRef.current) {
-        volumeSeriesRef.current = chart.addSeries(
-          HistogramSeries,
-          {
-            priceFormat: { type: 'volume' },
-            priceLineVisible: false,
-            lastValueVisible: false,
-          },
-          1,
-        );
-        chart.panes()[1]?.setHeight(88);
+    if ((isInitialOrFeedSwitch || (loadingInitial && bars.length === 0)) && hostEl) {
+      if (revealRafRef.current !== null) {
+        window.cancelAnimationFrame(revealRafRef.current);
+        revealRafRef.current = null;
       }
-      volumeSeriesRef.current.setData(volumeData);
-    } else if (volumeSeriesRef.current) {
-      chart.removeSeries(volumeSeriesRef.current);
-      volumeSeriesRef.current = null;
+      hostEl.style.opacity = '0';
     }
 
-    if (isLeftPrepend && prevRange) {
-      const addedCount = bars.length - prevMeta.length;
-      chart.timeScale().setVisibleLogicalRange({
-        from: prevRange.from + addedCount,
-        to: prevRange.to + addedCount,
-      });
-    } else if (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length && prevRange) {
-      chart.timeScale().setVisibleLogicalRange(prevRange);
-    } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
-      if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {
-        const targetSec = viewportCommand.centerSec;
-        let closestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < bars.length; i += 1) {
-          const b = bars[i];
-          if (!b) continue;
-          const d = Math.abs(b.time - targetSec);
-          if (d < bestDist) {
-            bestDist = d;
-            closestIdx = i;
-          }
+    // Suppress intermediate logical-range events while updating pane count, series data,
+    // and target visible range atomically so initial load never triggers double renders or jumps.
+    suppressRangeRef.current = true;
+    try {
+      if (hasAnyVolume) {
+        if (!volumeSeriesRef.current) {
+          volumeSeriesRef.current = chart.addSeries(
+            HistogramSeries,
+            {
+              priceFormat: { type: 'volume' },
+              priceLineVisible: false,
+              lastValueVisible: false,
+            },
+            1,
+          );
+          chart.panes()[1]?.setHeight(88);
         }
-        const halfVisible = 65;
-        chart.timeScale().setVisibleLogicalRange({
-          from: Math.max(-2, closestIdx - halfVisible),
-          to: Math.min(bars.length + 4, closestIdx + halfVisible),
-        });
-      } else if (bars.length > 140) {
-        chart.timeScale().setVisibleLogicalRange({
-          from: bars.length - 140,
-          to: bars.length + 4,
-        });
-      } else {
-        chart.timeScale().fitContent();
+        volumeSeriesRef.current.setData(volumeData);
+      } else if (volumeSeriesRef.current) {
+        chart.removeSeries(volumeSeriesRef.current);
+        volumeSeriesRef.current = null;
       }
+
+      candleSeries.setData(candleData);
+
+      if (isLeftPrepend && prevRange) {
+        const addedCount = bars.length - prevMeta.length;
+        chart.timeScale().setVisibleLogicalRange({
+          from: prevRange.from + addedCount,
+          to: prevRange.to + addedCount,
+        });
+      } else if (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length && prevRange) {
+        chart.timeScale().setVisibleLogicalRange(prevRange);
+      } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
+        if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {
+          const targetSec = viewportCommand.centerSec;
+          let closestIdx = 0;
+          let bestDist = Infinity;
+          for (let i = 0; i < bars.length; i += 1) {
+            const b = bars[i];
+            if (!b) continue;
+            const d = Math.abs(b.time - targetSec);
+            if (d < bestDist) {
+              bestDist = d;
+              closestIdx = i;
+            }
+          }
+          const halfVisible = 65;
+          chart.timeScale().setVisibleLogicalRange({
+            from: Math.max(-2, closestIdx - halfVisible),
+            to: Math.min(bars.length + 4, closestIdx + halfVisible),
+          });
+        } else if (bars.length > 140) {
+          chart.timeScale().setVisibleLogicalRange({
+            from: bars.length - 140,
+            to: bars.length + 4,
+          });
+        } else {
+          chart.timeScale().fitContent();
+        }
+      }
+    } finally {
+      suppressRangeRef.current = false;
+    }
+
+    if (bars.length > 0) {
+      const settledRange = chart.timeScale().getVisibleRange();
+      if (settledRange) {
+        const f = extractUtcEpochSeconds(settledRange.from);
+        const t = extractUtcEpochSeconds(settledRange.to);
+        if (f !== null && t !== null) {
+          onVisibleChangeRef.current?.(f, t);
+        }
+      }
+      if (isInitialOrFeedSwitch && hostEl) {
+        // Wait 2 frames for Lightweight Charts internal pane heights & price-scale width to settle cleanly.
+        revealRafRef.current = window.requestAnimationFrame(() => {
+          revealRafRef.current = window.requestAnimationFrame(() => {
+            revealRafRef.current = null;
+            if (containerRef.current) {
+              containerRef.current.style.opacity = '1';
+            }
+          });
+        });
+      }
+    } else if (!loadingInitial && hostEl) {
+      hostEl.style.opacity = '1';
     }
 
     prevMetaRef.current = {
@@ -690,7 +778,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       length: bars.length,
       cmdSeq,
     };
-  }, [bars, colors, feed, viewportCommand]);
+  }, [bars, colors, feed, loadingInitial, viewportCommand]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const ts = chartRef.current?.timeScale();
