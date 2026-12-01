@@ -44,6 +44,7 @@ export interface HistoricalFeedParams {
   timeframe: Timeframe;
   anchor: DailyCandleAnchor;
   dataVersion: number;
+  replayId?: string;
   sharedCache?: PageLruCache;
 }
 
@@ -56,6 +57,7 @@ export class HistoricalCandleFeed implements CandleFeed {
   private readonly apiClient: Pick<AstraApiClient, 'getChartCandles'>;
   private readonly symbol: string;
   private readonly timeframe: Timeframe;
+  private readonly replayId?: string;
   private readonly cache: PageLruCache;
   private readonly inflight = new Map<string, Promise<CandleFeedPage>>();
   private readonly subscribers = new Set<(bar: ChartBar) => void>();
@@ -64,8 +66,9 @@ export class HistoricalCandleFeed implements CandleFeed {
     this.apiClient = params.apiClient;
     this.symbol = params.symbol;
     this.timeframe = params.timeframe;
+    this.replayId = params.replayId;
     this.cache = params.sharedCache ?? new PageLruCache(24);
-    this.key = `${params.symbol}|${params.timeframe}|${params.anchor.tz}@${params.anchor.time}|v${params.dataVersion}`;
+    this.key = `${params.symbol}|${params.timeframe}|${params.anchor.tz}@${params.anchor.time}|v${params.dataVersion}|rpl:${params.replayId ?? 'live'}`;
   }
 
   static createSharedCache(maxEntries = 24): PageLruCache {
@@ -100,6 +103,7 @@ export class HistoricalCandleFeed implements CandleFeed {
         from: options?.fromUtc,
         to: options?.toUtc,
         limit,
+        replayId: options?.replayId ?? this.replayId,
       })
       .then((res) => {
         const page: CandleFeedPage = {

@@ -1,0 +1,693 @@
+import type {
+  Candle,
+  DailyCandleAnchor,
+  ReplayEvent,
+  ReplayLastPosition,
+  ReplayState,
+  RevealedBar,
+  SpeedMode,
+  StepUnit,
+  Timeframe,
+  WsEnvelope,
+  WsReplayEventPayload,
+  WsReplayStatePayload,
+  WsReplayTickPayload,
+} from '@trading-astra/shared-types';
+import { AstraApiError, type AstraApiClient } from '../api/client';
+import type { WsConnectionState } from '../api/wsClient';
+import type { ChartStore } from '../chart/chartStore';
+import { ReplayCandleFeed } from '../chart/replayFeed';
+import { candleToChartBar, type ChartBar } from '../chart/types';
+
+export const REPLAY_SPEED_PRESETS: readonly number[] = [1, 2, 5, 10, 30, 60, 120, 300];
+
+export interface ReplayUiNotice {
+  id: number;
+  severity: 'info' | 'warn' | 'error';
+  title: string;
+  detail: string;
+}
+
+export interface ReplayStoreState {
+  active: boolean;
+  busy: boolean;
+  replayState: ReplayState | null;
+  tailCandle: Candle | null;
+  availableTimeframes: Timeframe[];
+  lastPosition: ReplayLastPosition | null;
+  pickStartMode: boolean;
+  autoFollow: boolean;
+  shortcutsOpen: boolean;
+  notice: ReplayUiNotice | null;
+}
+
+function revealedBarToChartBar(rb: RevealedBar): ChartBar {
+  const b = rb.bar;
+  const epochSec = Math.floor(Date.parse(b.time_utc) / 1000);
+  return {
+    time: Number.isFinite(epochSec) ? epochSec : 0,
+    open: b.open,
+    high: b.high,
+    low: b.low,
+    close: b.close,
+    volume: b.volume ?? null,
+    spread: b.spread ?? null,
+    spreadMax: b.spread ?? null,
+    partial: false,
+    anchorMismatch: false,
+    forming: false,
+    nativeResolution: rb.native_resolution,
+  };
+}
+
+export class ReplayStore {
+  private state: ReplayStoreState = {
+    active: false,
+    busy: false,
+    replayState: null,
+    tailCandle: null,
+    availableTimeframes: [],
+    lastPosition: null,
+    pickStartMode: false,
+    autoFollow: true,
+    shortcutsOpen: false,
+    notice: null,
+  };
+
+  private readonly listeners = new Set<() => void>();
+  private apiClient: AstraApiClient | null = null;
+  private readonly chartStore: ChartStore;
+  private activeFeed: ReplayCandleFeed | null = null;
+  private noticeSeq = 0;
+  private prevWsState: WsConnectionState = 'disconnected';
+  private resyncInFlight = false;
+
+  constructor(chartStore: ChartStore) {
+    this.chartStore = chartStore;
+  }
+
+  getState = (): ReplayStoreState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  setApiClient(client: AstraApiClient | null): void {
+    this.apiClient = client;
+  }
+
+  private setState(patch: Partial<ReplayStoreState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  private pushNotice(severity: 'info' | 'warn' | 'error', title: string, detail: string): void {
+    this.noticeSeq += 1;
+    this.setState({
+      notice: {
+        id: this.noticeSeq,
+        severity,
+        title,
+        detail,
+      },
+    });
+  }
+
+  dismissNotice(): void {
+    this.setState({ notice: null });
+  }
+
+  setPickStartMode(enabled: boolean): void {
+    this.setState({
+      pickStartMode: enabled,
+      notice: enabled
+        ? {
+            id: ++this.noticeSeq,
+            severity: 'info',
+            title: 'Select replay start bar',
+            detail: 'Click any candlestick on the chart to cut history there and begin replay.',
+          }
+        : this.state.notice,
+    });
+  }
+
+  setAutoFollow(enabled: boolean): void {
+    this.setState({ autoFollow: enabled });
+  }
+
+  setShortcutsOpen(open: boolean): void {
+    this.setState({ shortcutsOpen: open });
+  }
+
+  private buildFeed(state: ReplayState, anchor: DailyCandleAnchor): ReplayCandleFeed | null {
+    if (!this.apiClient) return null;
+    return new ReplayCandleFeed({
+      apiClient: this.apiClient,
+      replayId: state.replay_id,
+      symbol: state.symbol,
+      timeframe: state.viewed_timeframe,
+      anchor,
+      dataVersion: state.data_version,
+      initialSeq: state.seq,
+      onSeqGap: () => {
+        void this.resyncActiveSession('Missed live stream frame; resynchronized from server.');
+      },
+    });
+  }
+
+  async syncForSymbol(symbol: string): Promise<void> {
+    if (!this.apiClient || !symbol) return;
+    try {
+      const snap = await this.apiClient.getReplayState({ symbol });
+      if (snap.active && snap.state) {
+        const anchor = this.chartStore.getState().anchor;
+        const feed = this.buildFeed(snap.state, anchor);
+        this.activeFeed = feed;
+        this.setState({
+          active: true,
+          replayState: snap.state,
+          tailCandle: snap.tail_candle ?? null,
+          availableTimeframes: snap.available_timeframes ?? [],
+          lastPosition: snap.last_position ?? null,
+          pickStartMode: false,
+        });
+        await this.chartStore.loadSymbolAndTimeframe({
+          apiClient: this.apiClient,
+          symbol: snap.state.symbol,
+          timeframe: snap.state.viewed_timeframe,
+          replayId: snap.state.replay_id,
+          externalFeed: feed ?? undefined,
+        });
+      } else {
+        this.activeFeed = null;
+        this.setState({
+          active: false,
+          replayState: null,
+          tailCandle: null,
+          availableTimeframes: [],
+          lastPosition: snap.last_position ?? null,
+          pickStartMode: false,
+        });
+      }
+    } catch {
+      // Non-fatal while initializing
+    }
+  }
+
+  async refreshLastPosition(symbol: string): Promise<void> {
+    if (!this.apiClient || !symbol) return;
+    try {
+      const res = await this.apiClient.getReplayLastPosition(symbol);
+      this.setState({ lastPosition: res.position ?? null });
+    } catch {
+      // Ignore if symbol has no saved position yet
+    }
+  }
+
+  async startReplay(params: {
+    symbol: string;
+    startUtc?: string;
+    resume?: boolean;
+    viewedTimeframe?: Timeframe;
+  }): Promise<void> {
+    if (!this.apiClient) return;
+    this.setState({ busy: true, pickStartMode: false });
+    try {
+      const res = await this.apiClient.startReplay({
+        symbol: params.symbol,
+        start_utc: params.startUtc ?? null,
+        resume: params.resume ?? false,
+        viewed_timeframe: params.viewedTimeframe ?? null,
+      });
+      const replayState = res.state;
+      const anchor = this.chartStore.getState().anchor;
+      const feed = this.buildFeed(replayState, anchor);
+      this.activeFeed = feed;
+      this.setState({
+        active: true,
+        busy: false,
+        replayState,
+        tailCandle: res.tail_candle ?? null,
+        availableTimeframes: res.available_timeframes ?? [],
+        notice: replayState.snap_notice
+          ? {
+              id: ++this.noticeSeq,
+              severity: 'info',
+              title: 'Cursor aligned',
+              detail: replayState.snap_notice.reason,
+            }
+          : null,
+      });
+
+      await this.chartStore.loadSymbolAndTimeframe({
+        apiClient: this.apiClient,
+        symbol: replayState.symbol,
+        timeframe: replayState.viewed_timeframe,
+        anchor,
+        replayId: replayState.replay_id,
+        externalFeed: feed ?? undefined,
+      });
+    } catch (err) {
+      this.setState({ busy: false });
+      this.pushNotice('error', 'Could not start replay', this.formatError(err));
+    }
+  }
+
+  async play(): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.playReplay(this.state.replayState.replay_id);
+      this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Play failed', this.formatError(err));
+    }
+  }
+
+  async pause(): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.pauseReplay(this.state.replayState.replay_id);
+      this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Pause failed', this.formatError(err));
+    }
+  }
+
+  async togglePlayPause(): Promise<void> {
+    const status = this.state.replayState?.status;
+    if (status === 'playing') {
+      await this.pause();
+    } else {
+      await this.play();
+    }
+  }
+
+  async stepForward(steps = 1): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.stepReplay({
+        replay_id: this.state.replayState.replay_id,
+        direction: 'forward',
+        steps,
+        next_day: false,
+      });
+      await this.applyStepOutcome(res.state, res.revealed_bars ?? [], res.events ?? [], res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Step forward failed', this.formatError(err));
+    }
+  }
+
+  async stepBack(steps = 1): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.stepReplay({
+        replay_id: this.state.replayState.replay_id,
+        direction: 'backward',
+        steps,
+        next_day: false,
+      });
+      await this.applyRewindOutcome(res.state, res.events ?? [], res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Step back blocked', this.formatError(err));
+    }
+  }
+
+  async nextDayOpen(): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.stepReplay({
+        replay_id: this.state.replayState.replay_id,
+        direction: 'forward',
+        steps: 1,
+        next_day: true,
+      });
+      this.setState({
+        replayState: res.state,
+        tailCandle: res.tail_candle ?? null,
+        availableTimeframes: res.available_timeframes ?? [],
+      });
+      this.surfaceEvents(res.events ?? [], res.state);
+      await this.reloadChartForCurrentReplay(res.state);
+    } catch (err) {
+      this.pushNotice('error', 'Jump to next day failed', this.formatError(err));
+    }
+  }
+
+  async seek(targetUtc: string): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    this.setState({ busy: true });
+    try {
+      const res = await this.apiClient.seekReplay({
+        replay_id: this.state.replayState.replay_id,
+        target_utc: targetUtc,
+      });
+      this.setState({
+        busy: false,
+        replayState: res.state,
+        tailCandle: res.tail_candle ?? null,
+        availableTimeframes: res.available_timeframes ?? [],
+        notice: res.state.snap_notice
+          ? {
+              id: ++this.noticeSeq,
+              severity: 'info',
+              title: 'Cursor aligned',
+              detail: res.state.snap_notice.reason,
+            }
+          : null,
+      });
+      this.surfaceEvents(res.events ?? [], res.state);
+      await this.reloadChartForCurrentReplay(res.state);
+    } catch (err) {
+      this.setState({ busy: false });
+      this.pushNotice('error', 'Seek failed', this.formatError(err));
+    }
+  }
+
+  async setSpeed(speed: number, speedMode?: SpeedMode): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.setReplaySpeed({
+        replay_id: this.state.replayState.replay_id,
+        speed,
+        speed_mode: speedMode ?? null,
+      });
+      this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Speed change failed', this.formatError(err));
+    }
+  }
+
+  async adjustSpeedStep(delta: 1 | -1): Promise<void> {
+    const cur = this.state.replayState;
+    if (!cur) return;
+    if (cur.speed_mode === 'timeframe_per_sec') {
+      if (delta > 0) {
+        await this.setSpeed(1, 'bars_per_sec');
+      }
+      return;
+    }
+    const idx = REPLAY_SPEED_PRESETS.indexOf(cur.speed);
+    const nextIdx =
+      idx === -1
+        ? 0
+        : Math.max(0, Math.min(REPLAY_SPEED_PRESETS.length - 1, idx + delta));
+    const targetSpeed = REPLAY_SPEED_PRESETS[nextIdx];
+    if (targetSpeed !== undefined && targetSpeed !== cur.speed) {
+      await this.setSpeed(targetSpeed, 'bars_per_sec');
+    }
+  }
+
+  async setStepUnit(stepUnit: StepUnit): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.setReplayStepUnit({
+        replay_id: this.state.replayState.replay_id,
+        step_unit: stepUnit,
+      });
+      this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
+    } catch (err) {
+      this.pushNotice('error', 'Failed to switch step unit', this.formatError(err));
+    }
+  }
+
+  async setViewedTimeframe(timeframe: Timeframe): Promise<void> {
+    if (!this.apiClient || !this.state.replayState) return;
+    try {
+      const res = await this.apiClient.setReplayStepUnit({
+        replay_id: this.state.replayState.replay_id,
+        viewed_timeframe: timeframe,
+      });
+      this.setState({
+        replayState: res.state,
+        tailCandle: res.tail_candle ?? null,
+        availableTimeframes: res.available_timeframes ?? [],
+      });
+      await this.reloadChartForCurrentReplay(res.state);
+    } catch (err) {
+      this.pushNotice('error', 'Timeframe switch failed', this.formatError(err));
+    }
+  }
+
+  async exitReplay(): Promise<void> {
+    const cur = this.state.replayState;
+    const symbol = cur?.symbol ?? this.chartStore.getState().activeSymbol;
+    const tf = cur?.viewed_timeframe ?? this.chartStore.getState().activeTimeframe;
+    if (this.apiClient && cur) {
+      try {
+        await this.apiClient.stopReplay(cur.replay_id);
+      } catch {
+        // Proceed with cleanup even if already stopped
+      }
+    }
+    this.activeFeed = null;
+    this.setState({
+      active: false,
+      replayState: null,
+      tailCandle: null,
+      availableTimeframes: [],
+      pickStartMode: false,
+      shortcutsOpen: false,
+      notice: null,
+    });
+    if (this.apiClient && symbol) {
+      await this.refreshLastPosition(symbol);
+      await this.chartStore.loadSymbolAndTimeframe({
+        apiClient: this.apiClient,
+        symbol,
+        timeframe: tf,
+        loadSavedPrefs: false,
+      });
+    }
+  }
+
+  handleWsStateChange(nextState: WsConnectionState): void {
+    const wasDisconnected =
+      this.prevWsState === 'reconnecting' || this.prevWsState === 'disconnected';
+    this.prevWsState = nextState;
+    if (nextState === 'connected' && wasDisconnected && this.state.active) {
+      void this.resyncActiveSession('Connection restored; resynchronized replay timeline.');
+    }
+  }
+
+  handleWsMessage(envelope: WsEnvelope): void {
+    if (!this.state.active || !this.state.replayState) return;
+    const activeId = this.state.replayState.replay_id;
+
+    if (envelope.channel === 'replay.state') {
+      const p = envelope.payload as unknown as WsReplayStatePayload;
+      if (p.state.replay_id !== activeId) return;
+      if (p.seq <= this.state.replayState.seq) return;
+      this.activeFeed?.trackSeq(p.seq);
+      const tfChanged = p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe;
+      this.applyStateEnvelope(p.state, p.tail_candle ?? null, p.available_timeframes ?? []);
+      if (tfChanged) {
+        void this.reloadChartForCurrentReplay(p.state);
+      }
+    } else if (envelope.channel === 'replay.tick') {
+      const p = envelope.payload as unknown as WsReplayTickPayload;
+      if (p.state.replay_id !== activeId) return;
+      if (p.seq <= this.state.replayState.seq) return;
+      this.activeFeed?.trackSeq(p.seq);
+      const tfChanged = p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe;
+      this.setState({
+        replayState: p.state,
+        tailCandle: p.tail_candle ?? null,
+        availableTimeframes: p.available_timeframes ?? this.state.availableTimeframes,
+      });
+      if (tfChanged) {
+        void this.reloadChartForCurrentReplay(p.state);
+        return;
+      }
+      this.pushBarsToFeed(p.state, p.revealed_bars ?? [], p.tail_candle ?? null);
+    } else if (envelope.channel === 'replay.event') {
+      const p = envelope.payload as unknown as WsReplayEventPayload;
+      if (p.replay_id !== activeId) return;
+      this.surfaceEvents([p.event], this.state.replayState);
+      if (p.event.event_type === 'data_changed') {
+        void this.resyncActiveSession('Underlying symbol data changed; replay paused and reloaded.');
+      }
+    }
+  }
+
+  private async resyncActiveSession(reason?: string): Promise<void> {
+    if (this.resyncInFlight || !this.apiClient || !this.state.replayState) return;
+    this.resyncInFlight = true;
+    try {
+      const snap = await this.apiClient.getReplayState({
+        replayId: this.state.replayState.replay_id,
+      });
+      if (snap.active && snap.state) {
+        this.setState({
+          replayState: snap.state,
+          tailCandle: snap.tail_candle ?? null,
+          availableTimeframes: snap.available_timeframes ?? [],
+        });
+        await this.reloadChartForCurrentReplay(snap.state);
+        if (reason) {
+          this.pushNotice('info', 'Replay synchronized', reason);
+        }
+      }
+    } catch {
+      // Ignore transient reconnect error
+    } finally {
+      this.resyncInFlight = false;
+    }
+  }
+
+  private applyStateEnvelope(
+    nextState: ReplayState,
+    tailCandle: Candle | null,
+    availableTimeframes: Timeframe[],
+  ): void {
+    this.setState({
+      replayState: nextState,
+      tailCandle,
+      availableTimeframes:
+        availableTimeframes.length > 0 ? availableTimeframes : this.state.availableTimeframes,
+    });
+    if (tailCandle && this.activeFeed) {
+      this.activeFeed.emitTailCandle(tailCandle);
+    }
+  }
+
+  private async applyStepOutcome(
+    nextState: ReplayState,
+    revealedBars: RevealedBar[],
+    events: ReplayEvent[],
+    tailCandle: Candle | null,
+    availableTimeframes: Timeframe[],
+  ): Promise<void> {
+    const prevTf = this.state.replayState?.viewed_timeframe;
+    this.activeFeed?.trackSeq(nextState.seq);
+    this.setState({
+      replayState: nextState,
+      tailCandle,
+      availableTimeframes,
+    });
+    this.surfaceEvents(events, nextState);
+    if (prevTf && prevTf !== nextState.viewed_timeframe) {
+      await this.reloadChartForCurrentReplay(nextState);
+      return;
+    }
+    this.pushBarsToFeed(nextState, revealedBars, tailCandle);
+  }
+
+  private async applyRewindOutcome(
+    nextState: ReplayState,
+    events: ReplayEvent[],
+    tailCandle: Candle | null,
+    availableTimeframes: Timeframe[],
+  ): Promise<void> {
+    this.activeFeed?.trackSeq(nextState.seq);
+    this.setState({
+      replayState: nextState,
+      tailCandle,
+      availableTimeframes,
+    });
+    this.surfaceEvents(events, nextState);
+
+    // Trim cached ChartStore bars beyond the rewound cursor and re-apply tail candle cleanly.
+    const curSec = Math.floor(Date.parse(nextState.cursor_utc) / 1000);
+    const currentBars = this.chartStore.getState().bars;
+    const kept = currentBars.filter((b) => b.time <= curSec);
+    if (tailCandle) {
+      const tailBar = candleToChartBar(tailCandle);
+      const lastIdx = kept.findIndex((b) => b.time === tailBar.time);
+      if (lastIdx >= 0) {
+        kept[lastIdx] = tailBar;
+      } else {
+        kept.push(tailBar);
+        kept.sort((a, b) => a.time - b.time);
+      }
+      if (kept.length === 0) {
+        await this.reloadChartForCurrentReplay(nextState);
+        return;
+      }
+    }
+    if (kept.length > 0) {
+      this.chartStore.replaceReplayBars(kept);
+    } else {
+      await this.reloadChartForCurrentReplay(nextState);
+    }
+  }
+
+  private pushBarsToFeed(
+    state: ReplayState,
+    revealedBars: RevealedBar[],
+    tailCandle: Candle | null,
+  ): void {
+    const feed = this.activeFeed;
+    if (!feed) return;
+    if (
+      state.viewed_timeframe === state.native_resolution_at_cursor &&
+      revealedBars.length > 1
+    ) {
+      for (const rb of revealedBars) {
+        const cb = revealedBarToChartBar(rb);
+        this.chartStore.applyLiveBar(cb);
+      }
+      return;
+    }
+    if (tailCandle) {
+      feed.emitTailCandle(tailCandle);
+    }
+  }
+
+  private async reloadChartForCurrentReplay(state: ReplayState): Promise<void> {
+    if (!this.apiClient) return;
+    const anchor = this.chartStore.getState().anchor;
+    const feed = this.buildFeed(state, anchor);
+    this.activeFeed = feed;
+    await this.chartStore.loadSymbolAndTimeframe({
+      apiClient: this.apiClient,
+      symbol: state.symbol,
+      timeframe: state.viewed_timeframe,
+      anchor,
+      replayId: state.replay_id,
+      externalFeed: feed ?? undefined,
+    });
+  }
+
+  private surfaceEvents(events: ReplayEvent[], state: ReplayState): void {
+    if (events.length === 0) return;
+    const last = events[events.length - 1];
+    if (!last) return;
+    if (last.event_type === 'resolution_changed') {
+      this.pushNotice('warn', 'Resolution changed', last.message);
+    } else if (last.event_type === 'ended') {
+      this.pushNotice(
+        'info',
+        'Reached end of stored history',
+        `Replay reached the final stored bar for ${state.symbol}. Step back, jump, or exit.`,
+      );
+    } else if (last.event_type === 'data_changed') {
+      this.pushNotice('warn', 'Market data updated', last.message);
+    } else if (last.event_type === 'gap_skipped') {
+      const gap = state.last_gap;
+      if (gap && (gap.kind !== 'data_gap' || gap.duration_seconds >= 900)) {
+        const label =
+          gap.kind === 'weekend'
+            ? 'Weekend gap skipped'
+            : gap.kind === 'holiday'
+              ? 'Holiday gap skipped'
+              : 'Data gap skipped';
+        this.pushNotice('info', label, gap.reason);
+      }
+    }
+  }
+
+  private formatError(err: unknown): string {
+    if (err instanceof AstraApiError) {
+      return err.message;
+    }
+    if (err instanceof Error) {
+      return err.message;
+    }
+    return 'Unexpected replay error.';
+  }
+}

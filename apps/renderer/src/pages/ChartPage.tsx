@@ -11,8 +11,10 @@ import type {
   Timeframe,
   TimeframeCoverageSummary,
   UpdateDailyCandleAnchorRequest,
+  WsEnvelope,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
+import type { WsConnectionState } from '../api/wsClient';
 import { ChartStore } from '../chart/chartStore';
 import {
   buildCoverageEraChips,
@@ -26,12 +28,17 @@ import { AnchorControl } from '../components/AnchorControl';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
+import { ReplayBanner } from '../components/replay/ReplayBanner';
+import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
+import { ReplayStore } from '../replay/replayStore';
 
 interface ChartPageProps {
   apiClient: AstraApiClient | null;
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
   uiTheme: 'dark' | 'light';
+  wsState?: WsConnectionState;
+  onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
   onChangeAnchor: (payload: UpdateDailyCandleAnchorRequest) => Promise<void>;
   onToggleTheme: () => void;
 }
@@ -70,11 +77,19 @@ export function ChartPage({
   displayTimezone,
   dailyCandleAnchor,
   uiTheme,
+  wsState = 'disconnected',
+  onSubscribeWs,
   onChangeAnchor,
   onToggleTheme,
 }: ChartPageProps) {
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
+  const [replayStore] = useState(() => new ReplayStore(store));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  const replay = useSyncExternalStore(
+    replayStore.subscribe,
+    replayStore.getState,
+    replayStore.getState,
+  );
   const paneRef = useRef<ChartPaneHandle | null>(null);
   const pickerRef = useRef<HTMLInputElement | null>(null);
 
@@ -82,12 +97,85 @@ export function ChartPage({
   const [calendarIsoValue, setCalendarIsoValue] = useState('2021-06-01');
   const [dateError, setDateError] = useState<string | null>(null);
   const [savingAnchor, setSavingAnchor] = useState(false);
+  const [replayPanelOpen, setReplayPanelOpen] = useState(false);
 
   const activeInstrument = useMemo(
     () => state.symbols.find((s) => s.symbol === state.activeSymbol),
     [state.symbols, state.activeSymbol],
   );
   const digits = activeInstrument?.digits ?? 2;
+
+  useEffect(() => {
+    replayStore.setApiClient(apiClient);
+  }, [replayStore, apiClient]);
+
+  useEffect(() => {
+    if (!onSubscribeWs) return undefined;
+    return onSubscribeWs((envelope) => {
+      replayStore.handleWsMessage(envelope);
+    });
+  }, [onSubscribeWs, replayStore]);
+
+  useEffect(() => {
+    replayStore.handleWsStateChange(wsState);
+  }, [replayStore, wsState]);
+
+  useEffect(() => {
+    if (!apiClient || !state.activeSymbol) return;
+    if (!replay.active) {
+      void replayStore.syncForSymbol(state.activeSymbol);
+    }
+  }, [apiClient, state.activeSymbol, replayStore, replay.active]);
+
+  useEffect(() => {
+    if (!replay.active && !replay.pickStartMode) return undefined;
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (replay.pickStartMode) {
+          e.preventDefault();
+          replayStore.setPickStartMode(false);
+        } else if (replay.replayState?.status === 'playing') {
+          e.preventDefault();
+          void replayStore.pause();
+        }
+        return;
+      }
+      if (!replay.active) return;
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        void replayStore.togglePlayPause();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        void replayStore.stepBack(1);
+      } else if (e.key === 'ArrowRight' && e.shiftKey) {
+        e.preventDefault();
+        void replayStore.nextDayOpen();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        void replayStore.stepForward(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        void replayStore.adjustSpeedStep(1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        void replayStore.adjustSpeedStep(-1);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKey);
+    };
+  }, [replay.active, replay.pickStartMode, replay.replayState?.status, replayStore]);
 
   useEffect(() => {
     store.setDisplayTimezone(displayTimezone);
@@ -138,6 +226,18 @@ export function ChartPage({
   const handleSelectSymbol = (symbol: string) => {
     if (!apiClient || !symbol || symbol === state.activeSymbol) return;
     setDateError(null);
+    if (replay.active) {
+      setReplayPanelOpen(false);
+      void replayStore.exitReplay().then(() =>
+        store.loadSymbolAndTimeframe({
+          apiClient,
+          symbol,
+          loadSavedPrefs: true,
+          anchor: dailyCandleAnchor,
+        }),
+      );
+      return;
+    }
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol,
@@ -158,6 +258,10 @@ export function ChartPage({
 
   const handleSelectTimeframe = (tf: Timeframe, preserveCenterSec?: number | null) => {
     if (!apiClient || !state.activeSymbol) return;
+    if (replay.active) {
+      void replayStore.setViewedTimeframe(tf);
+      return;
+    }
     persistPrefs({ timeframe: tf });
     const jumpSec =
       preserveCenterSec !== undefined ? preserveCenterSec : resolveActiveJumpCenterSec();
@@ -177,12 +281,16 @@ export function ChartPage({
       await onChangeAnchor(payload);
       store.invalidateCache();
       if (state.activeSymbol) {
-        await store.loadSymbolAndTimeframe({
-          apiClient,
-          symbol: state.activeSymbol,
-          timeframe: state.activeTimeframe,
-          jumpCenterSec: resolveActiveJumpCenterSec(),
-        });
+        if (replay.active && replay.replayState) {
+          await replayStore.syncForSymbol(state.activeSymbol);
+        } else {
+          await store.loadSymbolAndTimeframe({
+            apiClient,
+            symbol: state.activeSymbol,
+            timeframe: state.activeTimeframe,
+            jumpCenterSec: resolveActiveJumpCenterSec(),
+          });
+        }
       }
     } finally {
       setSavingAnchor(false);
@@ -320,6 +428,11 @@ export function ChartPage({
             {ALL_TIMEFRAMES.map((tf) => {
               const cov = coverageByTf.get(tf);
               const isGloballyUnavailable = cov?.status === 'unavailable';
+              const isReplayFinerUnavailable =
+                replay.active &&
+                replay.availableTimeframes.length > 0 &&
+                !replay.availableTimeframes.includes(tf);
+              const isTfDisabled = isGloballyUnavailable || isReplayFinerUnavailable;
               const windowStatus = state.coverage
                 ? getTimeframeStatusInWindow(
                     state.coverage,
@@ -331,13 +444,16 @@ export function ChartPage({
               const showOrangeDot =
                 windowStatus === 'partial' || windowStatus === 'unavailable';
               const isActive = state.activeTimeframe === tf;
+              const tooltipText = isReplayFinerUnavailable
+                ? `Unavailable in replay at cursor: finest native resolution is ${replay.replayState?.native_resolution_at_cursor ?? 'coarser'}.`
+                : formatCoverageTooltip(tf, cov, windowStatus, displayTimezone);
               return (
                 <button
                   key={tf}
                   type="button"
-                  disabled={isGloballyUnavailable}
-                  className={`tf-btn ${isActive ? 'active' : ''} ${isGloballyUnavailable ? 'unavailable' : ''}`}
-                  title={formatCoverageTooltip(tf, cov, windowStatus, displayTimezone)}
+                  disabled={isTfDisabled}
+                  className={`tf-btn ${isActive ? 'active' : ''} ${isTfDisabled ? 'unavailable' : ''}`}
+                  title={tooltipText}
                   onClick={() => handleSelectTimeframe(tf)}
                 >
                   {tf}
@@ -462,6 +578,22 @@ export function ChartPage({
 
           <button
             type="button"
+            className={`btn btn-compact ${replayPanelOpen || replay.active ? 'btn-active' : ''}`}
+            onClick={() => {
+              if (replay.active) {
+                setReplayPanelOpen(true);
+              } else {
+                setReplayPanelOpen((prev) => !prev);
+              }
+            }}
+            aria-pressed={replayPanelOpen || replay.active}
+            title="Bar-by-bar Replay Mode"
+          >
+            Replay
+          </button>
+
+          <button
+            type="button"
             className="btn btn-compact"
             onClick={onToggleTheme}
             title={`Switch to ${uiTheme === 'dark' ? 'Light' : 'Dark'} theme`}
@@ -470,6 +602,46 @@ export function ChartPage({
           </button>
         </div>
       </div>
+
+      {(replayPanelOpen || replay.active) && (
+        <ErrorBoundary>
+          <ReplayControlsBar
+            symbol={state.activeSymbol}
+            viewedTimeframe={state.activeTimeframe}
+            displayTimezone={displayTimezone}
+            replay={replay}
+            onEnterPickMode={() => replayStore.setPickStartMode(true)}
+            onCancelPickMode={() => replayStore.setPickStartMode(false)}
+            onResumeLast={() =>
+              void replayStore.startReplay({
+                symbol: state.activeSymbol,
+                resume: true,
+              })
+            }
+            onStartAtUtc={(utcIso) =>
+              void replayStore.startReplay({
+                symbol: state.activeSymbol,
+                startUtc: utcIso,
+                viewedTimeframe: state.activeTimeframe,
+              })
+            }
+            onPlayPause={() => void replayStore.togglePlayPause()}
+            onStepBack={() => void replayStore.stepBack(1)}
+            onStepForward={() => void replayStore.stepForward(1)}
+            onNextDay={() => void replayStore.nextDayOpen()}
+            onSeekUtc={(utcIso) => void replayStore.seek(utcIso)}
+            onChangeSpeed={(speed, mode) => void replayStore.setSpeed(speed, mode)}
+            onChangeStepUnit={(unit) => void replayStore.setStepUnit(unit)}
+            onToggleAutoFollow={() => replayStore.setAutoFollow(!replay.autoFollow)}
+            onToggleShortcuts={() => replayStore.setShortcutsOpen(!replay.shortcutsOpen)}
+            onExitReplay={() => {
+              setReplayPanelOpen(false);
+              void replayStore.exitReplay();
+            }}
+          />
+          <ReplayBanner notice={replay.notice} onDismiss={() => replayStore.dismissNotice()} />
+        </ErrorBoundary>
+      )}
 
       {dateError && (
         <div className="muted-note val-down" role="alert">
@@ -587,6 +759,18 @@ export function ChartPage({
             onNeedOlderHistory={handleNeedOlder}
             onLiveBar={handleLiveBar}
             onVisibleTimeRangeChange={handleVisibleRangeChange}
+            replayActive={replay.active}
+            pickReplayStartMode={replay.pickStartMode}
+            autoFollow={replay.autoFollow}
+            onPickReplayStart={(epochSec) => {
+              if (!state.activeSymbol) return;
+              const startIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
+              void replayStore.startReplay({
+                symbol: state.activeSymbol,
+                startUtc: startIso,
+                viewedTimeframe: state.activeTimeframe,
+              });
+            }}
           />
         </ErrorBoundary>
       </div>

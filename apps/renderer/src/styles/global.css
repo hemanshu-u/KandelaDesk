@@ -944,3 +944,218 @@ pre,
   gap: 10px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
 }
+
+.tf-btn.unavailable {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.replay-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.replay-bar-active {
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.replay-status-cluster,
+.replay-transport-cluster,
+.replay-mode-cluster,
+.replay-util-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.replay-mode-pill {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--accent);
+}
+
+.replay-mode-pill.status-playing {
+  background: rgba(34, 197, 94, 0.18);
+  color: #22c55e;
+}
+
+.replay-mode-pill.status-paused {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.replay-mode-pill.status-ended {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-secondary);
+}
+
+.replay-clock-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-elevated, rgba(15, 23, 42, 0.45));
+  color: var(--text-primary);
+}
+
+.replay-native-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.replay-jump-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-jump-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.replay-jump-input {
+  width: 148px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.replay-speed-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.replay-speed-select {
+  min-width: 102px;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.replay-inline-err {
+  font-size: 11.5px;
+}
+
+.replay-notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.replay-notice-banner.severity-warn {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.replay-notice-banner.severity-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.replay-shortcuts-wrap {
+  position: relative;
+}
+
+.replay-shortcuts-popover {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  z-index: 40;
+  min-width: 260px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+
+.replay-shortcuts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+.replay-shortcuts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.replay-shortcuts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.replay-shortcuts-list kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated, rgba(15, 23, 42, 0.5));
+}
+
+.chart-canvas-wrap.pick-start-cursor {
+  cursor: crosshair;
+}
+
+.chart-replay-cut-line {
+  position: absolute;
+  top: 0;
+  bottom: 24px;
+  width: 2px;
+  border-left: 2px dashed rgba(59, 130, 246, 0.9);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.chart-replay-cut-mask {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 24px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: grayscale(35%);
+  pointer-events: none;
+  z-index: 11;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+}

@@ -18,6 +18,15 @@ import type {
   Instrument,
   InstrumentItemResponse,
   InstrumentListResponse,
+  ReplayLastPositionResponse,
+  ReplaySeekRequest,
+  ReplaySessionSnapshotResponse,
+  ReplaySpeedRequest,
+  ReplayStartRequest,
+  ReplayStateResponse,
+  ReplayStepRequest,
+  ReplayStepResponse,
+  ReplayStepUnitRequest,
   RevalidateSymbolResponse,
   ScanFolderResponse,
   StartImportResponse,
@@ -124,16 +133,24 @@ export class AstraApiClient {
     );
   }
 
-  async getChartRange(symbol: string): Promise<SymbolRangeInfo> {
-    return this.requestJson<SymbolRangeInfo>(
-      `/api/v1/chart/range?symbol=${encodeURIComponent(symbol)}`,
-    );
+  async getChartRange(
+    symbol: string,
+    options?: { replayId?: string; asOf?: string },
+  ): Promise<SymbolRangeInfo> {
+    const qs = new URLSearchParams({ symbol });
+    if (options?.replayId) qs.set('replay_id', options.replayId);
+    if (options?.asOf) qs.set('as_of', options.asOf);
+    return this.requestJson<SymbolRangeInfo>(`/api/v1/chart/range?${qs.toString()}`);
   }
 
-  async getChartCoverage(symbol: string): Promise<ChartCoverageResponse> {
-    return this.requestJson<ChartCoverageResponse>(
-      `/api/v1/chart/coverage?symbol=${encodeURIComponent(symbol)}`,
-    );
+  async getChartCoverage(
+    symbol: string,
+    options?: { replayId?: string; asOf?: string },
+  ): Promise<ChartCoverageResponse> {
+    const qs = new URLSearchParams({ symbol });
+    if (options?.replayId) qs.set('replay_id', options.replayId);
+    if (options?.asOf) qs.set('as_of', options.asOf);
+    return this.requestJson<ChartCoverageResponse>(`/api/v1/chart/coverage?${qs.toString()}`);
   }
 
   async getChartCandles(params: {
@@ -143,6 +160,8 @@ export class AstraApiClient {
     to?: string | number;
     before?: string | number;
     limit?: number;
+    replayId?: string;
+    asOf?: string;
   }): Promise<ColumnarCandles> {
     const qs = new URLSearchParams({
       symbol: params.symbol,
@@ -152,7 +171,82 @@ export class AstraApiClient {
     if (params.to !== undefined) qs.set('to', String(params.to));
     if (params.before !== undefined) qs.set('before', String(params.before));
     if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.replayId) qs.set('replay_id', params.replayId);
+    if (params.asOf) qs.set('as_of', params.asOf);
     return this.requestJson<ColumnarCandles>(`/api/v1/chart/candles?${qs.toString()}`);
+  }
+
+  async startReplay(payload: ReplayStartRequest): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/start', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async playReplay(replayId: string): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/play', {
+      method: 'POST',
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+  }
+
+  async pauseReplay(replayId: string): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/pause', {
+      method: 'POST',
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+  }
+
+  async stepReplay(payload: ReplayStepRequest): Promise<ReplayStepResponse> {
+    return this.requestJson<ReplayStepResponse>('/api/v1/replay/step', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async seekReplay(payload: ReplaySeekRequest): Promise<ReplayStepResponse> {
+    return this.requestJson<ReplayStepResponse>('/api/v1/replay/seek', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async setReplaySpeed(payload: ReplaySpeedRequest): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/speed', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async setReplayStepUnit(payload: ReplayStepUnitRequest): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/step-unit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async stopReplay(replayId: string): Promise<ReplayStateResponse> {
+    return this.requestJson<ReplayStateResponse>('/api/v1/replay/stop', {
+      method: 'POST',
+      body: JSON.stringify({ replay_id: replayId }),
+    });
+  }
+
+  async getReplayState(params?: {
+    replayId?: string;
+    symbol?: string;
+  }): Promise<ReplaySessionSnapshotResponse> {
+    const qs = new URLSearchParams();
+    if (params?.replayId) qs.set('replay_id', params.replayId);
+    if (params?.symbol) qs.set('symbol', params.symbol);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<ReplaySessionSnapshotResponse>(`/api/v1/replay/state${suffix}`);
+  }
+
+  async getReplayLastPosition(symbol: string): Promise<ReplayLastPositionResponse> {
+    return this.requestJson<ReplayLastPositionResponse>(
+      `/api/v1/replay/last-position?symbol=${encodeURIComponent(symbol)}`,
+    );
   }
 
   async listInstruments(): Promise<InstrumentListResponse> {

@@ -1,4 +1,5 @@
 import type {
+  Candle,
   ChartCoverageResponse,
   ColumnarCandles,
   CoverageSpan,
@@ -36,6 +37,7 @@ export interface ChartBar {
   spreadMax: number | null;
   partial: boolean;
   anchorMismatch: boolean;
+  forming?: boolean;
   nativeResolution: string;
 }
 
@@ -53,6 +55,7 @@ export interface CandleFeedQueryOptions {
   fromUtc?: string | number;
   toUtc?: string | number;
   limit?: number;
+  replayId?: string;
 }
 
 /**
@@ -117,6 +120,7 @@ export function columnarToChartBars(payload: ColumnarCandles): ChartBar[] {
   const spreadMaxs = payload.spread_max ?? [];
   const partials = payload.partial ?? [];
   const mismatches = payload.anchor_mismatch ?? [];
+  const formings = payload.forming ?? [];
   const resolutions = payload.native_resolution ?? [];
 
   const count = times.length;
@@ -147,8 +151,27 @@ export function columnarToChartBars(payload: ColumnarCandles): ChartBar[] {
       spreadMax: spreadMaxs[i] ?? null,
       partial: partials[i] ?? false,
       anchorMismatch: mismatches[i] ?? false,
+      forming: formings[i] ?? false,
       nativeResolution: resolutions[i] ?? payload.timeframe,
     });
   }
   return out;
+}
+
+export function candleToChartBar(candle: Candle): ChartBar {
+  const epochSec = Math.floor(Date.parse(candle.time_utc) / 1000);
+  return {
+    time: Number.isFinite(epochSec) ? epochSec : 0,
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+    volume: candle.volume ?? null,
+    spread: candle.spread ?? null,
+    spreadMax: candle.spread_max ?? null,
+    partial: candle.partial ?? false,
+    anchorMismatch: candle.anchor_mismatch ?? false,
+    forming: candle.forming ?? false,
+    nativeResolution: candle.native_resolution,
+  };
 }

@@ -5,7 +5,7 @@ import {
   computeCenteredJumpWindow,
 } from './coverageHonesty';
 import { HistoricalCandleFeed, type PageLruCache } from './historicalFeed';
-import type { ChartBar, ChartScaleMode, ChartStoreState } from './types';
+import type { CandleFeed, ChartBar, ChartScaleMode, ChartStoreState } from './types';
 
 const DEFAULT_CHUNK_SIZE = 2000;
 
@@ -13,10 +13,10 @@ function mergeSortedBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[]
   if (incoming.length === 0) return existing;
   if (existing.length === 0) return incoming;
   const byTime = new Map<number, ChartBar>();
-  for (const bar of incoming) {
+  for (const bar of existing) {
     byTime.set(bar.time, bar);
   }
-  for (const bar of existing) {
+  for (const bar of incoming) {
     byTime.set(bar.time, bar);
   }
   return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
@@ -26,7 +26,7 @@ export class ChartStore {
   private state: ChartStoreState;
   private readonly listeners = new Set<() => void>();
   private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
-  private currentFeed: HistoricalCandleFeed | null = null;
+  private currentFeed: CandleFeed | null = null;
   private loadGeneration = 0;
   private viewportSeq = 0;
   private loadingMoreLock = false;
@@ -106,8 +106,27 @@ export class ChartStore {
   }
 
   applyLiveBar(bar: ChartBar): void {
-    const nextBars = mergeSortedBars(this.state.bars, [bar]);
-    this.setState({ bars: nextBars });
+    const existing = this.state.bars;
+    const last = existing[existing.length - 1];
+    if (!last) {
+      this.setState({ bars: [bar] });
+      return;
+    }
+    if (bar.time === last.time) {
+      const next = existing.slice();
+      next[next.length - 1] = bar;
+      this.setState({ bars: next });
+      return;
+    }
+    if (bar.time > last.time) {
+      this.setState({ bars: [...existing, bar] });
+      return;
+    }
+    this.setState({ bars: mergeSortedBars(existing, [bar]) });
+  }
+
+  replaceReplayBars(bars: ChartBar[]): void {
+    this.setState({ bars });
   }
 
   updateVisibleRangeHonesty(fromSec: number, toSec: number): void {
@@ -187,6 +206,8 @@ export class ChartStore {
     anchor?: DailyCandleAnchor;
     jumpCenterSec?: number | null;
     jumpEdge?: 'first' | 'latest';
+    replayId?: string;
+    externalFeed?: CandleFeed;
   }): Promise<void> {
     const gen = ++this.loadGeneration;
     const anchor = params.anchor ?? this.state.anchor;
@@ -203,10 +224,11 @@ export class ChartStore {
     });
 
     try {
+      const chartOpts = params.replayId ? { replayId: params.replayId } : undefined;
       const [coverage, symbolRange, prefs] = await Promise.all([
-        params.apiClient.getChartCoverage(params.symbol),
-        params.apiClient.getChartRange(params.symbol),
-        params.loadSavedPrefs
+        params.apiClient.getChartCoverage(params.symbol, chartOpts),
+        params.apiClient.getChartRange(params.symbol, chartOpts),
+        params.loadSavedPrefs && !params.replayId
           ? params.apiClient.getChartSymbolPrefs(params.symbol).catch(() => null)
           : Promise.resolve(null),
       ]);
@@ -244,14 +266,17 @@ export class ChartStore {
         cmdMode = 'center';
       }
 
-      const feed = new HistoricalCandleFeed({
-        apiClient: params.apiClient,
-        symbol: params.symbol,
-        timeframe: resolvedTf,
-        anchor: coverage.anchor ?? anchor,
-        dataVersion: coverage.data_version,
-        sharedCache: this.cache,
-      });
+      const feed =
+        params.externalFeed ??
+        new HistoricalCandleFeed({
+          apiClient: params.apiClient,
+          symbol: params.symbol,
+          timeframe: resolvedTf,
+          anchor: coverage.anchor ?? anchor,
+          dataVersion: coverage.data_version,
+          replayId: params.replayId,
+          sharedCache: this.cache,
+        });
       this.currentFeed = feed;
 
       const page = await feed.loadHistory({

@@ -20,6 +20,7 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
@@ -48,6 +49,10 @@ interface ChartPaneProps {
   onNeedOlderHistory: () => void;
   onLiveBar?: (bar: ChartBar) => void;
   onVisibleTimeRangeChange?: (fromEpochSec: number, toEpochSec: number) => void;
+  replayActive?: boolean;
+  pickReplayStartMode?: boolean;
+  onPickReplayStart?: (epochSec: number) => void;
+  autoFollow?: boolean;
 }
 
 interface ThemeColors {
@@ -113,6 +118,10 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     onNeedOlderHistory,
     onLiveBar,
     onVisibleTimeRangeChange,
+    replayActive = false,
+    pickReplayStartMode = false,
+    onPickReplayStart,
+    autoFollow = true,
   },
   ref,
 ) {
@@ -125,20 +134,48 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const prevMetaRef = useRef<{
     feedKey: string;
     firstTime: number | null;
+    lastTime: number | null;
+    hasAnyVolume: boolean;
     length: number;
     cmdSeq: number;
   }>({
     feedKey: '',
     firstTime: null,
+    lastTime: null,
+    hasAnyVolume: false,
     length: 0,
     cmdSeq: 0,
   });
 
+  const [hoverCutX, setHoverCutX] = useState<number | null>(null);
   const displayTzRef = useRef(displayTimezone);
   const hasMoreLeftRef = useRef(hasMoreLeft);
   const onCrosshairRef = useRef(onCrosshairBar);
   const onNeedOlderRef = useRef(onNeedOlderHistory);
   const onVisibleChangeRef = useRef(onVisibleTimeRangeChange);
+  const replayActiveRef = useRef(replayActive);
+  const pickModeRef = useRef(pickReplayStartMode);
+  const onPickStartRef = useRef(onPickReplayStart);
+  const autoFollowRef = useRef(autoFollow);
+
+  useEffect(() => {
+    replayActiveRef.current = replayActive;
+  }, [replayActive]);
+
+  useEffect(() => {
+    pickModeRef.current = pickReplayStartMode;
+    if (!pickReplayStartMode) {
+      setHoverCutX(null);
+    }
+  }, [pickReplayStartMode]);
+
+  useEffect(() => {
+    onPickStartRef.current = onPickReplayStart;
+  }, [onPickReplayStart]);
+
+  useEffect(() => {
+    autoFollowRef.current = autoFollow;
+  }, [autoFollow]);
 
   useEffect(() => {
     displayTzRef.current = displayTimezone;
@@ -279,16 +316,38 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     const handleCrosshair = (param: { time?: Parameters<typeof extractUtcEpochSeconds>[0] }) => {
       if (param.time === undefined) {
         onCrosshairRef.current(null);
+        if (pickModeRef.current) setHoverCutX(null);
         return;
       }
       const sec = extractUtcEpochSeconds(param.time);
       if (sec === null) {
         onCrosshairRef.current(null);
+        if (pickModeRef.current) setHoverCutX(null);
         return;
       }
       onCrosshairRef.current(barMapRef.current.get(sec) ?? null);
+      if (pickModeRef.current) {
+        const tsApi = chart.timeScale() as unknown as {
+          timeToCoordinate?: (t: Parameters<typeof extractUtcEpochSeconds>[0]) => number | null;
+        };
+        const x = typeof tsApi.timeToCoordinate === 'function' ? tsApi.timeToCoordinate(param.time) : null;
+        setHoverCutX(typeof x === 'number' && Number.isFinite(x) ? x : null);
+      }
     };
     chart.subscribeCrosshairMove(handleCrosshair);
+
+    const handleClick = (param: { time?: Parameters<typeof extractUtcEpochSeconds>[0] }) => {
+      if (!pickModeRef.current || param.time === undefined) return;
+      const sec = extractUtcEpochSeconds(param.time);
+      if (sec !== null) {
+        onPickStartRef.current?.(sec);
+      }
+    };
+    const chartClickApi = chart as unknown as {
+      subscribeClick?: (fn: typeof handleClick) => void;
+      unsubscribeClick?: (fn: typeof handleClick) => void;
+    };
+    chartClickApi.subscribeClick?.(handleClick);
 
     const handleLogicalRange = (range: LogicalRange | null) => {
       if (!range || barMapRef.current.size === 0) return;
@@ -322,6 +381,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     return () => {
       observer?.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshair);
+      chartClickApi.unsubscribeClick?.(handleClick);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleLogicalRange);
       chart.remove();
       chartRef.current = null;
@@ -418,6 +478,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     const cmdSeq = viewportCommand?.seq ?? 0;
     const cmdChanged = cmdSeq > 0 && cmdSeq !== prevMeta.cmdSeq;
     const firstTime = bars[0]?.time ?? null;
+    const lastTime = bars[bars.length - 1]?.time ?? null;
     const isLeftPrepend =
       !cmdChanged &&
       prevMeta.feedKey === feedKey &&
@@ -427,7 +488,55 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       firstTime !== null &&
       firstTime < prevMeta.firstTime;
 
-    const prevRange = isLeftPrepend ? chart.timeScale().getVisibleLogicalRange() : null;
+    const hasSeriesUpdate =
+      typeof (candleSeries as { update?: unknown }).update === 'function' &&
+      (!volumeSeriesRef.current ||
+        typeof (volumeSeriesRef.current as { update?: unknown }).update === 'function');
+    const prevEdgeBar = prevMeta.length > 0 ? bars[prevMeta.length - 1] : undefined;
+    const isTailIncrementalUpdate =
+      hasSeriesUpdate &&
+      !cmdChanged &&
+      prevMeta.feedKey === feedKey &&
+      prevMeta.length > 0 &&
+      bars.length >= prevMeta.length &&
+      bars.length <= prevMeta.length + 16 &&
+      firstTime === prevMeta.firstTime &&
+      prevMeta.lastTime !== null &&
+      prevEdgeBar !== undefined &&
+      prevEdgeBar.time >= prevMeta.lastTime &&
+      prevMeta.hasAnyVolume === hasAnyVolume;
+
+    if (isTailIncrementalUpdate) {
+      const startIdx = Math.max(0, prevMeta.length - 1);
+      for (let i = startIdx; i < candleData.length; i += 1) {
+        const cItem = candleData[i];
+        if (cItem) {
+          candleSeries.update(cItem);
+        }
+        const vItem = volumeData[i];
+        if (vItem && volumeSeriesRef.current) {
+          volumeSeriesRef.current.update(vItem);
+        }
+      }
+      if (bars.length > prevMeta.length && autoFollowRef.current) {
+        const tsScrollApi = chart.timeScale() as unknown as { scrollToRealTime?: () => void };
+        tsScrollApi.scrollToRealTime?.();
+      }
+      prevMetaRef.current = {
+        feedKey,
+        firstTime,
+        lastTime,
+        hasAnyVolume,
+        length: bars.length,
+        cmdSeq,
+      };
+      return;
+    }
+
+    const prevRange =
+      isLeftPrepend || (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length)
+        ? chart.timeScale().getVisibleLogicalRange()
+        : null;
     candleSeries.setData(candleData);
 
     if (hasAnyVolume) {
@@ -455,6 +564,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         from: prevRange.from + addedCount,
         to: prevRange.to + addedCount,
       });
+    } else if (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length && prevRange) {
+      chart.timeScale().setVisibleLogicalRange(prevRange);
     } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
       if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {
         const targetSec = viewportCommand.centerSec;
@@ -487,6 +598,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     prevMetaRef.current = {
       feedKey,
       firstTime,
+      lastTime,
+      hasAnyVolume,
       length: bars.length,
       cmdSeq,
     };
@@ -506,11 +619,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       e.preventDefault();
       const mid = (range.from + range.to) / 2;
       ts.setVisibleLogicalRange({ from: mid - span * 0.69, to: mid + span * 0.69 });
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowLeft' && !replayActiveRef.current) {
       e.preventDefault();
       const shift = Math.max(2, Math.floor(span * 0.12));
       ts.setVisibleLogicalRange({ from: range.from - shift, to: range.to - shift });
-    } else if (e.key === 'ArrowRight') {
+    } else if (e.key === 'ArrowRight' && !replayActiveRef.current) {
       e.preventDefault();
       const shift = Math.max(2, Math.floor(span * 0.12));
       ts.setVisibleLogicalRange({ from: range.from + shift, to: range.to + shift });
@@ -519,12 +632,28 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 
   return (
     <div
-      className="chart-canvas-wrap"
+      className={`chart-canvas-wrap ${pickReplayStartMode ? 'pick-start-cursor' : ''}`}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label="Market candlestick chart"
     >
       <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
+      {pickReplayStartMode && hoverCutX !== null && (
+        <>
+          <div
+            className="chart-replay-cut-line"
+            style={{ left: `${hoverCutX}px` }}
+            aria-hidden="true"
+          />
+          <div
+            className="chart-replay-cut-mask"
+            style={{ left: `${hoverCutX}px` }}
+            aria-hidden="true"
+          >
+            <span>Click bar to cut &amp; replay</span>
+          </div>
+        </>
+      )}
       {loadingInitial && (
         <div className="chart-overlay-pill" role="status">
           Loading candles...

@@ -7,6 +7,7 @@ import type {
   SystemInfoResponse,
   UpdateDailyCandleAnchorRequest,
   WsDataImportProgressPayload,
+  WsEnvelope,
   WsHeartbeatPayload,
 } from '@trading-astra/shared-types';
 import { AstraApiClient } from './api/client';
@@ -86,6 +87,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const preferredNonUtcTzRef = useRef<string>(DEFAULT_DISPLAY_TIMEZONE);
   const wsClientRef = useRef<AstraWebSocketClient | null>(null);
+  const wsListenersRef = useRef<Set<(envelope: WsEnvelope) => void>>(new Set());
+
+  const subscribeWsMessage = useCallback((listener: (envelope: WsEnvelope) => void) => {
+    wsListenersRef.current.add(listener);
+    return () => {
+      wsListenersRef.current.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     if (!bridge) return;
@@ -217,6 +226,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             });
           }
         }
+        for (const listener of wsListenersRef.current) {
+          listener(envelope);
+        }
       },
     });
 
@@ -347,6 +359,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
               uiTheme={uiTheme}
+              wsState={wsState}
+              onSubscribeWs={subscribeWsMessage}
               onChangeAnchor={handleChangeDailyAnchor}
               onToggleTheme={handleToggleTheme}
             />
