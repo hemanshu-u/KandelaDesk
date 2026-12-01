@@ -16,6 +16,14 @@ from app.core.anchors import (
 )
 from app.core.timeframes import ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine.account import AccountLedger
+from app.engine.calculations import (
+    LightEngineSnapshot,
+    OrderPreviewResult,
+    RiskCalculationResult,
+    SymbolQuoteSnapshot,
+    calculate_position_size_by_risk,
+    compute_pip_value_account,
+)
 from app.engine.contracts import OrderSide, OrderType
 from app.engine.conversion import ConversionProvider, FixedRateProvider
 from app.engine.costs import (
@@ -48,6 +56,7 @@ from app.engine.fills import (
 )
 from app.engine.margin import MarginModel, StandardMarginModel, get_margin_model
 from app.engine.models import (
+    MARGIN_LEVEL_QUANT,
     ZERO,
     ZERO_MONEY,
     AccountConfig,
@@ -106,6 +115,8 @@ from app.instruments.models import Instrument
 from app.providers.models import Bar
 
 _EPOCH_UTC = datetime(1970, 1, 1, tzinfo=UTC)
+_HUNDRED = Decimal("100")
+_TWO_DP = Decimal("0.01")
 
 
 @dataclass(slots=True)
@@ -238,10 +249,12 @@ class TradingEngineCore:
 
         self._orders: dict[str, Order] = {}
         self._order_history: list[Order] = []
+        self._order_index_by_id: dict[str, int] = {}
         self._pending_by_symbol: dict[str, list[Order]] = {}
 
         self._positions: dict[str, Position] = {}
         self._position_history: list[Position] = []
+        self._position_index_by_id: dict[str, int] = {}
         self._open_positions: list[Position] = []
         self._open_by_symbol: dict[str, list[Position]] = {}
 
@@ -364,6 +377,482 @@ class TradingEngineCore:
     def get_equity_curve(self) -> list[EquityPoint]:
         """Return recorded equity curve points."""
         return self._equity.points
+
+    # ------------------------------------------------------------------
+    # Pure Pre-Trade Preview, Sizing, and Quote Helpers (Phase 4C)
+    # ------------------------------------------------------------------
+    def get_symbol_quote(self, symbol: str) -> SymbolQuoteSnapshot:
+        """Return current bid/ask/spread/pip metrics for a registered symbol."""
+        norm_symbol = symbol.strip()
+        spec = self._specs.get(norm_symbol)
+        if spec is None:
+            raise EngineError(EngineErrorCode.UNKNOWN_SYMBOL, f"Unknown symbol: {norm_symbol!r}.")
+        slot = self._sym_slots[norm_symbol]
+        quotes = self._get_quotes(norm_symbol)
+        cur_bid = quotes.c_bid if quotes is not None else None
+        cur_ask = quotes.c_ask if quotes is not None else None
+        spread_px = (
+            quantize_price(cur_ask - cur_bid, spec)
+            if (cur_bid is not None and cur_ask is not None)
+            else quantize_price(ZERO, spec)
+        )
+        spread_pips = (spread_px / spec.pip_size).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+        pip_val_lot = (
+            compute_pip_value_account(
+                spec=spec,
+                volume=Decimal("1"),
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+                money_quant=self._money_quant,
+            )
+            if self._converter.has_rate(spec.quote_currency, self._acct_ccy)
+            else self._ledger._zero_money
+        )
+        return SymbolQuoteSnapshot(
+            symbol=spec.symbol,
+            time_utc=slot.last_bar_time,
+            bid=cur_bid,
+            ask=cur_ask,
+            spread_price=spread_px,
+            spread_pips=spread_pips,
+            pip_value_per_lot=pip_val_lot,
+            contract_size=spec.contract_size,
+            digits=spec.digits,
+            pip_size=spec.pip_size,
+            tick_size=spec.tick_size,
+            tick_value=spec.tick_value,
+            lot_min=spec.lot_min,
+            lot_max=spec.lot_max,
+            lot_step=spec.lot_step,
+            base_currency=spec.base_currency,
+            quote_currency=spec.quote_currency,
+            margin_currency=spec.margin_currency,
+        )
+
+    def calculate_risk_size(
+        self,
+        *,
+        symbol: str,
+        risk_percent: DecimalLike | None = None,
+        risk_amount: DecimalLike | None = None,
+        risk_basis: str = "balance",
+        sl_distance: DecimalLike | None = None,
+        sl_unit: DistanceUnit | str = DistanceUnit.PRICE,
+        entry_price: DecimalLike | None = None,
+        sl_price: DecimalLike | None = None,
+    ) -> RiskCalculationResult:
+        """Compute rounded/clamped lot size for a risk budget without mutating state."""
+        norm_symbol = symbol.strip()
+        spec = self._specs.get(norm_symbol)
+        if spec is None:
+            raise EngineError(EngineErrorCode.UNKNOWN_SYMBOL, f"Unknown symbol: {norm_symbol!r}.")
+        return calculate_position_size_by_risk(
+            spec=spec,
+            account_balance=self._ledger.balance,
+            account_equity=self._ledger.equity,
+            account_currency=self._acct_ccy,
+            converter=self._converter,
+            money_quant=self._money_quant,
+            risk_percent=risk_percent,
+            risk_amount=risk_amount,
+            risk_basis=risk_basis,
+            sl_distance=sl_distance,
+            sl_unit=sl_unit,
+            entry_price=entry_price,
+            sl_price=sl_price,
+        )
+
+    def preview_order(
+        self,
+        *,
+        symbol: str,
+        side: OrderSide | str,
+        order_type: OrderType | str,
+        volume: DecimalLike,
+        price: DecimalLike | None = None,
+        stop_price: DecimalLike | None = None,
+        limit_price: DecimalLike | None = None,
+        sl: DecimalLike | None = None,
+        tp: DecimalLike | None = None,
+        time_in_force: TimeInForce | str = TimeInForce.GTC,
+        expire_time: datetime | None = None,
+    ) -> OrderPreviewResult:
+        """Validate and compute full margin, P&L, and cost impact without mutating engine state."""
+        norm_symbol = symbol.strip()
+        parsed_side = OrderSide(side)
+        parsed_type = OrderType(order_type)
+        parsed_tif = TimeInForce(time_in_force)
+        spec = self._specs.get(norm_symbol)
+        quotes = self._get_quotes(norm_symbol)
+        cur_bid = quotes.c_bid if quotes is not None else None
+        cur_ask = quotes.c_ask if quotes is not None else None
+        now = self._current_time_utc
+        zero_m = self._ledger._zero_money
+
+        err, norm_vol, norm_px, norm_stop, norm_limit, norm_sl, norm_tp, entry_ref = (
+            validate_new_order_inputs(
+                spec=spec,
+                symbol=norm_symbol,
+                side=parsed_side,
+                order_type=parsed_type,
+                raw_volume=volume,
+                raw_price=price,
+                raw_stop_price=stop_price,
+                raw_limit_price=limit_price,
+                raw_sl=sl,
+                raw_tp=tp,
+                current_bid=cur_bid,
+                current_ask=cur_ask,
+                config=self._config,
+                converter=self._converter,
+            )
+        )
+
+        # Also check account lock / challenge status (keeping pricing metrics populated).
+        if err is None:
+            if self._ledger.risk_locked:
+                err = (
+                    EngineErrorCode.ACCOUNT_LOCKED,
+                    self._ledger.risk_lock_reason or "Account is risk-locked.",
+                )
+            elif self._challenge is not None and self._ledger.challenge_status in (
+                ChallengeStatus.PASSED,
+                ChallengeStatus.FAILED,
+            ):
+                err = (
+                    EngineErrorCode.ACCOUNT_LOCKED,
+                    (
+                        f"Account locked because challenge already ended "
+                        f"({self._ledger.challenge_status.value})."
+                    ),
+                )
+
+        if err is None and parsed_type != OrderType.MARKET:
+            if parsed_tif == TimeInForce.GTD:
+                if expire_time is None:
+                    err = (EngineErrorCode.INVALID_CONFIG, "GTD order requires expire_time.")
+                elif ensure_utc(expire_time) <= now:
+                    err = (
+                        EngineErrorCode.INVALID_CONFIG,
+                        "GTD expire_time must be strictly after current simulation time.",
+                    )
+            elif parsed_tif != TimeInForce.DAY and expire_time is not None:
+                err = (
+                    EngineErrorCode.INVALID_CONFIG,
+                    "expire_time is only valid with TimeInForce.GTD.",
+                )
+
+        if err is None and spec is not None and not self._commission_model.check_currency_available(
+            spec=spec, account_currency=self._acct_ccy, converter=self._converter
+        ):
+            err = (
+                EngineErrorCode.MISSING_CONVERSION_RATE,
+                f"Missing conversion rate for commission currency on {spec.symbol}.",
+            )
+
+        if (
+            err is None
+            and spec is not None
+            and self._swap_enabled
+            and self._swap_config is not None
+        ):
+            swap_rate = self._swap_config.rate_for_symbol(spec.symbol)
+            if (
+                swap_rate is not None
+                and swap_rate.unit == SwapUnit.MONEY_PER_LOT
+                and swap_rate.currency is not None
+                and swap_rate.currency != self._acct_ccy
+                and not self._converter.has_rate(swap_rate.currency, self._acct_ccy)
+            ):
+                err = (
+                    EngineErrorCode.MISSING_CONVERSION_RATE,
+                    (
+                        f"Missing conversion rate for swap currency "
+                        f"{swap_rate.currency}->{self._acct_ccy} on {spec.symbol}."
+                    ),
+                )
+
+        if err is None and self._risk is not None and spec is not None:
+            err = self._check_order_risk_limits(
+                symbol=norm_symbol, side=parsed_side, volume=norm_vol
+            )
+
+        projected_px: Decimal | None = entry_ref if entry_ref > ZERO else None
+        if projected_px is None and quotes is not None:
+            if parsed_type == OrderType.MARKET:
+                projected_px = cur_ask if parsed_side == OrderSide.BUY else cur_bid
+            elif parsed_type in (OrderType.LIMIT, OrderType.STOP) and norm_px is not None:
+                projected_px = norm_px
+            elif parsed_type == OrderType.STOP_LIMIT and norm_limit is not None:
+                projected_px = norm_limit
+
+        if (
+            spec is not None
+            and quotes is not None
+            and projected_px is not None
+            and parsed_type == OrderType.MARKET
+            and not self._is_zero_slippage
+        ):
+            projected_px, _ = self._apply_slippage(
+                spec=spec,
+                action_side=parsed_side,
+                raw_price=projected_px,
+                bar_range=quotes.bar_range,
+            )
+
+        req_margin = zero_m
+        proj_used = self._ledger.used_margin
+        free_after = self._ledger.free_margin
+        ml_after = self._ledger.margin_level
+        est_comm = zero_m
+        est_spread_cost = zero_m
+        spread_px = (
+            quantize_price(cur_ask - cur_bid, spec)
+            if (spec is not None and cur_bid is not None and cur_ask is not None)
+            else ZERO
+        )
+        has_rate = (
+            spec is not None and self._converter.has_rate(spec.quote_currency, self._acct_ccy)
+        )
+        pip_val_lot = (
+            compute_pip_value_account(
+                spec=spec,
+                volume=Decimal("1"),
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+                money_quant=self._money_quant,
+            )
+            if has_rate and spec is not None
+            else zero_m
+        )
+        pip_val = (
+            compute_pip_value_account(
+                spec=spec,
+                volume=norm_vol,
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+                money_quant=self._money_quant,
+            )
+            if has_rate and spec is not None and norm_vol > ZERO
+            else zero_m
+        )
+
+        if (
+            spec is not None
+            and quotes is not None
+            and projected_px is not None
+            and norm_vol > ZERO
+            and has_rate
+        ):
+            margin_err, req_margin, proj_used, free_after, ml_after, est_comm = (
+                self._evaluate_margin_impact(
+                    spec=spec,
+                    side=parsed_side,
+                    volume=norm_vol,
+                    exec_price=projected_px,
+                    quotes=quotes,
+                )
+            )
+            if err is None and margin_err is not None:
+                err = margin_err
+            if spread_px > ZERO:
+                est_spread_cost = self._convert_quote_money(
+                    spread_px * norm_vol * spec.contract_size, spec.quote_currency
+                )
+
+        pnl_sl, pnl_tp, sl_pips, tp_pips, rr_ratio = self._compute_sl_tp_preview_metrics(
+            spec=spec,
+            side=parsed_side,
+            volume=norm_vol,
+            entry_px=projected_px,
+            sl=norm_sl,
+            tp=norm_tp,
+            err=err,
+            has_rate=has_rate,
+        )
+
+        return OrderPreviewResult(
+            valid=err is None,
+            rejection_code=err[0] if err is not None else None,
+            rejection_reason=err[1] if err is not None else None,
+            symbol=spec.symbol if spec is not None else norm_symbol,
+            action="new_order",
+            side=parsed_side,
+            order_type=parsed_type,
+            volume=norm_vol,
+            entry_price=projected_px,
+            sl=norm_sl,
+            tp=norm_tp,
+            current_bid=cur_bid,
+            current_ask=cur_ask,
+            spread_price=spread_px,
+            required_margin=req_margin,
+            projected_used_margin=proj_used,
+            free_margin_after=free_after,
+            margin_level_after=ml_after,
+            estimated_open_commission=est_comm,
+            estimated_spread_cost=est_spread_cost,
+            pnl_at_sl=pnl_sl,
+            pnl_at_tp=pnl_tp,
+            risk_reward_ratio=rr_ratio,
+            pip_value=pip_val,
+            pip_value_per_lot=pip_val_lot,
+            sl_pips=sl_pips,
+            tp_pips=tp_pips,
+        )
+
+    def preview_position_modify(
+        self,
+        position_id: str,
+        *,
+        sl: DecimalLike | None = None,
+        tp: DecimalLike | None = None,
+        clear_sl: bool = False,
+        clear_tp: bool = False,
+    ) -> OrderPreviewResult:
+        """Preview SL/TP drag or edit on an open position without mutating state."""
+        pos = self._positions.get(position_id)
+        if pos is None:
+            raise EngineError(
+                EngineErrorCode.POSITION_NOT_FOUND, f"Position {position_id!r} not found."
+            )
+        if pos.status != PositionStatus.OPEN:
+            raise EngineError(
+                EngineErrorCode.POSITION_NOT_OPEN, f"Position {position_id!r} is already closed."
+            )
+        spec = self._specs[pos.symbol]
+        quotes = self._get_quotes(pos.symbol)
+        assert quotes is not None
+        zero_m = self._ledger._zero_money
+
+        err: tuple[EngineErrorCode, str] | None = None
+        new_sl: Decimal | None = None if clear_sl else pos.sl
+        if sl is not None and not clear_sl:
+            new_sl, err = parse_and_quantize_optional_price(sl, field_name="sl", spec=spec)
+        new_tp: Decimal | None = None if clear_tp else pos.tp
+        if err is None and tp is not None and not clear_tp:
+            new_tp, err = parse_and_quantize_optional_price(tp, field_name="tp", spec=spec)
+        if err is None:
+            err = validate_modify_position(
+                position=pos,
+                current_bid=quotes.c_bid,
+                current_ask=quotes.c_ask,
+                new_sl=new_sl,
+                new_tp=new_tp,
+            )
+
+        has_rate = self._converter.has_rate(spec.quote_currency, self._acct_ccy)
+        pnl_sl, pnl_tp, sl_pips, tp_pips, rr_ratio = self._compute_sl_tp_preview_metrics(
+            spec=spec,
+            side=pos.side,
+            volume=pos.volume,
+            entry_px=pos.open_price,
+            sl=new_sl,
+            tp=new_tp,
+            err=err,
+            has_rate=has_rate,
+        )
+        spread_px = quantize_price(quotes.c_ask - quotes.c_bid, spec)
+        pip_val_lot = compute_pip_value_account(
+            spec=spec,
+            volume=Decimal("1"),
+            account_currency=self._acct_ccy,
+            converter=self._converter,
+            money_quant=self._money_quant,
+        )
+        pip_val = compute_pip_value_account(
+            spec=spec,
+            volume=pos.volume,
+            account_currency=self._acct_ccy,
+            converter=self._converter,
+            money_quant=self._money_quant,
+        )
+        return OrderPreviewResult(
+            valid=err is None,
+            rejection_code=err[0] if err is not None else None,
+            rejection_reason=err[1] if err is not None else None,
+            symbol=pos.symbol,
+            action="modify_position",
+            side=pos.side,
+            order_type=None,
+            volume=pos.volume,
+            entry_price=pos.open_price,
+            sl=new_sl,
+            tp=new_tp,
+            current_bid=quotes.c_bid,
+            current_ask=quotes.c_ask,
+            spread_price=spread_px,
+            required_margin=zero_m,
+            projected_used_margin=self._ledger.used_margin,
+            free_margin_after=self._ledger.free_margin,
+            margin_level_after=self._ledger.margin_level,
+            estimated_open_commission=zero_m,
+            estimated_spread_cost=zero_m,
+            pnl_at_sl=pnl_sl,
+            pnl_at_tp=pnl_tp,
+            risk_reward_ratio=rr_ratio,
+            pip_value=pip_val,
+            pip_value_per_lot=pip_val_lot,
+            sl_pips=sl_pips,
+            tp_pips=tp_pips,
+        )
+
+    def _compute_sl_tp_preview_metrics(
+        self,
+        *,
+        spec: InstrumentSpec | None,
+        side: OrderSide,
+        volume: Decimal,
+        entry_px: Decimal | None,
+        sl: Decimal | None,
+        tp: Decimal | None,
+        err: tuple[EngineErrorCode, str] | None,
+        has_rate: bool,
+    ) -> tuple[
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+    ]:
+        if spec is None or entry_px is None or volume <= ZERO or not has_rate:
+            return None, None, None, None, None
+        pnl_sl: Decimal | None = None
+        pnl_tp: Decimal | None = None
+        sl_pips: Decimal | None = None
+        tp_pips: Decimal | None = None
+        if sl is not None:
+            raw_sl_q = calculate_raw_pnl_quote(
+                side=side,
+                open_price=entry_px,
+                exit_price=sl,
+                volume=volume,
+                contract_size=spec.contract_size,
+            )
+            pnl_sl = self._convert_quote_money(raw_sl_q, spec.quote_currency)
+            sl_pips = (abs(entry_px - sl) / spec.pip_size).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+        if tp is not None:
+            raw_tp_q = calculate_raw_pnl_quote(
+                side=side,
+                open_price=entry_px,
+                exit_price=tp,
+                volume=volume,
+                contract_size=spec.contract_size,
+            )
+            pnl_tp = self._convert_quote_money(raw_tp_q, spec.quote_currency)
+            tp_pips = (abs(tp - entry_px) / spec.pip_size).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+
+        rr_ratio: Decimal | None = None
+        invalid_sl_tp = err is not None and err[0] in (
+            EngineErrorCode.INVALID_STOP_LOSS,
+            EngineErrorCode.INVALID_TAKE_PROFIT,
+        )
+        if sl is not None and tp is not None and not invalid_sl_tp:
+            sl_dist = abs(entry_px - sl)
+            tp_dist = abs(tp - entry_px)
+            if sl_dist > ZERO:
+                rr_ratio = (tp_dist / sl_dist).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+        return pnl_sl, pnl_tp, sl_pips, tp_pips, rr_ratio
 
     # ------------------------------------------------------------------
     # Bar Progression
@@ -806,6 +1295,7 @@ class TradingEngineCore:
                 break_even=break_even,
             )
             self._orders[order_id] = rejected
+            self._order_index_by_id[order_id] = len(self._order_history)
             self._order_history.append(rejected)
             self._events.append(
                 time_utc=now,
@@ -843,6 +1333,7 @@ class TradingEngineCore:
             break_even=break_even,
         )
         self._orders[order_id] = order
+        self._order_index_by_id[order_id] = len(self._order_history)
         self._order_history.append(order)
         placed_payload: dict[str, Any] = {
             "order_id": order.id,
@@ -1630,6 +2121,183 @@ class TradingEngineCore:
             realized_pnl=realized,
         )
 
+    def snapshot_light(self) -> LightEngineSnapshot:
+        """Capture an O(active state) checkpoint with constant size independent of log length."""
+        ldg = self._ledger
+        eq_pts = self._equity._points
+        last_eq = eq_pts[-1] if eq_pts else None
+        pending_pairs: list[tuple[int, Order]] = []
+        for sym_pending in self._pending_by_symbol.values():
+            for ord_ in sym_pending:
+                pending_pairs.append((self._order_index_by_id[ord_.id], ord_.clone()))
+        pending_pairs.sort(key=lambda item: item[0])
+
+        open_pairs: list[tuple[int, Position]] = []
+        for pos in self._open_positions:
+            open_pairs.append((self._position_index_by_id[pos.id], pos.clone()))
+        open_pairs.sort(key=lambda item: item[0])
+
+        last_bars = tuple(
+            (sym, slot.last_bar, slot.last_bar_time, slot.last_quotes)
+            for sym, slot in sorted(self._sym_slots.items())
+            if slot.last_bar is not None and slot.last_bar_time is not None
+        )
+        return LightEngineSnapshot(
+            current_time_utc=self._current_time_utc,
+            balance=ldg.balance,
+            realized_pnl=ldg.realized_pnl,
+            floating_pnl=ldg.floating_pnl,
+            used_margin=ldg.used_margin,
+            ambiguous_fills=ldg.ambiguous_fills,
+            updated_at_utc=ldg.updated_at_utc,
+            commission_total=ldg.commission_total,
+            swap_total=ldg.swap_total,
+            spread_cost_total=ldg.spread_cost_total,
+            slippage_cost_total=ldg.slippage_cost_total,
+            closed_spread_cost_total=ldg.closed_spread_cost_total,
+            closed_slippage_cost_total=ldg.closed_slippage_cost_total,
+            gross_realized_pnl=ldg.gross_realized_pnl,
+            net_realized_pnl=ldg.net_realized_pnl,
+            margin_call_active=ldg.margin_call_active,
+            risk_locked=ldg.risk_locked,
+            risk_lock_reason=ldg.risk_lock_reason,
+            challenge_status=ldg.challenge_status,
+            challenge_reason=ldg.challenge_reason,
+            next_order_seq=self._next_order_seq,
+            next_position_seq=self._next_position_seq,
+            next_oco_seq=self._next_oco_seq,
+            next_order_expiry_utc=self._next_order_expiry_utc,
+            swap_next_rollover_utc=self._swap_next_rollover_utc,
+            risk_day_date=self._risk_day_date,
+            risk_day_next_utc=self._risk_day_next_utc,
+            risk_day_start_balance=self._risk_day_start_balance,
+            risk_day_start_equity=self._risk_day_start_equity,
+            high_water_mark_equity=self._high_water_mark_equity,
+            challenge_start_utc=self._challenge_start_utc,
+            trading_days_done=tuple(sorted(self._trading_days_done)),
+            daily_realized_pnl=tuple(sorted(self._daily_realized_pnl.items())),
+            event_count=len(self._events._events),
+            next_event_seq=self._events._next_seq,
+            equity_count=len(eq_pts),
+            last_equity_point=last_eq,
+            next_equity_sample_time=self._equity._next_sample_time,
+            order_history_count=len(self._order_history),
+            position_history_count=len(self._position_history),
+            pending_orders=tuple(pending_pairs),
+            open_positions=tuple(open_pairs),
+            oco_groups=tuple(
+                (gid, tuple(oids)) for gid, oids in sorted(self._oco_groups.items())
+            ),
+            last_bars=last_bars,
+        )
+
+    def restore_light(self, snapshot: LightEngineSnapshot) -> None:
+        """Restore engine state backwards to a previously captured LightEngineSnapshot."""
+        if (
+            len(self._order_history) < snapshot.order_history_count
+            or len(self._position_history) < snapshot.position_history_count
+            or len(self._events._events) < snapshot.event_count
+            or len(self._equity._points) < snapshot.equity_count
+        ):
+            raise EngineError(
+                EngineErrorCode.SERIALIZATION_ERROR,
+                "Cannot restore light snapshot beyond current engine log length.",
+            )
+
+        # 1) Truncate append-only order history and rebuild active pending structures.
+        if len(self._order_history) > snapshot.order_history_count:
+            for removed_ord in self._order_history[snapshot.order_history_count :]:
+                self._orders.pop(removed_ord.id, None)
+                self._order_index_by_id.pop(removed_ord.id, None)
+            del self._order_history[snapshot.order_history_count :]
+        for pending in self._pending_by_symbol.values():
+            pending.clear()
+        for idx, saved_ord in snapshot.pending_orders:
+            cloned_ord = saved_ord.clone()
+            self._order_history[idx] = cloned_ord
+            self._orders[cloned_ord.id] = cloned_ord
+            self._pending_by_symbol.setdefault(cloned_ord.symbol, []).append(cloned_ord)
+
+        # 2) Truncate append-only position history and rebuild open position indices.
+        if len(self._position_history) > snapshot.position_history_count:
+            for removed_pos in self._position_history[snapshot.position_history_count :]:
+                self._positions.pop(removed_pos.id, None)
+                self._position_index_by_id.pop(removed_pos.id, None)
+            del self._position_history[snapshot.position_history_count :]
+        self._open_positions.clear()
+        for open_lst in self._open_by_symbol.values():
+            open_lst.clear()
+        for idx, saved_pos in snapshot.open_positions:
+            cloned_pos = saved_pos.clone()
+            self._position_history[idx] = cloned_pos
+            self._positions[cloned_pos.id] = cloned_pos
+            self._open_positions.append(cloned_pos)
+            self._open_by_symbol.setdefault(cloned_pos.symbol, []).append(cloned_pos)
+
+        # 3) Truncate append-only events & equity curve.
+        del self._events._events[snapshot.event_count :]
+        self._events._next_seq = snapshot.next_event_seq
+        del self._equity._points[snapshot.equity_count :]
+        if snapshot.equity_count > 0 and snapshot.last_equity_point is not None:
+            self._equity._points[-1] = snapshot.last_equity_point
+        self._equity._next_sample_time = snapshot.next_equity_sample_time
+
+        # 4) Restore ledger scalars & derived metrics.
+        ldg = self._ledger
+        ldg.balance = snapshot.balance
+        ldg.realized_pnl = snapshot.realized_pnl
+        ldg.floating_pnl = snapshot.floating_pnl
+        ldg.used_margin = snapshot.used_margin
+        ldg.ambiguous_fills = snapshot.ambiguous_fills
+        ldg.updated_at_utc = snapshot.updated_at_utc
+        ldg.commission_total = snapshot.commission_total
+        ldg.swap_total = snapshot.swap_total
+        ldg.spread_cost_total = snapshot.spread_cost_total
+        ldg.slippage_cost_total = snapshot.slippage_cost_total
+        ldg.closed_spread_cost_total = snapshot.closed_spread_cost_total
+        ldg.closed_slippage_cost_total = snapshot.closed_slippage_cost_total
+        ldg.gross_realized_pnl = snapshot.gross_realized_pnl
+        ldg.net_realized_pnl = snapshot.net_realized_pnl
+        ldg.margin_call_active = snapshot.margin_call_active
+        ldg.risk_locked = snapshot.risk_locked
+        ldg.risk_lock_reason = snapshot.risk_lock_reason
+        ldg.challenge_status = snapshot.challenge_status
+        ldg.challenge_reason = snapshot.challenge_reason
+        ldg._sync_derived()
+
+        # 5) Restore sequences, timers, risk, challenge, OCO, and symbol bar cache.
+        self._current_time_utc = snapshot.current_time_utc
+        self._next_order_seq = snapshot.next_order_seq
+        self._next_position_seq = snapshot.next_position_seq
+        self._next_oco_seq = snapshot.next_oco_seq
+        self._next_order_expiry_utc = snapshot.next_order_expiry_utc
+        self._swap_next_rollover_utc = snapshot.swap_next_rollover_utc
+        self._risk_day_date = snapshot.risk_day_date
+        self._risk_day_next_utc = snapshot.risk_day_next_utc
+        self._risk_day_start_balance = snapshot.risk_day_start_balance
+        self._risk_day_start_equity = snapshot.risk_day_start_equity
+        self._high_water_mark_equity = snapshot.high_water_mark_equity
+        self._challenge_start_utc = snapshot.challenge_start_utc
+        self._trading_days_done = set(snapshot.trading_days_done)
+        self._daily_realized_pnl = dict(snapshot.daily_realized_pnl)
+        self._oco_groups = {gid: list(oids) for gid, oids in snapshot.oco_groups}
+
+        for slot in self._sym_slots.values():
+            slot.last_bar = None
+            slot.last_bar_time = None
+            slot.last_quotes = None
+        for sym, bar, bar_time, quotes in snapshot.last_bars:
+            slot_opt = self._sym_slots.get(sym)
+            if slot_opt is None:
+                continue
+            slot_opt.last_bar = bar
+            slot_opt.last_bar_time = bar_time
+            slot_opt.last_quotes = (
+                quotes if quotes is not None else self._build_bar_quotes(slot_opt.spec, bar)
+            )
+        for slot in self._sym_slots.values():
+            self._sync_slot_triggers(slot)
+
     # ------------------------------------------------------------------
     # Serialization (100% deterministic restore)
     # ------------------------------------------------------------------
@@ -1914,23 +2582,27 @@ class TradingEngineCore:
 
         engine._orders.clear()
         engine._order_history.clear()
+        engine._order_index_by_id.clear()
         for pending in engine._pending_by_symbol.values():
             pending.clear()
         for raw_ord in payload.get("orders", []):
             ord_ = Order.from_dict(raw_ord)
             engine._orders[ord_.id] = ord_
+            engine._order_index_by_id[ord_.id] = len(engine._order_history)
             engine._order_history.append(ord_)
             if ord_.status == OrderStatus.PENDING:
                 engine._pending_by_symbol.setdefault(ord_.symbol, []).append(ord_)
 
         engine._positions.clear()
         engine._position_history.clear()
+        engine._position_index_by_id.clear()
         engine._open_positions.clear()
         for open_lst in engine._open_by_symbol.values():
             open_lst.clear()
         for raw_pos in payload.get("positions", []):
             pos = Position.from_dict(raw_pos)
             engine._positions[pos.id] = pos
+            engine._position_index_by_id[pos.id] = len(engine._position_history)
             engine._position_history.append(pos)
             if pos.status == PositionStatus.OPEN:
                 engine._open_positions.append(pos)
@@ -1957,6 +2629,7 @@ class TradingEngineCore:
                 slot.has_active_triggers = True
                 return
         slot.has_active_triggers = False
+
     def _allocate_order_id(self) -> str:
         oid = f"ord-{self._next_order_seq:06d}"
         self._next_order_seq += 1
@@ -2158,6 +2831,128 @@ class TradingEngineCore:
         open_list = self._open_by_symbol.get(symbol)
         return open_list[0] if open_list else None
 
+    def _evaluate_margin_impact(
+        self,
+        *,
+        spec: InstrumentSpec,
+        side: OrderSide,
+        volume: Decimal,
+        exec_price: Decimal,
+        quotes: BarQuotes,
+    ) -> tuple[
+        tuple[EngineErrorCode, str] | None,
+        Decimal,
+        Decimal,
+        Decimal,
+        Decimal | None,
+        Decimal,
+    ]:
+        """Evaluate margin and commission impact on account metrics."""
+        if self._config.mode == AccountMode.NETTING:
+            existing = self._find_netting_position(spec.symbol)
+            if existing is not None and existing.side != side:
+                raw_close = calculate_raw_pnl_quote(
+                    side=existing.side,
+                    open_price=existing.open_price,
+                    exit_price=exec_price,
+                    volume=min(volume, existing.volume),
+                    contract_size=spec.contract_size,
+                )
+                proj_realized = self._convert_quote_money(raw_close, spec.quote_currency)
+                close_vol = min(volume, existing.volume)
+                close_comm = self._calc_close_commission(spec, existing.side, close_vol, exec_price)
+                other_float = self._ledger.floating_pnl - existing.floating_pnl
+                other_margin = self._ledger.used_margin - existing.margin
+
+                if volume <= existing.volume:
+                    rem_vol = existing.volume - volume
+                    rem_margin = ZERO_MONEY
+                    rem_float = ZERO_MONEY
+                    if rem_vol > ZERO:
+                        mark_px = quotes.c_bid if existing.side == OrderSide.BUY else quotes.c_ask
+                        margin_px = existing.open_price if self._is_open_price_margin else mark_px
+                        rem_margin = self._calc_margin(spec, existing.side, rem_vol, margin_px)
+                        rem_float = self._calc_floating_pnl(
+                            spec, existing.side, existing.open_price, mark_px, rem_vol
+                        )
+                    proj_used = self._config.quantize_money(other_margin + rem_margin)
+                    equity_after = (
+                        self._ledger.balance + proj_realized - close_comm + other_float + rem_float
+                    )
+                    free_after = equity_after - proj_used
+                    ml_after = (
+                        (equity_after / proj_used).quantize(MARGIN_LEVEL_QUANT)
+                        if proj_used > ZERO
+                        else None
+                    )
+                    return None, ZERO_MONEY, proj_used, free_after, ml_after, close_comm
+
+                residual_vol = volume - existing.volume
+                residual_margin = self._calc_margin(spec, side, residual_vol, exec_price)
+                open_comm = self._calc_open_commission(spec, side, residual_vol, exec_price)
+                proj_used = self._config.quantize_money(other_margin + residual_margin)
+                equity_after = (
+                    self._ledger.balance + proj_realized - close_comm - open_comm + other_float
+                )
+                free_after = equity_after - proj_used
+                ml_after = (
+                    (equity_after / proj_used).quantize(MARGIN_LEVEL_QUANT)
+                    if proj_used > ZERO
+                    else None
+                )
+                if free_after < ZERO:
+                    proj_avail = (
+                        self._ledger.balance + proj_realized - close_comm - open_comm + other_float
+                    ) - other_margin
+                    return (
+                        (
+                            EngineErrorCode.INSUFFICIENT_MARGIN,
+                            (
+                                f"Insufficient free margin for netting reversal: "
+                                f"required {residual_margin}, available {proj_avail}."
+                            ),
+                        ),
+                        residual_margin,
+                        proj_used,
+                        free_after,
+                        ml_after,
+                        close_comm + open_comm,
+                    )
+                return (
+                    None,
+                    residual_margin,
+                    proj_used,
+                    free_after,
+                    ml_after,
+                    close_comm + open_comm,
+                )
+
+        req_margin = self._calc_margin(spec, side, volume, exec_price)
+        open_comm = self._calc_open_commission(spec, side, volume, exec_price)
+        avail = self._ledger.free_margin
+        proj_used = self._config.quantize_money(self._ledger.used_margin + req_margin)
+        equity_after = self._ledger.equity - open_comm
+        free_after = avail - req_margin - open_comm
+        ml_after = (
+            (equity_after / proj_used).quantize(MARGIN_LEVEL_QUANT)
+            if proj_used > ZERO
+            else None
+        )
+        if avail < req_margin + open_comm:
+            return (
+                (
+                    EngineErrorCode.INSUFFICIENT_MARGIN,
+                    f"Insufficient free margin: required {req_margin + open_comm}, "
+                    f"available {avail}.",
+                ),
+                req_margin,
+                proj_used,
+                free_after,
+                ml_after,
+                open_comm,
+            )
+        return None, req_margin, proj_used, free_after, ml_after, open_comm
+
     def _check_order_margin(
         self,
         *,
@@ -2167,49 +2962,14 @@ class TradingEngineCore:
         exec_price: Decimal,
         quotes: BarQuotes,
     ) -> tuple[EngineErrorCode, str] | None:
-        if self._config.mode == AccountMode.NETTING:
-            existing = self._find_netting_position(spec.symbol)
-            if existing is not None and existing.side != side:
-                if volume <= existing.volume:
-                    return None
-                residual_vol = volume - existing.volume
-                residual_margin = self._calc_margin(spec, side, residual_vol, exec_price)
-                raw_close = calculate_raw_pnl_quote(
-                    side=existing.side,
-                    open_price=existing.open_price,
-                    exit_price=exec_price,
-                    volume=existing.volume,
-                    contract_size=spec.contract_size,
-                )
-                proj_realized = self._convert_quote_money(raw_close, spec.quote_currency)
-                close_comm = self._calc_close_commission(
-                    spec, existing.side, existing.volume, exec_price
-                )
-                open_comm = self._calc_open_commission(spec, side, residual_vol, exec_price)
-                other_float = self._ledger.floating_pnl - existing.floating_pnl
-                other_margin = self._ledger.used_margin - existing.margin
-                proj_free = (
-                    self._ledger.balance + proj_realized - close_comm - open_comm + other_float
-                ) - other_margin
-                if proj_free < residual_margin:
-                    return (
-                        EngineErrorCode.INSUFFICIENT_MARGIN,
-                        (
-                            f"Insufficient free margin for netting reversal: "
-                            f"required {residual_margin}, available {proj_free}."
-                        ),
-                    )
-                return None
-
-        req_margin = self._calc_margin(spec, side, volume, exec_price)
-        open_comm = self._calc_open_commission(spec, side, volume, exec_price)
-        avail = self._ledger.free_margin
-        if avail < req_margin + open_comm:
-            return (
-                EngineErrorCode.INSUFFICIENT_MARGIN,
-                f"Insufficient free margin: required {req_margin + open_comm}, available {avail}.",
-            )
-        return None
+        err, _, _, _, _, _ = self._evaluate_margin_impact(
+            spec=spec,
+            side=side,
+            volume=volume,
+            exec_price=exec_price,
+            quotes=quotes,
+        )
+        return err
 
     def _remove_pending(self, order: Order) -> None:
         pending = self._pending_by_symbol.get(order.symbol)
@@ -2698,6 +3458,7 @@ class TradingEngineCore:
             entry_order_id=entry_order_id,
         )
         self._positions[pid] = pos
+        self._position_index_by_id[pid] = len(self._position_history)
         self._position_history.append(pos)
         self._open_positions.append(pos)
         self._open_by_symbol.setdefault(spec.symbol, []).append(pos)

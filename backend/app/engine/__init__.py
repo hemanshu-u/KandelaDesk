@@ -1,5 +1,12 @@
 """Headless trading engine contracts and Phase 4A core exports."""
 
+from app.engine.calculations import (
+    LightEngineSnapshot,
+    OrderPreviewResult,
+    RiskCalculationResult,
+    SymbolQuoteSnapshot,
+    calculate_position_size_by_risk,
+)
 from app.engine.contracts import (
     AccountSnapshot,
     OrderRequest,
@@ -112,12 +119,14 @@ __all__ = [
     "FixedSpread",
     "InstrumentSpec",
     "IntrabarPolicy",
+    "LightEngineSnapshot",
     "MarginCallConfig",
     "MarginModel",
     "MarginPriceBasis",
     "MaxSingleDayProfitShareHook",
     "NonMonotonicBarError",
     "Order",
+    "OrderPreviewResult",
     "OrderRequest",
     "OrderSide",
     "OrderStatus",
@@ -127,6 +136,7 @@ __all__ = [
     "PositionSnapshot",
     "PositionStatus",
     "RangeProportionalSlippage",
+    "RiskCalculationResult",
     "RiskConfig",
     "RoundTurnTiming",
     "ScenarioResult",
@@ -141,6 +151,7 @@ __all__ = [
     "SwapConfig",
     "SwapRate",
     "SwapUnit",
+    "SymbolQuoteSnapshot",
     "TimeInForce",
     "TradingEngine",
     "TradingEngineCore",
@@ -148,6 +159,7 @@ __all__ = [
     "ZeroCommission",
     "ZeroSlippage",
     "ZeroSpread",
+    "calculate_position_size_by_risk",
     "get_margin_model",
     "run_scenario",
     "run_scenario_file",
