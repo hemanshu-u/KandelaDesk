@@ -8,6 +8,10 @@ import type {
 } from '@trading-astra/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const { chartClickHandlers } = vi.hoisted(() => ({
+  chartClickHandlers: [] as Array<(param: { time?: unknown; point?: { x?: number; y?: number } }) => void>,
+}));
+
 vi.mock('lightweight-charts', async () => {
   const actual = await vi.importActual<typeof import('lightweight-charts')>('lightweight-charts');
   return {
@@ -23,13 +27,23 @@ vi.mock('lightweight-charts', async () => {
         setVisibleLogicalRange: vi.fn(),
         getVisibleLogicalRange: () => ({ from: 0, to: 100 }),
         getVisibleRange: () => null,
+        timeToCoordinate: () => 120,
         subscribeVisibleLogicalRangeChange: vi.fn(),
         unsubscribeVisibleLogicalRangeChange: vi.fn(),
       }),
       subscribeCrosshairMove: vi.fn(),
       unsubscribeCrosshairMove: vi.fn(),
-      subscribeClick: vi.fn(),
-      unsubscribeClick: vi.fn(),
+      subscribeClick: (
+        cb: (param: { time?: unknown; point?: { x?: number; y?: number } }) => void,
+      ) => {
+        chartClickHandlers.push(cb);
+      },
+      unsubscribeClick: (
+        cb: (param: { time?: unknown; point?: { x?: number; y?: number } }) => void,
+      ) => {
+        const idx = chartClickHandlers.indexOf(cb);
+        if (idx >= 0) chartClickHandlers.splice(idx, 1);
+      },
       remove: vi.fn(),
     }),
   };
@@ -430,5 +444,118 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
         expect.objectContaining({ method: 'POST' }),
       );
     });
+  });
+
+  it('supports Replay toolbar toggle, Select bar pick-mode, Select date/time seek, and trading.rewound in active sessions', async () => {
+    const fetchMock = makeMockFetch();
+    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const listeners = new Set<(env: WsEnvelope) => void>();
+
+    render(
+      <ChartPage
+        apiClient={client}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+        uiTheme="dark"
+        wsState="connected"
+        initialSessionOpenData={makeOpenData(false)}
+        onSubscribeWs={(fn) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        }}
+        onChangeAnchor={vi.fn().mockResolvedValue(undefined)}
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('ORB Strategy')).toBeInTheDocument();
+
+    // Top Replay button toggles the bottom Replay controls bar cleanly in active session mode
+    const replayToggle = screen.getByRole('button', { name: 'Replay' });
+    expect(replayToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Bar replay controls')).toBeInTheDocument();
+
+    fireEvent.click(replayToggle);
+    expect(replayToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByLabelText('Bar replay controls')).not.toBeInTheDocument();
+
+    fireEvent.click(replayToggle);
+    expect(replayToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Bar replay controls')).toBeInTheDocument();
+
+    // Select bar + options dropdown stay enabled and seek within active session
+    const selectBarBtn = screen.getByRole('button', { name: 'Select bar' });
+    const selectOptionsBtn = screen.getByRole('button', { name: 'Select bar options' });
+    expect(selectBarBtn).not.toBeDisabled();
+    expect(selectOptionsBtn).not.toBeDisabled();
+
+    // Picking a candle on the chart uses /api/v1/replay/seek (never /replay/start)
+    fireEvent.click(selectBarBtn);
+    expect(screen.getByTestId('replay-status-pill')).toHaveTextContent('Click a candle');
+
+    await act(async () => {
+      for (const cb of chartClickHandlers) {
+        cb({ time: 1781136000, point: { x: 120, y: 80 } });
+      }
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/replay/seek'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/replay/start'),
+      expect.anything(),
+    );
+
+    // Select date and time option from the chevron menu also seeks cleanly
+    fireEvent.click(selectOptionsBtn);
+    expect(screen.queryByRole('menuitem', { name: /Resume/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Select date and time' }));
+
+    const jumpStartInput = screen.getByPlaceholderText('DD-MM-YYYY HH:MM');
+    fireEvent.change(jumpStartInput, { target: { value: '12-06-2026 12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Jump Replay' }));
+
+    await waitFor(() => {
+      const seekCalls = fetchMock.mock.calls.filter(([u]) =>
+        String(u).endsWith('/api/v1/replay/seek'),
+      );
+      expect(seekCalls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    // trading.rewound WS message refreshes account balance/equity in SessionHeader
+    act(() => {
+      for (const fn of listeners) {
+        fn({
+          type: 'trading.rewound',
+          channel: 'trading.rewound',
+          ts: Date.now(),
+          payload: {
+            replay_id: 'rep-s1',
+            from_cursor_utc: '2026-06-15T12:00:00Z',
+            to_cursor_utc: '2026-06-10T00:00:00Z',
+            to_bar_close_utc: '2026-06-10T00:01:00Z',
+            restored_checkpoint_cursor_utc: '2026-06-10T00:00:00Z',
+            replayed_bars: 0,
+            replayed_commands: 0,
+            discarded_commands: 1,
+            seq: 3,
+            state: {
+              ...makeOpenData().trading_state,
+              account: {
+                ...makeOpenData().trading_state.account,
+                balance: '9950.00',
+                equity: '9950.00',
+              },
+            },
+          },
+        });
+      }
+    });
+
+    expect(screen.getAllByText('9950.00').length).toBeGreaterThanOrEqual(1);
   });
 });

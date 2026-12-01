@@ -180,7 +180,7 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-btn rb-btn-select ${replay.pickStartMode ? 'active' : ''}`}
-            disabled={!symbol || replay.busy || sessionActive}
+            disabled={!symbol || replay.busy}
             onClick={() => {
               setOpenPopover(null);
               if (replay.pickStartMode) {
@@ -190,11 +190,13 @@ export function ReplayControlsBar({
               }
             }}
             title={
-              sessionActive
-                ? 'Replay start is controlled by the active session'
-                : replay.pickStartMode
-                  ? 'Cancel bar selection (Esc)'
-                  : 'Pick replay start candle on chart'
+              replay.pickStartMode
+                ? 'Cancel bar selection (Esc)'
+                : sessionReadOnly
+                  ? 'Pick a candle on chart to scrub visually'
+                  : sessionActive
+                    ? 'Pick a candle on chart to jump or rewind replay'
+                    : 'Pick replay start candle on chart'
             }
           >
             <Scissors size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -203,14 +205,14 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-btn rb-btn-chevron ${openPopover === 'select_menu' ? 'active' : ''}`}
-            disabled={!symbol || replay.busy || sessionActive}
+            disabled={!symbol || replay.busy}
             aria-label="Select bar options"
             aria-expanded={openPopover === 'select_menu' || openPopover === 'date_start'}
             onClick={() => {
               setFormErr(null);
               setOpenPopover((p) => (p === 'select_menu' ? null : 'select_menu'));
             }}
-            title="Replay start options"
+            title={sessionActive ? 'Replay jump options' : 'Replay start options'}
           >
             <ChevronDown size={13} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -242,7 +244,7 @@ export function ReplayControlsBar({
                 <CalendarClock size={13} strokeWidth={1.75} aria-hidden="true" />
                 <span>Select date and time</span>
               </button>
-              {resumeLabel && (
+              {!sessionActive && resumeLabel && (
                 <button
                   type="button"
                   role="menuitem"
@@ -266,7 +268,9 @@ export function ReplayControlsBar({
               aria-label="Start replay at date and time"
             >
               <div className="popover-header">
-                <span className="popover-title">Start at ({zoneShort})</span>
+                <span className="popover-title">
+                  {sessionActive ? `Jump to (${zoneShort})` : `Start at (${zoneShort})`}
+                </span>
                 <button
                   type="button"
                   className="icon-btn"
@@ -295,7 +299,7 @@ export function ReplayControlsBar({
                 )}
                 <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
                   <button type="submit" className="btn btn-compact btn-primary">
-                    Start Replay
+                    {sessionActive ? 'Jump Replay' : 'Start Replay'}
                   </button>
                 </div>
               </form>

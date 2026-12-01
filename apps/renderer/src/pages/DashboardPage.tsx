@@ -34,6 +34,7 @@ interface DashboardPageProps {
     openResponse: SessionOpenResponse,
     warnings: SessionValidationWarningSchema[],
   ) => void;
+  onSessionDeleted?: (sessionId: string) => void;
   onResumeActiveChart: () => void;
   onGoToData: () => void;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
@@ -47,6 +48,7 @@ export function DashboardPage({
   displayTimezone,
   activeSessionId,
   onSessionOpened,
+  onSessionDeleted,
   onResumeActiveChart,
   onGoToData,
   onSubscribeWs,
@@ -665,8 +667,10 @@ export function DashboardPage({
             setBusySessionId(deleteTarget.id);
             setDeleteError(null);
             try {
-              await apiClient.deleteSession(deleteTarget.id);
+              const removedId = deleteTarget.id;
               const removedName = deleteTarget.name;
+              await apiClient.deleteSession(removedId);
+              onSessionDeleted?.(removedId);
               setDeleteTarget(null);
               await loadSessions();
               onNotify('info', 'Session deleted', `"${removedName}" was permanently deleted.`);

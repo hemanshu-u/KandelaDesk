@@ -178,7 +178,11 @@ export function ChartPage({
           setOpenPositionsCount((p.open_positions ?? []).length);
           setPendingOrdersCount((p.pending_orders ?? []).length);
         }
-      } else if (envelope.channel === 'trading.state' || envelope.channel === 'trading.rewind') {
+      } else if (
+        envelope.channel === 'trading.state' ||
+        envelope.channel === 'trading.rewound' ||
+        envelope.channel === 'trading.rewind'
+      ) {
         const p = envelope.payload as unknown as WsTradingStatePayload;
         if (p.state?.replay_id === replay.replayState?.replay_id) {
           setSessionAccount(p.state.account);
@@ -217,6 +221,14 @@ export function ChartPage({
   useEffect(() => {
     replayStore.handleWsStateChange(wsState);
   }, [replayStore, wsState]);
+
+  const prevReplayActiveRef = useRef(replay.active);
+  useEffect(() => {
+    if (replay.active && !prevReplayActiveRef.current) {
+      setReplayPanelOpen(true);
+    }
+    prevReplayActiveRef.current = replay.active;
+  }, [replay.active]);
 
   useEffect(() => {
     if (!apiClient || !state.activeSymbol) return;
@@ -283,22 +295,41 @@ export function ChartPage({
     store.setAnchor(dailyCandleAnchor);
   }, [store, dailyCandleAnchor]);
 
+  const lastHydratedKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!apiClient) return;
     if (initialSessionOpenData) {
-      void store.initializeSymbols(
-        apiClient,
-        dailyCandleAnchor,
-        initialSessionOpenData.session.symbol,
-        { skipInitialLoad: true },
-      );
+      const nextKey = `${initialSessionOpenData.session.id}:${initialSessionOpenData.replay_state.state.seq}:${initialSessionOpenData.read_only ? '1' : '0'}:${initialSessionOpenData.saved_at_utc ?? ''}`;
+      if (lastHydratedKeyRef.current === nextKey) {
+        return;
+      }
+      const isInitialSessionLoad = lastHydratedKeyRef.current === null;
+      lastHydratedKeyRef.current = nextKey;
+      setActiveSession(initialSessionOpenData.session);
+      setSessionReadOnly(Boolean(initialSessionOpenData.read_only));
+      setSessionAccount(initialSessionOpenData.trading_state?.account ?? null);
+      setOpenPositionsCount(initialSessionOpenData.trading_state?.open_positions?.length ?? 0);
+      setPendingOrdersCount(initialSessionOpenData.trading_state?.pending_orders?.length ?? 0);
+      setSavedAtUtc(initialSessionOpenData.saved_at_utc ?? null);
+      if (isInitialSessionLoad) {
+        void store.initializeSymbols(
+          apiClient,
+          dailyCandleAnchor,
+          initialSessionOpenData.session.symbol,
+          { skipInitialLoad: true },
+        );
+      }
       void replayStore.hydrateFromSessionOpen(initialSessionOpenData, apiClient);
       return;
     }
+    if (lastHydratedKeyRef.current === 'explorer') {
+      return;
+    }
+    lastHydratedKeyRef.current = 'explorer';
     void store.initializeSymbols(apiClient, dailyCandleAnchor);
-    // Initialize symbols once when backend API becomes ready.
+    // Re-hydrate only when backend client or authoritative session open payload updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiClient, initialSessionOpenData?.session.id]);
+  }, [apiClient, initialSessionOpenData]);
 
   const syncSessionChartPrefs = useCallback(
     (next: {
@@ -751,11 +782,13 @@ export function ChartPage({
         onSelectTimeframe={(tf) => handleSelectTimeframe(tf)}
         onTogglePinTimeframe={(tf) => onTogglePinTimeframe?.(tf)}
         onToggleReplay={() => {
-          if (replay.active) {
-            setReplayPanelOpen(true);
-          } else {
-            setReplayPanelOpen((prev) => !prev);
-          }
+          setReplayPanelOpen((prev) => {
+            const next = !prev;
+            if (!next && replay.pickStartMode) {
+              replayStore.setPickStartMode(false);
+            }
+            return next;
+          });
         }}
         onChangeJumpDateText={handleDateTextChange}
         onChangeJumpTimeText={(val) => {
@@ -841,10 +874,23 @@ export function ChartPage({
                 autoFollow={replay.autoFollow}
                 onPickReplayStart={(epochSec) => {
                   if (!state.activeSymbol) return;
-                  const startIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
+                  let targetIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
+                  if (activeSession) {
+                    replayStore.setPickStartMode(false);
+                    const startMs = Date.parse(activeSession.date_range_start_utc);
+                    const endMs = Date.parse(activeSession.date_range_end_utc);
+                    const targetMs = epochSec * 1000;
+                    if (Number.isFinite(startMs) && targetMs < startMs) {
+                      targetIso = activeSession.date_range_start_utc;
+                    } else if (Number.isFinite(endMs) && targetMs > endMs) {
+                      targetIso = activeSession.date_range_end_utc;
+                    }
+                    void replayStore.seek(targetIso);
+                    return;
+                  }
                   void replayStore.startReplay({
                     symbol: state.activeSymbol,
-                    startUtc: startIso,
+                    startUtc: targetIso,
                     viewedTimeframe: state.activeTimeframe,
                   });
                 }}
@@ -908,7 +954,7 @@ export function ChartPage({
             />
           </div>
 
-          {(replayPanelOpen || replay.active) && (
+          {replayPanelOpen && (
             <ErrorBoundary>
               <ReplayControlsBar
                 symbol={state.activeSymbol}
@@ -925,13 +971,17 @@ export function ChartPage({
                     resume: true,
                   })
                 }
-                onStartAtUtc={(utcIso) =>
+                onStartAtUtc={(utcIso) => {
+                  if (activeSession) {
+                    void replayStore.seek(utcIso);
+                    return;
+                  }
                   void replayStore.startReplay({
                     symbol: state.activeSymbol,
                     startUtc: utcIso,
                     viewedTimeframe: state.activeTimeframe,
-                  })
-                }
+                  });
+                }}
                 onPlayPause={() => void replayStore.togglePlayPause()}
                 onStepBack={() => void replayStore.stepBack(1)}
                 onStepForward={() => void replayStore.stepForward(1)}

@@ -13,7 +13,7 @@ import type {
   WsEnvelope,
   WsHeartbeatPayload,
 } from '@trading-astra/shared-types';
-import { AstraApiClient } from './api/client';
+import { AstraApiClient, AstraApiError } from './api/client';
 import { AstraWebSocketClient, type WsConnectionState } from './api/wsClient';
 import { ToastContainer } from './components/common/ToastContainer';
 import type { ToastItem } from './components/common/toastUtils';
@@ -245,21 +245,24 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const handleSelectPage = useCallback(
     (page: NavPage) => {
-      if (page === 'chart' && activeSessionId && !activeSessionOpenData && apiClient) {
+      if (page === 'chart' && activeSessionId && apiClient) {
         setActivePage('chart');
         void apiClient
           .openSession(activeSessionId)
           .then((res) => {
             setActiveSessionOpenData(res);
           })
-          .catch(() => {
-            // Keep existing chart page if openSession unavailable
+          .catch((err: unknown) => {
+            if (err instanceof AstraApiError && err.status === 404) {
+              setActiveSessionId(null);
+              setActiveSessionOpenData(null);
+            }
           });
         return;
       }
       setActivePage(page);
     },
-    [activeSessionId, activeSessionOpenData, apiClient],
+    [activeSessionId, apiClient],
   );
 
   const refreshSystemData = useCallback(async () => {
@@ -550,6 +553,12 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               displayTimezone={displayTimezone}
               activeSessionId={activeSessionId}
               onSessionOpened={handleSessionOpened}
+              onSessionDeleted={(deletedId) => {
+                if (deletedId === activeSessionId) {
+                  setActiveSessionId(null);
+                  setActiveSessionOpenData(null);
+                }
+              }}
               onResumeActiveChart={() => {
                 if (!apiClient || !activeSessionId) {
                   setActivePage('chart');

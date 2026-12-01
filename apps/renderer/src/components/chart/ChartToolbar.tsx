@@ -371,10 +371,10 @@ export function ChartToolbar({
 
         <button
           type="button"
-          className={`tb-btn ${replayPanelOpen || replayActive ? 'active' : ''}`}
+          className={`tb-btn ${replayPanelOpen ? 'active' : ''}`}
           onClick={onToggleReplay}
-          aria-pressed={replayPanelOpen || replayActive}
-          title="Bar-by-bar Replay Mode"
+          aria-pressed={replayPanelOpen}
+          title={replayActive ? 'Show or hide Replay controls bar' : 'Bar-by-bar Replay Mode'}
         >
           <History size={14} strokeWidth={1.75} aria-hidden="true" />
           <span>Replay</span>
