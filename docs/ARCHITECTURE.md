@@ -211,3 +211,14 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
 - **REST & WebSocket Trading Surface (`backend/app/api/trading.py`, `backend/app/ws/schemas.py`):**
   - Token-authenticated `/api/v1/trading/{attach,reset,detach,finish,state,orders,orders/link,positions/close-all,positions/{id}/...,events,equity,history,preview,risk-calc,quote}` routes preserving `EngineErrorCode` values in the `{error: {code, message, details}}` envelope, defaulting `margin_price_basis` to `"open_price"` on `POST /attach`.
   - WebSocket channels `trading.state`, `trading.update` (coalesced `<= 30 Hz` paired with matching `replay.tick` `seq`), `trading.event` (lossless events enriched with `bar_close_utc` alongside engine `time_utc` bar open), `trading.rewound`, and `trading.progress`, exported cleanly via [schema_export.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/core/schema_export.py) to `@trading-astra/shared-types`.
+
+## Phase 5 Additions (Sessions & Dashboard)
+
+- **Backtest Session Persistence & Lifecycle (`backend/app/sessions/` & Migration `0007_sessions.sql`):**
+  - SQLite tables `sessions`, `session_state` (`inline` JSON under 64 KB or atomic gzip+SHA-256 `state_v<N>.json.gz` files in `%APPDATA%\TradingAstra\sessions\<id>\` with previous-version backup failover), `session_trades`, `session_equity` (`<= 500` point downsampled curve), and `session_templates`.
+  - Single-active-session model ([manager.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/sessions/manager.py)): opening any writable or ended session saves & closes any prior active session first; ended sessions open strictly in Read-Only mode (`SessionReadOnlyError` `409` on mutating endpoints, visual `/replay/seek` scrubbing allowed).
+  - Bounded range enforcement across `CandlePlanner`, `CandleService`, `ReplayWindowStore`, `ReplayEngine`, and `GET /api/v1/chart/*` when a session is active, plus Explorer `replay_last_positions` debouncing (`2.0s` async off tick hot path, skipped while sessions own replay).
+  - Safe shutdown flush: Electron `before-quit` waits up to `3,000ms` on `POST /api/v1/system/shutdown` while `SessionManager.shutdown()` persists active session state with a `2.5s` bound.
+- **Session REST, WebSocket & Dashboard UI:**
+  - Endpoints `/api/v1/sessions/*` and `/api/v1/session-templates/*` plus WS channels `session.state`, `session.saved`, `session.end_of_range`, `session.finished` ([sessions.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/api/sessions.py)).
+  - Dashboard (`DashboardPage`, `SessionCard`, `EquitySparkline`), 5-step `NewSessionWizard` (strategy templates, `DD-MM-YYYY` display TZ + presets, conditional FX conversion rate, collapsed Step 4 Advanced, live quote margin/pip preview), `SessionHeader`, `EndOfRangeDialog`, and `SessionResultsModal` without premature Phase 6 order-entry panels.

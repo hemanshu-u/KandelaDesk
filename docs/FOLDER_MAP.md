@@ -28,7 +28,7 @@ TradingAstra/
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
 │   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay, /trading)
 │   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*, trading.*
-│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0006 *.sql migrations
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0007 *.sql migrations
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
 │   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
@@ -36,8 +36,9 @@ TradingAstra/
 │   │   ├── instruments/          Instrument model (`margin_mode`), presets.json, SqliteInstrumentRegistry (with delete guard)
 │   │   ├── engine/               Headless Phase 4A/4B/4C TradingEngineCore (models, pricing, costs, risk, conversion, margin, orders, fills, account, events, calculations, scenarios)
 │   │   ├── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, ReplayRuntimeHook & CheckpointProvider, SQLite repo
-│   │   └── trading/              Headless Phase 4C TradingRuntime, TradingManager, thinned checkpoints, command journal, REST Pydantic schemas
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A/4B/4C engine/runtime/API/WS + benchmarks + scenarios 01..22)
+│   │   ├── sessions/             Phase 5 backtest SessionManager, repository, atomic gzip blobs, Decimal validation & summary/equity curves
+│   │   └── trading/              Headless Phase 4C TradingRuntime, TradingManager, shared config_builder, thinned checkpoints, command journal, REST Pydantic schemas
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay, Phase 4A/4B/4C engine/runtime/API, Phase 5 sessions + crash recovery + 1y restore benchmarks)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/

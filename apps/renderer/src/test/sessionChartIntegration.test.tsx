@@ -295,7 +295,7 @@ function makeMockFetch() {
       };
       return new Response(JSON.stringify(endRes), { status: 200 });
     }
-    if (url.endsWith('/api/v1/sessions/active/close')) {
+    if (url.endsWith('/api/v1/sessions/close-active')) {
       return new Response(JSON.stringify({ active: false }), { status: 200 });
     }
     return new Response(JSON.stringify({}), { status: 200 });

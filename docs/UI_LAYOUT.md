@@ -61,6 +61,9 @@
   - `pinnedTimeframes: Timeframe[]` (default `['1m', '5m', '15m', '30m', '1H', '4H', '1D']`)
 - **Backend SQLite (`/api/v1/settings` & `/api/v1/settings/chart-prefs/{symbol}`):**
   - Global `ui_theme` (`'dark' | 'light'`), `display_timezone` (`'Asia/Kolkata'` default), `daily_candle_anchor` (`NY 17:00` / custom), per-symbol `timeframe`, `scale_mode`, `invert_scale`.
+- **Phase 5 Session & Wizard State:**
+  - Wizard non-date/non-symbol convenience defaults cached under `localStorage` (`astra.wizard.defaults.v1`) via [wizardPrefs.ts](file:///c:/Users/hp/Desktop/TradingAstra/apps/renderer/src/utils/wizardPrefs.ts); named templates & session chart viewport state (`timeframe`, `scale_mode`, `auto_scale`, `invert_scale`, `visible_from_sec`, `visible_to_sec`) persisted in SQLite (`session_templates`, `session_state`) without polluting Explorer `chart_symbol_prefs`.
+  - Chart session mode renders `[data-slot="session-header"]` cleanly above `[data-slot="top-toolbar"]`, locks symbol switching while preserving timeframe switches, disables playback mutations in `Ended · Read-Only` mode while leaving `Jump` timeline scrubbing enabled, and keeps `[data-slot="buy-sell-overlay"]` and `[data-slot="bottom-dock"]` reserved empty for Phase 6.
 
 ---
 
