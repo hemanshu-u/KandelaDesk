@@ -150,7 +150,8 @@ class AccountLedger:
 
     def recompute_totals(self, open_positions: list[Position], *, at_utc: datetime) -> None:
         """Synchronize floating_pnl and used_margin exactly from open positions."""
-        if not open_positions:
+        n_pos = len(open_positions)
+        if n_pos == 0:
             if self.floating_pnl == self._zero_money and self.used_margin == self._zero_money:
                 self.updated_at_utc = at_utc
                 return
@@ -160,43 +161,50 @@ class AccountLedger:
             self._sync_derived()
             return
 
-        total_float = ZERO_MONEY
-        total_margin = ZERO_MONEY
-        for pos in open_positions:
-            total_float += pos.floating_pnl
-            total_margin += pos.margin
-        self.floating_pnl = self.config.quantize_money(total_float)
-        self.used_margin = self.config.quantize_money(total_margin)
+        if n_pos == 1:
+            pos = open_positions[0]
+            # Position floating_pnl and margin are already quantized to money_quant.
+            self.floating_pnl = pos.floating_pnl
+            self.used_margin = pos.margin
+        else:
+            total_float = ZERO_MONEY
+            total_margin = ZERO_MONEY
+            for pos in open_positions:
+                total_float += pos.floating_pnl
+                total_margin += pos.margin
+            self.floating_pnl = self.config.quantize_money(total_float)
+            self.used_margin = self.config.quantize_money(total_margin)
         self.updated_at_utc = at_utc
         self._sync_derived()
 
     def snapshot(self) -> AccountState:
         """Produce an AccountState snapshot."""
+        # Positional construction avoids binding 24 keyword arguments per bar on 1M-bar runs.
         return AccountState(
-            balance=self.balance,
-            equity=self._equity,
-            used_margin=self.used_margin,
-            free_margin=self._free_margin,
-            margin_level=self._margin_level,
-            floating_pnl=self.floating_pnl,
-            realized_pnl=self.realized_pnl,
-            currency=self._currency,
-            mode=self._mode,
-            leverage=self._leverage,
-            label=self._label,
-            ambiguous_fills=self.ambiguous_fills,
-            updated_at_utc=self.updated_at_utc,
-            commission_total=self.commission_total,
-            swap_total=self.swap_total,
-            spread_cost_total=self.spread_cost_total,
-            slippage_cost_total=self.slippage_cost_total,
-            gross_realized_pnl=self.gross_realized_pnl,
-            net_realized_pnl=self.net_realized_pnl,
-            margin_call_active=self.margin_call_active,
-            risk_locked=self.risk_locked,
-            risk_lock_reason=self.risk_lock_reason,
-            challenge_status=self.challenge_status,
-            challenge_reason=self.challenge_reason,
+            self.balance,
+            self._equity,
+            self.used_margin,
+            self._free_margin,
+            self._margin_level,
+            self.floating_pnl,
+            self.realized_pnl,
+            self._currency,
+            self._mode,
+            self._leverage,
+            self._label,
+            self.ambiguous_fills,
+            self.updated_at_utc,
+            self.commission_total,
+            self.swap_total,
+            self.spread_cost_total,
+            self.slippage_cost_total,
+            self.gross_realized_pnl,
+            self.net_realized_pnl,
+            self.margin_call_active,
+            self.risk_locked,
+            self.risk_lock_reason,
+            self.challenge_status,
+            self.challenge_reason,
         )
 
     def to_dict(self) -> dict[str, Any]:

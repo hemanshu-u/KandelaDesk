@@ -117,6 +117,7 @@ class _SymbolSlot:
     open_list: list[Position]
     pending_list: list[Order]
     is_std_same_ccy: bool
+    has_active_triggers: bool = False
     last_bar: EngineBar | None = None
     last_bar_time: datetime | None = None
     last_quotes: BarQuotes | None = None
@@ -177,6 +178,9 @@ class TradingEngineCore:
         )
         self._risk_or_challenge_enabled: bool = (
             self._risk is not None or self._challenge is not None
+        )
+        self._has_bar_hooks: bool = (
+            self._swap_enabled or self._margin_safety_enabled or self._risk_or_challenge_enabled
         )
         self._default_trailing_stop: TrailingStopConfig | None = config.default_trailing_stop
         self._default_break_even: BreakEvenRule | None = config.default_break_even
@@ -283,6 +287,9 @@ class TradingEngineCore:
                 spec.quote_currency == self._acct_ccy
                 and isinstance(margin_model, StandardMarginModel)
             ),
+            has_active_triggers=(
+                existing.has_active_triggers if existing is not None else False
+            ),
             last_bar=existing.last_bar if existing is not None else None,
             last_bar_time=existing.last_bar_time if existing is not None else None,
             last_quotes=None,
@@ -369,7 +376,7 @@ class TradingEngineCore:
 
     def process_bar(self, bar: EngineBar | Bar, *, symbol: str | None = None) -> AccountState:
         """Advance simulation by one OHLC bar for its symbol."""
-        if isinstance(bar, EngineBar):
+        if type(bar) is EngineBar or isinstance(bar, EngineBar):
             sym = bar.symbol
             raw_time = bar.time_utc
             engine_bar = bar
@@ -411,23 +418,65 @@ class TradingEngineCore:
         slot.last_bar = engine_bar
         slot.last_quotes = None
 
-        spec = slot.spec
         open_list = slot.open_list
         pending_list = slot.pending_list
 
+        # Default-mode ultra-fast path: no swap, no margin safety, no risk/challenge, no expiry.
+        if not self._has_bar_hooks and self._next_order_expiry_utc is None:
+            if not open_list and not pending_list:
+                self._ledger.updated_at_utc = event_time
+                next_eq = self._equity._next_sample_time
+                if next_eq is None or event_time >= next_eq:
+                    self._record_snapshot_point(event_time, force=False, emit_event=True)
+                return self._ledger.snapshot()
+            if (
+                self._is_zero_spread
+                and open_list
+                and not pending_list
+                and not slot.has_active_triggers
+            ):
+                spec = slot.spec
+                close_px = engine_bar.close.quantize(spec.price_quant, ROUND_HALF_UP)
+                if slot.is_std_same_ccy:
+                    m_quant = self._money_quant
+                    c_size = spec.contract_size
+                    lev_dec = self._leverage_dec
+                    update_margin = not self._is_open_price_margin
+                    for pos in open_list:
+                        vol = pos.volume
+                        diff = (
+                            (close_px - pos.open_price)
+                            if pos.side == OrderSide.BUY
+                            else (pos.open_price - close_px)
+                        )
+                        pos.floating_pnl = (diff * vol * c_size).quantize(
+                            m_quant, ROUND_HALF_UP
+                        )
+                        if update_margin:
+                            pos.margin = ((vol * c_size * close_px) / lev_dec).quantize(
+                                m_quant, ROUND_HALF_UP
+                            )
+                else:
+                    for pos in open_list:
+                        self._mark_position_price(spec, pos, close_px)
+                self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
+                next_eq = self._equity._next_sample_time
+                if next_eq is None or event_time >= next_eq:
+                    self._record_snapshot_point(event_time, force=False, emit_event=True)
+                return self._ledger.snapshot()
+
+        spec = slot.spec
         if self._risk_or_challenge_enabled:
             if self._challenge is not None and self._challenge_start_utc is None:
                 self._challenge_start_utc = event_time
             if self._risk_day_next_utc is None or event_time >= self._risk_day_next_utc:
                 self._advance_risk_day(event_time)
 
-        expiry_due = (
+        if (
             self._next_order_expiry_utc is not None
             and event_time >= self._next_order_expiry_utc
-        )
-        if expiry_due:
+        ):
             self._expire_pending_orders(event_time)
-            expiry_due = False
 
         swap_ready_skip = not self._swap_enabled or (
             self._swap_next_rollover_utc is not None and event_time < self._swap_next_rollover_utc
@@ -441,7 +490,7 @@ class TradingEngineCore:
             ):
                 self._evaluate_challenge_state(event_time=event_time)
             self._ledger.updated_at_utc = event_time
-            next_eq = self._equity.next_sample_time
+            next_eq = self._equity._next_sample_time
             if next_eq is None or event_time >= next_eq:
                 self._record_snapshot_point(event_time, force=False, emit_event=True)
             return self._ledger.snapshot()
@@ -454,15 +503,9 @@ class TradingEngineCore:
             and swap_ready_skip
             and not self._margin_safety_enabled
             and not self._risk_or_challenge_enabled
-            and all(
-                pos.sl is None
-                and pos.tp is None
-                and pos.trailing_stop is None
-                and (pos.break_even is None or pos.break_even_applied)
-                for pos in open_list
-            )
+            and not slot.has_active_triggers
         ):
-            close_px = engine_bar.close.quantize(spec.price_quant, rounding=ROUND_HALF_UP)
+            close_px = engine_bar.close.quantize(spec.price_quant, ROUND_HALF_UP)
             if slot.is_std_same_ccy:
                 m_quant = self._money_quant
                 c_size = spec.contract_size
@@ -475,18 +518,16 @@ class TradingEngineCore:
                         if pos.side == OrderSide.BUY
                         else (pos.open_price - close_px)
                     )
-                    pos.floating_pnl = (diff * vol * c_size).quantize(
-                        m_quant, rounding=ROUND_HALF_UP
-                    )
+                    pos.floating_pnl = (diff * vol * c_size).quantize(m_quant, ROUND_HALF_UP)
                     if update_margin:
                         pos.margin = ((vol * c_size * close_px) / lev_dec).quantize(
-                            m_quant, rounding=ROUND_HALF_UP
+                            m_quant, ROUND_HALF_UP
                         )
             else:
                 for pos in open_list:
                     self._mark_position_price(spec, pos, close_px)
             self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
-            next_eq = self._equity.next_sample_time
+            next_eq = self._equity._next_sample_time
             if next_eq is None or event_time >= next_eq:
                 self._record_snapshot_point(event_time, force=False, emit_event=True)
             return self._ledger.snapshot()
@@ -500,7 +541,7 @@ class TradingEngineCore:
         ):
             # Positions open on other symbols, none on sym, no swap/margin/risk checks needed.
             self._ledger.updated_at_utc = event_time
-            next_eq = self._equity.next_sample_time
+            next_eq = self._equity._next_sample_time
             if next_eq is None or event_time >= next_eq:
                 self._record_snapshot_point(event_time, force=False, emit_event=True)
             return self._ledger.snapshot()
@@ -1210,6 +1251,7 @@ class TradingEngineCore:
         elif break_even is not None:
             pos.break_even = break_even
             pos.break_even_applied = False
+        self._sync_slot_triggers(self._sym_slots[pos.symbol])
         self._events.append(
             time_utc=self._current_time_utc,
             event_type=EventType.POSITION_MODIFIED,
@@ -1281,13 +1323,16 @@ class TradingEngineCore:
         if pos.sl is not None:
             if pos.side == OrderSide.BUY and pos.sl >= target_sl:
                 pos.break_even_applied = True
+                self._sync_slot_triggers(self._sym_slots[pos.symbol])
                 return ActionResult(ok=True, position_ids=(pos.id,))
             if pos.side == OrderSide.SELL and pos.sl <= target_sl:
                 pos.break_even_applied = True
+                self._sync_slot_triggers(self._sym_slots[pos.symbol])
                 return ActionResult(ok=True, position_ids=(pos.id,))
 
         pos.sl = target_sl
         pos.break_even_applied = True
+        self._sync_slot_triggers(self._sym_slots[pos.symbol])
         now = self._current_time_utc
         self._events.append(
             time_utc=now,
@@ -1893,11 +1938,25 @@ class TradingEngineCore:
 
         engine._events = EventLog.from_dict(payload["event_log"])
         engine._equity = EquityRecorder.from_dict(payload["equity_curve"])
+        for slot in engine._sym_slots.values():
+            engine._sync_slot_triggers(slot)
         return engine
 
     # ------------------------------------------------------------------
     # Internal Execution & Accounting Helpers
     # ------------------------------------------------------------------
+    @staticmethod
+    def _sync_slot_triggers(slot: _SymbolSlot) -> None:
+        for pos in slot.open_list:
+            if (
+                pos.sl is not None
+                or pos.tp is not None
+                or pos.trailing_stop is not None
+                or (pos.break_even is not None and not pos.break_even_applied)
+            ):
+                slot.has_active_triggers = True
+                return
+        slot.has_active_triggers = False
     def _allocate_order_id(self) -> str:
         oid = f"ord-{self._next_order_seq:06d}"
         self._next_order_seq += 1
@@ -2405,6 +2464,7 @@ class TradingEngineCore:
                     spec, existing.side, existing.volume, existing.open_price
                 )
             self._mark_position(spec, existing, quotes)
+            self._sync_slot_triggers(self._sym_slots[spec.symbol])
             order.position_id = existing.id
             self._events.append(
                 time_utc=exec_time,
@@ -2444,6 +2504,7 @@ class TradingEngineCore:
                     spec, existing.side, existing.volume, existing.open_price
                 )
             self._mark_position(spec, existing, quotes)
+            self._sync_slot_triggers(self._sym_slots[spec.symbol])
             order.position_id = existing.id
             return None, True
 
@@ -2640,6 +2701,13 @@ class TradingEngineCore:
         self._position_history.append(pos)
         self._open_positions.append(pos)
         self._open_by_symbol.setdefault(spec.symbol, []).append(pos)
+        if (
+            sl is not None
+            or tp is not None
+            or trailing_stop is not None
+            or break_even is not None
+        ):
+            self._sym_slots[spec.symbol].has_active_triggers = True
 
         open_payload: dict[str, Any] = {
             "position_id": pos.id,
@@ -2781,6 +2849,7 @@ class TradingEngineCore:
             sym_open = self._open_by_symbol.get(pos.symbol)
             if sym_open is not None and pos in sym_open:
                 sym_open.remove(pos)
+            self._sync_slot_triggers(self._sym_slots[pos.symbol])
 
             close_payload: dict[str, Any] = {
                 "position_id": pos.id,
@@ -3587,6 +3656,7 @@ class TradingEngineCore:
                                 "reference_price": decimal_to_str(fav_px),
                             },
                         )
+        self._sync_slot_triggers(self._sym_slots[spec.symbol])
 
     def _check_order_risk_limits(
         self, *, symbol: str, side: OrderSide, volume: Decimal
