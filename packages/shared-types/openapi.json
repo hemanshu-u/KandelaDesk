@@ -4903,8 +4903,7 @@
             "title": "Margin Currency"
           },
           "margin_mode": {
-            "$ref": "#/components/schemas/MarginMode",
-            "default": "standard"
+            "$ref": "#/components/schemas/MarginMode"
           },
           "trading_hours": {
             "anyOf": [

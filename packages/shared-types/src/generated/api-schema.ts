@@ -1462,8 +1462,7 @@ export interface components {
             quote_currency: string;
             /** Margin Currency */
             margin_currency: string;
-            /** @default standard */
-            margin_mode: components["schemas"]["MarginMode"];
+            margin_mode?: components["schemas"]["MarginMode"];
             trading_hours?: components["schemas"]["TradingHoursHint"] | null;
             /** Broker Aliases */
             broker_aliases?: string[];

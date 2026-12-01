@@ -28,15 +28,15 @@ TradingAstra/
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
 │   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay)
 │   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*
-│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0005 *.sql migrations
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0006 *.sql migrations
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
 │   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
-│   │   ├── instruments/          Instrument model, presets.json, SqliteInstrumentRegistry (with delete guard)
-│   │   ├── engine/               Phase 4 TradingEngine contract + README (no logic yet)
+│   │   ├── instruments/          Instrument model (`margin_mode`), presets.json, SqliteInstrumentRegistry (with delete guard)
+│   │   ├── engine/               Headless Phase 4A TradingEngineCore (models, pricing, conversion, margin, orders, fills, account, events, scenarios)
 │   │   └── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, CheckpointProvider stub, SQLite repo
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, zero-look-ahead, REST/WS API)
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A engine + benchmark + scenarios/*.json, REST/WS API)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/

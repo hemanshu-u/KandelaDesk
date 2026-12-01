@@ -50,7 +50,7 @@ class Instrument(BaseModel):
     base_currency: str = Field(min_length=1, max_length=16)
     quote_currency: str = Field(min_length=1, max_length=16)
     margin_currency: str = Field(min_length=1, max_length=16)
-    margin_mode: MarginMode = Field(default=MarginMode.STANDARD)
+    margin_mode: MarginMode = Field(default_factory=lambda: MarginMode.STANDARD)
     trading_hours: TradingHoursHint | None = None
     broker_aliases: list[str] = Field(default_factory=list)
 

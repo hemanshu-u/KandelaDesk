@@ -183,3 +183,12 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Workspace Shell & Named Plug-In Architecture ([UI_LAYOUT.md](file:///c:/Users/hp/Desktop/TradingAstra/docs/UI_LAYOUT.md)):**
   - Slim collapsible navigation icon rail (`app-rail`), single `40px` `ResizeObserver`-aware `[data-slot="top-toolbar"]`, vertical `40px` disabled Phase 7 `[data-slot="left-tool-rail"]`, reserved Phase 6 `[data-slot="buy-sell-overlay"]`, docked `36px` `[data-slot="replay-bar"]`, bottom-right `[data-slot="toast-stack"]`, collapsible `[data-slot="bottom-dock"]` (collapsed by default), and slim `28px` `StatusBar`.
   - Original icon set powered by `lucide-react` (ISC); non-blocking bottom-right toast stack with deduplication, hover-pause auto-dismiss, and `gap_skipped` cooldown rate-limiting; polished Light/Dark theme tokens (`color-scheme`, contrast AA, `:focus-visible`).
+
+## Phase 4A Additions (Headless Trading Engine Core)
+
+- **Deterministic Decimal Engine (`backend/app/engine/`):**
+  - Completely headless, I/O-free simulation engine (`TradingEngineCore`) operating exclusively on UTC timestamps and exact `Decimal` arithmetic (`ROUND_HALF_UP` to instrument `digits`, `lot_step`, and account `money_decimals`), never reading system time, DB, or random sources.
+  - Pluggable interfaces for spreads (`SpreadModel`, Phase 4A default `ZeroSpread`), FX conversions (`ConversionProvider`, `FixedRateProvider` with inverse + entered-rate triangulation and explicit `MISSING_CONVERSION_RATE` rejections), and margins (`MarginModel`, `StandardMarginModel`).
+  - Supports `HEDGING` and `NETTING` per account, user-configured leverage (`1..5000`), all four order types (`market`, `limit`, `stop`, `stop_limit`), gap-open fills and slippage, SL/TP validation and triggers, intrabar ambiguity resolution (`pessimistic`, `optimistic`, `ohlc_path`) with `ambiguous_fills` auditing, partial closes, modifications, `close_all`, `reverse_position`, append-only `EventLog`, interval-sampled `EquityRecorder`, JSON-safe `to_dict`/`from_dict`, and a JSON scenario runner (`scenarios.py`).
+  - Documented in detail in [TRADING_ENGINE.md](file:///c:/Users/hp/Desktop/TradingAstra/docs/TRADING_ENGINE.md).
+- **SQLite Migration `0006_instrument_margin_mode.sql`:** Adds `margin_mode TEXT NOT NULL DEFAULT 'standard'` to `instruments`, syncs `InstrumentRegistry`, and exports `MarginMode` + `OrderType.STOP_LIMIT` in OpenAPI/@trading-astra/shared-types without adding Phase 4B costs or Phase 4C replay/API wiring yet.
