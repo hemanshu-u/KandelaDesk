@@ -541,41 +541,64 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
 
     render(<App bridge={createBridge()} initialPage="chart" />);
 
-    // Open Replay panel
+    // Open Replay bar & check [Select bar v] dropdown menu shows saved resume item
     const replayToggle = await screen.findByRole('button', { name: 'Replay' });
     await act(async () => {
       fireEvent.click(replayToggle);
     });
 
-    // Shows saved resume chip from /api/v1/replay/state
-    await screen.findByRole('button', { name: /Resume from 2024-06-02/i });
-
-    // Enter Pick-Bar Cut mode and click bar on chart
-    const pickBtn = screen.getByRole('button', { name: /Pick Bar on Chart/i });
     await act(async () => {
-      fireEvent.click(pickBtn);
+      fireEvent.click(screen.getByRole('button', { name: 'Select bar options' }));
     });
-    expect(screen.getByText(/Select replay start bar/i)).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Resume \(2024-06-02/i })).toBeInTheDocument();
+
+    // Enter Pick-Bar Cut mode via menu, verify Esc cancels cleanly, then re-enter via split button
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Select bar on chart' }));
+    });
+    expect(screen.getByTestId('replay-status-pill')).toHaveTextContent('Click a candle');
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    expect(screen.getByTestId('replay-status-pill')).toHaveTextContent('Ready');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Select bar' }));
+    });
+    expect(screen.getByTestId('replay-status-pill')).toHaveTextContent('Click a candle');
 
     await act(async () => {
       for (const h of mockChartState.crosshairHandlers) {
-        h({ time: 1717416000 });
+        (h as (arg: unknown) => void)({ time: 1717416000, point: { x: 140, y: 120 } });
       }
+    });
+    expect(screen.getByTestId('replay-cut-axis-pill')).toHaveTextContent(
+      "Replay from: Mon 3 Jun '24 17:30",
+    );
+
+    await act(async () => {
       for (const h of mockChartState.clickHandlers) {
-        h({ time: 1717416000 });
+        (h as (arg: unknown) => void)({ time: 1717416000, point: { x: 140, y: 120 } });
       }
     });
 
-    // Active Replay bar + IST clock + Native 1m badge appear
+    // Active Replay bar + IST clock showing bar open time (17:30 IST matching chart) + Native badge
     await waitFor(() => {
-      expect(screen.getByTestId('replay-clock')).toHaveTextContent('2024-06-03 17:31 IST');
-      expect(screen.getByTestId('replay-native-badge')).toHaveTextContent('Native: 1m');
+      expect(screen.getByTestId('replay-clock')).toHaveTextContent('2024-06-03 17:30 IST');
+      expect(screen.getByTestId('replay-native-badge')).toHaveTextContent('1m');
     });
 
-    // Keyboard shortcuts should NOT fire while focused inside Seek <input>
-    const seekInput = screen.getByLabelText(/Seek date and time DD-MM-YYYY HH:MM/i);
-    fireEvent.keyDown(seekInput, { key: 'ArrowRight' });
+    // Keyboard shortcuts should NOT fire while focused inside Jump <input>
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Jump replay cursor' }));
+    });
+    const jumpInput = screen.getByLabelText(/Jump to \(/i);
+    fireEvent.keyDown(jumpInput, { key: 'ArrowRight' });
     expect(apiCalls.some((c) => c.path.endsWith('/api/v1/replay/step'))).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close jump popover' }));
+    });
 
     // Keyboard shortcuts DO fire outside inputs: Right steps forward incrementally!
     const updatesBefore = mockChartState.updateCalls;
@@ -606,12 +629,35 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
     });
 
     // Jump using DD-MM-YYYY HH:MM displays snap notice cleanly
-    fireEvent.change(seekInput, { target: { value: '03-06-2024 18:05' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Jump replay cursor' }));
+    });
+    fireEvent.change(screen.getByLabelText(/Jump to \(/i), {
+      target: { value: '03-06-2024 18:05' },
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Jump' }));
     });
     await waitFor(() => {
       expect(screen.getByText(/Cursor aligned/i)).toBeInTheDocument();
+    });
+
+    // Toggle step unit cleanly ("1 candle")
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '1 candle' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '1 candle' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(
+        apiCalls.some(
+          (c) =>
+            c.path.endsWith('/api/v1/replay/step-unit') &&
+            (c.body as { step_unit?: string })?.step_unit === 'timeframe',
+        ),
+      ).toBe(true);
     });
 
     // WS replay.tick advancing into 5m native disables `1m` button cleanly + surfaces resolution banner
@@ -685,9 +731,30 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
       expect(stateCallsAfterGap).toBeGreaterThan(stateCallsBeforeGap);
     });
 
+    // Go to Date toolbar popover blocks future dates beyond replay cursor
+    const candleCallsBeforeFutureJump = apiCalls.filter((c) =>
+      c.path.includes('/api/v1/chart/candles'),
+    ).length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Go to date' }));
+    });
+    fireEvent.change(screen.getByLabelText(/DD-MM-YYYY/i), {
+      target: { value: '10-06-2024' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/after the current cursor/i);
+    expect(
+      apiCalls.filter((c) => c.path.includes('/api/v1/chart/candles')).length,
+    ).toBe(candleCallsBeforeFutureJump);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close Go to Date' }));
+    });
+
     // Exit replay cleanly calls /api/v1/replay/stop
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Exit Replay' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Exit replay' }));
     });
     await waitFor(() => {
       expect(apiCalls.some((c) => c.path.endsWith('/api/v1/replay/stop'))).toBe(true);

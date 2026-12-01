@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { formatAxisPickLabel } from '../../replay/replayDateUtils';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
@@ -147,7 +148,10 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     cmdSeq: 0,
   });
 
-  const [hoverCutX, setHoverCutX] = useState<number | null>(null);
+  const [hoverCut, setHoverCut] = useState<{ x: number; timeSec: number } | null>(null);
+  const [confirmWipeX, setConfirmWipeX] = useState<number | null>(null);
+  const hoverCutRef = useRef<{ x: number; timeSec: number } | null>(null);
+  const wipeTimerRef = useRef<number | null>(null);
   const displayTzRef = useRef(displayTimezone);
   const hasMoreLeftRef = useRef(hasMoreLeft);
   const onCrosshairRef = useRef(onCrosshairBar);
@@ -165,9 +169,18 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   useEffect(() => {
     pickModeRef.current = pickReplayStartMode;
     if (!pickReplayStartMode) {
-      setHoverCutX(null);
+      hoverCutRef.current = null;
+      setHoverCut(null);
     }
   }, [pickReplayStartMode]);
+
+  useEffect(() => {
+    return () => {
+      if (wipeTimerRef.current !== null) {
+        window.clearTimeout(wipeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     onPickStartRef.current = onPickReplayStart;
@@ -313,33 +326,107 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     chartRef.current = chart;
     candleSeriesRef.current = candleSeries;
 
-    const handleCrosshair = (param: { time?: Parameters<typeof extractUtcEpochSeconds>[0] }) => {
-      if (param.time === undefined) {
+    const handleCrosshair = (param: {
+      time?: Parameters<typeof extractUtcEpochSeconds>[0];
+      point?: { x?: number; y?: number };
+    }) => {
+      const tsApi = chart.timeScale() as unknown as {
+        timeToCoordinate?: (t: Parameters<typeof extractUtcEpochSeconds>[0]) => number | null;
+        coordinateToTime?: (x: number) => Parameters<typeof extractUtcEpochSeconds>[0] | null;
+      };
+      let resolvedTime = param.time;
+      if (
+        resolvedTime === undefined &&
+        pickModeRef.current &&
+        typeof param.point?.x === 'number' &&
+        typeof tsApi.coordinateToTime === 'function'
+      ) {
+        resolvedTime = tsApi.coordinateToTime(param.point.x) ?? undefined;
+      }
+
+      if (resolvedTime === undefined) {
         onCrosshairRef.current(null);
-        if (pickModeRef.current) setHoverCutX(null);
+        if (pickModeRef.current) {
+          hoverCutRef.current = null;
+          setHoverCut(null);
+        }
         return;
       }
-      const sec = extractUtcEpochSeconds(param.time);
+      const sec = extractUtcEpochSeconds(resolvedTime);
       if (sec === null) {
         onCrosshairRef.current(null);
-        if (pickModeRef.current) setHoverCutX(null);
+        if (pickModeRef.current) {
+          hoverCutRef.current = null;
+          setHoverCut(null);
+        }
         return;
       }
       onCrosshairRef.current(barMapRef.current.get(sec) ?? null);
       if (pickModeRef.current) {
-        const tsApi = chart.timeScale() as unknown as {
-          timeToCoordinate?: (t: Parameters<typeof extractUtcEpochSeconds>[0]) => number | null;
-        };
-        const x = typeof tsApi.timeToCoordinate === 'function' ? tsApi.timeToCoordinate(param.time) : null;
-        setHoverCutX(typeof x === 'number' && Number.isFinite(x) ? x : null);
+        const coordX =
+          typeof tsApi.timeToCoordinate === 'function'
+            ? tsApi.timeToCoordinate(resolvedTime)
+            : null;
+        const resolvedX =
+          typeof coordX === 'number' && Number.isFinite(coordX)
+            ? coordX
+            : typeof param.point?.x === 'number' && Number.isFinite(param.point.x)
+              ? param.point.x
+              : null;
+        if (resolvedX !== null) {
+          const next = { x: resolvedX, timeSec: sec };
+          hoverCutRef.current = next;
+          setHoverCut(next);
+        } else {
+          hoverCutRef.current = null;
+          setHoverCut(null);
+        }
       }
     };
     chart.subscribeCrosshairMove(handleCrosshair);
 
-    const handleClick = (param: { time?: Parameters<typeof extractUtcEpochSeconds>[0] }) => {
-      if (!pickModeRef.current || param.time === undefined) return;
-      const sec = extractUtcEpochSeconds(param.time);
+    const handleClick = (param: {
+      time?: Parameters<typeof extractUtcEpochSeconds>[0];
+      point?: { x?: number; y?: number };
+    }) => {
+      if (!pickModeRef.current) return;
+      const tsApi = chart.timeScale() as unknown as {
+        timeToCoordinate?: (t: Parameters<typeof extractUtcEpochSeconds>[0]) => number | null;
+        coordinateToTime?: (x: number) => Parameters<typeof extractUtcEpochSeconds>[0] | null;
+      };
+      let resolvedTime = param.time;
+      if (
+        resolvedTime === undefined &&
+        typeof param.point?.x === 'number' &&
+        typeof tsApi.coordinateToTime === 'function'
+      ) {
+        resolvedTime = tsApi.coordinateToTime(param.point.x) ?? undefined;
+      }
+      if (resolvedTime === undefined) return;
+      const sec = extractUtcEpochSeconds(resolvedTime);
       if (sec !== null) {
+        const coordX =
+          typeof tsApi.timeToCoordinate === 'function'
+            ? tsApi.timeToCoordinate(resolvedTime)
+            : null;
+        const wipeX =
+          typeof coordX === 'number' && Number.isFinite(coordX)
+            ? coordX
+            : typeof param.point?.x === 'number' && Number.isFinite(param.point.x)
+              ? param.point.x
+              : hoverCutRef.current?.x ?? null;
+        if (wipeX !== null) {
+          setConfirmWipeX(wipeX);
+          if (wipeTimerRef.current !== null) {
+            window.clearTimeout(wipeTimerRef.current);
+          }
+          wipeTimerRef.current = window.setTimeout(() => {
+            setConfirmWipeX(null);
+            wipeTimerRef.current = null;
+          }, 260);
+        }
+        hoverCutRef.current = null;
+        setHoverCut(null);
         onPickStartRef.current?.(sec);
       }
     };
@@ -635,24 +722,44 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       className={`chart-canvas-wrap ${pickReplayStartMode ? 'pick-start-cursor' : ''}`}
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onMouseLeave={() => {
+        if (hoverCutRef.current !== null) {
+          hoverCutRef.current = null;
+          setHoverCut(null);
+        }
+      }}
       aria-label="Market candlestick chart"
     >
       <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
-      {pickReplayStartMode && hoverCutX !== null && (
+      {pickReplayStartMode && hoverCut !== null && (
         <>
           <div
             className="chart-replay-cut-line"
-            style={{ left: `${hoverCutX}px` }}
+            style={{ left: `${hoverCut.x}px` }}
             aria-hidden="true"
           />
           <div
             className="chart-replay-cut-mask"
-            style={{ left: `${hoverCutX}px` }}
+            style={{ left: `${hoverCut.x}px` }}
             aria-hidden="true"
           >
-            <span>Click bar to cut &amp; replay</span>
+            <span className="chart-replay-cut-label">Future candles hidden in replay</span>
+          </div>
+          <div
+            className="chart-replay-cut-axis-pill"
+            data-testid="replay-cut-axis-pill"
+            style={{ left: `${hoverCut.x}px` }}
+          >
+            Replay from: {formatAxisPickLabel(hoverCut.timeSec, displayTimezone)}
           </div>
         </>
+      )}
+      {confirmWipeX !== null && (
+        <div
+          className="chart-replay-cut-wipe"
+          style={{ left: `${confirmWipeX}px` }}
+          aria-hidden="true"
+        />
       )}
       {loadingInitial && (
         <div className="chart-overlay-pill" role="status">

@@ -1,32 +1,36 @@
+import { X } from 'lucide-react';
+
 interface ReplayShortcutsPopoverProps {
+  open: boolean;
   onClose: () => void;
 }
 
-const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; label: string }> = [
-  { keys: 'Space', label: 'Play / Pause' },
-  { keys: '←', label: 'Step back 1 unit' },
-  { keys: '→', label: 'Step forward 1 unit' },
-  { keys: 'Shift + →', label: 'Jump to next day open' },
-  { keys: '↑ / ↓', label: 'Increase / decrease speed' },
-  { keys: 'Esc', label: 'Cancel pick mode or pause' },
-];
+export function ReplayShortcutsPopover({ open, onClose }: ReplayShortcutsPopoverProps) {
+  if (!open) return null;
 
-export function ReplayShortcutsPopover({ onClose }: ReplayShortcutsPopoverProps) {
   return (
-    <div className="replay-shortcuts-popover" role="dialog" aria-label="Replay keyboard shortcuts">
+    <div
+      className="replay-shortcuts-popover"
+      role="dialog"
+      aria-label="Replay keyboard shortcuts"
+    >
       <div className="replay-shortcuts-header">
         <span>Replay Shortcuts</span>
-        <button type="button" className="btn btn-compact" onClick={onClose}>
-          Close
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onClose}
+          aria-label="Close shortcuts"
+        >
+          <X size={13} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
       <ul className="replay-shortcuts-list">
-        {SHORTCUT_ITEMS.map((item) => (
-          <li key={item.keys}>
-            <kbd>{item.keys}</kbd>
-            <span>{item.label}</span>
-          </li>
-        ))}
+        <li><kbd>Space</kbd><span>Play / Pause</span></li>
+        <li><kbd>&larr;</kbd> / <kbd>&rarr;</kbd><span>Step back / Step forward 1</span></li>
+        <li><kbd>Shift</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd><span>Step 10 bars</span></li>
+        <li><kbd>+</kbd> / <kbd>-</kbd><span>Increase / Decrease speed</span></li>
+        <li><kbd>Esc</kbd><span>Cancel pick / Exit replay</span></li>
       </ul>
     </div>
   );

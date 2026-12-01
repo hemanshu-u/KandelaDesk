@@ -358,9 +358,9 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     render(<App bridge={createReadyBridge()} initialPage="chart" />);
 
     // Saved timeframe '5m' (built from 1m) loads initial bars + compact Native badge + volume sub-pane
-    const nativeBadge = await screen.findByTestId('legend-coverage-badge');
-    expect(nativeBadge).toHaveTextContent('Native 1m');
     expect(await screen.findByText('2047.90')).toBeInTheDocument();
+    const nativeBadge = screen.getByTestId('legend-coverage-badge');
+    expect(nativeBadge).toHaveTextContent('Native 1m');
     expect(chartMockState.volumeSeriesAdded).toBe(1);
 
     // Clicking Native badge opens merged coverage list popover cleanly

@@ -136,3 +136,32 @@ export function getDisplayZoneShortLabel(tz: string, isoUtc?: string | null): st
   const safeTz = isValidIanaTimeZone(tz) ? tz : 'UTC';
   return getShortZoneCode(safeTz, Number.isNaN(dt.getTime()) ? new Date() : dt);
 }
+
+/**
+ * Format an epoch-seconds timestamp as `Day D Mon 'YY HH:MM` in display timezone
+ * for the replay scissors cut-line time-axis pill.
+ */
+export function formatAxisPickLabel(epochSec: number, tz: string): string {
+  if (!Number.isFinite(epochSec)) return '—';
+  const safeTz = isValidIanaTimeZone(tz) ? tz : 'UTC';
+  const d = new Date(epochSec * 1000);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: safeTz,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d);
+
+  const byType: Record<string, string> = {};
+  for (const part of parts) {
+    byType[part.type] = part.value;
+  }
+  const rawHour = byType.hour ?? '00';
+  const hour = rawHour === '24' ? '00' : rawHour;
+  const minute = byType.minute ?? '00';
+  return `${byType.weekday ?? ''} ${byType.day ?? ''} ${byType.month ?? ''} '${byType.year ?? ''} ${hour}:${minute}`.trim();
+}

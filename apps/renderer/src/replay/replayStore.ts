@@ -38,6 +38,7 @@ export interface ReplayStoreState {
   pickStartMode: boolean;
   autoFollow: boolean;
   shortcutsOpen: boolean;
+  pausedByDataChange: boolean;
   notice: ReplayUiNotice | null;
 }
 
@@ -71,6 +72,7 @@ export class ReplayStore {
     pickStartMode: false,
     autoFollow: true,
     shortcutsOpen: false,
+    pausedByDataChange: false,
     notice: null,
   };
 
@@ -231,6 +233,7 @@ export class ReplayStore {
       this.setState({
         active: true,
         busy: false,
+        pausedByDataChange: false,
         replayState,
         tailCandle: res.tail_candle ?? null,
         availableTimeframes: res.available_timeframes ?? [],
@@ -326,6 +329,7 @@ export class ReplayStore {
         steps: 1,
         next_day: true,
       });
+      this.activeFeed?.trackSeq(res.state.seq);
       this.setState({
         replayState: res.state,
         tailCandle: res.tail_candle ?? null,
@@ -346,8 +350,10 @@ export class ReplayStore {
         replay_id: this.state.replayState.replay_id,
         target_utc: targetUtc,
       });
+      this.activeFeed?.trackSeq(res.state.seq);
       this.setState({
         busy: false,
+        pausedByDataChange: false,
         replayState: res.state,
         tailCandle: res.tail_candle ?? null,
         availableTimeframes: res.available_timeframes ?? [],
@@ -452,6 +458,7 @@ export class ReplayStore {
       availableTimeframes: [],
       pickStartMode: false,
       shortcutsOpen: false,
+      pausedByDataChange: false,
       notice: null,
     });
     if (this.apiClient && symbol) {
@@ -544,9 +551,12 @@ export class ReplayStore {
     tailCandle: Candle | null,
     availableTimeframes: Timeframe[],
   ): void {
+    this.activeFeed?.trackSeq(nextState.seq);
     this.setState({
       replayState: nextState,
       tailCandle,
+      pausedByDataChange:
+        nextState.status === 'playing' ? false : this.state.pausedByDataChange,
       availableTimeframes:
         availableTimeframes.length > 0 ? availableTimeframes : this.state.availableTimeframes,
     });
@@ -567,6 +577,7 @@ export class ReplayStore {
     this.setState({
       replayState: nextState,
       tailCandle,
+      pausedByDataChange: false,
       availableTimeframes,
     });
     this.surfaceEvents(events, nextState);
@@ -666,6 +677,7 @@ export class ReplayStore {
         `Replay reached the final stored bar for ${state.symbol}. Step back, jump, or exit.`,
       );
     } else if (last.event_type === 'data_changed') {
+      this.setState({ pausedByDataChange: true });
       this.pushNotice('warn', 'Market data updated', last.message);
     } else if (last.event_type === 'gap_skipped') {
       const gap = state.last_gap;

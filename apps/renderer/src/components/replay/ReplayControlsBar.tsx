@@ -1,33 +1,50 @@
-import { useState } from 'react';
+import {
+  CalendarClock,
+  ChevronDown,
+  Crosshair,
+  FastForward,
+  HelpCircle,
+  History,
+  Pause,
+  Play,
+  Scissors,
+  SkipBack,
+  SkipForward,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { SpeedMode, StepUnit, Timeframe } from '@trading-astra/shared-types';
-import { REPLAY_SPEED_PRESETS, type ReplayStoreState } from '../../replay/replayStore';
 import {
   formatReplayClockDisplay,
+  getDisplayZoneShortLabel,
   parseDisplayDateTimeToUtcIso,
   utcIsoToDisplayDateTimeInput,
 } from '../../replay/replayDateUtils';
+import { REPLAY_SPEED_PRESETS, type ReplayStoreState } from '../../replay/replayStore';
 import { ReplayShortcutsPopover } from './ReplayShortcutsPopover';
 
 interface ReplayControlsBarProps {
-  symbol: string;
+  symbol: string | null;
   viewedTimeframe: Timeframe;
   displayTimezone: string;
   replay: ReplayStoreState;
   onEnterPickMode: () => void;
   onCancelPickMode: () => void;
   onResumeLast: () => void;
-  onStartAtUtc: (utcIso?: string) => void;
+  onStartAtUtc: (utcIso: string) => void;
   onPlayPause: () => void;
   onStepBack: () => void;
   onStepForward: () => void;
   onNextDay: () => void;
   onSeekUtc: (utcIso: string) => void;
-  onChangeSpeed: (speed: number, speedMode: SpeedMode) => void;
+  onChangeSpeed: (speed: number, mode: SpeedMode) => void;
   onChangeStepUnit: (unit: StepUnit) => void;
   onToggleAutoFollow: () => void;
   onToggleShortcuts: () => void;
   onExitReplay: () => void;
 }
+
+type ReplayPopover = 'select_menu' | 'date_start' | 'jump' | null;
 
 export function ReplayControlsBar({
   symbol,
@@ -50,257 +67,489 @@ export function ReplayControlsBar({
   onExitReplay,
 }: ReplayControlsBarProps) {
   const rs = replay.replayState;
-  const [dateTimeText, setDateTimeText] = useState<string>(() =>
-    utcIsoToDisplayDateTimeInput(
-      rs?.cursor_utc ?? replay.lastPosition?.cursor_utc,
-      displayTimezone,
-    ),
-  );
-  const [inputError, setInputError] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [openPopover, setOpenPopover] = useState<ReplayPopover>(null);
+  const [dateInput, setDateInput] = useState<string>('');
+  const [jumpInput, setJumpInput] = useState<string>('');
+  const [formErr, setFormErr] = useState<string | null>(null);
 
-  const handleJumpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = parseDisplayDateTimeToUtcIso(dateTimeText, displayTimezone);
-    if (!parsed.ok) {
-      setInputError(parsed.error);
-      return;
+  useEffect(() => {
+    if (!openPopover) return undefined;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (barRef.current && target && !barRef.current.contains(target)) {
+        setOpenPopover(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenPopover(null);
+      }
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [openPopover]);
+
+  const speedSelectValue = String(rs?.speed ?? 1);
+  const zoneShort = getDisplayZoneShortLabel(displayTimezone, rs?.cursor_utc);
+  const isPlaying = rs?.status === 'playing';
+  const isEnded = rs?.status === 'ended';
+  const isPausedByDataChange = Boolean(replay.pausedByDataChange);
+  const transportDisabled = !rs || replay.busy;
+
+  const statusPill = (() => {
+    if (replay.pickStartMode) {
+      return { text: 'Click a candle', cls: 'status-picking' };
     }
-    setInputError(null);
-    if (replay.active && rs) {
-      onSeekUtc(parsed.isoUtc);
-    } else {
-      onStartAtUtc(parsed.isoUtc);
+    if (isPausedByDataChange) {
+      return { text: 'Data changed — paused', cls: 'status-paused' };
     }
+    if (!rs) {
+      return { text: 'Ready', cls: 'status-idle' };
+    }
+    if (rs.status === 'ended') {
+      return { text: 'Ended', cls: 'status-ended' };
+    }
+    if (rs.status === 'playing') {
+      return { text: 'Playing', cls: 'status-playing' };
+    }
+    return { text: 'Paused', cls: 'status-paused' };
+  })();
+
+  const handleOpenDateStart = () => {
+    setFormErr(null);
+    if (!dateInput && rs?.cursor_utc) {
+      setDateInput(utcIsoToDisplayDateTimeInput(rs.cursor_utc, displayTimezone));
+    } else if (!dateInput && replay.lastPosition?.cursor_utc) {
+      setDateInput(
+        utcIsoToDisplayDateTimeInput(replay.lastPosition.cursor_utc, displayTimezone),
+      );
+    }
+    setOpenPopover('date_start');
   };
 
-  if (!replay.active || !rs) {
-    return (
-      <div className="replay-bar replay-bar-idle" role="region" aria-label="Replay Launcher">
-        <span className="replay-mode-pill">Bar Replay</span>
+  const handleSubmitDateStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseDisplayDateTimeToUtcIso(dateInput, displayTimezone);
+    if (!parsed.ok) {
+      setFormErr(parsed.error);
+      return;
+    }
+    setFormErr(null);
+    setOpenPopover(null);
+    onStartAtUtc(parsed.isoUtc);
+  };
 
-        {replay.pickStartMode ? (
-          <button
-            type="button"
-            className="btn btn-compact btn-active"
-            onClick={onCancelPickMode}
-          >
-            Cancel Bar Pick (Esc)
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-compact btn-primary"
-            onClick={onEnterPickMode}
-            title="Click a candlestick on the chart to cut history and start replay"
-          >
-            Pick Bar on Chart
-          </button>
-        )}
+  const handleSubmitJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseDisplayDateTimeToUtcIso(jumpInput, displayTimezone);
+    if (!parsed.ok) {
+      setFormErr(parsed.error);
+      return;
+    }
+    setFormErr(null);
+    setOpenPopover(null);
+    onSeekUtc(parsed.isoUtc);
+  };
 
-        <form className="replay-jump-form" onSubmit={handleJumpSubmit}>
-          <label className="replay-jump-label" htmlFor="replay-start-input">
-            Start ({displayTimezone === 'UTC' ? 'UTC' : 'Display TZ'}):
-          </label>
-          <input
-            id="replay-start-input"
-            type="text"
-            className="input-control replay-jump-input"
-            value={dateTimeText}
-            onChange={(e) => {
-              setDateTimeText(e.target.value);
-              if (inputError) setInputError(null);
-            }}
-            placeholder="DD-MM-YYYY HH:MM"
-            aria-label="Replay start date and time DD-MM-YYYY HH:MM"
-          />
-          <button type="submit" className="btn btn-compact" disabled={replay.busy}>
-            Start Replay
-          </button>
-        </form>
-
-        <button
-          type="button"
-          className="btn btn-compact"
-          onClick={() => onStartAtUtc(undefined)}
-          disabled={replay.busy}
-          title={`Start replay from beginning of ${symbol}`}
-        >
-          From Start
-        </button>
-
-        {replay.lastPosition && (
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={onResumeLast}
-            disabled={replay.busy}
-            title="Resume from your last saved replay cursor"
-          >
-            Resume from {formatReplayClockDisplay(replay.lastPosition.cursor_utc, displayTimezone)}
-          </button>
-        )}
-
-        {inputError && <span className="val-down replay-inline-err">{inputError}</span>}
-      </div>
-    );
-  }
-
-  const speedValue =
-    rs.speed_mode === 'timeframe_per_sec' ? 'tf_1' : `bars_${rs.speed}`;
+  const resumeLabel = replay.lastPosition
+    ? `Resume (${formatReplayClockDisplay(replay.lastPosition.cursor_utc, displayTimezone)})`
+    : null;
 
   return (
-    <div className="replay-bar replay-bar-active" role="region" aria-label="Replay Controls">
-      <div className="replay-status-cluster">
-        <span className={`replay-mode-pill status-${rs.status}`}>
-          REPLAY · {rs.status.toUpperCase()}
-        </span>
-        <span className="replay-clock-readout" data-testid="replay-clock">
-          {formatReplayClockDisplay(rs.replay_time_utc, displayTimezone)}
-        </span>
-        <span
-          className="replay-native-badge"
-          title="Finest native resolution at the current replay cursor"
-          data-testid="replay-native-badge"
-        >
-          Native: {rs.native_resolution_at_cursor}
-        </span>
-      </div>
-
-      <div className="replay-transport-cluster">
-        <button
-          type="button"
-          className="btn btn-compact"
-          onClick={onStepBack}
-          title="Step back 1 unit (Left arrow)"
-          aria-label="Step Back"
-        >
-          ◀ Step
-        </button>
-        <button
-          type="button"
-          className={`btn btn-compact ${rs.status === 'playing' ? 'btn-active' : 'btn-primary'}`}
-          onClick={onPlayPause}
-          title="Play / Pause (Space)"
-          aria-label={rs.status === 'playing' ? 'Pause' : 'Play'}
-        >
-          {rs.status === 'playing' ? '❚❚ Pause' : '▶ Play'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-compact"
-          onClick={onStepForward}
-          title="Step forward 1 unit (Right arrow)"
-          aria-label="Step Forward"
-        >
-          Step ▶
-        </button>
-        <button
-          type="button"
-          className="btn btn-compact"
-          onClick={onNextDay}
-          title="Jump to next trading day open (Shift+Right)"
-        >
-          Next Day
-        </button>
-      </div>
-
-      <div className="replay-mode-cluster">
-        <div className="toggle-pill-group" role="group" aria-label="Step unit">
+    <div
+      ref={barRef}
+      className={`replay-bar ${rs ? 'replay-bar-active' : 'replay-bar-idle'}`}
+      data-slot="replay-bar"
+      aria-label="Bar replay controls"
+    >
+      <div className="replay-cluster replay-start-cluster">
+        <div className="replay-split-btn popover-anchor">
           <button
             type="button"
-            className={`btn btn-compact ${rs.step_unit === 'native' ? 'btn-active' : ''}`}
-            onClick={() => onChangeStepUnit('native')}
-            title={`Step by finest native bar (${rs.native_resolution_at_cursor})`}
-          >
-            Native ({rs.native_resolution_at_cursor})
-          </button>
-          <button
-            type="button"
-            className={`btn btn-compact ${rs.step_unit === 'timeframe' ? 'btn-active' : ''}`}
-            onClick={() => onChangeStepUnit('timeframe')}
-            title={`Step by 1 viewed candle (${viewedTimeframe})`}
-          >
-            Candle ({viewedTimeframe})
-          </button>
-        </div>
-
-        <label className="replay-speed-label">
-          <span>Speed</span>
-          <select
-            className="select-control replay-speed-select"
-            value={speedValue}
-            aria-label="Replay speed"
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === 'tf_1') {
-                onChangeSpeed(1, 'timeframe_per_sec');
-              } else if (v.startsWith('bars_')) {
-                const parsed = Number(v.slice(5));
-                if (Number.isFinite(parsed) && parsed > 0) {
-                  onChangeSpeed(parsed, 'bars_per_sec');
-                }
+            className={`rb-btn rb-btn-select ${replay.pickStartMode ? 'active' : ''}`}
+            disabled={!symbol || replay.busy}
+            onClick={() => {
+              setOpenPopover(null);
+              if (replay.pickStartMode) {
+                onCancelPickMode();
+              } else {
+                onEnterPickMode();
               }
             }}
+            title={
+              replay.pickStartMode
+                ? 'Cancel bar selection (Esc)'
+                : 'Pick replay start candle on chart'
+            }
           >
-            {REPLAY_SPEED_PRESETS.map((spd) => (
-              <option key={spd} value={`bars_${spd}`}>
-                {spd} bars/s
-              </option>
-            ))}
-            <option value="tf_1">1 candle/s</option>
-          </select>
-        </label>
+            <Scissors size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>{replay.pickStartMode ? 'Cancel pick' : 'Select bar'}</span>
+          </button>
+          <button
+            type="button"
+            className={`rb-btn rb-btn-chevron ${openPopover === 'select_menu' ? 'active' : ''}`}
+            disabled={!symbol || replay.busy}
+            aria-label="Select bar options"
+            aria-expanded={openPopover === 'select_menu' || openPopover === 'date_start'}
+            onClick={() => {
+              setFormErr(null);
+              setOpenPopover((p) => (p === 'select_menu' ? null : 'select_menu'));
+            }}
+            title="Replay start options"
+          >
+            <ChevronDown size={13} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+
+          {openPopover === 'select_menu' && (
+            <div
+              className="rb-popover rb-popover-start"
+              role="menu"
+              aria-label="Replay start options"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="rb-menu-item"
+                onClick={() => {
+                  setOpenPopover(null);
+                  onEnterPickMode();
+                }}
+              >
+                <Scissors size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>Select bar on chart</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="rb-menu-item"
+                onClick={handleOpenDateStart}
+              >
+                <CalendarClock size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>Select date and time</span>
+              </button>
+              {resumeLabel && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="rb-menu-item"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    onResumeLast();
+                  }}
+                >
+                  <History size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{resumeLabel}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {openPopover === 'date_start' && (
+            <div
+              className="rb-popover rb-popover-form"
+              role="dialog"
+              aria-label="Start replay at date and time"
+            >
+              <div className="popover-header">
+                <span className="popover-title">Start at ({zoneShort})</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setOpenPopover(null)}
+                  aria-label="Close start date form"
+                >
+                  <X size={13} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+              <form className="rb-form" onSubmit={handleSubmitDateStart}>
+                <input
+                  type="text"
+                  className="chart-input mono"
+                  aria-label={`Replay start (${zoneShort})`}
+                  placeholder="DD-MM-YYYY HH:MM"
+                  value={dateInput}
+                  onChange={(e) => {
+                    setDateInput(e.target.value);
+                    if (formErr) setFormErr(null);
+                  }}
+                />
+                {formErr && (
+                  <div className="val-down popover-err" role="alert">
+                    {formErr}
+                  </div>
+                )}
+                <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
+                  <button type="submit" className="btn btn-compact btn-primary">
+                    Start Replay
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+
+        <span
+          className={`replay-mode-pill ${statusPill.cls}`}
+          data-testid="replay-status-pill"
+          title={
+            isPausedByDataChange
+              ? 'Stored data changed — replay paused safely. Review or resume when ready.'
+              : undefined
+          }
+        >
+          {statusPill.text}
+        </span>
       </div>
 
-      <form className="replay-jump-form" onSubmit={handleJumpSubmit}>
-        <input
-          type="text"
-          className="input-control replay-jump-input"
-          value={dateTimeText}
-          onChange={(e) => {
-            setDateTimeText(e.target.value);
-            if (inputError) setInputError(null);
-          }}
-          placeholder="DD-MM-YYYY HH:MM"
-          aria-label="Seek date and time DD-MM-YYYY HH:MM"
-        />
-        <button type="submit" className="btn btn-compact" disabled={replay.busy}>
-          Jump
-        </button>
-      </form>
+      <div className="rb-sep" aria-hidden="true" />
 
-      <div className="replay-util-cluster">
+      <div className="replay-cluster replay-transport-cluster">
         <button
           type="button"
-          className={`btn btn-compact ${replay.autoFollow ? 'btn-active' : ''}`}
-          onClick={onToggleAutoFollow}
-          title="Keep chart scrolled to the replay edge as new bars arrive"
+          className="rb-btn rb-btn-icon"
+          disabled={transportDisabled}
+          onClick={onStepBack}
+          aria-label="Step back 1"
+          title="Step back (Left arrow)"
         >
-          Follow
+          <SkipBack size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
+
+        <button
+          type="button"
+          className={`rb-btn rb-btn-play ${isPlaying ? 'active' : ''}`}
+          disabled={!rs}
+          onClick={onPlayPause}
+          aria-label={isPlaying ? 'Pause replay' : 'Play replay'}
+          title={isEnded ? 'Replay reached latest stored candle' : 'Play / Pause (Space)'}
+        >
+          {isPlaying ? (
+            <Pause size={14} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="rb-btn rb-btn-icon"
+          disabled={transportDisabled || isEnded}
+          onClick={onStepForward}
+          aria-label="Step forward 1"
+          title="Step forward (Right arrow)"
+        >
+          <SkipForward size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className="rb-btn rb-btn-icon"
+          disabled={transportDisabled || isEnded}
+          onClick={onNextDay}
+          aria-label="Next day open"
+          title="Jump to next trading day open"
+        >
+          <FastForward size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="rb-sep" aria-hidden="true" />
+
+      <div className="replay-cluster replay-timing-cluster">
+        <select
+          className="rb-select"
+          aria-label="Replay speed"
+          disabled={!rs}
+          value={speedSelectValue}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            if (Number.isFinite(val)) {
+              onChangeSpeed(val, rs?.speed_mode ?? 'bars_per_sec');
+            }
+          }}
+          title="Replay playback speed (bars/sec, + / -)"
+        >
+          {REPLAY_SPEED_PRESETS.map((spd) => (
+            <option key={spd} value={String(spd)}>
+              {spd} bars/s
+            </option>
+          ))}
+        </select>
+
+        <div
+          className="rb-unit-segmented"
+          role="group"
+          aria-label="Step unit"
+          title={`Step unit (viewed timeframe ${viewedTimeframe})`}
+        >
+          <button
+            type="button"
+            className={`rb-unit-btn ${(rs?.step_unit ?? 'native') === 'native' ? 'active' : ''}`}
+            disabled={!rs}
+            onClick={() => onChangeStepUnit('native')}
+            aria-pressed={(rs?.step_unit ?? 'native') === 'native'}
+            title="Step 1 stored native bar (1m)"
+          >
+            1 bar
+          </button>
+          <button
+            type="button"
+            className={`rb-unit-btn ${rs?.step_unit === 'timeframe' ? 'active' : ''}`}
+            disabled={!rs}
+            onClick={() => onChangeStepUnit('timeframe')}
+            aria-pressed={rs?.step_unit === 'timeframe'}
+            title={`Step 1 displayed ${viewedTimeframe} candle`}
+          >
+            1 candle
+          </button>
+        </div>
+      </div>
+
+      <div className="rb-sep" aria-hidden="true" />
+
+      <div className="replay-cluster replay-clock-cluster">
+        <span
+          className="replay-clock-readout"
+          data-testid="replay-clock"
+          title={
+            rs?.replay_time_utc
+              ? `Open time of last revealed bar (engine close time: ${formatReplayClockDisplay(rs.replay_time_utc, displayTimezone)})`
+              : 'No active replay session'
+          }
+        >
+          {formatReplayClockDisplay(rs?.cursor_utc, displayTimezone)}
+        </span>
+        {rs?.native_resolution_at_cursor && (
+          <span
+            className="replay-native-badge"
+            data-testid="replay-native-badge"
+            title="Native stored bar resolution driving this replay position"
+          >
+            {rs.native_resolution_at_cursor}
+          </span>
+        )}
+      </div>
+
+      <div className="replay-cluster replay-util-cluster">
+        <div className="popover-anchor">
+          <button
+            type="button"
+            className={`rb-btn ${openPopover === 'jump' ? 'active' : ''}`}
+            disabled={transportDisabled}
+            aria-label="Jump replay cursor"
+            aria-expanded={openPopover === 'jump'}
+            onClick={() => {
+              setFormErr(null);
+              setOpenPopover((p) => {
+                if (p === 'jump') return null;
+                if (rs?.cursor_utc) {
+                  setJumpInput(utcIsoToDisplayDateTimeInput(rs.cursor_utc, displayTimezone));
+                }
+                return 'jump';
+              });
+            }}
+            title="Jump to date & time inside stored range"
+          >
+            <CalendarClock size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span className="rb-label-optional">Jump</span>
+          </button>
+
+          {openPopover === 'jump' && (
+            <div
+              className="rb-popover rb-popover-form rb-popover-right"
+              role="dialog"
+              aria-label="Jump replay to date and time"
+            >
+              <div className="popover-header">
+                <span className="popover-title">Jump Replay ({zoneShort})</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setOpenPopover(null)}
+                  aria-label="Close jump popover"
+                >
+                  <X size={13} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+              <form className="rb-form" onSubmit={handleSubmitJump}>
+                <input
+                  type="text"
+                  className="chart-input mono"
+                  aria-label={`Jump to (${zoneShort})`}
+                  placeholder="DD-MM-YYYY HH:MM"
+                  value={jumpInput}
+                  onChange={(e) => {
+                    setJumpInput(e.target.value);
+                    if (formErr) setFormErr(null);
+                  }}
+                />
+                {formErr && (
+                  <div className="val-down popover-err" role="alert">
+                    {formErr}
+                  </div>
+                )}
+                <div className="actions-row" style={{ justifyContent: 'space-between' }}>
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    onClick={() => {
+                      setOpenPopover(null);
+                      onNextDay();
+                    }}
+                  >
+                    Next Day
+                  </button>
+                  <button type="submit" className="btn btn-compact btn-primary">
+                    Jump
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className={`rb-btn ${replay.autoFollow ? 'active' : ''}`}
+          disabled={!rs}
+          aria-pressed={replay.autoFollow}
+          aria-label="Follow replay cursor"
+          onClick={onToggleAutoFollow}
+          title="Keep chart scrolled to latest revealed bar"
+        >
+          <Crosshair size={13} strokeWidth={1.75} aria-hidden="true" />
+          <span className="rb-label-optional">Follow</span>
+        </button>
+
         <div className="replay-shortcuts-wrap">
           <button
             type="button"
-            className={`btn btn-compact ${replay.shortcutsOpen ? 'btn-active' : ''}`}
+            className={`rb-btn rb-btn-icon ${replay.shortcutsOpen ? 'active' : ''}`}
             onClick={onToggleShortcuts}
             aria-label="Replay keyboard shortcuts"
-            title="Keyboard shortcuts"
+            aria-expanded={replay.shortcutsOpen}
+            title="Replay keyboard shortcuts"
           >
-            ?
+            <HelpCircle size={14} strokeWidth={1.75} aria-hidden="true" />
           </button>
-          {replay.shortcutsOpen && <ReplayShortcutsPopover onClose={onToggleShortcuts} />}
+          <ReplayShortcutsPopover open={replay.shortcutsOpen} onClose={onToggleShortcuts} />
         </div>
+
         <button
           type="button"
-          className="btn btn-compact"
+          className="rb-btn rb-btn-icon rb-btn-exit"
           onClick={onExitReplay}
-          title="Exit Replay mode cleanly"
+          aria-label="Exit replay"
+          title="Exit replay and return to live chart history (Esc)"
         >
-          Exit Replay
+          <X size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
-
-      {inputError && <span className="val-down replay-inline-err">{inputError}</span>}
     </div>
   );
 }
