@@ -23,6 +23,9 @@ from app.api.health import router as health_router
 from app.api.instruments import router as instruments_router
 from app.api.replay import ReplayWsBroadcaster
 from app.api.replay import router as replay_router
+from app.api.sessions import SessionWsBroadcaster
+from app.api.sessions import router as sessions_router
+from app.api.sessions import templates_router as session_templates_router
 from app.api.settings import router as settings_router
 from app.api.system import router as system_router
 from app.api.trading import TradingWsBroadcaster
@@ -41,6 +44,7 @@ from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
 from app.providers.file_provider import FileProvider
 from app.replay import ReplayManager, ReplayPositionRepository
+from app.sessions import SessionManager, SessionRepository
 from app.trading import TradingManager
 from app.ws.hub import WebSocketHub
 from app.ws.hub import router as ws_router
@@ -154,6 +158,23 @@ def create_app(
     )
     replay_broadcaster.bind_trading_broadcaster(trading_broadcaster)
 
+    session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
+    session_broadcaster = SessionWsBroadcaster(ws_hub)
+    session_manager = SessionManager(
+        repo=session_repo,
+        provider=file_provider,
+        catalog=catalog_repo,
+        settings_repo=settings_repo,
+        registry=registry,
+        candle_service=candle_service,
+        replay_manager=replay_manager,
+        trading_manager=trading_manager,
+        on_session_state=session_broadcaster.on_session_state,
+        on_end_of_range=session_broadcaster.on_end_of_range,
+        on_session_finished=session_broadcaster.on_session_finished,
+    )
+    replay_broadcaster.bind_session_manager(session_manager)
+
     logger.info(
         "Initialized %s backend (sqlite schema v%d, data_dir=%s)",
         APP_NAME,
@@ -174,6 +195,7 @@ def create_app(
         try:
             yield
         finally:
+            await session_manager.shutdown()
             await trading_manager.shutdown()
             await replay_manager.shutdown()
             if watchdog is not None:
@@ -210,6 +232,8 @@ def create_app(
     app.state.replay_pos_repo = replay_pos_repo
     app.state.replay_manager = replay_manager
     app.state.trading_manager = trading_manager
+    app.state.session_repo = session_repo
+    app.state.session_manager = session_manager
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 
@@ -300,6 +324,8 @@ def create_app(
     app.include_router(chart_router, prefix=API_V1_PREFIX)
     app.include_router(replay_router, prefix=API_V1_PREFIX)
     app.include_router(trading_router, prefix=API_V1_PREFIX)
+    app.include_router(sessions_router, prefix=API_V1_PREFIX)
+    app.include_router(session_templates_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

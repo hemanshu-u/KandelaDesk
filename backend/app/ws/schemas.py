@@ -10,6 +10,11 @@ from pydantic import BaseModel, Field
 from app.candles.models import Candle
 from app.core.timeframes import Timeframe, utc_now_ms
 from app.replay.models import ReplayEvent, ReplayState, RevealedBar
+from app.sessions.schemas import (
+    WsSessionEndOfRangePayload,
+    WsSessionFinishedPayload,
+    WsSessionStatePayload,
+)
 from app.trading.schemas import (
     AccountStateSchema,
     OrderSchema,
@@ -17,6 +22,25 @@ from app.trading.schemas import (
     TradingEventItem,
     TradingStateResponse,
 )
+
+__all__ = [
+    "WsDataImportProgressPayload",
+    "WsEchoPayload",
+    "WsEnvelope",
+    "WsHeartbeatPayload",
+    "WsPongPayload",
+    "WsReplayEventPayload",
+    "WsReplayStatePayload",
+    "WsReplayTickPayload",
+    "WsSessionEndOfRangePayload",
+    "WsSessionFinishedPayload",
+    "WsSessionStatePayload",
+    "WsTradingEventPayload",
+    "WsTradingProgressPayload",
+    "WsTradingRewoundPayload",
+    "WsTradingStatePayload",
+    "WsTradingUpdatePayload",
+]
 
 
 class WsEnvelope(BaseModel):

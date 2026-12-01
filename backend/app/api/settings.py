@@ -143,4 +143,17 @@ async def update_chart_symbol_prefs(
         scale_mode=payload.scale_mode,
         invert_scale=payload.invert_scale,
     )
+    sm = getattr(request.app.state, "session_manager", None)
+    if (
+        sm is not None
+        and sm.active_session_id is not None
+        and not sm.active_read_only
+        and str(saved.get("symbol", "")).upper() == symbol.strip().upper()
+    ):
+        await sm.update_chart_state(
+            sm.active_session_id,
+            timeframe=payload.timeframe,
+            scale_mode=payload.scale_mode,
+            invert_scale=payload.invert_scale,
+        )
     return ChartSymbolPrefsResponse.model_validate(saved)

@@ -39,8 +39,14 @@ async def get_system_info(request: Request) -> SystemInfoResponse:
 
 @router.post("/shutdown", response_model=ShutdownResponse)
 async def shutdown_sidecar(request: Request) -> ShutdownResponse:
-    """Initiate a clean sidecar shutdown when requested by the owning Electron host."""
+    """Flush any active backtest session cleanly and initiate sidecar shutdown."""
     logger.info("Graceful shutdown requested via /api/v1/system/shutdown")
+    session_mgr = getattr(request.app.state, "session_manager", None)
+    if session_mgr is not None:
+        try:
+            await asyncio.wait_for(session_mgr.shutdown(), timeout=2.5)
+        except Exception as exc:
+            logger.warning("Session flush during shutdown encountered an error: %s", exc)
     stop_callback = getattr(request.app.state, "shutdown_callback", None)
     if callable(stop_callback):
         loop = asyncio.get_running_loop()

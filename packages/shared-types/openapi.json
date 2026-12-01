@@ -135,7 +135,7 @@
           "system"
         ],
         "summary": "Shutdown Sidecar",
-        "description": "Initiate a clean sidecar shutdown when requested by the owning Electron host.",
+        "description": "Flush any active backtest session cleanly and initiate sidecar shutdown.",
         "operationId": "shutdown_sidecar_api_v1_system_shutdown_post",
         "responses": {
           "200": {
@@ -4760,6 +4760,1666 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TradingQuoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "List Sessions",
+        "description": "List backtest sessions with filtering, sorting, pagination & KPI summary.",
+        "operationId": "list_sessions_api_v1_sessions_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SessionStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "strategy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SessionSortField",
+              "default": "last_opened"
+            }
+          },
+          {
+            "name": "sort_desc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Sort Desc"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Create Session",
+        "description": "Validate wizard inputs strictly and persist a new draft session.",
+        "operationId": "create_session_api_v1_sessions_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/active": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Get Active Session",
+        "description": "Return currently open session reference, if any.",
+        "operationId": "get_active_session_api_v1_sessions_active_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionActiveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/range-check": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Check Session Range",
+        "description": "Check range bounds, gap/duration warnings & 1-lot quote margin estimate for Wizard.",
+        "operationId": "check_session_range_api_v1_sessions_range_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRangeCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRangeCheckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/close-active": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Close Active Session",
+        "description": "Save (if writable) and close currently open session cleanly.",
+        "operationId": "close_active_session_api_v1_sessions_close_active_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionActiveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Get Session Detail",
+        "description": "Fetch single session metadata, persisted closed trades & downsampled equity curve.",
+        "operationId": "get_session_detail_api_v1_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Update Session Metadata",
+        "description": "Update editable session metadata (rename, strategy, notes, tags).",
+        "operationId": "update_session_metadata_api_v1_sessions__session_id__patch",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Delete Session",
+        "description": "Delete a session, its trades/equity rows, and any compressed state files.",
+        "operationId": "delete_session_api_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/chart-state": {
+      "put": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Update Session Chart State",
+        "description": "Update and autosave chart timeframe/scale/viewport for an active open session.",
+        "operationId": "update_session_chart_state_api_v1_sessions__session_id__chart_state_put",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionChartStateUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Session Chart State Api V1 Sessions  Session Id  Chart State Put"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/open": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Open Session",
+        "description": "Open, resume, or inspect (read-only if ended) a session, closing any previous open one.",
+        "operationId": "open_session_api_v1_sessions__session_id__open_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOpenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/save": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Save Session",
+        "description": "Save active session state explicitly (blocked with `session_read_only` if ended).",
+        "operationId": "save_session_api_v1_sessions__session_id__save_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSaveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/pause": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Pause Session",
+        "description": "Pause playback cleanly and persist checkpoint state.",
+        "operationId": "pause_session_api_v1_sessions__session_id__pause_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/end": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "End Session",
+        "description": "Finalize session, compute summary, lock runtime, and mark read-only.",
+        "operationId": "end_session_api_v1_sessions__session_id__end_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SessionEndRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionEndResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/duplicate": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Duplicate Session",
+        "description": "Duplicate session configuration into a clean draft session (zero trades/state).",
+        "operationId": "duplicate_session_api_v1_sessions__session_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SessionDuplicateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/archive": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Archive Session",
+        "description": "Archive a session (saving & closing first if active).",
+        "operationId": "archive_session_api_v1_sessions__session_id__archive_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/unarchive": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Unarchive Session",
+        "description": "Restore an archived session back to its prior status.",
+        "operationId": "unarchive_session_api_v1_sessions__session_id__unarchive_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/session-templates": {
+      "get": {
+        "tags": [
+          "session-templates"
+        ],
+        "summary": "List Session Templates",
+        "description": "List saved strategy setup templates.",
+        "operationId": "list_session_templates_api_v1_session_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplateListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "session-templates"
+        ],
+        "summary": "Create Session Template",
+        "description": "Create a reusable session setup template (excluding symbol & dates).",
+        "operationId": "create_session_template_api_v1_session_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTemplateCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplateRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "session-templates"
+        ],
+        "summary": "Update Session Template",
+        "description": "Update template name, settings, or default flag.",
+        "operationId": "update_session_template_api_v1_session_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTemplateUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplateRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "session-templates"
+        ],
+        "summary": "Delete Session Template",
+        "description": "Delete a session template by ID.",
+        "operationId": "delete_session_template_api_v1_session_templates__template_id__delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplateDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/session-templates/{template_id}/set-default": {
+      "post": {
+        "tags": [
+          "session-templates"
+        ],
+        "summary": "Set Default Session Template",
+        "description": "Mark `template_id` as the default setup template.",
+        "operationId": "set_default_session_template_api_v1_session_templates__template_id__set_default_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplateRecord"
                 }
               }
             }
@@ -10061,6 +11721,1666 @@
         "title": "ScanFolderResponse",
         "description": "Discovered data files returned by `/api/v1/data/scan-folder`."
       },
+      "SessionActiveResponse": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": false
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "default": false
+          },
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "runtime_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Id"
+          },
+          "saved_at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At Utc"
+          },
+          "state_version": {
+            "type": "integer",
+            "title": "State Version",
+            "default": 0
+          },
+          "chart_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Chart State"
+          }
+        },
+        "type": "object",
+        "title": "SessionActiveResponse",
+        "description": "Currently open active session lookup (`GET /sessions/active`)."
+      },
+      "SessionChartStateUpdateRequest": {
+        "properties": {
+          "timeframe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scale_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Mode"
+          },
+          "auto_scale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Scale"
+          },
+          "invert_scale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invert Scale"
+          },
+          "visible_from_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible From Sec"
+          },
+          "visible_to_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible To Sec"
+          }
+        },
+        "type": "object",
+        "title": "SessionChartStateUpdateRequest",
+        "description": "Persist chart prefs & visible viewport inside an active session."
+      },
+      "SessionCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strategy_name": {
+            "type": "string",
+            "title": "Strategy Name"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "date_range_start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range Start Utc"
+          },
+          "date_range_end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range End Utc"
+          },
+          "replay_start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Start Utc"
+          },
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1H"
+          },
+          "starting_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Starting Balance",
+            "default": "10000.00"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage",
+            "default": 100
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AccountMode",
+            "default": "hedging"
+          },
+          "intrabar_policy": {
+            "$ref": "#/components/schemas/IntrabarPolicy",
+            "default": "pessimistic"
+          },
+          "margin_price_basis": {
+            "$ref": "#/components/schemas/MarginPriceBasis",
+            "default": "open_price"
+          },
+          "conversion_rates": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Conversion Rates"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommissionConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slippage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlippageConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwapConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginCallConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopOutConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wipeout_floor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wipeout Floor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "strategy_name",
+          "symbol",
+          "date_range_start_utc",
+          "date_range_end_utc"
+        ],
+        "title": "SessionCreateRequest",
+        "description": "Create a backtest session cleanly from the New Session Wizard."
+      },
+      "SessionCreateResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/SessionValidationWarningSchema"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "title": "SessionCreateResponse",
+        "description": "Created session record + any non-blocking coverage warnings."
+      },
+      "SessionDashboardStats": {
+        "properties": {
+          "total_sessions": {
+            "type": "integer",
+            "title": "Total Sessions",
+            "default": 0
+          },
+          "active_sessions": {
+            "type": "integer",
+            "title": "Active Sessions",
+            "default": 0
+          },
+          "paused_sessions": {
+            "type": "integer",
+            "title": "Paused Sessions",
+            "default": 0
+          },
+          "draft_sessions": {
+            "type": "integer",
+            "title": "Draft Sessions",
+            "default": 0
+          },
+          "ended_sessions": {
+            "type": "integer",
+            "title": "Ended Sessions",
+            "default": 0
+          },
+          "total_net_pnl": {
+            "type": "string",
+            "title": "Total Net Pnl",
+            "default": "0.00"
+          },
+          "best_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Strategy"
+          },
+          "best_strategy_net_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Strategy Net Pnl"
+          },
+          "strategies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strategies"
+          }
+        },
+        "type": "object",
+        "title": "SessionDashboardStats",
+        "description": "Top-level Dashboard KPI metrics computed across non-archived sessions."
+      },
+      "SessionDeleteResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "deleted"
+        ],
+        "title": "SessionDeleteResponse",
+        "description": "Delete session response."
+      },
+      "SessionDetailResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/SessionTradeRecord"
+            },
+            "type": "array",
+            "title": "Trades"
+          },
+          "equity_curve": {
+            "items": {
+              "$ref": "#/components/schemas/SessionEquityPoint"
+            },
+            "type": "array",
+            "title": "Equity Curve"
+          },
+          "current_data_version": {
+            "type": "integer",
+            "title": "Current Data Version",
+            "default": 1
+          },
+          "data_version_changed": {
+            "type": "boolean",
+            "title": "Data Version Changed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "title": "SessionDetailResponse",
+        "description": "Full single session details including trades, equity curve & data staleness."
+      },
+      "SessionDuplicateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "strategy_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Name"
+          },
+          "copy_period": {
+            "type": "boolean",
+            "title": "Copy Period",
+            "default": true
+          },
+          "date_range_start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Range Start Utc"
+          },
+          "date_range_end_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Range End Utc"
+          },
+          "replay_start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Start Utc"
+          }
+        },
+        "type": "object",
+        "title": "SessionDuplicateRequest",
+        "description": "Duplicate session settings cleanly without copying trades/state."
+      },
+      "SessionEndReason": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "end_of_data",
+          "challenge_passed",
+          "challenge_failed",
+          "stop_out_wipeout"
+        ],
+        "title": "SessionEndReason",
+        "description": "Reason a session transitioned into `ended`."
+      },
+      "SessionEndRequest": {
+        "properties": {
+          "close_open_positions": {
+            "type": "boolean",
+            "title": "Close Open Positions",
+            "default": true
+          },
+          "cancel_pending_orders": {
+            "type": "boolean",
+            "title": "Cancel Pending Orders",
+            "default": true
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SessionEndRequest",
+        "description": "Finalize session request (`POST /sessions/{id}/end`)."
+      },
+      "SessionEndResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SessionSummary"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/SessionTradeRecord"
+            },
+            "type": "array",
+            "title": "Trades"
+          },
+          "equity_curve": {
+            "items": {
+              "$ref": "#/components/schemas/SessionEquityPoint"
+            },
+            "type": "array",
+            "title": "Equity Curve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "summary"
+        ],
+        "title": "SessionEndResponse",
+        "description": "Finalized session record and summary metrics."
+      },
+      "SessionEquityPoint": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "balance": {
+            "type": "string",
+            "title": "Balance"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "balance",
+          "equity"
+        ],
+        "title": "SessionEquityPoint",
+        "description": "Downsampled timestamped balance/equity sample persisted in `session_equity`."
+      },
+      "SessionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "default": 0
+          },
+          "sort_by": {
+            "$ref": "#/components/schemas/SessionSortField",
+            "default": "last_opened"
+          },
+          "sort_desc": {
+            "type": "boolean",
+            "title": "Sort Desc",
+            "default": true
+          },
+          "filter_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stats": {
+            "$ref": "#/components/schemas/SessionDashboardStats"
+          },
+          "active_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Session Id"
+          }
+        },
+        "type": "object",
+        "title": "SessionListResponse",
+        "description": "Paginated Dashboard session list + KPI summary."
+      },
+      "SessionOpenResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "default": false
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/SessionValidationWarningSchema"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "replay_state": {
+            "$ref": "#/components/schemas/ReplayStateResponse"
+          },
+          "trading_state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          },
+          "chart_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Chart State"
+          },
+          "saved_at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At Utc"
+          },
+          "state_version": {
+            "type": "integer",
+            "title": "State Version",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "replay_state",
+          "trading_state"
+        ],
+        "title": "SessionOpenResponse",
+        "description": "State bundle returned upon opening/resuming/inspecting a session."
+      },
+      "SessionQuotePreview": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "margin_1_lot": {
+            "type": "string",
+            "title": "Margin 1 Lot"
+          },
+          "pip_value_1_lot": {
+            "type": "string",
+            "title": "Pip Value 1 Lot"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          },
+          "conversion_rate_used": {
+            "type": "string",
+            "title": "Conversion Rate Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry_price",
+          "margin_1_lot",
+          "pip_value_1_lot",
+          "currency",
+          "leverage",
+          "conversion_rate_used"
+        ],
+        "title": "SessionQuotePreview",
+        "description": "Pre-create lot margin & pip value estimate for Wizard Step 5 Review."
+      },
+      "SessionRangeCheckRequest": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "date_range_start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range Start Utc"
+          },
+          "date_range_end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range End Utc"
+          },
+          "replay_start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Start Utc"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage",
+            "default": 100
+          },
+          "conversion_rates": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Conversion Rates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "date_range_start_utc",
+          "date_range_end_utc"
+        ],
+        "title": "SessionRangeCheckRequest",
+        "description": "Request for live Wizard range validation, gap warnings, and quote estimate."
+      },
+      "SessionRangeCheckResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "first_bar_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Bar Utc"
+          },
+          "last_bar_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Utc"
+          },
+          "has_bars_in_range": {
+            "type": "boolean",
+            "title": "Has Bars In Range",
+            "default": false
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/SessionValidationWarningSchema"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "quote_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionQuotePreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "SessionRangeCheckResponse",
+        "description": "Response for Wizard range coverage/gap inspection and quote preview."
+      },
+      "SessionRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strategy_name": {
+            "type": "string",
+            "title": "Strategy Name"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "timeframe_last_used": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1H"
+          },
+          "date_range_start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range Start Utc"
+          },
+          "date_range_end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Range End Utc"
+          },
+          "replay_start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replay Start Utc"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus",
+            "default": "draft"
+          },
+          "pre_archive_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          },
+          "last_opened_at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Opened At Utc"
+          },
+          "ended_at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At Utc"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Account Config"
+          },
+          "cost_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Cost Config"
+          },
+          "risk_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Risk Config"
+          },
+          "challenge_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Challenge Config"
+          },
+          "conversion_rates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Conversion Rates"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version",
+            "default": 1
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version",
+            "default": 1
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SessionSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "strategy_name",
+          "symbol",
+          "date_range_start_utc",
+          "date_range_end_utc",
+          "replay_start_utc",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "SessionRecord",
+        "description": "Full persistent metadata row from SQLite `sessions`."
+      },
+      "SessionSaveResponse": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "saved_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At Utc"
+          },
+          "state_version": {
+            "type": "integer",
+            "title": "State Version"
+          },
+          "storage_mode": {
+            "type": "string",
+            "title": "Storage Mode",
+            "default": "inline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "saved_at_utc",
+          "state_version"
+        ],
+        "title": "SessionSaveResponse",
+        "description": "Explicit or debounced save acknowledgement."
+      },
+      "SessionSortField": {
+        "type": "string",
+        "enum": [
+          "last_opened",
+          "created",
+          "net_pnl"
+        ],
+        "title": "SessionSortField",
+        "description": "Supported Dashboard sort keys."
+      },
+      "SessionStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
+          "paused",
+          "ended",
+          "archived"
+        ],
+        "title": "SessionStatus",
+        "description": "Lifecycle status persisted on `sessions.status`."
+      },
+      "SessionSummary": {
+        "properties": {
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl",
+            "default": "0.00"
+          },
+          "return_percent": {
+            "type": "string",
+            "title": "Return Percent",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "total_trades": {
+            "type": "integer",
+            "title": "Total Trades",
+            "default": 0
+          },
+          "winning_trades": {
+            "type": "integer",
+            "title": "Winning Trades",
+            "default": 0
+          },
+          "losing_trades": {
+            "type": "integer",
+            "title": "Losing Trades",
+            "default": 0
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent",
+            "default": "0.00"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "max_drawdown_money": {
+            "type": "string",
+            "title": "Max Drawdown Money",
+            "default": "0.00"
+          },
+          "max_drawdown_percent": {
+            "type": "string",
+            "title": "Max Drawdown Percent",
+            "default": "0.00"
+          },
+          "best_trade_net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Trade Net"
+          },
+          "worst_trade_net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Trade Net"
+          },
+          "total_commission": {
+            "type": "string",
+            "title": "Total Commission",
+            "default": "0.00"
+          },
+          "total_swap": {
+            "type": "string",
+            "title": "Total Swap",
+            "default": "0.00"
+          },
+          "total_spread_cost": {
+            "type": "string",
+            "title": "Total Spread Cost",
+            "default": "0.00"
+          },
+          "total_slippage_cost": {
+            "type": "string",
+            "title": "Total Slippage Cost",
+            "default": "0.00"
+          },
+          "total_costs": {
+            "type": "string",
+            "title": "Total Costs",
+            "default": "0.00"
+          },
+          "days_simulated": {
+            "type": "integer",
+            "title": "Days Simulated",
+            "default": 0
+          },
+          "open_trades_count": {
+            "type": "integer",
+            "title": "Open Trades Count",
+            "default": 0
+          },
+          "closed_at_end_count": {
+            "type": "integer",
+            "title": "Closed At End Count",
+            "default": 0
+          },
+          "final_balance": {
+            "type": "string",
+            "title": "Final Balance",
+            "default": "0.00"
+          },
+          "final_equity": {
+            "type": "string",
+            "title": "Final Equity",
+            "default": "0.00"
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "default": 0.0
+          },
+          "cursor_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor Utc"
+          },
+          "equity_sparkline": {
+            "items": {
+              "$ref": "#/components/schemas/SessionEquityPoint"
+            },
+            "type": "array",
+            "title": "Equity Sparkline"
+          }
+        },
+        "type": "object",
+        "title": "SessionSummary",
+        "description": "Running or final financial and progress statistics stored as `summary_json`."
+      },
+      "SessionTemplateCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SessionTemplateCreateRequest",
+        "description": "Create a reusable setup template (dates & symbol excluded)."
+      },
+      "SessionTemplateDeleteResponse": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "deleted"
+        ],
+        "title": "SessionTemplateDeleteResponse",
+        "description": "Delete template response."
+      },
+      "SessionTemplateListResponse": {
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/SessionTemplateRecord"
+            },
+            "type": "array",
+            "title": "Templates"
+          }
+        },
+        "type": "object",
+        "title": "SessionTemplateListResponse",
+        "description": "List all saved session templates."
+      },
+      "SessionTemplateRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "SessionTemplateRecord",
+        "description": "Reusable strategy setup preset stored in `session_templates`."
+      },
+      "SessionTemplateUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          }
+        },
+        "type": "object",
+        "title": "SessionTemplateUpdateRequest",
+        "description": "Update template name, config, or default selection."
+      },
+      "SessionTradeRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "position_id": {
+            "type": "string",
+            "title": "Position Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "open_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Open Time Utc"
+          },
+          "close_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Close Time Utc"
+          },
+          "open_price": {
+            "type": "string",
+            "title": "Open Price"
+          },
+          "close_price": {
+            "type": "string",
+            "title": "Close Price"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl"
+          },
+          "commission": {
+            "type": "string",
+            "title": "Commission"
+          },
+          "swap": {
+            "type": "string",
+            "title": "Swap"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl"
+          },
+          "close_reason": {
+            "type": "string",
+            "title": "Close Reason"
+          },
+          "r_multiple": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Multiple"
+          },
+          "mae_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae Money"
+          },
+          "mfe_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfe Money"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "session_id",
+          "position_id",
+          "symbol",
+          "side",
+          "volume",
+          "open_time_utc",
+          "close_time_utc",
+          "open_price",
+          "close_price",
+          "gross_pnl",
+          "commission",
+          "swap",
+          "net_pnl",
+          "close_reason"
+        ],
+        "title": "SessionTradeRecord",
+        "description": "Flattened closed trade record stored in `session_trades`."
+      },
+      "SessionUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "strategy_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "title": "SessionUpdateRequest",
+        "description": "Editable metadata fields on existing sessions (account settings locked)."
+      },
+      "SessionValidationWarningSchema": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SessionValidationWarningSchema",
+        "description": "Non-blocking warning describing short range, gaps, or data changes."
+      },
       "ShutdownResponse": {
         "properties": {
           "status": {
@@ -13331,6 +16651,93 @@
           "state"
         ],
         "title": "WsReplayTickPayload",
+        "type": "object"
+      },
+      "WsSessionEndOfRangePayload": {
+        "description": "Broadcast on `session.end_of_range` when replay reaches session range end.",
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "cursor_utc": {
+            "format": "date-time",
+            "title": "Cursor Utc",
+            "type": "string"
+          },
+          "open_trades_count": {
+            "default": 0,
+            "title": "Open Trades Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "replay_id",
+          "cursor_utc"
+        ],
+        "title": "WsSessionEndOfRangePayload",
+        "type": "object"
+      },
+      "WsSessionFinishedPayload": {
+        "description": "Broadcast on `session.finished` upon challenge pass/fail, wipeout, or manual finish.",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "end_reason": {
+            "$ref": "#/components/schemas/SessionEndReason"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SessionSummary"
+          }
+        },
+        "required": [
+          "session",
+          "end_reason",
+          "summary"
+        ],
+        "title": "WsSessionFinishedPayload",
+        "type": "object"
+      },
+      "WsSessionStatePayload": {
+        "description": "Broadcast on `session.state` when opened, paused, or saved.",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          },
+          "read_only": {
+            "default": false,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "saved_at_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saved At Utc"
+          },
+          "state_version": {
+            "default": 0,
+            "title": "State Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "WsSessionStatePayload",
         "type": "object"
       },
       "WsTradingEventPayload": {

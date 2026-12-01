@@ -237,6 +237,24 @@ def _get_trading_manager(request: Request) -> TradingManager:
     return cast(TradingManager, request.app.state.trading_manager)
 
 
+def _get_session_manager(request: Request) -> Any:
+    return getattr(request.app.state, "session_manager", None)
+
+
+def _resolve_trading_replay_id(
+    request: Request, manager: TradingManager, replay_id: str | None
+) -> str:
+    sm = _get_session_manager(request)
+    checked = sm.ensure_replay_allowed(replay_id) if sm is not None else replay_id
+    return manager.resolve_replay_id(checked)
+
+
+async def _notify_session_mutation(request: Request, replay_id: str) -> None:
+    sm = _get_session_manager(request)
+    if sm is not None:
+        await sm.handle_trading_mutation(replay_id)
+
+
 def _build_account_config_from_attach(payload: TradingAttachRequest) -> AccountConfig:
     try:
         return build_account_config_from_attach(payload)
@@ -335,9 +353,17 @@ async def attach_trading(
     request: Request, payload: TradingAttachRequest
 ) -> TradingStateResponse:
     """Attach a TradingRuntime to an active replay session cleanly."""
+    from app.core.errors import SessionReadOnlyError
+
     manager = _get_trading_manager(request)
+    sm = _get_session_manager(request)
+    if sm is not None:
+        if sm.active_session_id is not None and sm.active_read_only:
+            raise SessionReadOnlyError(session_id=sm.active_session_id)
+        sm.ensure_replay_allowed(payload.replay_id)
     cfg = _build_account_config_from_attach(payload)
     rt = await manager.attach(replay_id=payload.replay_id, account_config=cfg)
+    await _notify_session_mutation(request, payload.replay_id)
     return TradingStateResponse.model_validate(rt.build_state_payload())
 
 
@@ -347,13 +373,15 @@ async def reset_trading(
 ) -> TradingStateResponse:
     """Reset the active trading runtime or acknowledge stale market data."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
     rt = manager.get_runtime(rid)
     if payload.acknowledge_stale_only:
         state_dict = await rt.acknowledge_stale()
+        await _notify_session_mutation(request, rid)
         return TradingStateResponse.model_validate(state_dict)
     override_cfg = _override_account_config(rt.engine.config, payload)
     state_dict = await rt.reset(account_config=override_cfg)
+    await _notify_session_mutation(request, rid)
     return TradingStateResponse.model_validate(state_dict)
 
 
@@ -362,8 +390,13 @@ async def detach_trading(
     request: Request, payload: TradingSessionRef | None = None
 ) -> TradingDetachResponse:
     """Detach TradingRuntime cleanly from its ReplayEngine."""
+    from app.core.errors import SessionReadOnlyError
+
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id if payload else None)
+    sm = _get_session_manager(request)
+    if sm is not None and sm.active_session_id is not None and sm.active_read_only:
+        raise SessionReadOnlyError(session_id=sm.active_session_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id if payload else None)
     state_dict = await manager.detach(rid)
     return TradingDetachResponse(
         detached=True, state=TradingStateResponse.model_validate(state_dict)
@@ -376,12 +409,13 @@ async def finish_trading_session(
 ) -> TradingFinishResponse:
     """Finalize trading session, optionally flattening open trades & returning final report."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
     rt = manager.get_runtime(rid)
     summary = await rt.finish_session(
         close_open_positions=payload.close_open_positions,
         cancel_pending_orders=payload.cancel_pending_orders,
     )
+    await _notify_session_mutation(request, rid)
     hist_raw = summary["history"]
     return TradingFinishResponse.model_validate(
         {
@@ -408,7 +442,7 @@ async def get_trading_state(
 ) -> TradingStateResponse:
     """Return current complete account, position, order, and runtime state."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     return TradingStateResponse.model_validate(rt.build_state_payload())
 
@@ -419,7 +453,7 @@ async def place_order(
 ) -> PlaceOrderResponse:
     """Place a market or pending order atomically against current revealed replay bar."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
     rt = manager.get_runtime(rid)
     sym = payload.symbol.strip().upper() if payload.symbol else rt.symbol
 
@@ -464,6 +498,7 @@ async def place_order(
             ord_res.reject_reason or "Order rejected.",
             details={"order_id": ord_res.id, "symbol": ord_res.symbol},
         )
+    await _notify_session_mutation(request, rid)
     return PlaceOrderResponse.model_validate(
         {
             "order": ord_res.to_dict(),
@@ -484,7 +519,7 @@ async def _run_action_command(
     extra_order_ids: list[str] | None = None,
 ) -> TradingActionResponse:
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     try:
         res = cast(ActionResult, await rt.execute_command(command_type, params))
@@ -496,6 +531,7 @@ async def _run_action_command(
             res.error_message or fallback_message,
             details=details,
         )
+    await _notify_session_mutation(request, rid)
     order_ids = list(extra_order_ids) if extra_order_ids else (
         [res.order_id] if res.order_id is not None else []
     )
@@ -697,7 +733,7 @@ async def get_trading_events(
 ) -> TradingEventsResponse:
     """Return engine events strictly after `since_seq` with `bar_close_utc` projection."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     return TradingEventsResponse.model_validate(
         {
@@ -715,7 +751,7 @@ async def get_trading_equity(
 ) -> TradingEquityResponse:
     """Return recorded equity curve series."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     return TradingEquityResponse.model_validate(
         {
@@ -737,7 +773,7 @@ async def get_trading_history(
 ) -> TradingHistoryResponse:
     """Return closed positions (with costs, MAE/MFE, R-multiple) and order history."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     norm_s = ensure_utc(start_utc, assume_utc_if_naive=False) if start_utc is not None else None
     norm_e = ensure_utc(end_utc, assume_utc_if_naive=False) if end_utc is not None else None
@@ -758,7 +794,7 @@ async def preview_order_or_edit(
 ) -> TradingPreviewResponse:
     """Zero-side-effect margin, cost, P&L at SL/TP, R:R, and validation check."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
     rt = manager.get_runtime(rid)
     try:
         if payload.position_id is not None:
@@ -824,7 +860,7 @@ async def calculate_risk_sizing(
 ) -> RiskCalcResponse:
     """Compute floored & clamped lot size for risk % or money and SL distance."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(payload.replay_id)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
     rt = manager.get_runtime(rid)
     sym = payload.symbol.strip().upper() if payload.symbol else rt.symbol
     try:
@@ -869,7 +905,7 @@ async def get_trading_quote(
 ) -> TradingQuoteResponse:
     """Return current bid/ask/spread/pip specifications for active replay symbol."""
     manager = _get_trading_manager(request)
-    rid = manager.resolve_replay_id(replay_id)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     try:
         q = rt.get_quote(symbol)

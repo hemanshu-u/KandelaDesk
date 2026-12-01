@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Shutdown Sidecar
-         * @description Initiate a clean sidecar shutdown when requested by the owning Electron host.
+         * @description Flush any active backtest session cleanly and initiate sidecar shutdown.
          */
         post: operations["shutdown_sidecar_api_v1_system_shutdown_post"];
         delete?: never;
@@ -1106,6 +1106,346 @@ export interface paths {
         get: operations["get_trading_quote_api_v1_trading_quote_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sessions
+         * @description List backtest sessions with filtering, sorting, pagination & KPI summary.
+         */
+        get: operations["list_sessions_api_v1_sessions_get"];
+        put?: never;
+        /**
+         * Create Session
+         * @description Validate wizard inputs strictly and persist a new draft session.
+         */
+        post: operations["create_session_api_v1_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Active Session
+         * @description Return currently open session reference, if any.
+         */
+        get: operations["get_active_session_api_v1_sessions_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/range-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Session Range
+         * @description Check range bounds, gap/duration warnings & 1-lot quote margin estimate for Wizard.
+         */
+        post: operations["check_session_range_api_v1_sessions_range_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/close-active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Active Session
+         * @description Save (if writable) and close currently open session cleanly.
+         */
+        post: operations["close_active_session_api_v1_sessions_close_active_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Detail
+         * @description Fetch single session metadata, persisted closed trades & downsampled equity curve.
+         */
+        get: operations["get_session_detail_api_v1_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Session
+         * @description Delete a session, its trades/equity rows, and any compressed state files.
+         */
+        delete: operations["delete_session_api_v1_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Session Metadata
+         * @description Update editable session metadata (rename, strategy, notes, tags).
+         */
+        patch: operations["update_session_metadata_api_v1_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/chart-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Session Chart State
+         * @description Update and autosave chart timeframe/scale/viewport for an active open session.
+         */
+        put: operations["update_session_chart_state_api_v1_sessions__session_id__chart_state_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Session
+         * @description Open, resume, or inspect (read-only if ended) a session, closing any previous open one.
+         */
+        post: operations["open_session_api_v1_sessions__session_id__open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Session
+         * @description Save active session state explicitly (blocked with `session_read_only` if ended).
+         */
+        post: operations["save_session_api_v1_sessions__session_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Session
+         * @description Pause playback cleanly and persist checkpoint state.
+         */
+        post: operations["pause_session_api_v1_sessions__session_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Session
+         * @description Finalize session, compute summary, lock runtime, and mark read-only.
+         */
+        post: operations["end_session_api_v1_sessions__session_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Session
+         * @description Duplicate session configuration into a clean draft session (zero trades/state).
+         */
+        post: operations["duplicate_session_api_v1_sessions__session_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Session
+         * @description Archive a session (saving & closing first if active).
+         */
+        post: operations["archive_session_api_v1_sessions__session_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive Session
+         * @description Restore an archived session back to its prior status.
+         */
+        post: operations["unarchive_session_api_v1_sessions__session_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Session Templates
+         * @description List saved strategy setup templates.
+         */
+        get: operations["list_session_templates_api_v1_session_templates_get"];
+        put?: never;
+        /**
+         * Create Session Template
+         * @description Create a reusable session setup template (excluding symbol & dates).
+         */
+        post: operations["create_session_template_api_v1_session_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Session Template
+         * @description Delete a session template by ID.
+         */
+        delete: operations["delete_session_template_api_v1_session_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Session Template
+         * @description Update template name, settings, or default flag.
+         */
+        patch: operations["update_session_template_api_v1_session_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/session-templates/{template_id}/set-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Default Session Template
+         * @description Mark `template_id` as the default setup template.
+         */
+        post: operations["set_default_session_template_api_v1_session_templates__template_id__set_default_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3239,6 +3579,799 @@ export interface components {
             count: number;
         };
         /**
+         * SessionActiveResponse
+         * @description Currently open active session lookup (`GET /sessions/active`).
+         */
+        SessionActiveResponse: {
+            /**
+             * Active
+             * @default false
+             */
+            active: boolean;
+            session?: components["schemas"]["SessionRecord"] | null;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Runtime Id */
+            runtime_id?: string | null;
+            /** Saved At Utc */
+            saved_at_utc?: string | null;
+            /**
+             * State Version
+             * @default 0
+             */
+            state_version: number;
+            /** Chart State */
+            chart_state?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * SessionChartStateUpdateRequest
+         * @description Persist chart prefs & visible viewport inside an active session.
+         */
+        SessionChartStateUpdateRequest: {
+            timeframe?: components["schemas"]["Timeframe"] | null;
+            /** Scale Mode */
+            scale_mode?: string | null;
+            /** Auto Scale */
+            auto_scale?: boolean | null;
+            /** Invert Scale */
+            invert_scale?: boolean | null;
+            /** Visible From Sec */
+            visible_from_sec?: number | null;
+            /** Visible To Sec */
+            visible_to_sec?: number | null;
+        };
+        /**
+         * SessionCreateRequest
+         * @description Create a backtest session cleanly from the New Session Wizard.
+         */
+        SessionCreateRequest: {
+            /** Name */
+            name: string;
+            /** Strategy Name */
+            strategy_name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Tags */
+            tags?: string[];
+            /** Symbol */
+            symbol: string;
+            /**
+             * Date Range Start Utc
+             * Format: date-time
+             */
+            date_range_start_utc: string;
+            /**
+             * Date Range End Utc
+             * Format: date-time
+             */
+            date_range_end_utc: string;
+            /** Replay Start Utc */
+            replay_start_utc?: string | null;
+            /** @default 1H */
+            timeframe: components["schemas"]["Timeframe"];
+            /**
+             * Starting Balance
+             * @default 10000.00
+             */
+            starting_balance: string | number;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Leverage
+             * @default 100
+             */
+            leverage: number;
+            /** @default hedging */
+            mode: components["schemas"]["AccountMode"];
+            /** @default pessimistic */
+            intrabar_policy: components["schemas"]["IntrabarPolicy"];
+            /** @default open_price */
+            margin_price_basis: components["schemas"]["MarginPriceBasis"];
+            /** Conversion Rates */
+            conversion_rates?: {
+                [key: string]: string | number;
+            };
+            spread?: components["schemas"]["SpreadConfigInput"] | null;
+            commission?: components["schemas"]["CommissionConfigInput"] | null;
+            slippage?: components["schemas"]["SlippageConfigInput"] | null;
+            swap?: components["schemas"]["SwapConfigInput"] | null;
+            margin_call?: components["schemas"]["MarginCallConfigInput"] | null;
+            stop_out?: components["schemas"]["StopOutConfigInput"] | null;
+            risk?: components["schemas"]["RiskConfigInput"] | null;
+            challenge?: components["schemas"]["ChallengeConfigInput"] | null;
+            /** Wipeout Floor */
+            wipeout_floor?: string | number | null;
+        };
+        /**
+         * SessionCreateResponse
+         * @description Created session record + any non-blocking coverage warnings.
+         */
+        SessionCreateResponse: {
+            session: components["schemas"]["SessionRecord"];
+            /** Warnings */
+            warnings?: components["schemas"]["SessionValidationWarningSchema"][];
+        };
+        /**
+         * SessionDashboardStats
+         * @description Top-level Dashboard KPI metrics computed across non-archived sessions.
+         */
+        SessionDashboardStats: {
+            /**
+             * Total Sessions
+             * @default 0
+             */
+            total_sessions: number;
+            /**
+             * Active Sessions
+             * @default 0
+             */
+            active_sessions: number;
+            /**
+             * Paused Sessions
+             * @default 0
+             */
+            paused_sessions: number;
+            /**
+             * Draft Sessions
+             * @default 0
+             */
+            draft_sessions: number;
+            /**
+             * Ended Sessions
+             * @default 0
+             */
+            ended_sessions: number;
+            /**
+             * Total Net Pnl
+             * @default 0.00
+             */
+            total_net_pnl: string;
+            /** Best Strategy */
+            best_strategy?: string | null;
+            /** Best Strategy Net Pnl */
+            best_strategy_net_pnl?: string | null;
+            /** Strategies */
+            strategies?: string[];
+        };
+        /**
+         * SessionDeleteResponse
+         * @description Delete session response.
+         */
+        SessionDeleteResponse: {
+            /** Session Id */
+            session_id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * SessionDetailResponse
+         * @description Full single session details including trades, equity curve & data staleness.
+         */
+        SessionDetailResponse: {
+            session: components["schemas"]["SessionRecord"];
+            /** Trades */
+            trades?: components["schemas"]["SessionTradeRecord"][];
+            /** Equity Curve */
+            equity_curve?: components["schemas"]["SessionEquityPoint"][];
+            /**
+             * Current Data Version
+             * @default 1
+             */
+            current_data_version: number;
+            /**
+             * Data Version Changed
+             * @default false
+             */
+            data_version_changed: boolean;
+        };
+        /**
+         * SessionDuplicateRequest
+         * @description Duplicate session settings cleanly without copying trades/state.
+         */
+        SessionDuplicateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Strategy Name */
+            strategy_name?: string | null;
+            /**
+             * Copy Period
+             * @default true
+             */
+            copy_period: boolean;
+            /** Date Range Start Utc */
+            date_range_start_utc?: string | null;
+            /** Date Range End Utc */
+            date_range_end_utc?: string | null;
+            /** Replay Start Utc */
+            replay_start_utc?: string | null;
+        };
+        /**
+         * SessionEndReason
+         * @description Reason a session transitioned into `ended`.
+         * @enum {string}
+         */
+        SessionEndReason: "manual" | "end_of_data" | "challenge_passed" | "challenge_failed" | "stop_out_wipeout";
+        /**
+         * SessionEndRequest
+         * @description Finalize session request (`POST /sessions/{id}/end`).
+         */
+        SessionEndRequest: {
+            /**
+             * Close Open Positions
+             * @default true
+             */
+            close_open_positions: boolean;
+            /**
+             * Cancel Pending Orders
+             * @default true
+             */
+            cancel_pending_orders: boolean;
+            end_reason?: components["schemas"]["SessionEndReason"] | null;
+        };
+        /**
+         * SessionEndResponse
+         * @description Finalized session record and summary metrics.
+         */
+        SessionEndResponse: {
+            session: components["schemas"]["SessionRecord"];
+            summary: components["schemas"]["SessionSummary"];
+            /** Trades */
+            trades?: components["schemas"]["SessionTradeRecord"][];
+            /** Equity Curve */
+            equity_curve?: components["schemas"]["SessionEquityPoint"][];
+        };
+        /**
+         * SessionEquityPoint
+         * @description Downsampled timestamped balance/equity sample persisted in `session_equity`.
+         */
+        SessionEquityPoint: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Balance */
+            balance: string;
+            /** Equity */
+            equity: string;
+        };
+        /**
+         * SessionListResponse
+         * @description Paginated Dashboard session list + KPI summary.
+         */
+        SessionListResponse: {
+            /** Items */
+            items?: components["schemas"]["SessionRecord"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** @default last_opened */
+            sort_by: components["schemas"]["SessionSortField"];
+            /**
+             * Sort Desc
+             * @default true
+             */
+            sort_desc: boolean;
+            filter_status?: components["schemas"]["SessionStatus"] | null;
+            stats?: components["schemas"]["SessionDashboardStats"];
+            /** Active Session Id */
+            active_session_id?: string | null;
+        };
+        /**
+         * SessionOpenResponse
+         * @description State bundle returned upon opening/resuming/inspecting a session.
+         */
+        SessionOpenResponse: {
+            session: components["schemas"]["SessionRecord"];
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["SessionValidationWarningSchema"][];
+            replay_state: components["schemas"]["ReplayStateResponse"];
+            trading_state: components["schemas"]["TradingStateResponse"];
+            /** Chart State */
+            chart_state?: {
+                [key: string]: unknown;
+            };
+            /** Saved At Utc */
+            saved_at_utc?: string | null;
+            /**
+             * State Version
+             * @default 1
+             */
+            state_version: number;
+        };
+        /**
+         * SessionQuotePreview
+         * @description Pre-create lot margin & pip value estimate for Wizard Step 5 Review.
+         */
+        SessionQuotePreview: {
+            /** Symbol */
+            symbol: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Margin 1 Lot */
+            margin_1_lot: string;
+            /** Pip Value 1 Lot */
+            pip_value_1_lot: string;
+            /** Currency */
+            currency: string;
+            /** Leverage */
+            leverage: number;
+            /** Conversion Rate Used */
+            conversion_rate_used: string;
+        };
+        /**
+         * SessionRangeCheckRequest
+         * @description Request for live Wizard range validation, gap warnings, and quote estimate.
+         */
+        SessionRangeCheckRequest: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Date Range Start Utc
+             * Format: date-time
+             */
+            date_range_start_utc: string;
+            /**
+             * Date Range End Utc
+             * Format: date-time
+             */
+            date_range_end_utc: string;
+            /** Replay Start Utc */
+            replay_start_utc?: string | null;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Leverage
+             * @default 100
+             */
+            leverage: number;
+            /** Conversion Rates */
+            conversion_rates?: {
+                [key: string]: string | number;
+            };
+        };
+        /**
+         * SessionRangeCheckResponse
+         * @description Response for Wizard range coverage/gap inspection and quote preview.
+         */
+        SessionRangeCheckResponse: {
+            /** Symbol */
+            symbol: string;
+            /** First Bar Utc */
+            first_bar_utc?: string | null;
+            /** Last Bar Utc */
+            last_bar_utc?: string | null;
+            /**
+             * Has Bars In Range
+             * @default false
+             */
+            has_bars_in_range: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["SessionValidationWarningSchema"][];
+            quote_preview?: components["schemas"]["SessionQuotePreview"] | null;
+        };
+        /**
+         * SessionRecord
+         * @description Full persistent metadata row from SQLite `sessions`.
+         */
+        SessionRecord: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Strategy Name */
+            strategy_name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Tags */
+            tags?: string[];
+            /** Symbol */
+            symbol: string;
+            /** @default 1H */
+            timeframe_last_used: components["schemas"]["Timeframe"];
+            /**
+             * Date Range Start Utc
+             * Format: date-time
+             */
+            date_range_start_utc: string;
+            /**
+             * Date Range End Utc
+             * Format: date-time
+             */
+            date_range_end_utc: string;
+            /**
+             * Replay Start Utc
+             * Format: date-time
+             */
+            replay_start_utc: string;
+            /** @default draft */
+            status: components["schemas"]["SessionStatus"];
+            pre_archive_status?: components["schemas"]["SessionStatus"] | null;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+            /** Last Opened At Utc */
+            last_opened_at_utc?: string | null;
+            /** Ended At Utc */
+            ended_at_utc?: string | null;
+            end_reason?: components["schemas"]["SessionEndReason"] | null;
+            /** Account Config */
+            account_config?: {
+                [key: string]: unknown;
+            };
+            /** Cost Config */
+            cost_config?: {
+                [key: string]: unknown;
+            };
+            /** Risk Config */
+            risk_config?: {
+                [key: string]: unknown;
+            };
+            /** Challenge Config */
+            challenge_config?: {
+                [key: string]: unknown;
+            };
+            /** Conversion Rates */
+            conversion_rates?: {
+                [key: string]: string;
+            };
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /**
+             * Data Version
+             * @default 1
+             */
+            data_version: number;
+            summary?: components["schemas"]["SessionSummary"];
+        };
+        /**
+         * SessionSaveResponse
+         * @description Explicit or debounced save acknowledgement.
+         */
+        SessionSaveResponse: {
+            session: components["schemas"]["SessionRecord"];
+            /**
+             * Saved At Utc
+             * Format: date-time
+             */
+            saved_at_utc: string;
+            /** State Version */
+            state_version: number;
+            /**
+             * Storage Mode
+             * @default inline
+             */
+            storage_mode: string;
+        };
+        /**
+         * SessionSortField
+         * @description Supported Dashboard sort keys.
+         * @enum {string}
+         */
+        SessionSortField: "last_opened" | "created" | "net_pnl";
+        /**
+         * SessionStatus
+         * @description Lifecycle status persisted on `sessions.status`.
+         * @enum {string}
+         */
+        SessionStatus: "draft" | "active" | "paused" | "ended" | "archived";
+        /**
+         * SessionSummary
+         * @description Running or final financial and progress statistics stored as `summary_json`.
+         */
+        SessionSummary: {
+            /**
+             * Net Pnl
+             * @default 0.00
+             */
+            net_pnl: string;
+            /**
+             * Return Percent
+             * @default 0.00
+             */
+            return_percent: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /**
+             * Total Trades
+             * @default 0
+             */
+            total_trades: number;
+            /**
+             * Winning Trades
+             * @default 0
+             */
+            winning_trades: number;
+            /**
+             * Losing Trades
+             * @default 0
+             */
+            losing_trades: number;
+            /**
+             * Win Rate Percent
+             * @default 0.00
+             */
+            win_rate_percent: string;
+            /** Profit Factor */
+            profit_factor?: string | null;
+            /**
+             * Max Drawdown Money
+             * @default 0.00
+             */
+            max_drawdown_money: string;
+            /**
+             * Max Drawdown Percent
+             * @default 0.00
+             */
+            max_drawdown_percent: string;
+            /** Best Trade Net */
+            best_trade_net?: string | null;
+            /** Worst Trade Net */
+            worst_trade_net?: string | null;
+            /**
+             * Total Commission
+             * @default 0.00
+             */
+            total_commission: string;
+            /**
+             * Total Swap
+             * @default 0.00
+             */
+            total_swap: string;
+            /**
+             * Total Spread Cost
+             * @default 0.00
+             */
+            total_spread_cost: string;
+            /**
+             * Total Slippage Cost
+             * @default 0.00
+             */
+            total_slippage_cost: string;
+            /**
+             * Total Costs
+             * @default 0.00
+             */
+            total_costs: string;
+            /**
+             * Days Simulated
+             * @default 0
+             */
+            days_simulated: number;
+            /**
+             * Open Trades Count
+             * @default 0
+             */
+            open_trades_count: number;
+            /**
+             * Closed At End Count
+             * @default 0
+             */
+            closed_at_end_count: number;
+            /**
+             * Final Balance
+             * @default 0.00
+             */
+            final_balance: string;
+            /**
+             * Final Equity
+             * @default 0.00
+             */
+            final_equity: string;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /** Cursor Utc */
+            cursor_utc?: string | null;
+            /** Equity Sparkline */
+            equity_sparkline?: components["schemas"]["SessionEquityPoint"][];
+        };
+        /**
+         * SessionTemplateCreateRequest
+         * @description Create a reusable setup template (dates & symbol excluded).
+         */
+        SessionTemplateCreateRequest: {
+            /** Name */
+            name: string;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+        };
+        /**
+         * SessionTemplateDeleteResponse
+         * @description Delete template response.
+         */
+        SessionTemplateDeleteResponse: {
+            /** Template Id */
+            template_id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * SessionTemplateListResponse
+         * @description List all saved session templates.
+         */
+        SessionTemplateListResponse: {
+            /** Templates */
+            templates?: components["schemas"]["SessionTemplateRecord"][];
+        };
+        /**
+         * SessionTemplateRecord
+         * @description Reusable strategy setup preset stored in `session_templates`.
+         */
+        SessionTemplateRecord: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * SessionTemplateUpdateRequest
+         * @description Update template name, config, or default selection.
+         */
+        SessionTemplateUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Is Default */
+            is_default?: boolean | null;
+        };
+        /**
+         * SessionTradeRecord
+         * @description Flattened closed trade record stored in `session_trades`.
+         */
+        SessionTradeRecord: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id: string;
+            /** Position Id */
+            position_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Side */
+            side: string;
+            /** Volume */
+            volume: string;
+            /**
+             * Open Time Utc
+             * Format: date-time
+             */
+            open_time_utc: string;
+            /**
+             * Close Time Utc
+             * Format: date-time
+             */
+            close_time_utc: string;
+            /** Open Price */
+            open_price: string;
+            /** Close Price */
+            close_price: string;
+            /** Gross Pnl */
+            gross_pnl: string;
+            /** Commission */
+            commission: string;
+            /** Swap */
+            swap: string;
+            /** Net Pnl */
+            net_pnl: string;
+            /** Close Reason */
+            close_reason: string;
+            /** R Multiple */
+            r_multiple?: string | null;
+            /** Mae Money */
+            mae_money?: string | null;
+            /** Mfe Money */
+            mfe_money?: string | null;
+        };
+        /**
+         * SessionUpdateRequest
+         * @description Editable metadata fields on existing sessions (account settings locked).
+         */
+        SessionUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Strategy Name */
+            strategy_name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+        };
+        /**
+         * SessionValidationWarningSchema
+         * @description Non-blocking warning describing short range, gaps, or data changes.
+         */
+        SessionValidationWarningSchema: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * ShutdownResponse
          * @description Payload returned by `POST /api/v1/system/shutdown`.
          */
@@ -4513,6 +5646,57 @@ export interface components {
             tail_candle: components["schemas"]["Candle"] | null;
             /** Available Timeframes */
             available_timeframes?: components["schemas"]["Timeframe"][];
+        };
+        /**
+         * WsSessionEndOfRangePayload
+         * @description Broadcast on `session.end_of_range` when replay reaches session range end.
+         */
+        WsSessionEndOfRangePayload: {
+            /** Session Id */
+            session_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+            /**
+             * Open Trades Count
+             * @default 0
+             */
+            open_trades_count: number;
+        };
+        /**
+         * WsSessionFinishedPayload
+         * @description Broadcast on `session.finished` upon challenge pass/fail, wipeout, or manual finish.
+         */
+        WsSessionFinishedPayload: {
+            session: components["schemas"]["SessionRecord"];
+            end_reason: components["schemas"]["SessionEndReason"];
+            summary: components["schemas"]["SessionSummary"];
+        };
+        /**
+         * WsSessionStatePayload
+         * @description Broadcast on `session.state` when opened, paused, or saved.
+         */
+        WsSessionStatePayload: {
+            session: components["schemas"]["SessionRecord"];
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Saved At Utc
+             * @default null
+             */
+            saved_at_utc: string | null;
+            /**
+             * State Version
+             * @default 0
+             */
+            state_version: number;
         };
         /**
          * WsTradingEventPayload
@@ -8228,6 +9412,1254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradingQuoteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_sessions_api_v1_sessions_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SessionStatus"] | null;
+                strategy?: string | null;
+                symbol?: string | null;
+                search?: string | null;
+                include_archived?: boolean;
+                sort_by?: components["schemas"]["SessionSortField"];
+                sort_desc?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_session_api_v1_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_active_session_api_v1_sessions_active_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionActiveResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_session_range_api_v1_sessions_range_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionRangeCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRangeCheckResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_active_session_api_v1_sessions_close_active_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionActiveResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_session_detail_api_v1_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDetailResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_session_api_v1_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_session_metadata_api_v1_sessions__session_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_session_chart_state_api_v1_sessions__session_id__chart_state_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionChartStateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    open_session_api_v1_sessions__session_id__open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOpenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_session_api_v1_sessions__session_id__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSaveResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pause_session_api_v1_sessions__session_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    end_session_api_v1_sessions__session_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SessionEndRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionEndResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    duplicate_session_api_v1_sessions__session_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SessionDuplicateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    archive_session_api_v1_sessions__session_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unarchive_session_api_v1_sessions__session_id__unarchive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_session_templates_api_v1_session_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTemplateListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_session_template_api_v1_session_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionTemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTemplateRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_session_template_api_v1_session_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTemplateDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_session_template_api_v1_session_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionTemplateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTemplateRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_default_session_template_api_v1_session_templates__template_id__set_default_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTemplateRecord"];
                 };
             };
             /** @description Unauthorized */

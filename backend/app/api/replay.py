@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, cast
 
 if TYPE_CHECKING:
     from app.api.trading import TradingWsBroadcaster
+    from app.sessions import SessionManager
 
 from fastapi import APIRouter, Depends, Query, Request
 
@@ -131,6 +132,7 @@ class ReplayWsBroadcaster:
         self._candle_service = candle_service
         self._manager: ReplayManager | None = None
         self._trading_broadcaster: TradingWsBroadcaster | None = None
+        self._session_manager: SessionManager | None = None
 
     def bind_manager(self, manager: ReplayManager) -> None:
         """Bind owning ReplayManager once constructed."""
@@ -139,6 +141,10 @@ class ReplayWsBroadcaster:
     def bind_trading_broadcaster(self, broadcaster: TradingWsBroadcaster) -> None:
         """Attach TradingWsBroadcaster so `trading.update` aligns strictly with `replay.tick`."""
         self._trading_broadcaster = broadcaster
+
+    def bind_session_manager(self, session_manager: SessionManager) -> None:
+        """Attach SessionManager for autosave and range/challenge/finish hooks."""
+        self._session_manager = session_manager
 
     async def on_state(self, state: ReplayState) -> None:
         """Broadcast `replay.state` envelope."""
@@ -163,6 +169,8 @@ class ReplayWsBroadcaster:
                 "payload": payload,
             }
         )
+        if self._session_manager is not None:
+            await self._session_manager.handle_replay_state(state)
 
     async def on_tick(self, result: ReplayStepResult) -> None:
         """Broadcast batched `replay.tick` frame envelope."""
@@ -191,6 +199,8 @@ class ReplayWsBroadcaster:
         )
         if self._trading_broadcaster is not None:
             await self._trading_broadcaster.on_replay_tick(result)
+        if self._session_manager is not None:
+            await self._session_manager.handle_replay_tick(result)
 
     async def on_event(self, replay_id: str, event: ReplayEvent) -> None:
         """Broadcast structured `replay.event` envelope."""
@@ -217,9 +227,23 @@ def _get_candle_service(request: Request) -> CandleService:
     return cast(CandleService, request.app.state.candle_service)
 
 
+def _get_session_manager(request: Request) -> SessionManager | None:
+    return cast("SessionManager | None", getattr(request.app.state, "session_manager", None))
+
+
+def _ensure_session_replay(request: Request, replay_id: str) -> str:
+    sm = _get_session_manager(request)
+    if sm is not None:
+        sm.ensure_replay_allowed(replay_id)
+    return replay_id
+
+
 @router.post("/start", response_model=ReplayStateResponse)
 async def start_replay(request: Request, payload: ReplayStartRequest) -> ReplayStateResponse:
     """Start a replay session at `start_utc`, or resume last remembered position."""
+    sm = _get_session_manager(request)
+    if sm is not None:
+        sm.ensure_explorer_replay_start_allowed()
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
 
@@ -259,7 +283,8 @@ async def play_replay(request: Request, payload: ReplaySessionRef) -> ReplayStat
     """Resume or start continuous replay playback."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
     snap = await engine.play()
     tail = await compute_tail_candle(engine, candle_service, state=snap)
     return ReplayStateResponse(
@@ -274,8 +299,13 @@ async def pause_replay(request: Request, payload: ReplaySessionRef) -> ReplaySta
     """Pause continuous replay playback while keeping cursor unchanged."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
     snap = await engine.pause()
+    await manager.flush_position_persist(rid)
+    sm = _get_session_manager(request)
+    if sm is not None and sm.active_session_id is not None and not sm.active_read_only:
+        await sm.trigger_immediate_autosave()
     tail = await compute_tail_candle(engine, candle_service, state=snap)
     return ReplayStateResponse(
         state=snap,
@@ -289,7 +319,8 @@ async def step_replay(request: Request, payload: ReplayStepRequest) -> ReplaySte
     """Step forward/backward or jump to next trading day's open cleanly."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
 
     if payload.next_day:
         result = await engine.next_day_open()
@@ -313,7 +344,8 @@ async def seek_replay(request: Request, payload: ReplaySeekRequest) -> ReplaySte
     """Jump cursor deterministically to `target_utc`."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
     target = ensure_utc(payload.target_utc, assume_utc_if_naive=False)
     result = await engine.seek(target)
     tail = await compute_tail_candle(engine, candle_service, state=result.state)
@@ -331,7 +363,8 @@ async def set_replay_speed(request: Request, payload: ReplaySpeedRequest) -> Rep
     """Update continuous playback speed preset or timeframe playback mode."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
     snap = await engine.set_speed(payload.speed, speed_mode=payload.speed_mode)
     tail = await compute_tail_candle(engine, candle_service, state=snap)
     return ReplayStateResponse(
@@ -348,7 +381,8 @@ async def set_replay_step_unit(
     """Switch step granularity (`native` vs `timeframe`) and/or viewed chart timeframe."""
     manager = _get_replay_manager(request)
     candle_service = _get_candle_service(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    engine = manager.get_session(rid)
     if payload.step_unit is not None:
         snap = await engine.set_step_unit(
             payload.step_unit,
@@ -358,6 +392,12 @@ async def set_replay_step_unit(
         snap = await engine.set_viewed_timeframe(payload.viewed_timeframe)
     else:
         raise BadRequestError("Provide at least one of step_unit or viewed_timeframe.")
+    sm = _get_session_manager(request)
+    if sm is not None and sm.active_session_id is not None and not sm.active_read_only:
+        await sm.update_chart_state(
+            sm.active_session_id,
+            timeframe=snap.viewed_timeframe,
+        )
     tail = await compute_tail_candle(engine, candle_service, state=snap)
     return ReplayStateResponse(
         state=snap,
@@ -370,9 +410,18 @@ async def set_replay_step_unit(
 async def stop_replay(request: Request, payload: ReplaySessionRef) -> ReplayStateResponse:
     """Stop active replay session and persist its final cursor position."""
     manager = _get_replay_manager(request)
-    engine = manager.get_session(payload.replay_id)
+    rid = _ensure_session_replay(request, payload.replay_id)
+    sm = _get_session_manager(request)
+    if sm is not None and sm.active_replay_id == rid:
+        closed_rec = await sm.close_active_session()
+        if closed_rec is None:
+            raise BadRequestError("Replay session could not be stopped.")
+        raise BadRequestError(
+            "Use POST /api/v1/sessions/close-active to exit an active trading session."
+        )
+    engine = manager.get_session(rid)
     tfs = engine.available_timeframes()
-    snap = await manager.stop_session(payload.replay_id)
+    snap = await manager.stop_session(rid)
     if snap is None:
         raise BadRequestError("Replay session could not be stopped.")
     return ReplayStateResponse(state=snap, tail_candle=None, available_timeframes=tfs)

@@ -472,14 +472,14 @@ export class BackendSidecarManager extends EventEmitter {
         await fetch(`http://127.0.0.1:${this.currentPort}/api/v1/system/shutdown`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${this.currentToken}` },
-          signal: AbortSignal.timeout(1_200),
+          signal: AbortSignal.timeout(3_000),
         });
       } catch {
         // Proceed to forced process-tree cleanup if HTTP shutdown fails
       }
     }
 
-    await this.waitForChildExit(1_500);
+    await this.waitForChildExit(2_000);
     await this.terminateChildTree();
 
     this.updateStatus({

@@ -13,20 +13,39 @@ from app.candles import CandleService, ColumnarCandles, SymbolRangeInfo
 from app.core.errors import BadRequestError
 from app.core.timeframes import Timeframe, parse_iso_utc
 from app.replay.engine import ReplayManager
+from app.sessions import SessionManager
 
 router = APIRouter(prefix="/chart", tags=["chart"], dependencies=[Depends(require_auth)])
 
 
-def _resolve_as_of_utc(
+def _resolve_session_and_as_of_utc(
     request: Request,
     *,
     symbol: str,
     replay_id: str | None,
     as_of_raw: str | None,
-) -> datetime | None:
+) -> tuple[datetime | None, datetime | None]:
     explicit_as_of = _parse_optional_timestamp(as_of_raw, param_name="as_of")
+    session_manager = cast(
+        SessionManager | None, getattr(request.app.state, "session_manager", None)
+    )
+    min_utc: datetime | None = None
+    session_as_of: datetime | None = None
+    if session_manager is not None:
+        if replay_id is not None:
+            session_manager.ensure_replay_allowed(replay_id)
+        min_utc, session_as_of = session_manager.get_active_chart_bounds(
+            symbol=symbol, replay_id=replay_id
+        )
+
     if replay_id is None:
-        return explicit_as_of
+        resolved_as_of = explicit_as_of
+        if session_as_of is not None:
+            resolved_as_of = (
+                min(resolved_as_of, session_as_of) if resolved_as_of is not None else session_as_of
+            )
+        return (min_utc, resolved_as_of)
+
     replay_manager = cast(ReplayManager | None, getattr(request.app.state, "replay_manager", None))
     if replay_manager is None:
         raise BadRequestError("Replay subsystem is not initialized.")
@@ -38,9 +57,17 @@ def _resolve_as_of_utc(
             details={"replay_id": replay_id, "replay_symbol": snap.symbol, "symbol": symbol},
         )
     replay_cutoff = snap.replay_time_utc
+    if session_as_of is not None:
+        replay_cutoff = min(replay_cutoff, session_as_of)
     if explicit_as_of is not None:
-        return min(replay_cutoff, explicit_as_of)
-    return replay_cutoff
+        replay_cutoff = min(replay_cutoff, explicit_as_of)
+    if engine.store.min_time_utc is not None:
+        min_utc = (
+            max(min_utc, engine.store.min_time_utc)
+            if min_utc is not None
+            else engine.store.min_time_utc
+        )
+    return (min_utc, replay_cutoff)
 
 
 def _parse_optional_timestamp(raw: str | None, *, param_name: str) -> datetime | None:
@@ -86,7 +113,7 @@ async def get_chart_candles(
     from_utc = _parse_optional_timestamp(from_raw, param_name="from")
     to_utc = _parse_optional_timestamp(to_raw, param_name="to")
     before_utc = _parse_optional_timestamp(before_raw, param_name="before")
-    as_of_utc = _resolve_as_of_utc(
+    min_utc, as_of_utc = _resolve_session_and_as_of_utc(
         request, symbol=symbol, replay_id=replay_id, as_of_raw=as_of_raw
     )
     return await service.get_candles(
@@ -97,6 +124,7 @@ async def get_chart_candles(
         before_utc=before_utc,
         limit=limit,
         as_of_utc=as_of_utc,
+        min_utc=min_utc,
     )
 
 
@@ -109,11 +137,11 @@ async def get_chart_coverage(
 ) -> ChartCoverageResponse:
     """Return per-timeframe availability summaries and explicit unavailable ranges."""
     service = cast(CandleService, request.app.state.candle_service)
-    as_of_utc = _resolve_as_of_utc(
+    min_utc, as_of_utc = _resolve_session_and_as_of_utc(
         request, symbol=symbol, replay_id=replay_id, as_of_raw=as_of_raw
     )
-    rng = await service.get_range(symbol, as_of_utc=as_of_utc)
-    tf_summaries = await service.get_coverage(rng.symbol, as_of_utc=as_of_utc)
+    rng = await service.get_range(symbol, as_of_utc=as_of_utc, min_utc=min_utc)
+    tf_summaries = await service.get_coverage(rng.symbol, as_of_utc=as_of_utc, min_utc=min_utc)
     anchor = request.app.state.settings_repo.get_daily_candle_anchor()
     return ChartCoverageResponse(
         symbol=rng.symbol,
@@ -132,7 +160,7 @@ async def get_chart_range(
 ) -> SymbolRangeInfo:
     """Return earliest and latest available bar timestamps and native resolutions for `symbol`."""
     service = cast(CandleService, request.app.state.candle_service)
-    as_of_utc = _resolve_as_of_utc(
+    min_utc, as_of_utc = _resolve_session_and_as_of_utc(
         request, symbol=symbol, replay_id=replay_id, as_of_raw=as_of_raw
     )
-    return await service.get_range(symbol, as_of_utc=as_of_utc)
+    return await service.get_range(symbol, as_of_utc=as_of_utc, min_utc=min_utc)
