@@ -4,21 +4,28 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.candles.alignment import _trading_anchor_date_for_utc, resolve_anchor_utc_on_date
+from app.core.anchors import DailyCandleAnchor, parse_daily_candle_anchor
 from app.core.timeframes import ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine.account import AccountLedger
 from app.engine.contracts import OrderSide, OrderType
 from app.engine.conversion import ConversionProvider, FixedRateProvider
 from app.engine.costs import (
     CommissionModel,
+    MarginCallConfig,
     SlippageModel,
+    StopOutConfig,
+    SwapConfig,
+    SwapUnit,
     ZeroCommission,
     ZeroSlippage,
     commission_model_from_dict,
     compute_adverse_slippage_price,
+    compute_swap_amount_account,
     slippage_model_from_dict,
 )
 from app.engine.errors import (
@@ -56,6 +63,7 @@ from app.engine.models import (
     OrderStatus,
     Position,
     PositionStatus,
+    StopOutOrder,
     coerce_decimal,
     decimal_to_str,
 )
@@ -127,14 +135,27 @@ class TradingEngineCore:
         self._is_zero_slippage: bool = isinstance(self._slippage_model, ZeroSlippage)
         self._is_open_price_margin: bool = config.margin_price_basis == MarginPriceBasis.OPEN_PRICE
         self._custom_margin_model: MarginModel | None = config.margin_model
+        self._swap_config: SwapConfig | None = config.swap_config
+        self._swap_enabled: bool = config.swap_config is not None and config.swap_config.enabled
+        self._swap_anchor: DailyCandleAnchor | None = (
+            config.swap_config.resolved_anchor(config.daily_anchor)
+            if self._swap_enabled and config.swap_config is not None
+            else None
+        )
+        self._swap_next_rollover_utc: datetime | None = None
+        self._margin_call: MarginCallConfig | None = config.margin_call
+        self._margin_call_enabled: bool = (
+            config.margin_call is not None and config.margin_call.enabled
+        )
+        self._stop_out: StopOutConfig | None = config.stop_out
+        self._stop_out_enabled: bool = config.stop_out is not None and config.stop_out.enabled
+        self._margin_safety_enabled: bool = self._margin_call_enabled or self._stop_out_enabled
 
         init_time = config.initial_time_utc if config.initial_time_utc is not None else _EPOCH_UTC
         self._current_time_utc: datetime = init_time
         self._ledger = AccountLedger(config=config, initial_time_utc=init_time)
         self._events = EventLog()
-        self._equity = EquityRecorder(
-            sample_interval_seconds=config.equity_sample_interval_seconds
-        )
+        self._equity = EquityRecorder(sample_interval_seconds=config.equity_sample_interval_seconds)
         self._record_snapshot_point(init_time, force=True, emit_event=False)
 
         self._specs: dict[str, InstrumentSpec] = {}
@@ -251,9 +272,7 @@ class TradingEngineCore:
     def get_open_positions(self, *, symbol: str | None = None) -> list[Position]:
         """Return cloned open positions optionally filtered by symbol."""
         source = (
-            self._open_by_symbol.get(symbol, ())
-            if symbol is not None
-            else self._open_positions
+            self._open_by_symbol.get(symbol, ()) if symbol is not None else self._open_positions
         )
         return [pos.clone() for pos in source]
 
@@ -262,8 +281,7 @@ class TradingEngineCore:
         return [
             pos.clone()
             for pos in self._position_history
-            if pos.status == PositionStatus.CLOSED
-            and (symbol is None or pos.symbol == symbol)
+            if pos.status == PositionStatus.CLOSED and (symbol is None or pos.symbol == symbol)
         ]
 
     def get_events(self, *, since_seq: int = 0) -> list[EngineEvent]:
@@ -331,6 +349,10 @@ class TradingEngineCore:
         open_list = slot.open_list
         pending_list = slot.pending_list
 
+        swap_ready_skip = not self._swap_enabled or (
+            self._swap_next_rollover_utc is not None and event_time < self._swap_next_rollover_utc
+        )
+
         # Hot idle path: no open positions globally and no pending orders on this symbol.
         if not open_list and not pending_list and not self._open_positions:
             self._ledger.updated_at_utc = event_time
@@ -344,6 +366,8 @@ class TradingEngineCore:
             self._is_zero_spread
             and open_list
             and not pending_list
+            and swap_ready_skip
+            and not self._margin_safety_enabled
             and all(pos.sl is None and pos.tp is None for pos in open_list)
         ):
             close_px = engine_bar.close.quantize(spec.price_quant, rounding=ROUND_HALF_UP)
@@ -375,8 +399,13 @@ class TradingEngineCore:
                 self._record_snapshot_point(event_time, force=False, emit_event=True)
             return self._ledger.snapshot()
 
-        if not open_list and not pending_list:
-            # Positions open on other symbols, none on sym.
+        if (
+            not open_list
+            and not pending_list
+            and swap_ready_skip
+            and not self._margin_safety_enabled
+        ):
+            # Positions open on other symbols, none on sym, no swap/margin checks needed.
             self._ledger.updated_at_utc = event_time
             next_eq = self._equity.next_sample_time
             if next_eq is None or event_time >= next_eq:
@@ -387,6 +416,10 @@ class TradingEngineCore:
         slot.last_quotes = quotes
 
         balance_changed = False
+
+        # Step 0b: Apply overnight swaps for pre-existing open positions crossing rollover.
+        if self._swap_enabled and self._open_positions and self._apply_overnight_swaps(event_time):
+            balance_changed = True
 
         # Step 1: Evaluate already-open positions on this symbol for SL/TP exits or re-mark.
         if open_list:
@@ -420,6 +453,7 @@ class TradingEngineCore:
                     self._mark_position(spec, pos, quotes)
 
         # Step 2: Evaluate pending orders on this symbol in FIFO creation order.
+        intrabar_opened: dict[str, OrderType] = {}
         if pending_list:
             for order in list(pending_list):
                 outcome = evaluate_pending_order(order, quotes, self._config.intrabar_policy)
@@ -455,41 +489,52 @@ class TradingEngineCore:
                     )
                     if closed_or_reduced:
                         balance_changed = True
-                    if (
-                        opened_pos is not None
-                        and (opened_pos.sl is not None or opened_pos.tp is not None)
-                    ):
-                        same_bar_exit = resolve_same_bar_entry_exit(
-                            side=opened_pos.side,
-                            entry_type=order.type,
-                            entry_price=outcome.fill_price,
-                            entry_gap_fill=outcome.gap_fill,
-                            sl=opened_pos.sl,
-                            tp=opened_pos.tp,
-                            q=quotes,
-                            policy=self._config.intrabar_policy,
-                        )
-                        if same_bar_exit.ambiguous:
-                            opened_pos.ambiguous = True
-                            opened_pos.policy_used = same_bar_exit.policy_used
-                            if not order.ambiguous:
-                                self._ledger.ambiguous_fills += 1
-                        if same_bar_exit.closed and same_bar_exit.close_price is not None:
-                            assert same_bar_exit.close_reason is not None
-                            self._close_open_position(
-                                pos=opened_pos,
-                                spec=spec,
-                                close_price=same_bar_exit.close_price,
-                                close_volume=opened_pos.volume,
-                                close_time=event_time,
-                                quotes=quotes,
-                                reason=same_bar_exit.close_reason,
-                                gap_fill=same_bar_exit.gap_fill,
-                                intrabar=same_bar_exit.intrabar,
-                                ambiguous=same_bar_exit.ambiguous,
-                                policy_used=same_bar_exit.policy_used,
+                    if opened_pos is not None:
+                        if not outcome.gap_fill:
+                            intrabar_opened[opened_pos.id] = order.type
+                        if opened_pos.sl is not None or opened_pos.tp is not None:
+                            same_bar_exit = resolve_same_bar_entry_exit(
+                                side=opened_pos.side,
+                                entry_type=order.type,
+                                entry_price=outcome.fill_price,
+                                entry_gap_fill=outcome.gap_fill,
+                                sl=opened_pos.sl,
+                                tp=opened_pos.tp,
+                                q=quotes,
+                                policy=self._config.intrabar_policy,
                             )
-                            balance_changed = True
+                            if same_bar_exit.ambiguous:
+                                opened_pos.ambiguous = True
+                                opened_pos.policy_used = same_bar_exit.policy_used
+                                if not order.ambiguous:
+                                    self._ledger.ambiguous_fills += 1
+                            if same_bar_exit.closed and same_bar_exit.close_price is not None:
+                                assert same_bar_exit.close_reason is not None
+                                self._close_open_position(
+                                    pos=opened_pos,
+                                    spec=spec,
+                                    close_price=same_bar_exit.close_price,
+                                    close_volume=opened_pos.volume,
+                                    close_time=event_time,
+                                    quotes=quotes,
+                                    reason=same_bar_exit.close_reason,
+                                    gap_fill=same_bar_exit.gap_fill,
+                                    intrabar=same_bar_exit.intrabar,
+                                    ambiguous=same_bar_exit.ambiguous,
+                                    policy_used=same_bar_exit.policy_used,
+                                )
+                                balance_changed = True
+
+        # Step 4: Evaluate worst-case intrabar Margin Call & Stop-Out safety checks.
+        if self._margin_safety_enabled and self._evaluate_margin_safety_on_bar(
+            sym=sym,
+            spec=spec,
+            quotes=quotes,
+            open_list=open_list,
+            event_time=event_time,
+            intrabar_opened=intrabar_opened,
+        ):
+            balance_changed = True
 
         self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
         self._record_snapshot_point(event_time, force=balance_changed, emit_event=True)
@@ -549,6 +594,24 @@ class TradingEngineCore:
                 err = (
                     EngineErrorCode.MISSING_CONVERSION_RATE,
                     f"Missing conversion rate for commission currency on {spec.symbol}.",
+                )
+
+        if err is None and self._swap_enabled and self._swap_config is not None:
+            assert spec is not None
+            swap_rate = self._swap_config.rate_for_symbol(spec.symbol)
+            if (
+                swap_rate is not None
+                and swap_rate.unit == SwapUnit.MONEY_PER_LOT
+                and swap_rate.currency is not None
+                and swap_rate.currency != self._acct_ccy
+                and not self._converter.has_rate(swap_rate.currency, self._acct_ccy)
+            ):
+                err = (
+                    EngineErrorCode.MISSING_CONVERSION_RATE,
+                    (
+                        f"Missing conversion rate for swap currency "
+                        f"{swap_rate.currency}->{self._acct_ccy} on {spec.symbol}."
+                    ),
                 )
 
         if err is None:
@@ -706,9 +769,7 @@ class TradingEngineCore:
 
         new_price = order.price
         if price is not None:
-            parsed, err = parse_and_quantize_optional_price(
-                price, field_name="price", spec=spec
-            )
+            parsed, err = parse_and_quantize_optional_price(price, field_name="price", spec=spec)
             if err is not None:
                 return ActionResult(ok=False, error_code=err[0], error_message=err[1])
             new_price = parsed
@@ -944,6 +1005,7 @@ class TradingEngineCore:
         if pos.status == PositionStatus.OPEN:
             self._mark_position(spec, pos, quotes)
         self._ledger.recompute_totals(self._open_positions, at_utc=now)
+        self._sync_margin_call_recovery()
         self._record_snapshot_point(now, force=True, emit_event=True)
         return ActionResult(ok=True, position_ids=(pos.id,), realized_pnl=realized)
 
@@ -986,6 +1048,7 @@ class TradingEngineCore:
 
         if closed_ids:
             self._ledger.recompute_totals(self._open_positions, at_utc=now)
+            self._sync_margin_call_recovery()
             self._record_snapshot_point(now, force=True, emit_event=True)
 
         return ActionResult(
@@ -1036,9 +1099,7 @@ class TradingEngineCore:
             side=new_side, entry_price=open_px, sl=new_sl, tp=new_tp
         )
         if sl_tp_err is not None:
-            return ActionResult(
-                ok=False, error_code=sl_tp_err[0], error_message=sl_tp_err[1]
-            )
+            return ActionResult(ok=False, error_code=sl_tp_err[0], error_message=sl_tp_err[1])
 
         # Compute slipped prices & commissions for atomic reverse free-margin pre-check.
         eff_close_px = close_px
@@ -1135,6 +1196,7 @@ class TradingEngineCore:
             entry_commission=open_comm,
         )
         self._ledger.recompute_totals(self._open_positions, at_utc=now)
+        self._sync_margin_call_recovery()
         self._record_snapshot_point(now, force=True, emit_event=True)
         return ActionResult(
             ok=True,
@@ -1160,14 +1222,26 @@ class TradingEngineCore:
                 "spread_model": self._spread_model.to_dict(),
                 "commission_model": self._commission_model.to_dict(),
                 "slippage_model": self._slippage_model.to_dict(),
+                "swap_config": self._swap_config.to_dict() if self._swap_config else None,
                 "margin_price_basis": self._config.margin_price_basis.value,
+                "margin_call": self._margin_call.to_dict() if self._margin_call else None,
+                "stop_out": self._stop_out.to_dict() if self._stop_out else None,
+                "daily_anchor": (
+                    {"tz": self._config.daily_anchor.tz, "time": self._config.daily_anchor.time}
+                    if self._config.daily_anchor is not None
+                    else None
+                ),
                 "label": self._config.label,
                 "equity_sample_interval_seconds": self._config.equity_sample_interval_seconds,
                 "money_decimals": self._config.money_decimals,
             },
+            "swap_next_rollover_utc": (
+                format_iso_utc(self._swap_next_rollover_utc)
+                if self._swap_next_rollover_utc is not None
+                else None
+            ),
             "instruments": [
-                spec.to_instrument().model_dump(mode="json")
-                for spec in self._specs.values()
+                spec.to_instrument().model_dump(mode="json") for spec in self._specs.values()
             ],
             "ledger": self._ledger.to_dict(),
             "next_order_seq": self._next_order_seq,
@@ -1248,8 +1322,28 @@ class TradingEngineCore:
             margin_model=margin_model,
             commission_model=resolved_comm,
             slippage_model=resolved_slip,
+            swap_config=(
+                SwapConfig.from_dict(cfg_data["swap_config"])
+                if cfg_data.get("swap_config") is not None
+                else None
+            ),
             margin_price_basis=MarginPriceBasis(
                 str(cfg_data.get("margin_price_basis", MarginPriceBasis.CURRENT_PRICE.value))
+            ),
+            margin_call=(
+                MarginCallConfig.from_dict(cfg_data["margin_call"])
+                if cfg_data.get("margin_call") is not None
+                else None
+            ),
+            stop_out=(
+                StopOutConfig.from_dict(cfg_data["stop_out"])
+                if cfg_data.get("stop_out") is not None
+                else None
+            ),
+            daily_anchor=(
+                parse_daily_candle_anchor(cfg_data["daily_anchor"])
+                if cfg_data.get("daily_anchor") is not None
+                else None
             ),
             label=str(cfg_data.get("label", "")),
             equity_sample_interval_seconds=int(
@@ -1264,6 +1358,10 @@ class TradingEngineCore:
         engine._ledger = AccountLedger.from_dict(config, payload["ledger"])
         engine._next_order_seq = int(payload["next_order_seq"])
         engine._next_position_seq = int(payload["next_position_seq"])
+        raw_next_rollover = payload.get("swap_next_rollover_utc")
+        engine._swap_next_rollover_utc = (
+            parse_iso_utc(str(raw_next_rollover)) if raw_next_rollover else None
+        )
 
         for sym, bar_data in payload.get("last_bars", {}).items():
             bar = EngineBar.create(
@@ -2211,3 +2309,348 @@ class TradingEngineCore:
                     "used_margin": decimal_to_str(self._ledger.used_margin),
                 },
             )
+
+    # ------------------------------------------------------------------
+    # Overnight Swap Rollovers & Margin Safety (Phase 4B)
+    # ------------------------------------------------------------------
+    def _collect_rollovers_after(
+        self,
+        start_utc: datetime,
+        end_utc: datetime,
+        anchor: DailyCandleAnchor,
+    ) -> tuple[list[tuple[datetime, int]], datetime]:
+        """Collect `(rollover_utc, local_weekday)` in `(start_utc, end_utc]` + next rollover."""
+        td = _trading_anchor_date_for_utc(start_utc, anchor)
+        day = td + timedelta(days=1)
+        rollovers: list[tuple[datetime, int]] = []
+        while True:
+            r_utc = resolve_anchor_utc_on_date(day, anchor)
+            if r_utc > end_utc:
+                return rollovers, r_utc
+            if r_utc > start_utc:
+                rollovers.append((r_utc, day.weekday()))
+            day = day + timedelta(days=1)
+
+    def _apply_overnight_swaps(self, at_utc: datetime) -> bool:
+        """Apply overnight rollover swaps for open positions crossing anchor boundaries."""
+        if (
+            not self._swap_enabled
+            or self._swap_config is None
+            or self._swap_anchor is None
+            or not self._open_positions
+        ):
+            return False
+
+        if self._swap_next_rollover_utc is not None and at_utc < self._swap_next_rollover_utc:
+            return False
+
+        earliest_check = min(
+            (pos.last_swap_check_time if pos.last_swap_check_time is not None else pos.open_time)
+            for pos in self._open_positions
+        )
+        rollovers, next_rollover = self._collect_rollovers_after(
+            earliest_check, at_utc, self._swap_anchor
+        )
+        self._swap_next_rollover_utc = next_rollover
+
+        if not rollovers:
+            for pos in self._open_positions:
+                pos.last_swap_check_time = at_utc
+            return False
+
+        changed = False
+        zero_m = self._ledger._zero_money
+        for pos in list(self._open_positions):
+            pos_check = (
+                pos.last_swap_check_time if pos.last_swap_check_time is not None else pos.open_time
+            )
+            pos.last_swap_check_time = at_utc
+            if pos_check >= at_utc:
+                continue
+            rate = self._swap_config.rate_for_symbol(pos.symbol)
+            if rate is None:
+                continue
+            spec = self._specs[pos.symbol]
+            allow_weekend = self._swap_config.should_charge_weekends(spec)
+            triple_wd = self._swap_config.effective_triple_weekday(spec, rate)
+            nights = 0
+            for r_utc, wd in rollovers:
+                if not (pos_check < r_utc <= at_utc):
+                    continue
+                if wd in (5, 6) and not allow_weekend:
+                    continue
+                nights += 3 if (triple_wd is not None and wd == triple_wd) else 1
+            if nights <= 0:
+                continue
+
+            pos.swap_days_charged += nights
+            raw_swap = compute_swap_amount_account(
+                rate=rate,
+                spec=spec,
+                side=pos.side,
+                volume=pos.volume,
+                nights=nights,
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+            )
+            q_swap = self._ledger.apply_swap(raw_swap, at_utc=at_utc)
+            if q_swap != zero_m:
+                pos.swap = pos.swap + q_swap
+                pos.net_realized_pnl = pos.net_realized_pnl + q_swap
+                self._events.append(
+                    time_utc=at_utc,
+                    event_type=EventType.SWAP_CHARGED,
+                    payload={
+                        "position_id": pos.id,
+                        "symbol": pos.symbol,
+                        "nights": nights,
+                        "amount": decimal_to_str(q_swap),
+                        "balance": decimal_to_str(self._ledger.balance),
+                    },
+                )
+                self._events.append(
+                    time_utc=at_utc,
+                    event_type=EventType.BALANCE_CHANGED,
+                    payload={
+                        "position_id": pos.id,
+                        "symbol": pos.symbol,
+                        "delta": decimal_to_str(q_swap),
+                        "balance": decimal_to_str(self._ledger.balance),
+                        "reason": "swap",
+                    },
+                )
+                changed = True
+        return changed
+
+    def _stage_sum_floating_sym(
+        self, spec: InstrumentSpec, open_list: list[Position], bid_px: Decimal, ask_px: Decimal
+    ) -> Decimal:
+        """Compute floating P&L sum for open_list on `sym` at snapshot `(bid_px, ask_px)`."""
+        total = ZERO_MONEY
+        for pos in open_list:
+            mark_px = bid_px if pos.side == OrderSide.BUY else ask_px
+            total += self._calc_floating_pnl(spec, pos.side, pos.open_price, mark_px, pos.volume)
+        return total
+
+    def _position_eligible_at_stage(
+        self,
+        *,
+        pos: Position,
+        stage_name: str,
+        quotes: BarQuotes,
+        intrabar_opened: dict[str, OrderType],
+    ) -> bool:
+        entry_type = intrabar_opened.get(pos.id)
+        if entry_type is None:
+            return True
+        if stage_name == "open":
+            return False
+        if stage_name == "close":
+            return True
+        if self._config.intrabar_policy == IntrabarPolicy.OHLC_PATH:
+            if quotes.low_before_high:
+                if stage_name == "low" and (
+                    (pos.side == OrderSide.BUY and entry_type == OrderType.STOP)
+                    or (pos.side == OrderSide.SELL and entry_type == OrderType.LIMIT)
+                ):
+                    return False
+            else:
+                if stage_name == "high" and (
+                    (pos.side == OrderSide.BUY and entry_type == OrderType.LIMIT)
+                    or (pos.side == OrderSide.SELL and entry_type == OrderType.STOP)
+                ):
+                    return False
+        return True
+
+    def _check_margin_call_at_current_ledger(
+        self, *, sym: str, stage: str, event_time: datetime
+    ) -> None:
+        if not self._margin_call_enabled or self._margin_call is None:
+            return
+        level = self._ledger.margin_level
+        if level is None:
+            if self._ledger.margin_call_active:
+                self._ledger.margin_call_active = False
+            return
+        if not self._ledger.margin_call_active and level <= self._margin_call.level:
+            self._ledger.margin_call_active = True
+            self._events.append(
+                time_utc=event_time,
+                event_type=EventType.MARGIN_CALL,
+                payload={
+                    "symbol": sym,
+                    "stage": stage,
+                    "margin_level": decimal_to_str(level),
+                    "threshold": decimal_to_str(self._margin_call.level),
+                    "equity": decimal_to_str(self._ledger.equity),
+                    "used_margin": decimal_to_str(self._ledger.used_margin),
+                    "free_margin": decimal_to_str(self._ledger.free_margin),
+                },
+            )
+
+    def _sync_margin_call_recovery(self) -> None:
+        if not self._margin_call_enabled or self._margin_call is None:
+            self._ledger.margin_call_active = False
+            return
+        if self._ledger.margin_call_active:
+            level = self._ledger.margin_level
+            if level is None or level > self._margin_call.level:
+                self._ledger.margin_call_active = False
+
+    def _select_stop_out_victim(self) -> Position:
+        assert self._stop_out is not None
+        if self._stop_out.order == StopOutOrder.MOST_RECENT_FIRST:
+            return max(self._open_positions, key=lambda p: (p.open_time, p.id))
+        return min(self._open_positions, key=lambda p: (p.floating_pnl, p.open_time, p.id))
+
+    def _cancel_all_pending_on_stop_out(self, event_time: datetime) -> None:
+        for order in self._order_history:
+            if order.status != OrderStatus.PENDING:
+                continue
+            order.status = OrderStatus.CANCELLED
+            order.cancelled_time = event_time
+            self._remove_pending(order)
+            self._events.append(
+                time_utc=event_time,
+                event_type=EventType.ORDER_CANCELLED,
+                payload={
+                    "order_id": order.id,
+                    "symbol": order.symbol,
+                    "reason": "stop_out",
+                },
+            )
+
+    def _evaluate_margin_safety_on_bar(
+        self,
+        *,
+        sym: str,
+        spec: InstrumentSpec,
+        quotes: BarQuotes,
+        open_list: list[Position],
+        event_time: datetime,
+        intrabar_opened: dict[str, OrderType],
+    ) -> bool:
+        """Evaluate Margin Call and Stop-Out across deterministic intrabar stages."""
+        if not self._open_positions:
+            self._sync_margin_call_recovery()
+            return False
+
+        balance_changed = False
+        any_liquidated = False
+
+        if not open_list:
+            stages: list[tuple[str, Decimal, Decimal]] = [("close", ZERO, ZERO)]
+        else:
+            has_pre_existing = any(pos.id not in intrabar_opened for pos in open_list)
+            policy = self._config.intrabar_policy
+            if policy == IntrabarPolicy.OHLC_PATH:
+                mid_stages = (
+                    [("low", quotes.l_bid, quotes.l_ask), ("high", quotes.h_bid, quotes.h_ask)]
+                    if quotes.low_before_high
+                    else [
+                        ("high", quotes.h_bid, quotes.h_ask),
+                        ("low", quotes.l_bid, quotes.l_ask),
+                    ]
+                )
+            else:
+                flt_low = self._stage_sum_floating_sym(spec, open_list, quotes.l_bid, quotes.l_ask)
+                flt_high = self._stage_sum_floating_sym(spec, open_list, quotes.h_bid, quotes.h_ask)
+                if policy == IntrabarPolicy.PESSIMISTIC:
+                    first_low = flt_low <= flt_high
+                else:
+                    first_low = flt_low >= flt_high
+                mid_stages = (
+                    [("low", quotes.l_bid, quotes.l_ask), ("high", quotes.h_bid, quotes.h_ask)]
+                    if first_low
+                    else [
+                        ("high", quotes.h_bid, quotes.h_ask),
+                        ("low", quotes.l_bid, quotes.l_ask),
+                    ]
+                )
+            stages = []
+            if has_pre_existing:
+                stages.append(("open", quotes.o_bid, quotes.o_ask))
+            stages.extend(mid_stages)
+            stages.append(("close", quotes.c_bid, quotes.c_ask))
+
+        for stage_name, bid_px, ask_px in stages:
+            if not self._open_positions:
+                break
+            if open_list:
+                for pos in open_list:
+                    if not self._position_eligible_at_stage(
+                        pos=pos,
+                        stage_name=stage_name,
+                        quotes=quotes,
+                        intrabar_opened=intrabar_opened,
+                    ):
+                        continue
+                    mark_px = bid_px if pos.side == OrderSide.BUY else ask_px
+                    self._mark_position_price(spec, pos, mark_px)
+            self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
+
+            self._check_margin_call_at_current_ledger(
+                sym=sym, stage=stage_name, event_time=event_time
+            )
+
+            while (
+                self._stop_out_enabled
+                and self._stop_out is not None
+                and self._open_positions
+                and self._ledger.used_margin > ZERO
+                and self._ledger.margin_level is not None
+                and self._ledger.margin_level <= self._stop_out.level
+            ):
+                victim = self._select_stop_out_victim()
+                trig_level = self._ledger.margin_level
+                trig_equity = self._ledger.equity
+                trig_margin = self._ledger.used_margin
+                if victim.symbol == sym:
+                    v_spec = spec
+                    v_quotes = quotes
+                    raw_close_px = bid_px if victim.side == OrderSide.BUY else ask_px
+                else:
+                    v_spec = self._specs[victim.symbol]
+                    v_quotes_opt = self._get_quotes(victim.symbol)
+                    assert v_quotes_opt is not None
+                    v_quotes = v_quotes_opt
+                    raw_close_px = (
+                        v_quotes.c_bid if victim.side == OrderSide.BUY else v_quotes.c_ask
+                    )
+
+                self._events.append(
+                    time_utc=event_time,
+                    event_type=EventType.STOP_OUT,
+                    payload={
+                        "position_id": victim.id,
+                        "symbol": victim.symbol,
+                        "stage": stage_name,
+                        "margin_level": decimal_to_str(trig_level),
+                        "threshold": decimal_to_str(self._stop_out.level),
+                        "equity": decimal_to_str(trig_equity),
+                        "used_margin": decimal_to_str(trig_margin),
+                        "close_price": decimal_to_str(raw_close_px),
+                    },
+                )
+                self._close_open_position(
+                    pos=victim,
+                    spec=v_spec,
+                    close_price=raw_close_px,
+                    close_volume=victim.volume,
+                    close_time=event_time,
+                    quotes=v_quotes,
+                    reason=CloseReason.STOP_OUT,
+                    gap_fill=(stage_name == "open"),
+                    intrabar=(stage_name in ("low", "high")),
+                    ambiguous=False,
+                    policy_used=None,
+                )
+                any_liquidated = True
+                balance_changed = True
+                self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
+
+        if any_liquidated and self._stop_out is not None and self._stop_out.cancel_pending_orders:
+            self._cancel_all_pending_on_stop_out(event_time)
+
+        self._sync_margin_call_recovery()
+        return balance_changed
