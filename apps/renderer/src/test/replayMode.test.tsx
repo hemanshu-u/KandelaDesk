@@ -12,6 +12,9 @@ const { mockChartState, StubSocketHolder } = vi.hoisted(() => ({
     setDataCalls: 0,
     updateCalls: 0,
     lastUpdatedTime: null as number | null,
+    createOptions: null as Record<string, unknown> | null,
+    scrollToRealTimeCalls: 0,
+    setVisibleRangeCalls: 0,
     crosshairHandlers: [] as Array<(p: { time?: unknown }) => void>,
     clickHandlers: [] as Array<(p: { time?: unknown }) => void>,
   },
@@ -29,7 +32,9 @@ vi.mock('lightweight-charts', () => ({
   PriceScaleMode: { Normal: 0, Logarithmic: 1, Percentage: 2 },
   CandlestickSeries: 'CandlestickSeries',
   HistogramSeries: 'HistogramSeries',
-  createChart: () => ({
+  createChart: (_el: unknown, options: Record<string, unknown>) => {
+    mockChartState.createOptions = options;
+    return {
     applyOptions: vi.fn(),
     resize: vi.fn(),
     remove: vi.fn(),
@@ -64,15 +69,20 @@ vi.mock('lightweight-charts', () => ({
     },
     timeScale: () => ({
       fitContent: vi.fn(),
-      scrollToRealTime: vi.fn(),
+      scrollToRealTime: () => {
+        mockChartState.scrollToRealTimeCalls += 1;
+      },
       timeToCoordinate: () => 240,
       getVisibleLogicalRange: () => ({ from: 0, to: 10 }),
-      setVisibleLogicalRange: vi.fn(),
+      setVisibleLogicalRange: () => {
+        mockChartState.setVisibleRangeCalls += 1;
+      },
       getVisibleRange: () => ({ from: 1717412400, to: 1717419600 }),
       subscribeVisibleLogicalRangeChange: vi.fn(),
       unsubscribeVisibleLogicalRangeChange: vi.fn(),
     }),
-  }),
+  };
+  },
 }));
 
 class ReplayMockWebSocket {
@@ -152,6 +162,9 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
     mockChartState.setDataCalls = 0;
     mockChartState.updateCalls = 0;
     mockChartState.lastUpdatedTime = null;
+    mockChartState.createOptions = null;
+    mockChartState.scrollToRealTimeCalls = 0;
+    mockChartState.setVisibleRangeCalls = 0;
     mockChartState.crosshairHandlers = [];
     mockChartState.clickHandlers = [];
     StubSocketHolder.instances = [];
@@ -584,10 +597,18 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
     });
 
     // Active Replay bar + IST clock showing bar open time (17:30 IST matching chart) + Native badge
+    // Auto-follow defaults to OFF and chart keeps manual pan position fixed on new bars
     await waitFor(() => {
       expect(screen.getByTestId('replay-clock')).toHaveTextContent('2024-06-03 17:30 IST');
       expect(screen.getByTestId('replay-native-badge')).toHaveTextContent('1m');
+      expect(screen.getByRole('button', { name: 'Follow replay cursor' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
     });
+    const tsCreateOpts = (mockChartState.createOptions?.timeScale ?? {}) as Record<string, unknown>;
+    expect(tsCreateOpts.shiftVisibleRangeOnNewBar).toBe(false);
+    expect(tsCreateOpts.allowShiftVisibleRangeOnWhitespaceReplacement).toBe(false);
 
     // Keyboard shortcuts should NOT fire while focused inside Jump <input>
     await act(async () => {
@@ -752,7 +773,8 @@ describe('Phase 3 Replay UI workflow, shortcuts, WS ticks, and resolution disabl
       fireEvent.click(screen.getByRole('button', { name: 'Close Go to Date' }));
     });
 
-    // Exit replay cleanly calls /api/v1/replay/stop
+    // Exit replay cleanly calls /api/v1/replay/stop (Follow remained OFF so chart never jumped right)
+    expect(mockChartState.scrollToRealTimeCalls).toBe(0);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Exit replay' }));
     });

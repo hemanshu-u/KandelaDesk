@@ -537,7 +537,11 @@ export function ReplayControlsBar({
           aria-pressed={replay.autoFollow}
           aria-label="Follow replay cursor"
           onClick={onToggleAutoFollow}
-          title="Keep chart scrolled to latest revealed bar"
+          title={
+            replay.autoFollow
+              ? 'Auto-follow ON: click to keep chart position fixed'
+              : 'Auto-follow OFF (manual pan preserved): click to follow new bars'
+          }
         >
           <Crosshair size={13} strokeWidth={1.75} aria-hidden="true" />
           <span className="rb-label-optional">Follow</span>

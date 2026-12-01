@@ -123,7 +123,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     replayActive = false,
     pickReplayStartMode = false,
     onPickReplayStart,
-    autoFollow = true,
+    autoFollow = false,
   },
   ref,
 ) {
@@ -194,7 +194,22 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   }, [onPickReplayStart]);
 
   useEffect(() => {
+    const wasEnabled = autoFollowRef.current;
     autoFollowRef.current = autoFollow;
+    const chart = chartRef.current;
+    if (!chart || !autoFollow || wasEnabled) return;
+    const ts = chart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    const len = barMapRef.current.size;
+    if (range && len > 0) {
+      const lastIdx = len - 1;
+      if (lastIdx > range.to - 1 || lastIdx < range.from) {
+        ts.setVisibleLogicalRange({
+          from: range.from + (lastIdx - range.to + 6),
+          to: lastIdx + 6,
+        });
+      }
+    }
   }, [autoFollow]);
 
   useEffect(() => {
@@ -317,6 +332,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 6,
+        shiftVisibleRangeOnNewBar: false,
+        allowShiftVisibleRangeOnWhitespaceReplacement: false,
         tickMarkFormatter: (t: Time, tickMarkType: TickMarkType) =>
           formatChartTick(t, tickMarkType, displayTzRef.current),
       },
@@ -652,8 +669,16 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         }
       }
       if (bars.length > prevMeta.length && autoFollowRef.current) {
-        const tsScrollApi = chart.timeScale() as unknown as { scrollToRealTime?: () => void };
-        tsScrollApi.scrollToRealTime?.();
+        const ts = chart.timeScale();
+        const curRange = ts.getVisibleLogicalRange();
+        const lastIdx = bars.length - 1;
+        const added = bars.length - prevMeta.length;
+        if (curRange && (lastIdx > curRange.to - 4 || lastIdx < curRange.from)) {
+          ts.setVisibleLogicalRange({
+            from: curRange.from + added,
+            to: Math.max(curRange.to + added, lastIdx + 6),
+          });
+        }
       }
       prevMetaRef.current = {
         feedKey,
@@ -666,10 +691,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       return;
     }
 
-    const prevRange =
-      isLeftPrepend || (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length)
-        ? chart.timeScale().getVisibleLogicalRange()
-        : null;
+    const preserveSameFeedViewport =
+      !cmdChanged && prevMeta.length > 0 && prevMeta.feedKey === feedKey;
+    const prevRange = preserveSameFeedViewport
+      ? chart.timeScale().getVisibleLogicalRange()
+      : null;
     const isInitialOrFeedSwitch = prevMeta.length === 0 || prevMeta.feedKey !== feedKey;
     const hostEl = containerRef.current;
 
@@ -712,8 +738,21 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
           from: prevRange.from + addedCount,
           to: prevRange.to + addedCount,
         });
-      } else if (!cmdChanged && prevMeta.feedKey === feedKey && bars.length < prevMeta.length && prevRange) {
-        chart.timeScale().setVisibleLogicalRange(prevRange);
+      } else if (preserveSameFeedViewport && prevRange) {
+        if (bars.length > prevMeta.length && autoFollowRef.current) {
+          const lastIdx = bars.length - 1;
+          const added = bars.length - prevMeta.length;
+          if (lastIdx > prevRange.to - 4 || lastIdx < prevRange.from) {
+            chart.timeScale().setVisibleLogicalRange({
+              from: prevRange.from + added,
+              to: Math.max(prevRange.to + added, lastIdx + 6),
+            });
+          } else {
+            chart.timeScale().setVisibleLogicalRange(prevRange);
+          }
+        } else {
+          chart.timeScale().setVisibleLogicalRange(prevRange);
+        }
       } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
         if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {
           const targetSec = viewportCommand.centerSec;
