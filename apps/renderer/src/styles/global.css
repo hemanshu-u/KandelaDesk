@@ -386,16 +386,17 @@ pre,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   font-size: 11.5px;
   color: var(--text-secondary);
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .status-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -639,6 +640,8 @@ pre,
   font-size: 11px;
   font-family: var(--font-mono);
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tz-pill.tz-pill-utc {
@@ -649,6 +652,8 @@ pre,
 
 .tz-select {
   height: 22px;
+  max-width: 145px;
+  min-width: 0;
   padding: 0 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
@@ -1963,7 +1968,7 @@ pre,
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 10px 12px;
+  padding: 44px 12px 10px 12px;
 }
 
 [data-theme='light'] .chart-replay-cut-mask {
@@ -2027,6 +2032,31 @@ pre,
   .replay-bar {
     gap: 5px;
     padding: 0 6px;
+  }
+  .status-bar {
+    gap: 6px;
+    padding: 0 6px;
+  }
+  .status-group {
+    gap: 5px;
+  }
+  .status-pill {
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
+  .status-dock-btn {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+  .tz-pill {
+    padding: 1px 7px;
+    font-size: 10.5px;
+  }
+  .tz-select {
+    max-width: 104px;
+  }
+  .status-item {
+    font-size: 10.5px;
   }
 }
 

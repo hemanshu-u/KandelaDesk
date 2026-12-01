@@ -131,7 +131,7 @@ All WebSocket messages across every phase use one uniform envelope:
 
 All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Backend:** FastAPI (MIT), Uvicorn (BSD-3-Clause), Pydantic & pydantic-settings (MIT), DuckDB (MIT), PyArrow (Apache-2.0), tzdata (Apache-2.0), pytest (MIT), httpx2 (BSD-3-Clause), ruff (MIT), mypy (MIT).
-- **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), TradingView Lightweight Charts™ (`lightweight-charts@5.3.0`, Apache-2.0 — canvas OHLC/volume rendering with attribution), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).
+- **Frontend / Desktop:** Electron (MIT), React & React DOM (MIT), Vite (MIT), TypeScript (Apache-2.0), TradingView Lightweight Charts™ (`lightweight-charts@5.3.0`, Apache-2.0 — canvas OHLC/volume rendering with attribution), Lucide React (`lucide-react@1.85.0`, ISC — original vector UI icons), Vitest (MIT), ESLint (MIT), typescript-eslint (MIT), openapi-typescript (MIT), esbuild (MIT), electron-builder (MIT).
 
 ## Phase 1 Additions (Data Manager)
 
@@ -176,4 +176,10 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
   - Reads closed buckets strictly `< curr_b_open` from Parquet cache while computing any active incomplete candle live from `DataProvider` (`forming = True`, never persisted to Parquet cache) and hiding post-cursor spans/unavailable metadata.
 - **Replay API & UI (`backend/app/api/replay.py`, `apps/renderer/`):**
   - `/api/v1/replay/{start,play,pause,step,seek,speed,step-unit,stop,state,last-position}` plus `replay.state`, `replay.tick`, and `replay.event` WS streams.
-  - `ReplayCandleFeed` + `ReplayStore` + `<ReplayControlsBar>` / `<ReplayBanner>` / `<ReplayShortcutsPopover>`, chart click cut-line picker with right-side dim overlay, `series.update()` incremental tail painting, automatic `seq`-gap/reconnect resync, unavailable finer timeframe disabling, and scoped keyboard shortcuts (`Space`, `←`, `→`, `Shift+→`, `↑`, `↓`, `Esc`).
+  - `ReplayCandleFeed` + `ReplayStore` + docked single-row `<ReplayControlsBar>` / `<ReplayShortcutsPopover>`, scissors cut-line picker (`Replay from: <Day D Mon 'YY HH:mm>` axis chip + `240ms` wipe confirm animation), `series.update()` incremental tail painting, automatic `seq`-gap/reconnect resync, unavailable finer timeframe disabling, and scoped keyboard shortcuts (`Space`, `←`, `→`, `Shift+→`, `↑`, `↓`, `Esc`).
+
+## Phase 3.2 Additions (UI Layout Pass)
+
+- **Workspace Shell & Named Plug-In Architecture ([UI_LAYOUT.md](file:///c:/Users/hp/Desktop/TradingAstra/docs/UI_LAYOUT.md)):**
+  - Slim collapsible navigation icon rail (`app-rail`), single `40px` `ResizeObserver`-aware `[data-slot="top-toolbar"]`, vertical `40px` disabled Phase 7 `[data-slot="left-tool-rail"]`, reserved Phase 6 `[data-slot="buy-sell-overlay"]`, docked `36px` `[data-slot="replay-bar"]`, bottom-right `[data-slot="toast-stack"]`, collapsible `[data-slot="bottom-dock"]` (collapsed by default), and slim `28px` `StatusBar`.
+  - Original icon set powered by `lucide-react` (ISC); non-blocking bottom-right toast stack with deduplication, hover-pause auto-dismiss, and `gap_skipped` cooldown rate-limiting; polished Light/Dark theme tokens (`color-scheme`, contrast AA, `:focus-visible`).
