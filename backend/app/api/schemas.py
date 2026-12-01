@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from app.candles.models import TimeframeCoverageSummary
+from app.candles.models import Candle, TimeframeCoverageSummary
 from app.core.anchors import DailyCandleAnchor
-from app.core.timeframes import Timeframe
+from app.core.timeframes import Timeframe, ensure_utc
 from app.ingestion.models import (
     FileInspectionResult,
     ImportJobSummary,
 )
 from app.instruments.models import Instrument
 from app.providers.models import ResolutionCoverageSegment
+from app.replay.contracts import SpeedMode, StepUnit
+from app.replay.models import ReplayEvent, ReplayLastPosition, ReplayState, RevealedBar
 
 
 class DbStatus(BaseModel):
@@ -351,3 +354,101 @@ class ChartCoverageResponse(BaseModel):
     data_version: int
     anchor: DailyCandleAnchor
     timeframes: list[TimeframeCoverageSummary]
+
+
+class ReplayStartRequest(BaseModel):
+    """Payload to start or resume a replay session for an instrument."""
+
+    symbol: str = Field(min_length=1)
+    start_utc: datetime | None = None
+    resume: bool = False
+    viewed_timeframe: Timeframe | None = None
+    speed: float | None = Field(default=None, gt=0.0)
+    speed_mode: SpeedMode | None = None
+    step_unit: StepUnit | None = None
+
+    @field_validator("start_utc")
+    @classmethod
+    def _require_tz_aware_start(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        return ensure_utc(value, assume_utc_if_naive=False)
+
+
+class ReplaySessionRef(BaseModel):
+    """Session identifier payload for play/pause/stop actions."""
+
+    replay_id: str = Field(min_length=1)
+
+
+class ReplayStepRequest(BaseModel):
+    """Step forward/backward or jump to next trading day's open."""
+
+    replay_id: str = Field(min_length=1)
+    direction: Literal["forward", "backward"] = "forward"
+    steps: int = Field(default=1, ge=1, le=500)
+    unit: StepUnit | None = None
+    next_day: bool = False
+
+
+class ReplaySeekRequest(BaseModel):
+    """Jump replay cursor deterministically to `target_utc`."""
+
+    replay_id: str = Field(min_length=1)
+    target_utc: datetime
+
+    @field_validator("target_utc")
+    @classmethod
+    def _require_tz_aware_target(cls, value: datetime) -> datetime:
+        return ensure_utc(value, assume_utc_if_naive=False)
+
+
+class ReplaySpeedRequest(BaseModel):
+    """Update continuous playback speed preset or `timeframe_per_sec` mode."""
+
+    replay_id: str = Field(min_length=1)
+    speed: float = Field(gt=0.0)
+    speed_mode: SpeedMode | None = None
+
+
+class ReplayStepUnitRequest(BaseModel):
+    """Switch step granularity (`native` vs `timeframe`) and optional viewed timeframe."""
+
+    replay_id: str = Field(min_length=1)
+    step_unit: StepUnit | None = None
+    viewed_timeframe: Timeframe | None = None
+
+
+class ReplayStateResponse(BaseModel):
+    """Authoritative replay session state plus aligned tail candle and eligible timeframes."""
+
+    state: ReplayState
+    tail_candle: Candle | None = None
+    available_timeframes: list[Timeframe] = Field(default_factory=list)
+
+
+class ReplayStepResponse(BaseModel):
+    """Outcome of a step, seek, or next-day operation including revealed bars and events."""
+
+    state: ReplayState
+    revealed_bars: list[RevealedBar] = Field(default_factory=list)
+    events: list[ReplayEvent] = Field(default_factory=list)
+    tail_candle: Candle | None = None
+    available_timeframes: list[Timeframe] = Field(default_factory=list)
+
+
+class ReplaySessionSnapshotResponse(BaseModel):
+    """Query snapshot for the active replay session (if any) plus saved last position."""
+
+    active: bool
+    state: ReplayState | None = None
+    tail_candle: Candle | None = None
+    available_timeframes: list[Timeframe] = Field(default_factory=list)
+    last_position: ReplayLastPosition | None = None
+
+
+class ReplayLastPositionResponse(BaseModel):
+    """Last remembered replay cursor for a symbol."""
+
+    symbol: str
+    position: ReplayLastPosition | None = None

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,6 +21,8 @@ from app.api.chart import router as chart_router
 from app.api.data import router as data_router
 from app.api.health import router as health_router
 from app.api.instruments import router as instruments_router
+from app.api.replay import ReplayWsBroadcaster
+from app.api.replay import router as replay_router
 from app.api.settings import router as settings_router
 from app.api.system import router as system_router
 from app.candles import CandleCache, CandleService
@@ -35,6 +38,7 @@ from app.ingestion.importer import ImportJobManager, clean_orphaned_staging_dirs
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
 from app.providers.file_provider import FileProvider
+from app.replay import ReplayManager, ReplayPositionRepository
 from app.ws.hub import WebSocketHub
 from app.ws.hub import router as ws_router
 
@@ -120,6 +124,19 @@ def create_app(
         registry=registry,
         ws_broadcast=ws_hub.broadcast,
     )
+    replay_pos_repo = ReplayPositionRepository(sqlite_mgr)
+    replay_broadcaster = ReplayWsBroadcaster(ws_hub, candle_service)
+    replay_manager = ReplayManager(
+        file_provider,
+        replay_pos_repo,
+        anchor_getter=settings_repo.get_daily_candle_anchor,
+        instrument_getter=registry.get,
+        data_version_getter=catalog_repo.get_symbol_data_version,
+        on_state=replay_broadcaster.on_state,
+        on_tick=replay_broadcaster.on_tick,
+        on_event=replay_broadcaster.on_event,
+    )
+    replay_broadcaster.bind_manager(replay_manager)
 
     logger.info(
         "Initialized %s backend (sqlite schema v%d, data_dir=%s)",
@@ -141,6 +158,7 @@ def create_app(
         try:
             yield
         finally:
+            await replay_manager.shutdown()
             if watchdog is not None:
                 watchdog.stop()
             logger.info("Trading Astra backend shutdown complete.")
@@ -172,6 +190,8 @@ def create_app(
     app.state.candle_cache = candle_cache
     app.state.candle_service = candle_service
     app.state.import_manager = import_manager
+    app.state.replay_pos_repo = replay_pos_repo
+    app.state.replay_manager = replay_manager
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 
@@ -224,7 +244,7 @@ def create_app(
             code=ErrorCode.VALIDATION_ERROR.value,
             message="Request validation failed.",
             request_id=request_id,
-            details={"errors": exc.errors()},
+            details={"errors": jsonable_encoder(exc.errors(), custom_encoder={Exception: str})},
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -259,6 +279,7 @@ def create_app(
     app.include_router(instruments_router, prefix=API_V1_PREFIX)
     app.include_router(data_router, prefix=API_V1_PREFIX)
     app.include_router(chart_router, prefix=API_V1_PREFIX)
+    app.include_router(replay_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

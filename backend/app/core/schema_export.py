@@ -51,7 +51,22 @@ from app.providers.models import (
     QualityBreakdown,
     ResolutionCoverageSegment,
 )
-from app.replay.contracts import ReplayClockState, ReplayStatus
+from app.replay.contracts import (
+    GapKind,
+    ReplayClockState,
+    ReplayStatus,
+    SpeedMode,
+    StepUnit,
+)
+from app.replay.models import (
+    GapEncountered,
+    ReplayEvent,
+    ReplayLastPosition,
+    ReplayState,
+    ResolutionTransition,
+    RevealedBar,
+    SnapNotice,
+)
 from app.validation.models import IssueSeverity, IssueType
 from app.ws.schemas import (
     WsDataImportProgressPayload,
@@ -59,6 +74,9 @@ from app.ws.schemas import (
     WsEnvelope,
     WsHeartbeatPayload,
     WsPongPayload,
+    WsReplayEventPayload,
+    WsReplayStatePayload,
+    WsReplayTickPayload,
 )
 
 
@@ -102,7 +120,17 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (WsPongPayload, "validation"),
         (WsEchoPayload, "validation"),
         (WsDataImportProgressPayload, "validation"),
+        (WsReplayStatePayload, "validation"),
+        (WsReplayTickPayload, "validation"),
+        (WsReplayEventPayload, "validation"),
         (ReplayClockState, "validation"),
+        (ReplayState, "validation"),
+        (ReplayLastPosition, "validation"),
+        (RevealedBar, "validation"),
+        (ReplayEvent, "validation"),
+        (GapEncountered, "validation"),
+        (ResolutionTransition, "validation"),
+        (SnapNotice, "validation"),
         (OrderRequest, "validation"),
         (PositionSnapshot, "validation"),
         (AccountSnapshot, "validation"),
@@ -126,6 +154,9 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         "IssueSeverity": [s.value for s in IssueSeverity],
         "IssueType": [t.value for t in IssueType],
         "ReplayStatus": [s.value for s in ReplayStatus],
+        "StepUnit": [s.value for s in StepUnit],
+        "SpeedMode": [s.value for s in SpeedMode],
+        "GapKind": [s.value for s in GapKind],
         "OrderSide": [s.value for s in OrderSide],
         "OrderType": [t.value for t in OrderType],
         "AlertConditionType": [c.value for c in AlertConditionType],

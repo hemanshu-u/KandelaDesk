@@ -42,6 +42,9 @@ ELECTRON_LOG_FILENAME = "electron.log"
 WS_CHANNEL_HEARTBEAT = "system.heartbeat"
 WS_CHANNEL_ECHO = "system.echo"
 WS_CHANNEL_DATA_IMPORT = "data.import"
+WS_CHANNEL_REPLAY_STATE = "replay.state"
+WS_CHANNEL_REPLAY_TICK = "replay.tick"
+WS_CHANNEL_REPLAY_EVENT = "replay.event"
 
 # Reserved WebSocket channel namespaces for future phases (do not implement yet)
 RESERVED_WS_CHANNEL_PREFIXES: tuple[str, ...] = (

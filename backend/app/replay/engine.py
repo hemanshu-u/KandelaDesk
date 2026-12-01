@@ -233,6 +233,15 @@ class ReplayEngine:
         """Expose underlying bounded window store for inspection and testing."""
         return self._store
 
+    @property
+    def current_pos(self) -> BarPos:
+        """Expose exact internal chunk/bar position for aligned tail aggregation."""
+        return self._pos
+
+    def available_timeframes(self) -> list[Timeframe]:
+        """Return chart timeframes eligible at the current replay cursor."""
+        return self._store.available_timeframes_at(self._state.cursor_utc)
+
     def state(self) -> ReplayClockState:
         """Implement `ReplayClock.state()` for compatibility with shared contracts."""
         return ReplayClockState(

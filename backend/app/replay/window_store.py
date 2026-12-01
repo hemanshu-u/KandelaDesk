@@ -479,3 +479,18 @@ class ReplayWindowStore:
                 break
             collected.append(bar)
         return collected
+
+    async def collect_bars_in_bucket(
+        self,
+        bucket_open_utc: datetime,
+        max_pos: BarPos,
+    ) -> list[RevealedBar]:
+        """Collect all revealed bars from `bucket_open_utc` up to `max_pos` inclusive."""
+        start_res = await self.find_bar_at_or_after(bucket_open_utc)
+        if start_res is None:
+            return []
+        start_pos, first_bar = start_res
+        if (start_pos.chunk_id, start_pos.bar_index) > (max_pos.chunk_id, max_pos.bar_index):
+            return []
+        tail = await self.collect_bars_up_to(start_pos, max_pos, limit=5_000)
+        return [first_bar, *tail]

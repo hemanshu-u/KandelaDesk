@@ -477,7 +477,7 @@ export interface paths {
         };
         /**
          * Get Chart Candles
-         * @description Return anchored columnar candles with cursor pagination and range-honesty flags.
+         * @description Return anchored columnar candles with cursor pagination and zero-look-ahead bounds.
          */
         get: operations["get_chart_candles_api_v1_chart_candles_get"];
         put?: never;
@@ -528,6 +528,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/replay/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Replay
+         * @description Start a replay session at `start_utc`, or resume last remembered position.
+         */
+        post: operations["start_replay_api_v1_replay_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play Replay
+         * @description Resume or start continuous replay playback.
+         */
+        post: operations["play_replay_api_v1_replay_play_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Replay
+         * @description Pause continuous replay playback while keeping cursor unchanged.
+         */
+        post: operations["pause_replay_api_v1_replay_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Step Replay
+         * @description Step forward/backward or jump to next trading day's open cleanly.
+         */
+        post: operations["step_replay_api_v1_replay_step_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/seek": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seek Replay
+         * @description Jump cursor deterministically to `target_utc`.
+         */
+        post: operations["seek_replay_api_v1_replay_seek_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/speed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Replay Speed
+         * @description Update continuous playback speed preset or timeframe playback mode.
+         */
+        post: operations["set_replay_speed_api_v1_replay_speed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/step-unit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Replay Step Unit
+         * @description Switch step granularity (`native` vs `timeframe`) and/or viewed chart timeframe.
+         */
+        post: operations["set_replay_step_unit_api_v1_replay_step_unit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Replay
+         * @description Stop active replay session and persist its final cursor position.
+         */
+        post: operations["stop_replay_api_v1_replay_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Replay State
+         * @description Fetch active replay state snapshot (by `replay_id` or `symbol`) and last position.
+         */
+        get: operations["get_replay_state_api_v1_replay_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replay/last-position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Last Replay Position
+         * @description Return the persisted last replay cursor position for `symbol`.
+         */
+        get: operations["get_last_replay_position_api_v1_replay_last_position_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -568,6 +768,49 @@ export interface components {
          */
         AssetClass: "forex" | "metal" | "index" | "crypto" | "stock" | "commodity" | "other";
         /**
+         * Bar
+         * @description Single OHLCV market bar normalized to UTC (bar OPEN time).
+         */
+        Bar: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /** Volume */
+            volume?: number | null;
+            /** Spread */
+            spread?: number | null;
+            /** Bid Open */
+            bid_open?: number | null;
+            /** Bid High */
+            bid_high?: number | null;
+            /** Bid Low */
+            bid_low?: number | null;
+            /** Bid Close */
+            bid_close?: number | null;
+            /** Ask Open */
+            ask_open?: number | null;
+            /** Ask High */
+            ask_high?: number | null;
+            /** Ask Low */
+            ask_low?: number | null;
+            /** Ask Close */
+            ask_close?: number | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Source */
+            source?: string | null;
+        };
+        /**
          * BarTimestampConvention
          * @description Whether source timestamps represent bar OPEN time or bar CLOSE time.
          * @enum {string}
@@ -582,6 +825,47 @@ export interface components {
             job_id: string;
             /** Cancelled */
             cancelled: boolean;
+        };
+        /**
+         * Candle
+         * @description Single aggregated or native OHLCV candle normalized to UTC open time.
+         */
+        Candle: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /** Volume */
+            volume?: number | null;
+            /** Spread */
+            spread?: number | null;
+            /** Spread Max */
+            spread_max?: number | null;
+            native_resolution: components["schemas"]["Timeframe"];
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /**
+             * Anchor Mismatch
+             * @default false
+             */
+            anchor_mismatch: boolean;
+            /**
+             * Forming
+             * @default false
+             */
+            forming: boolean;
         };
         /**
          * ChartCoverageResponse
@@ -700,6 +984,8 @@ export interface components {
             partial?: boolean[];
             /** Anchor Mismatch */
             anchor_mismatch?: boolean[];
+            /** Forming */
+            forming?: boolean[];
             /** Native Resolution */
             native_resolution?: string[];
             /** Native Resolution By Range */
@@ -939,6 +1225,33 @@ export interface components {
             /** Preview Tail */
             preview_tail?: components["schemas"]["PreviewRow"][];
         };
+        /**
+         * GapEncountered
+         * @description Metadata describing a weekend, holiday, or missing-data gap crossed in replay.
+         */
+        GapEncountered: {
+            kind: components["schemas"]["GapKind"];
+            /**
+             * From Utc
+             * Format: date-time
+             */
+            from_utc: string;
+            /**
+             * To Utc
+             * Format: date-time
+             */
+            to_utc: string;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * GapKind
+         * @description Classification for market or data gaps crossed during replay.
+         * @enum {string}
+         */
+        GapKind: "weekend" | "holiday" | "data_gap";
         /**
          * HealthResponse
          * @description Payload returned by `GET /api/v1/health`.
@@ -1216,6 +1529,274 @@ export interface components {
             };
         };
         /**
+         * ReplayEvent
+         * @description Structured event emitted on transitions, gaps, end-of-data, or data changes.
+         */
+        ReplayEvent: {
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "resolution_changed" | "gap_skipped" | "data_changed" | "ended" | "checkpoint_blocked";
+            /** Message */
+            message: string;
+            /** Seq */
+            seq: number;
+            /**
+             * At Utc
+             * Format: date-time
+             */
+            at_utc: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ReplayLastPosition
+         * @description Persisted last replay cursor per symbol stored in SQLite.
+         */
+        ReplayLastPosition: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+            /**
+             * Replay Time Utc
+             * Format: date-time
+             */
+            replay_time_utc: string;
+            viewed_timeframe: components["schemas"]["Timeframe"];
+            native_resolution: components["schemas"]["Timeframe"];
+            /**
+             * Speed
+             * @default 1
+             */
+            speed: number;
+            /** @default bars_per_sec */
+            speed_mode: components["schemas"]["SpeedMode"];
+            /** @default native */
+            step_unit: components["schemas"]["StepUnit"];
+            /**
+             * Data Version
+             * @default 1
+             */
+            data_version: number;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * ReplayLastPositionResponse
+         * @description Last remembered replay cursor for a symbol.
+         */
+        ReplayLastPositionResponse: {
+            /** Symbol */
+            symbol: string;
+            position?: components["schemas"]["ReplayLastPosition"] | null;
+        };
+        /**
+         * ReplaySeekRequest
+         * @description Jump replay cursor deterministically to `target_utc`.
+         */
+        ReplaySeekRequest: {
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Target Utc
+             * Format: date-time
+             */
+            target_utc: string;
+        };
+        /**
+         * ReplaySessionRef
+         * @description Session identifier payload for play/pause/stop actions.
+         */
+        ReplaySessionRef: {
+            /** Replay Id */
+            replay_id: string;
+        };
+        /**
+         * ReplaySessionSnapshotResponse
+         * @description Query snapshot for the active replay session (if any) plus saved last position.
+         */
+        ReplaySessionSnapshotResponse: {
+            /** Active */
+            active: boolean;
+            state?: components["schemas"]["ReplayState"] | null;
+            tail_candle?: components["schemas"]["Candle"] | null;
+            /** Available Timeframes */
+            available_timeframes?: components["schemas"]["Timeframe"][];
+            last_position?: components["schemas"]["ReplayLastPosition"] | null;
+        };
+        /**
+         * ReplaySpeedRequest
+         * @description Update continuous playback speed preset or `timeframe_per_sec` mode.
+         */
+        ReplaySpeedRequest: {
+            /** Replay Id */
+            replay_id: string;
+            /** Speed */
+            speed: number;
+            speed_mode?: components["schemas"]["SpeedMode"] | null;
+        };
+        /**
+         * ReplayStartRequest
+         * @description Payload to start or resume a replay session for an instrument.
+         */
+        ReplayStartRequest: {
+            /** Symbol */
+            symbol: string;
+            /** Start Utc */
+            start_utc?: string | null;
+            /**
+             * Resume
+             * @default false
+             */
+            resume: boolean;
+            viewed_timeframe?: components["schemas"]["Timeframe"] | null;
+            /** Speed */
+            speed?: number | null;
+            speed_mode?: components["schemas"]["SpeedMode"] | null;
+            step_unit?: components["schemas"]["StepUnit"] | null;
+        };
+        /**
+         * ReplayState
+         * @description Serializable authoritative replay session state stored server-side.
+         */
+        ReplayState: {
+            /** Replay Id */
+            replay_id: string;
+            /** Symbol */
+            symbol: string;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+            /**
+             * Replay Time Utc
+             * Format: date-time
+             */
+            replay_time_utc: string;
+            native_resolution_at_cursor: components["schemas"]["Timeframe"];
+            status: components["schemas"]["ReplayStatus"];
+            /**
+             * Speed
+             * @default 1
+             */
+            speed: number;
+            /** @default bars_per_sec */
+            speed_mode: components["schemas"]["SpeedMode"];
+            /** @default native */
+            step_unit: components["schemas"]["StepUnit"];
+            /** @default 1m */
+            viewed_timeframe: components["schemas"]["Timeframe"];
+            /**
+             * Data Version
+             * @default 1
+             */
+            data_version: number;
+            /**
+             * Seq
+             * @default 0
+             */
+            seq: number;
+            /**
+             * Range Start Utc
+             * Format: date-time
+             */
+            range_start_utc: string;
+            /**
+             * Range End Utc
+             * Format: date-time
+             */
+            range_end_utc: string;
+            /**
+             * Range End Close Utc
+             * Format: date-time
+             */
+            range_end_close_utc: string;
+            last_bar?: components["schemas"]["RevealedBar"] | null;
+            last_gap?: components["schemas"]["GapEncountered"] | null;
+            last_resolution_change?: components["schemas"]["ResolutionTransition"] | null;
+            snap_notice?: components["schemas"]["SnapNotice"] | null;
+            /** Checkpoint Snapshot */
+            checkpoint_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * ReplayStateResponse
+         * @description Authoritative replay session state plus aligned tail candle and eligible timeframes.
+         */
+        ReplayStateResponse: {
+            state: components["schemas"]["ReplayState"];
+            tail_candle?: components["schemas"]["Candle"] | null;
+            /** Available Timeframes */
+            available_timeframes?: components["schemas"]["Timeframe"][];
+        };
+        /**
+         * ReplayStatus
+         * @description Playback lifecycle states of the simulation replay engine.
+         * @enum {string}
+         */
+        ReplayStatus: "idle" | "playing" | "paused" | "ended";
+        /**
+         * ReplayStepRequest
+         * @description Step forward/backward or jump to next trading day's open.
+         */
+        ReplayStepRequest: {
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Direction
+             * @default forward
+             * @enum {string}
+             */
+            direction: "forward" | "backward";
+            /**
+             * Steps
+             * @default 1
+             */
+            steps: number;
+            unit?: components["schemas"]["StepUnit"] | null;
+            /**
+             * Next Day
+             * @default false
+             */
+            next_day: boolean;
+        };
+        /**
+         * ReplayStepResponse
+         * @description Outcome of a step, seek, or next-day operation including revealed bars and events.
+         */
+        ReplayStepResponse: {
+            state: components["schemas"]["ReplayState"];
+            /** Revealed Bars */
+            revealed_bars?: components["schemas"]["RevealedBar"][];
+            /** Events */
+            events?: components["schemas"]["ReplayEvent"][];
+            tail_candle?: components["schemas"]["Candle"] | null;
+            /** Available Timeframes */
+            available_timeframes?: components["schemas"]["Timeframe"][];
+        };
+        /**
+         * ReplayStepUnitRequest
+         * @description Switch step granularity (`native` vs `timeframe`) and optional viewed timeframe.
+         */
+        ReplayStepUnitRequest: {
+            /** Replay Id */
+            replay_id: string;
+            step_unit?: components["schemas"]["StepUnit"] | null;
+            viewed_timeframe?: components["schemas"]["Timeframe"] | null;
+        };
+        /**
          * ResolutionCoverageSegment
          * @description Describes native resolution availability and quality for a date segment.
          */
@@ -1270,6 +1851,20 @@ export interface components {
             notes?: string | null;
         };
         /**
+         * ResolutionTransition
+         * @description Notice emitted when replay crosses into a different native resolution segment.
+         */
+        ResolutionTransition: {
+            from_resolution: components["schemas"]["Timeframe"];
+            to_resolution: components["schemas"]["Timeframe"];
+            /**
+             * At Utc
+             * Format: date-time
+             */
+            at_utc: string;
+            step_mode: components["schemas"]["StepUnit"];
+        };
+        /**
          * RevalidateSymbolResponse
          * @description Result after revalidating all stored segments for a symbol.
          */
@@ -1281,6 +1876,19 @@ export interface components {
                 [key: string]: unknown;
             }[];
             detail: components["schemas"]["SymbolLibraryDetailResponse"];
+        };
+        /**
+         * RevealedBar
+         * @description Single native bar revealed by replay alongside its true resolution and close UTC.
+         */
+        RevealedBar: {
+            bar: components["schemas"]["Bar"];
+            native_resolution: components["schemas"]["Timeframe"];
+            /**
+             * Close Utc
+             * Format: date-time
+             */
+            close_utc: string;
         };
         /**
          * ScanFolderFileItem
@@ -1323,6 +1931,24 @@ export interface components {
             status: string;
         };
         /**
+         * SnapNotice
+         * @description Notice describing why a requested start/seek timestamp snapped to a valid bar.
+         */
+        SnapNotice: {
+            /**
+             * Requested Utc
+             * Format: date-time
+             */
+            requested_utc: string;
+            /**
+             * Snapped Utc
+             * Format: date-time
+             */
+            snapped_utc: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * SourceSeamSummary
          * @description Recorded transition/overlap metrics where adjacent sources meet.
          */
@@ -1360,6 +1986,12 @@ export interface components {
             notes?: string | null;
         };
         /**
+         * SpeedMode
+         * @description How playback speed is interpreted during continuous playback.
+         * @enum {string}
+         */
+        SpeedMode: "bars_per_sec" | "timeframe_per_sec";
+        /**
          * StartImportResponse
          * @description Acknowledgement returned when an import job starts in the background.
          */
@@ -1369,6 +2001,12 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * StepUnit
+         * @description Granularity used when advancing/rewinding replay with step actions.
+         * @enum {string}
+         */
+        StepUnit: "native" | "timeframe";
         /**
          * SymbolLibraryDetailResponse
          * @description Full Data Library diagnostic view for a single symbol.
@@ -1740,130 +2378,6 @@ export interface components {
             created_at_utc: string | null;
         };
         /**
-         * Bar
-         * @description Single OHLCV market bar normalized to UTC (bar OPEN time).
-         */
-        Bar: {
-            /**
-             * Time Utc
-             * Format: date-time
-             */
-            time_utc: string;
-            /** Open */
-            open: number;
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-            /** Close */
-            close: number;
-            /**
-             * Volume
-             * @default null
-             */
-            volume: number | null;
-            /**
-             * Spread
-             * @default null
-             */
-            spread: number | null;
-            /**
-             * Bid Open
-             * @default null
-             */
-            bid_open: number | null;
-            /**
-             * Bid High
-             * @default null
-             */
-            bid_high: number | null;
-            /**
-             * Bid Low
-             * @default null
-             */
-            bid_low: number | null;
-            /**
-             * Bid Close
-             * @default null
-             */
-            bid_close: number | null;
-            /**
-             * Ask Open
-             * @default null
-             */
-            ask_open: number | null;
-            /**
-             * Ask High
-             * @default null
-             */
-            ask_high: number | null;
-            /**
-             * Ask Low
-             * @default null
-             */
-            ask_low: number | null;
-            /**
-             * Ask Close
-             * @default null
-             */
-            ask_close: number | null;
-            /**
-             * Source Id
-             * @default null
-             */
-            source_id: string | null;
-            /**
-             * Source
-             * @default null
-             */
-            source: string | null;
-        };
-        /**
-         * Candle
-         * @description Single aggregated or native OHLCV candle normalized to UTC open time.
-         */
-        Candle: {
-            /**
-             * Time Utc
-             * Format: date-time
-             */
-            time_utc: string;
-            /** Open */
-            open: number;
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-            /** Close */
-            close: number;
-            /**
-             * Volume
-             * @default null
-             */
-            volume: number | null;
-            /**
-             * Spread
-             * @default null
-             */
-            spread: number | null;
-            /**
-             * Spread Max
-             * @default null
-             */
-            spread_max: number | null;
-            native_resolution: components["schemas"]["Timeframe"];
-            /**
-             * Partial
-             * @default false
-             */
-            partial: boolean;
-            /**
-             * Anchor Mismatch
-             * @default false
-             */
-            anchor_mismatch: boolean;
-        };
-        /**
          * OrderRequest
          * @description Instrument-agnostic order ticket submitted to the trading engine (Phase 4).
          */
@@ -1972,7 +2486,7 @@ export interface components {
         };
         /**
          * ReplayClockState
-         * @description Snapshot of the simulation replay clock in UTC.
+         * @description Minimal clock snapshot schema exported cleanly to TypeScript contracts.
          */
         ReplayClockState: {
             /** Session Id */
@@ -1984,7 +2498,7 @@ export interface components {
              * Format: date-time
              */
             current_time_utc: string;
-            /** @default stopped */
+            /** @default idle */
             status: components["schemas"]["ReplayStatus"];
             /**
              * Speed Multiplier
@@ -1992,12 +2506,6 @@ export interface components {
              */
             speed_multiplier: number;
         };
-        /**
-         * ReplayStatus
-         * @description Playback lifecycle states of the simulation clock.
-         * @enum {string}
-         */
-        ReplayStatus: "stopped" | "playing" | "paused";
         /**
          * WsDataImportProgressPayload
          * @description Payload streamed on `data.import.progress`.
@@ -2071,6 +2579,45 @@ export interface components {
              * @default null
              */
             client_ts: number | null;
+        };
+        /**
+         * WsReplayEventPayload
+         * @description Structured notice streamed on `replay.event` (gap, resolution change, end, data_changed).
+         */
+        WsReplayEventPayload: {
+            /** Seq */
+            seq: number;
+            /** Replay Id */
+            replay_id: string;
+            event: components["schemas"]["ReplayEvent"];
+        };
+        /**
+         * WsReplayStatePayload
+         * @description Payload streamed on `replay.state` whenever replay status/settings change.
+         */
+        WsReplayStatePayload: {
+            /** Seq */
+            seq: number;
+            state: components["schemas"]["ReplayState"];
+            /** @default null */
+            tail_candle: components["schemas"]["Candle"] | null;
+            /** Available Timeframes */
+            available_timeframes?: components["schemas"]["Timeframe"][];
+        };
+        /**
+         * WsReplayTickPayload
+         * @description Batched bar frame streamed on `replay.tick` (`<= 30 Hz` max rate).
+         */
+        WsReplayTickPayload: {
+            /** Seq */
+            seq: number;
+            state: components["schemas"]["ReplayState"];
+            /** Revealed Bars */
+            revealed_bars?: components["schemas"]["RevealedBar"][];
+            /** @default null */
+            tail_candle: components["schemas"]["Candle"] | null;
+            /** Available Timeframes */
+            available_timeframes?: components["schemas"]["Timeframe"][];
         };
         /** @enum {string} */
         IssueSeverity: "info" | "warning" | "error";
@@ -3736,6 +4283,8 @@ export interface operations {
                 to?: string | null;
                 before?: string | null;
                 limit?: number;
+                replay_id?: string | null;
+                as_of?: string | null;
             };
             header?: never;
             path?: never;
@@ -3794,6 +4343,8 @@ export interface operations {
         parameters: {
             query: {
                 symbol: string;
+                replay_id?: string | null;
+                as_of?: string | null;
             };
             header?: never;
             path?: never;
@@ -3852,6 +4403,8 @@ export interface operations {
         parameters: {
             query: {
                 symbol: string;
+                replay_id?: string | null;
+                as_of?: string | null;
             };
             header?: never;
             path?: never;
@@ -3866,6 +4419,603 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SymbolRangeInfo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_replay_api_v1_replay_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    play_replay_api_v1_replay_play_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySessionRef"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pause_replay_api_v1_replay_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySessionRef"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    step_replay_api_v1_replay_step_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayStepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStepResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    seek_replay_api_v1_replay_seek_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySeekRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStepResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_replay_speed_api_v1_replay_speed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySpeedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_replay_step_unit_api_v1_replay_step_unit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayStepUnitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_replay_api_v1_replay_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaySessionRef"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_replay_state_api_v1_replay_state_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+                symbol?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplaySessionSnapshotResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_last_replay_position_api_v1_replay_last_position_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayLastPositionResponse"];
                 };
             };
             /** @description Unauthorized */

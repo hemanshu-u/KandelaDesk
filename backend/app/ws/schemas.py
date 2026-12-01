@@ -6,7 +6,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.core.timeframes import utc_now_ms
+from app.candles.models import Candle
+from app.core.timeframes import Timeframe, utc_now_ms
+from app.replay.models import ReplayEvent, ReplayState, RevealedBar
 
 
 class WsEnvelope(BaseModel):
@@ -49,3 +51,30 @@ class WsDataImportProgressPayload(BaseModel):
     stage: str
     progress: float
     rows_processed: int = 0
+
+
+class WsReplayStatePayload(BaseModel):
+    """Payload streamed on `replay.state` whenever replay status/settings change."""
+
+    seq: int
+    state: ReplayState
+    tail_candle: Candle | None = None
+    available_timeframes: list[Timeframe] = Field(default_factory=list)
+
+
+class WsReplayTickPayload(BaseModel):
+    """Batched bar frame streamed on `replay.tick` (`<= 30 Hz` max rate)."""
+
+    seq: int
+    state: ReplayState
+    revealed_bars: list[RevealedBar] = Field(default_factory=list)
+    tail_candle: Candle | None = None
+    available_timeframes: list[Timeframe] = Field(default_factory=list)
+
+
+class WsReplayEventPayload(BaseModel):
+    """Structured notice streamed on `replay.event` (gap, resolution change, end, data_changed)."""
+
+    seq: int
+    replay_id: str
+    event: ReplayEvent

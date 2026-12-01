@@ -97,6 +97,9 @@ async def update_daily_candle_anchor(
 
     saved = repo.set_daily_candle_anchor(next_anchor)
     candle_service.invalidate_for_anchor_change(saved)
+    replay_manager = getattr(request.app.state, "replay_manager", None)
+    if replay_manager is not None:
+        await replay_manager.notify_anchor_changed(saved)
     return _build_settings_response(repo)
 
 

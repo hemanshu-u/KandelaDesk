@@ -355,6 +355,9 @@ async def update_source_priority(
         )
         compute_and_store_seams(sym, store=store, catalog=catalog)
         catalog.bump_symbol_data_version(sym)
+        replay_manager = getattr(request.app.state, "replay_manager", None)
+        if replay_manager is not None:
+            await replay_manager.notify_data_version_changed(sym)
         stored_seams = catalog.list_seams_for_symbol(sym)
         seams_by_symbol[sym] = [SourceSeamSummary.model_validate(s) for s in stored_seams]
 

@@ -2002,7 +2002,7 @@
           "chart"
         ],
         "summary": "Get Chart Candles",
-        "description": "Return anchored columnar candles with cursor pagination and range-honesty flags.",
+        "description": "Return anchored columnar candles with cursor pagination and zero-look-ahead bounds.",
         "operationId": "get_chart_candles_api_v1_chart_candles_get",
         "parameters": [
           {
@@ -2083,6 +2083,38 @@
               "default": 2000,
               "title": "Limit"
             }
+          },
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
           }
         ],
         "responses": {
@@ -2156,6 +2188,38 @@
               "type": "string",
               "minLength": 1,
               "title": "Symbol"
+            }
+          },
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
             }
           }
         ],
@@ -2231,6 +2295,38 @@
               "minLength": 1,
               "title": "Symbol"
             }
+          },
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
           }
         ],
         "responses": {
@@ -2240,6 +2336,752 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SymbolRangeInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/replay/start": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Start Replay",
+        "description": "Start a replay session at `start_utc`, or resume last remembered position.",
+        "operationId": "start_replay_api_v1_replay_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/play": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Play Replay",
+        "description": "Resume or start continuous replay playback.",
+        "operationId": "play_replay_api_v1_replay_play_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySessionRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/pause": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Pause Replay",
+        "description": "Pause continuous replay playback while keeping cursor unchanged.",
+        "operationId": "pause_replay_api_v1_replay_pause_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySessionRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/step": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Step Replay",
+        "description": "Step forward/backward or jump to next trading day's open cleanly.",
+        "operationId": "step_replay_api_v1_replay_step_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStepResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/seek": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Seek Replay",
+        "description": "Jump cursor deterministically to `target_utc`.",
+        "operationId": "seek_replay_api_v1_replay_seek_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySeekRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStepResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/speed": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Set Replay Speed",
+        "description": "Update continuous playback speed preset or timeframe playback mode.",
+        "operationId": "set_replay_speed_api_v1_replay_speed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySpeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/step-unit": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Set Replay Step Unit",
+        "description": "Switch step granularity (`native` vs `timeframe`) and/or viewed chart timeframe.",
+        "operationId": "set_replay_step_unit_api_v1_replay_step_unit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayStepUnitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/stop": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Stop Replay",
+        "description": "Stop active replay session and persist its final cursor position.",
+        "operationId": "stop_replay_api_v1_replay_stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaySessionRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replay/state": {
+      "get": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Get Replay State",
+        "description": "Fetch active replay state snapshot (by `replay_id` or `symbol`) and last position.",
+        "operationId": "get_replay_state_api_v1_replay_state_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaySessionSnapshotResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/replay/last-position": {
+      "get": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Get Last Replay Position",
+        "description": "Return the persisted last replay cursor position for `symbol`.",
+        "operationId": "get_last_replay_position_api_v1_replay_last_position_get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayLastPositionResponse"
                 }
               }
             }
@@ -2358,6 +3200,175 @@
         "title": "AssetClass",
         "description": "Canonical instrument asset class categories."
       },
+      "Bar": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread"
+          },
+          "bid_open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Open"
+          },
+          "bid_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid High"
+          },
+          "bid_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Low"
+          },
+          "bid_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Close"
+          },
+          "ask_open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Open"
+          },
+          "ask_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask High"
+          },
+          "ask_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Low"
+          },
+          "ask_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Close"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "open",
+          "high",
+          "low",
+          "close"
+        ],
+        "title": "Bar",
+        "description": "Single OHLCV market bar normalized to UTC (bar OPEN time)."
+      },
       "BarTimestampConvention": {
         "type": "string",
         "enum": [
@@ -2385,6 +3396,93 @@
         ],
         "title": "CancelImportResponse",
         "description": "Result of requesting cancellation of a running import job."
+      },
+      "Candle": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread"
+          },
+          "spread_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Max"
+          },
+          "native_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial",
+            "default": false
+          },
+          "anchor_mismatch": {
+            "type": "boolean",
+            "title": "Anchor Mismatch",
+            "default": false
+          },
+          "forming": {
+            "type": "boolean",
+            "title": "Forming",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "open",
+          "high",
+          "low",
+          "close",
+          "native_resolution"
+        ],
+        "title": "Candle",
+        "description": "Single aggregated or native OHLCV candle normalized to UTC open time."
       },
       "ChartCoverageResponse": {
         "properties": {
@@ -2792,6 +3890,13 @@
             },
             "type": "array",
             "title": "Anchor Mismatch"
+          },
+          "forming": {
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array",
+            "title": "Forming"
           },
           "native_resolution": {
             "items": {
@@ -3338,6 +4443,52 @@
         ],
         "title": "FileInspectionResult",
         "description": "Auto-detected file structure, mapping, timezone hint, and head/tail previews."
+      },
+      "GapEncountered": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GapKind"
+          },
+          "from_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From Utc"
+          },
+          "to_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To Utc"
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Duration Seconds"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "from_utc",
+          "to_utc",
+          "duration_seconds",
+          "reason"
+        ],
+        "title": "GapEncountered",
+        "description": "Metadata describing a weekend, holiday, or missing-data gap crossed in replay."
+      },
+      "GapKind": {
+        "type": "string",
+        "enum": [
+          "weekend",
+          "holiday",
+          "data_gap"
+        ],
+        "title": "GapKind",
+        "description": "Classification for market or data gaps crossed during replay."
       },
       "HealthResponse": {
         "properties": {
@@ -4063,6 +5214,630 @@
         "title": "QuarantinedRowItem",
         "description": "Persisted rejected row sample preserved for user inspection."
       },
+      "ReplayEvent": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "resolution_changed",
+              "gap_skipped",
+              "data_changed",
+              "ended",
+              "checkpoint_blocked"
+            ],
+            "title": "Event Type"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seq"
+          },
+          "at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At Utc"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "message",
+          "seq",
+          "at_utc"
+        ],
+        "title": "ReplayEvent",
+        "description": "Structured event emitted on transitions, gaps, end-of-data, or data changes."
+      },
+      "ReplayLastPosition": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "cursor_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cursor Utc"
+          },
+          "replay_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replay Time Utc"
+          },
+          "viewed_timeframe": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "native_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Speed",
+            "default": 1.0
+          },
+          "speed_mode": {
+            "$ref": "#/components/schemas/SpeedMode",
+            "default": "bars_per_sec"
+          },
+          "step_unit": {
+            "$ref": "#/components/schemas/StepUnit",
+            "default": "native"
+          },
+          "data_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Data Version",
+            "default": 1
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "cursor_utc",
+          "replay_time_utc",
+          "viewed_timeframe",
+          "native_resolution",
+          "updated_at_utc"
+        ],
+        "title": "ReplayLastPosition",
+        "description": "Persisted last replay cursor per symbol stored in SQLite."
+      },
+      "ReplayLastPositionResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayLastPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "ReplayLastPositionResponse",
+        "description": "Last remembered replay cursor for a symbol."
+      },
+      "ReplaySeekRequest": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          },
+          "target_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Target Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id",
+          "target_utc"
+        ],
+        "title": "ReplaySeekRequest",
+        "description": "Jump replay cursor deterministically to `target_utc`."
+      },
+      "ReplaySessionRef": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id"
+        ],
+        "title": "ReplaySessionRef",
+        "description": "Session identifier payload for play/pause/stop actions."
+      },
+      "ReplaySessionSnapshotResponse": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tail_candle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Candle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Available Timeframes"
+          },
+          "last_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayLastPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "ReplaySessionSnapshotResponse",
+        "description": "Query snapshot for the active replay session (if any) plus saved last position."
+      },
+      "ReplaySpeedRequest": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Speed"
+          },
+          "speed_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeedMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id",
+          "speed"
+        ],
+        "title": "ReplaySpeedRequest",
+        "description": "Update continuous playback speed preset or `timeframe_per_sec` mode."
+      },
+      "ReplayStartRequest": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          },
+          "resume": {
+            "type": "boolean",
+            "title": "Resume",
+            "default": false
+          },
+          "viewed_timeframe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "speed_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeedMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "step_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "ReplayStartRequest",
+        "description": "Payload to start or resume a replay session for an instrument."
+      },
+      "ReplayState": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "cursor_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cursor Utc"
+          },
+          "replay_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replay Time Utc"
+          },
+          "native_resolution_at_cursor": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReplayStatus"
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Speed",
+            "default": 1.0
+          },
+          "speed_mode": {
+            "$ref": "#/components/schemas/SpeedMode",
+            "default": "bars_per_sec"
+          },
+          "step_unit": {
+            "$ref": "#/components/schemas/StepUnit",
+            "default": "native"
+          },
+          "viewed_timeframe": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1m"
+          },
+          "data_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Data Version",
+            "default": 1
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seq",
+            "default": 0
+          },
+          "range_start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Range Start Utc"
+          },
+          "range_end_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Range End Utc"
+          },
+          "range_end_close_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Range End Close Utc"
+          },
+          "last_bar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevealedBar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GapEncountered"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_resolution_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolutionTransition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snap_notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkpoint_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Snapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id",
+          "symbol",
+          "cursor_utc",
+          "replay_time_utc",
+          "native_resolution_at_cursor",
+          "status",
+          "range_start_utc",
+          "range_end_utc",
+          "range_end_close_utc"
+        ],
+        "title": "ReplayState",
+        "description": "Serializable authoritative replay session state stored server-side."
+      },
+      "ReplayStateResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ReplayState"
+          },
+          "tail_candle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Candle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Available Timeframes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "ReplayStateResponse",
+        "description": "Authoritative replay session state plus aligned tail candle and eligible timeframes."
+      },
+      "ReplayStatus": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "playing",
+          "paused",
+          "ended"
+        ],
+        "title": "ReplayStatus",
+        "description": "Playback lifecycle states of the simulation replay engine."
+      },
+      "ReplayStepRequest": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward"
+            ],
+            "title": "Direction",
+            "default": "forward"
+          },
+          "steps": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Steps",
+            "default": 1
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_day": {
+            "type": "boolean",
+            "title": "Next Day",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id"
+        ],
+        "title": "ReplayStepRequest",
+        "description": "Step forward/backward or jump to next trading day's open."
+      },
+      "ReplayStepResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ReplayState"
+          },
+          "revealed_bars": {
+            "items": {
+              "$ref": "#/components/schemas/RevealedBar"
+            },
+            "type": "array",
+            "title": "Revealed Bars"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "tail_candle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Candle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Available Timeframes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "ReplayStepResponse",
+        "description": "Outcome of a step, seek, or next-day operation including revealed bars and events."
+      },
+      "ReplayStepUnitRequest": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          },
+          "step_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "viewed_timeframe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id"
+        ],
+        "title": "ReplayStepUnitRequest",
+        "description": "Switch step granularity (`native` vs `timeframe`) and optional viewed timeframe."
+      },
       "ResolutionCoverageSegment": {
         "properties": {
           "segment_id": {
@@ -4174,6 +5949,33 @@
         "title": "ResolutionCoverageSegment",
         "description": "Describes native resolution availability and quality for a date segment."
       },
+      "ResolutionTransition": {
+        "properties": {
+          "from_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "to_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At Utc"
+          },
+          "step_mode": {
+            "$ref": "#/components/schemas/StepUnit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_resolution",
+          "to_resolution",
+          "at_utc",
+          "step_mode"
+        ],
+        "title": "ResolutionTransition",
+        "description": "Notice emitted when replay crosses into a different native resolution segment."
+      },
       "RevalidateSymbolResponse": {
         "properties": {
           "symbol": {
@@ -4200,6 +6002,29 @@
         ],
         "title": "RevalidateSymbolResponse",
         "description": "Result after revalidating all stored segments for a symbol."
+      },
+      "RevealedBar": {
+        "properties": {
+          "bar": {
+            "$ref": "#/components/schemas/Bar"
+          },
+          "native_resolution": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "close_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Close Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bar",
+          "native_resolution",
+          "close_utc"
+        ],
+        "title": "RevealedBar",
+        "description": "Single native bar revealed by replay alongside its true resolution and close UTC."
       },
       "ScanFolderFileItem": {
         "properties": {
@@ -4280,6 +6105,32 @@
         ],
         "title": "ShutdownResponse",
         "description": "Payload returned by `POST /api/v1/system/shutdown`."
+      },
+      "SnapNotice": {
+        "properties": {
+          "requested_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested Utc"
+          },
+          "snapped_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Snapped Utc"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested_utc",
+          "snapped_utc",
+          "reason"
+        ],
+        "title": "SnapNotice",
+        "description": "Notice describing why a requested start/seek timestamp snapped to a valid bar."
       },
       "SourceSeamSummary": {
         "properties": {
@@ -4396,6 +6247,15 @@
         "title": "SourceSeamSummary",
         "description": "Recorded transition/overlap metrics where adjacent sources meet."
       },
+      "SpeedMode": {
+        "type": "string",
+        "enum": [
+          "bars_per_sec",
+          "timeframe_per_sec"
+        ],
+        "title": "SpeedMode",
+        "description": "How playback speed is interpreted during continuous playback."
+      },
       "StartImportResponse": {
         "properties": {
           "job_id": {
@@ -4414,6 +6274,15 @@
         ],
         "title": "StartImportResponse",
         "description": "Acknowledgement returned when an import job starts in the background."
+      },
+      "StepUnit": {
+        "type": "string",
+        "enum": [
+          "native",
+          "timeframe"
+        ],
+        "title": "StepUnit",
+        "description": "Granularity used when advancing/rewinding replay with step actions."
       },
       "SymbolLibraryDetailResponse": {
         "properties": {
@@ -5293,272 +7162,6 @@
         "title": "AlertRule",
         "type": "object"
       },
-      "Bar": {
-        "description": "Single OHLCV market bar normalized to UTC (bar OPEN time).",
-        "properties": {
-          "time_utc": {
-            "format": "date-time",
-            "title": "Time Utc",
-            "type": "string"
-          },
-          "open": {
-            "title": "Open",
-            "type": "number"
-          },
-          "high": {
-            "title": "High",
-            "type": "number"
-          },
-          "low": {
-            "title": "Low",
-            "type": "number"
-          },
-          "close": {
-            "title": "Close",
-            "type": "number"
-          },
-          "volume": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Volume"
-          },
-          "spread": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Spread"
-          },
-          "bid_open": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bid Open"
-          },
-          "bid_high": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bid High"
-          },
-          "bid_low": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bid Low"
-          },
-          "bid_close": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bid Close"
-          },
-          "ask_open": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ask Open"
-          },
-          "ask_high": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ask High"
-          },
-          "ask_low": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ask Low"
-          },
-          "ask_close": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ask Close"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Source Id"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Source"
-          }
-        },
-        "required": [
-          "time_utc",
-          "open",
-          "high",
-          "low",
-          "close"
-        ],
-        "title": "Bar",
-        "type": "object"
-      },
-      "Candle": {
-        "description": "Single aggregated or native OHLCV candle normalized to UTC open time.",
-        "properties": {
-          "time_utc": {
-            "format": "date-time",
-            "title": "Time Utc",
-            "type": "string"
-          },
-          "open": {
-            "title": "Open",
-            "type": "number"
-          },
-          "high": {
-            "title": "High",
-            "type": "number"
-          },
-          "low": {
-            "title": "Low",
-            "type": "number"
-          },
-          "close": {
-            "title": "Close",
-            "type": "number"
-          },
-          "volume": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Volume"
-          },
-          "spread": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Spread"
-          },
-          "spread_max": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Spread Max"
-          },
-          "native_resolution": {
-            "$ref": "#/components/schemas/Timeframe"
-          },
-          "partial": {
-            "default": false,
-            "title": "Partial",
-            "type": "boolean"
-          },
-          "anchor_mismatch": {
-            "default": false,
-            "title": "Anchor Mismatch",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "time_utc",
-          "open",
-          "high",
-          "low",
-          "close",
-          "native_resolution"
-        ],
-        "title": "Candle",
-        "type": "object"
-      },
       "OrderRequest": {
         "description": "Instrument-agnostic order ticket submitted to the trading engine (Phase 4).",
         "properties": {
@@ -5757,7 +7360,7 @@
         "type": "object"
       },
       "ReplayClockState": {
-        "description": "Snapshot of the simulation replay clock in UTC.",
+        "description": "Minimal clock snapshot schema exported cleanly to TypeScript contracts.",
         "properties": {
           "session_id": {
             "title": "Session Id",
@@ -5774,7 +7377,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/ReplayStatus",
-            "default": "stopped"
+            "default": "idle"
           },
           "speed_multiplier": {
             "default": 1.0,
@@ -5790,16 +7393,6 @@
         ],
         "title": "ReplayClockState",
         "type": "object"
-      },
-      "ReplayStatus": {
-        "description": "Playback lifecycle states of the simulation clock.",
-        "enum": [
-          "stopped",
-          "playing",
-          "paused"
-        ],
-        "title": "ReplayStatus",
-        "type": "string"
       },
       "WsDataImportProgressPayload": {
         "description": "Payload streamed on `data.import.progress`.",
@@ -5936,6 +7529,108 @@
           }
         },
         "title": "WsPongPayload",
+        "type": "object"
+      },
+      "WsReplayEventPayload": {
+        "description": "Structured notice streamed on `replay.event` (gap, resolution change, end, data_changed).",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ReplayEvent"
+          }
+        },
+        "required": [
+          "seq",
+          "replay_id",
+          "event"
+        ],
+        "title": "WsReplayEventPayload",
+        "type": "object"
+      },
+      "WsReplayStatePayload": {
+        "description": "Payload streamed on `replay.state` whenever replay status/settings change.",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReplayState"
+          },
+          "tail_candle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Candle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "available_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "title": "Available Timeframes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "seq",
+          "state"
+        ],
+        "title": "WsReplayStatePayload",
+        "type": "object"
+      },
+      "WsReplayTickPayload": {
+        "description": "Batched bar frame streamed on `replay.tick` (`<= 30 Hz` max rate).",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReplayState"
+          },
+          "revealed_bars": {
+            "items": {
+              "$ref": "#/components/schemas/RevealedBar"
+            },
+            "title": "Revealed Bars",
+            "type": "array"
+          },
+          "tail_candle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Candle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "available_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "title": "Available Timeframes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "seq",
+          "state"
+        ],
+        "title": "WsReplayTickPayload",
         "type": "object"
       },
       "IssueSeverity": {
