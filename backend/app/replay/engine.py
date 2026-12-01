@@ -12,8 +12,8 @@ from typing import Any
 
 from app.candles.alignment import RESOLUTION_RANK, get_bucket_bounds
 from app.core.anchors import DailyCandleAnchor
-from app.core.errors import BadRequestError, ConflictError, NotFoundError
-from app.core.timeframes import Timeframe, ensure_utc
+from app.core.errors import BadRequestError, ConflictError, NotFoundError, SessionReadOnlyError
+from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc, parse_iso_utc
 from app.instruments.models import Instrument
 from app.providers.base import DataProvider
 from app.replay.contracts import (
@@ -121,8 +121,12 @@ class ReplayEngine:
         on_state: StateCallback | None = None,
         on_tick: TickCallback | None = None,
         on_event: EventCallback | None = None,
+        bounded_range: bool = False,
+        session_read_only: bool = False,
     ) -> None:
         self._store = store
+        self._bounded_range = bounded_range
+        self._session_read_only = session_read_only
         self._pos = initial_pos
         self._current_bar = initial_bar
         self._instrument = instrument
@@ -203,6 +207,10 @@ class ReplayEngine:
         on_tick: TickCallback | None = None,
         on_event: EventCallback | None = None,
         replay_id: str | None = None,
+        min_time_utc: datetime | None = None,
+        max_time_utc: datetime | None = None,
+        bounded_range: bool = False,
+        session_read_only: bool = False,
         max_chunks: int = 6,
         max_bars: int = 65_000,
     ) -> ReplayEngine:
@@ -212,6 +220,8 @@ class ReplayEngine:
             provider,
             symbol,
             anchor=anchor,
+            min_time_utc=min_time_utc,
+            max_time_utc=max_time_utc,
             max_chunks=max_chunks,
             max_bars=max_bars,
         )
@@ -240,9 +250,25 @@ class ReplayEngine:
             on_state=on_state,
             on_tick=on_tick,
             on_event=on_event,
+            bounded_range=bounded_range,
+            session_read_only=session_read_only,
         )
         engine._state.snap_notice = snap_notice
         return engine
+
+    @property
+    def bounded_range(self) -> bool:
+        """True when replay range boundaries are strictly enforced for a session."""
+        return self._bounded_range
+
+    @property
+    def session_read_only(self) -> bool:
+        """True when replay belongs to an ended read-only inspection session."""
+        return self._session_read_only
+
+    def set_session_read_only(self, read_only: bool) -> None:
+        """Freeze mutating replay playback/steps while keeping inspection scrubbing open."""
+        self._session_read_only = read_only
 
     @property
     def store(self) -> ReplayWindowStore:
@@ -273,8 +299,22 @@ class ReplayEngine:
         return self._state.model_copy(deep=True)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize current engine state into a JSON-safe dictionary."""
-        return self._state.to_dict()
+        """Serialize current engine state and optional session bounds into JSON."""
+        data = self._state.to_dict()
+        data["_session_bounds"] = {
+            "bounded_range": self._bounded_range,
+            "min_time_utc": (
+                format_iso_utc(self._store.min_time_utc)
+                if self._store.min_time_utc is not None
+                else None
+            ),
+            "max_time_utc": (
+                format_iso_utc(self._store.max_time_utc)
+                if self._store.max_time_utc is not None
+                else None
+            ),
+        }
+        return data
 
     @classmethod
     async def from_dict(
@@ -291,10 +331,29 @@ class ReplayEngine:
         on_state: StateCallback | None = None,
         on_tick: TickCallback | None = None,
         on_event: EventCallback | None = None,
+        session_read_only: bool = False,
+        min_time_override: datetime | None = None,
+        max_time_override: datetime | None = None,
     ) -> ReplayEngine:
         """Rehydrate a `ReplayEngine` cleanly from a serialized state payload."""
+        bounds = payload.get("_session_bounds")
+        bounded_range = False
+        min_t = min_time_override
+        max_t = max_time_override
+        if isinstance(bounds, dict):
+            bounded_range = bool(bounds.get("bounded_range", False))
+            if min_t is None and bounds.get("min_time_utc"):
+                min_t = parse_iso_utc(str(bounds["min_time_utc"]))
+            if max_t is None and bounds.get("max_time_utc"):
+                max_t = parse_iso_utc(str(bounds["max_time_utc"]))
         saved = ReplayState.from_dict(payload)
-        store = ReplayWindowStore(provider, saved.symbol, anchor=anchor)
+        store = ReplayWindowStore(
+            provider,
+            saved.symbol,
+            anchor=anchor,
+            min_time_utc=min_t,
+            max_time_utc=max_t,
+        )
         await store.initialize()
         pos, bar, snap = await store.snap_to_bar(saved.cursor_utc)
         restored_status = (
@@ -320,6 +379,8 @@ class ReplayEngine:
             on_state=on_state,
             on_tick=on_tick,
             on_event=on_event,
+            bounded_range=bounded_range,
+            session_read_only=session_read_only,
         )
         engine._state.snap_notice = snap or saved.snap_notice
         engine._state.last_gap = saved.last_gap
@@ -473,6 +534,8 @@ class ReplayEngine:
 
     async def play(self) -> ReplayState:
         """Start or resume continuous playback using the drift-corrected async clock."""
+        if self._session_read_only:
+            raise SessionReadOnlyError()
         emit = False
         async with self._lock:
             await self._check_data_version_unlocked()
@@ -507,6 +570,8 @@ class ReplayEngine:
 
     async def pause(self) -> ReplayState:
         """Pause playback while preserving the current cursor cleanly."""
+        if self._session_read_only:
+            raise SessionReadOnlyError()
         changed = False
         async with self._lock:
             if self._state.status == ReplayStatus.PLAYING:
@@ -585,6 +650,8 @@ class ReplayEngine:
         unit: StepUnit | None = None,
     ) -> ReplayStepResult:
         """Advance replay by `steps` units (`native` bars or `viewed_timeframe` candles)."""
+        if self._session_read_only:
+            raise SessionReadOnlyError()
         if steps < 1:
             raise BadRequestError("steps must be >= 1.")
         async with self._lock:
@@ -607,10 +674,22 @@ class ReplayEngine:
         unit: StepUnit | None = None,
     ) -> ReplayStepResult:
         """Rewind replay by `steps` units; Option A runtime rewinds trading state atomically."""
+        if self._session_read_only:
+            raise SessionReadOnlyError()
         if steps < 1:
             raise BadRequestError("steps must be >= 1.")
         paused_task = False
         async with self._lock:
+            if (
+                self._bounded_range
+                and (self._pos.chunk_id, self._pos.bar_index)
+                <= (self._store.first_pos.chunk_id, self._store.first_pos.bar_index)
+            ):
+                raise ConflictError(
+                    "Cannot step backward before the session date range start.",
+                    api_code="session_range_bounded",
+                    details={"replay_id": self._state.replay_id},
+                )
             if (
                 self._runtime_hook is None
                 and self._checkpoint_provider.has_open_orders_or_positions(self._state.replay_id)
@@ -735,9 +814,23 @@ class ReplayEngine:
         paused_task = False
         emit_tick_result: ReplayStepResult | None = None
         async with self._lock:
+            if (
+                self._bounded_range
+                and not self._session_read_only
+                and target < self._store.first_bar.bar.time_utc
+            ):
+                raise ConflictError(
+                    "Cannot jump before the session date range start.",
+                    api_code="session_range_bounded",
+                    details={
+                        "replay_id": self._state.replay_id,
+                        "range_start_utc": format_iso_utc(self._store.first_bar.bar.time_utc),
+                    },
+                )
             is_backward = target < self._state.cursor_utc
             if (
                 self._runtime_hook is None
+                and not self._session_read_only
                 and is_backward
                 and self._checkpoint_provider.has_open_orders_or_positions(self._state.replay_id)
             ):
@@ -753,7 +846,7 @@ class ReplayEngine:
             pos, bar, snap_notice = await self._store.snap_to_bar(target)
             old_key = (old_pos.chunk_id, old_pos.bar_index)
             new_key = (pos.chunk_id, pos.bar_index)
-            hook = self._runtime_hook
+            hook = self._runtime_hook if not self._session_read_only else None
             processed_jump = 0
             if hook is not None and new_key > old_key:
                 processed_jump = await self._feed_forward_jump_unlocked(
@@ -762,11 +855,31 @@ class ReplayEngine:
 
             self._state.snap_notice = snap_notice
             events: list[ReplayEvent] = []
-            if new_key >= (self._store.last_pos.chunk_id, self._store.last_pos.bar_index):
+            prev_status = self._state.status
+            if not self._session_read_only and new_key >= (
+                self._store.last_pos.chunk_id,
+                self._store.last_pos.bar_index,
+            ):
                 self._state.status = ReplayStatus.ENDED
-            elif self._state.status == ReplayStatus.ENDED:
+            elif not self._session_read_only and self._state.status == ReplayStatus.ENDED:
                 self._state.status = ReplayStatus.PAUSED
             self._sync_position_fields(pos, bar, events=events, gap=None)
+            if (
+                not self._session_read_only
+                and self._state.status == ReplayStatus.ENDED
+                and (prev_status != ReplayStatus.ENDED or new_key >= (
+                    self._store.last_pos.chunk_id,
+                    self._store.last_pos.bar_index,
+                ))
+            ):
+                events.append(
+                    ReplayEvent(
+                        event_type="ended",
+                        message=f"Reached end of stored history for {self._state.symbol}.",
+                        seq=self._state.seq,
+                        at_utc=bar.close_utc,
+                    )
+                )
 
             if hook is not None:
                 snap_state = self.snapshot()
@@ -796,6 +909,8 @@ class ReplayEngine:
 
     async def next_day_open(self) -> ReplayStepResult:
         """Jump cursor cleanly to the first valid bar of the next trading day."""
+        if self._session_read_only:
+            raise SessionReadOnlyError()
         paused_task = False
         async with self._lock:
             if self._state.status == ReplayStatus.PLAYING:

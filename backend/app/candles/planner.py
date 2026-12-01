@@ -85,12 +85,12 @@ def plan_finest_native_slices(
     *,
     eligible_filter: Timeframe | None = None,
     as_of_utc: datetime | None = None,
+    min_utc: datetime | None = None,
 ) -> list[PlannedSourceSlice]:
     """Return chronologically ordered disjoint slices resolved finest-native-first.
 
-    When `as_of_utc` is supplied, segments and slice intervals are strictly clipped so
-    only bars whose close time `open + native_step <= as_of_utc` can be included
-    (server-side zero look-ahead invariant).
+    When `as_of_utc` / `min_utc` are supplied, segments and slice intervals are strictly clipped
+    to bars opening at `>= min_utc` and closing at `<= as_of_utc`.
     """
     active_segs = [s for s in segments if s.is_active and s.row_count > 0]
     if not active_segs:
@@ -108,7 +108,7 @@ def plan_finest_native_slices(
         if eligible_filter is not None and not can_resample(seg.native_resolution, eligible_filter):
             continue
         step_s = native_step_seconds(seg.native_resolution)
-        seg_start = seg.start_utc
+        seg_start = max(seg.start_utc, min_utc) if min_utc is not None else seg.start_utc
         seg_end_excl = seg.end_utc + timedelta(seconds=step_s)
         if as_of_utc is not None:
             # Reveal bars strictly closing on or before `as_of_utc` (`open + step_s <= as_of_utc`).
@@ -143,6 +143,7 @@ def plan_resolution_coverage(
     target_timeframe: Timeframe,
     *,
     as_of_utc: datetime | None = None,
+    min_utc: datetime | None = None,
 ) -> ResolutionPlan:
     """Resolve active segments into disjoint finest-native slices and honest unavailable gaps."""
     active_segs = [s for s in segments if s.is_active and s.row_count > 0]
@@ -165,6 +166,7 @@ def plan_resolution_coverage(
         active_segs,
         eligible_filter=target_timeframe,
         as_of_utc=as_of_utc,
+        min_utc=min_utc,
     )
     covered_eligible = _merge_intervals([(s.start_utc, s.end_utc_excl) for s in chosen_slices])
 
@@ -201,7 +203,7 @@ def plan_resolution_coverage(
         if can_resample(seg.native_resolution, target_timeframe):
             continue
         step_s = native_step_seconds(seg.native_resolution)
-        seg_start = seg.start_utc
+        seg_start = max(seg.start_utc, min_utc) if min_utc is not None else seg.start_utc
         seg_end_excl = seg.end_utc + timedelta(seconds=step_s)
         if as_of_utc is not None:
             seg_end_excl = min(seg_end_excl, as_of_utc)
@@ -283,9 +285,12 @@ def summarize_timeframe_coverage(
     target_timeframe: Timeframe,
     *,
     as_of_utc: datetime | None = None,
+    min_utc: datetime | None = None,
 ) -> TimeframeCoverageSummary:
     """Summarize availability status (`available`/`partial`/`unavailable`) for timeframe."""
-    plan = plan_resolution_coverage(segments, target_timeframe, as_of_utc=as_of_utc)
+    plan = plan_resolution_coverage(
+        segments, target_timeframe, as_of_utc=as_of_utc, min_utc=min_utc
+    )
     if not plan.slices:
         return TimeframeCoverageSummary(
             timeframe=target_timeframe,

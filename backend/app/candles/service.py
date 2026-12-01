@@ -94,15 +94,17 @@ class CandleService:
         symbol: str,
         *,
         as_of_utc: datetime | None = None,
+        min_utc: datetime | None = None,
     ) -> SymbolRangeInfo:
         """Return earliest/latest revealed bar timestamps, resolutions, and cache version."""
         sym = await self._require_known_symbol(symbol)
         segments = await self._provider.get_resolution_coverage(sym)
         active = [s for s in segments if s.is_active and s.row_count > 0]
         as_of_norm = ensure_utc(as_of_utc, assume_utc_if_naive=False) if as_of_utc else None
+        min_norm = ensure_utc(min_utc, assume_utc_if_naive=False) if min_utc else None
         data_version = self._catalog.get_symbol_data_version(sym)
 
-        if as_of_norm is None:
+        if as_of_norm is None and min_norm is None:
             resolutions: list[Timeframe] = []
             seen: set[Timeframe] = set()
             for seg in active:
@@ -119,7 +121,7 @@ class CandleService:
                 data_version=data_version,
             )
 
-        slices = plan_finest_native_slices(active, as_of_utc=as_of_norm)
+        slices = plan_finest_native_slices(active, as_of_utc=as_of_norm, min_utc=min_norm)
         if not slices:
             return SymbolRangeInfo(
                 symbol=sym,
@@ -133,15 +135,22 @@ class CandleService:
         seen = set()
         for seg in active:
             step_s = native_step_seconds(seg.native_resolution)
-            if seg.start_utc + timedelta(seconds=step_s) <= as_of_norm and (
+            seg_end = seg.end_utc + timedelta(seconds=step_s)
+            if min_norm is not None and seg_end <= min_norm:
+                continue
+            if (as_of_norm is None or seg.start_utc + timedelta(seconds=step_s) <= as_of_norm) and (
                 seg.native_resolution not in seen
             ):
                 seen.add(seg.native_resolution)
                 resolutions.append(seg.native_resolution)
 
-        first_utc = slices[0].start_utc
+        first_utc = (
+            await self._find_first_revealed_open_utc(sym, slices)
+            if min_norm is not None
+            else slices[0].start_utc
+        )
         last_utc = await self._find_last_revealed_open_utc(sym, slices)
-        if last_utc is None:
+        if first_utc is None or last_utc is None or first_utc > last_utc:
             return SymbolRangeInfo(
                 symbol=sym,
                 first_bar_utc=None,
@@ -156,6 +165,39 @@ class CandleService:
             available_resolutions=resolutions,
             data_version=data_version,
         )
+
+    async def _find_first_revealed_open_utc(
+        self,
+        symbol: str,
+        slices: list[PlannedSourceSlice],
+    ) -> datetime | None:
+        for slc in slices:
+            step_s = native_step_seconds(slc.native_resolution)
+            max_open = slc.end_utc_excl - timedelta(seconds=step_s)
+            if max_open < slc.start_utc:
+                continue
+            window_days = 7 if step_s <= 3600 else 60
+            probe_end = min(max_open, slc.start_utc + timedelta(days=window_days))
+            bars = await self._provider.get_history(
+                symbol,
+                slc.start_utc,
+                probe_end,
+                resolution=slc.native_resolution,
+            )
+            valid = [b for b in bars if slc.start_utc <= b.time_utc <= max_open]
+            if valid:
+                return valid[0].time_utc
+            if probe_end < max_open:
+                bars = await self._provider.get_history(
+                    symbol,
+                    slc.start_utc,
+                    max_open,
+                    resolution=slc.native_resolution,
+                )
+                valid = [b for b in bars if slc.start_utc <= b.time_utc <= max_open]
+                if valid:
+                    return valid[0].time_utc
+        return None
 
     async def _find_last_revealed_open_utc(
         self,
@@ -196,13 +238,17 @@ class CandleService:
         symbol: str,
         *,
         as_of_utc: datetime | None = None,
+        min_utc: datetime | None = None,
     ) -> list[TimeframeCoverageSummary]:
         """Return availability summaries (`available`/`partial`/`unavailable`) per timeframe."""
         sym = await self._require_known_symbol(symbol)
         as_of_norm = ensure_utc(as_of_utc, assume_utc_if_naive=False) if as_of_utc else None
+        min_norm = ensure_utc(min_utc, assume_utc_if_naive=False) if min_utc else None
         segments = await self._provider.get_resolution_coverage(sym)
         return [
-            summarize_timeframe_coverage(segments, tf, as_of_utc=as_of_norm)
+            summarize_timeframe_coverage(
+                segments, tf, as_of_utc=as_of_norm, min_utc=min_norm
+            )
             for tf in ALL_CHART_TIMEFRAMES
         ]
 
@@ -218,8 +264,9 @@ class CandleService:
         anchor_override: DailyCandleAnchor | None = None,
         force_rebuild: bool = False,
         as_of_utc: datetime | None = None,
+        min_utc: datetime | None = None,
     ) -> ColumnarCandles:
-        """Return anchored OHLCV candles with strict server-side zero-look-ahead support."""
+        """Return anchored OHLCV candles with strict zero-look-ahead and optional bounds."""
         if limit < 1 or limit > 10_000:
             raise BadRequestError(
                 "limit must be between 1 and 10000.",
@@ -229,6 +276,7 @@ class CandleService:
         to_norm = ensure_utc(to_utc, assume_utc_if_naive=False) if to_utc else None
         before_norm = ensure_utc(before_utc, assume_utc_if_naive=False) if before_utc else None
         as_of_norm = ensure_utc(as_of_utc, assume_utc_if_naive=False) if as_of_utc else None
+        min_norm = ensure_utc(min_utc, assume_utc_if_naive=False) if min_utc else None
         if from_norm is not None and to_norm is not None and from_norm > to_norm:
             raise BadRequestError(
                 "from must be less than or equal to to.",
@@ -239,7 +287,25 @@ class CandleService:
         anchor = self._active_anchor(anchor_override)
         data_version = self._catalog.get_symbol_data_version(sym)
         segments = await self._provider.get_resolution_coverage(sym)
-        plan = plan_resolution_coverage(segments, timeframe, as_of_utc=as_of_norm)
+        plan = plan_resolution_coverage(
+            segments, timeframe, as_of_utc=as_of_norm, min_utc=min_norm
+        )
+
+        if min_norm is not None:
+            from_norm = max(from_norm, min_norm) if from_norm is not None else min_norm
+            if (to_norm is not None and to_norm < min_norm) or (
+                before_norm is not None and before_norm <= min_norm
+            ):
+                return ColumnarCandles(
+                    symbol=sym,
+                    timeframe=timeframe,
+                    anchor=anchor,
+                    data_version=data_version,
+                    count=0,
+                    has_more_left=False,
+                    native_resolution_by_range=plan.spans,
+                    unavailable_ranges=plan.unavailable_ranges,
+                )
 
         if not plan.slices:
             return ColumnarCandles(

@@ -102,12 +102,24 @@ class ReplayWindowStore:
         symbol: str,
         *,
         anchor: DailyCandleAnchor | None = None,
+        min_time_utc: datetime | None = None,
+        max_time_utc: datetime | None = None,
         max_chunks: int = 6,
         max_bars: int = 25_000,
     ) -> None:
         self._provider = provider
         self._symbol = symbol.strip().upper()
         self._anchor = anchor or DailyCandleAnchor()
+        self._min_time_utc = (
+            ensure_utc(min_time_utc, assume_utc_if_naive=False)
+            if min_time_utc is not None
+            else None
+        )
+        self._max_time_utc = (
+            ensure_utc(max_time_utc, assume_utc_if_naive=False)
+            if max_time_utc is not None
+            else None
+        )
         self._max_chunks = max(2, max_chunks)
         self._max_bars = max(1_000, max_bars)
         self._slices: list[PlannedSourceSlice] = []
@@ -119,6 +131,16 @@ class ReplayWindowStore:
         self._first_bar: RevealedBar | None = None
         self._last_pos: BarPos | None = None
         self._last_bar: RevealedBar | None = None
+
+    @property
+    def min_time_utc(self) -> datetime | None:
+        """Optional inclusive lower bar-open bound for session-constrained replay."""
+        return self._min_time_utc
+
+    @property
+    def max_time_utc(self) -> datetime | None:
+        """Optional inclusive upper bar-open bound for session-constrained replay."""
+        return self._max_time_utc
 
     @property
     def symbol(self) -> str:
@@ -189,7 +211,27 @@ class ReplayWindowStore:
         self._last_bar = None
 
         segments = await self._provider.get_resolution_coverage(self._symbol)
-        self._slices = plan_finest_native_slices(segments)
+        raw_slices = plan_finest_native_slices(segments, min_utc=self._min_time_utc)
+        if self._max_time_utc is not None:
+            clipped: list[PlannedSourceSlice] = []
+            for slc in raw_slices:
+                if slc.start_utc > self._max_time_utc:
+                    continue
+                step_s = native_step_seconds(slc.native_resolution)
+                cap_excl = self._max_time_utc + timedelta(seconds=step_s)
+                end_excl = min(slc.end_utc_excl, cap_excl)
+                if end_excl > slc.start_utc:
+                    clipped.append(
+                        PlannedSourceSlice(
+                            start_utc=slc.start_utc,
+                            end_utc_excl=end_excl,
+                            native_resolution=slc.native_resolution,
+                            source_id=slc.source_id,
+                        )
+                    )
+            self._slices = clipped
+        else:
+            self._slices = raw_slices
         self._chunks = _partition_slices_into_chunks(self._slices)
         self._chunk_starts_ms = [to_utc_ms(c.start_utc) for c in self._chunks]
         if not self._chunks:
@@ -246,6 +288,10 @@ class ReplayWindowStore:
         last_ms: int | None = None
         for bar in raw_bars:
             if bar.time_utc < meta.start_utc or bar.time_utc >= meta.end_utc_excl:
+                continue
+            if self._min_time_utc is not None and bar.time_utc < self._min_time_utc:
+                continue
+            if self._max_time_utc is not None and bar.time_utc > self._max_time_utc:
                 continue
             bar_ms = to_utc_ms(bar.time_utc)
             if last_ms is not None and bar_ms <= last_ms:

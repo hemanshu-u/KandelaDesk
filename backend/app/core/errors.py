@@ -99,10 +99,17 @@ class NotFoundError(AstraError):
 class ConflictError(AstraError):
     """Raised on uniqueness or state conflicts."""
 
-    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        details: dict[str, Any] | None = None,
+        *,
+        api_code: str | None = None,
+    ) -> None:
         super().__init__(
             message,
             code=ErrorCode.CONFLICT,
+            api_code=api_code,
             status_code=409,
             details=details,
         )
