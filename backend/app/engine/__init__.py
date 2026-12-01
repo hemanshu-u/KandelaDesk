@@ -67,6 +67,16 @@ from app.engine.pricing import (
     SpreadModel,
     ZeroSpread,
 )
+from app.engine.risk import (
+    BreachResponse,
+    ChallengeConfig,
+    ChallengeLockAction,
+    ConsistencyRuleHook,
+    DailyLossBasis,
+    DrawdownMode,
+    MaxSingleDayProfitShareHook,
+    RiskConfig,
+)
 from app.engine.scenarios import ScenarioResult, run_scenario, run_scenario_file
 
 __all__ = [
@@ -75,14 +85,20 @@ __all__ = [
     "AccountSnapshot",
     "AccountState",
     "ActionResult",
+    "BreachResponse",
     "BreakEvenRule",
+    "ChallengeConfig",
+    "ChallengeLockAction",
     "ChallengeStatus",
     "CloseReason",
     "CommissionMode",
     "CommissionModel",
+    "ConsistencyRuleHook",
     "ConversionProvider",
+    "DailyLossBasis",
     "DataSpread",
     "DistanceUnit",
+    "DrawdownMode",
     "EngineBar",
     "EngineConfigError",
     "EngineError",
@@ -99,6 +115,7 @@ __all__ = [
     "MarginCallConfig",
     "MarginModel",
     "MarginPriceBasis",
+    "MaxSingleDayProfitShareHook",
     "NonMonotonicBarError",
     "Order",
     "OrderRequest",
@@ -110,6 +127,7 @@ __all__ = [
     "PositionSnapshot",
     "PositionStatus",
     "RangeProportionalSlippage",
+    "RiskConfig",
     "RoundTurnTiming",
     "ScenarioResult",
     "SessionSpread",

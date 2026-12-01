@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.candles.alignment import _trading_anchor_date_for_utc, resolve_anchor_utc_on_date
-from app.core.anchors import DailyCandleAnchor, parse_daily_candle_anchor
+from app.core.anchors import (
+    DailyCandleAnchor,
+    default_daily_candle_anchor,
+    parse_daily_candle_anchor,
+)
 from app.core.timeframes import ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine.account import AccountLedger
 from app.engine.contracts import OrderSide, OrderType
@@ -50,8 +54,11 @@ from app.engine.models import (
     AccountMode,
     AccountState,
     ActionResult,
+    BreakEvenRule,
+    ChallengeStatus,
     CloseReason,
     DecimalLike,
+    DistanceUnit,
     EngineBar,
     EngineEvent,
     EquityPoint,
@@ -64,6 +71,8 @@ from app.engine.models import (
     Position,
     PositionStatus,
     StopOutOrder,
+    TimeInForce,
+    TrailingStopConfig,
     coerce_decimal,
     decimal_to_str,
 )
@@ -80,8 +89,18 @@ from app.engine.pricing import (
     SpreadModel,
     ZeroSpread,
     calculate_raw_pnl_quote,
+    distance_unit_to_price,
     quantize_price,
     spread_model_from_dict,
+)
+from app.engine.risk import (
+    BreachResponse,
+    ChallengeConfig,
+    ChallengeLockAction,
+    ConsistencyRuleHook,
+    DailyLossBasis,
+    DrawdownMode,
+    RiskConfig,
 )
 from app.instruments.models import Instrument
 from app.providers.models import Bar
@@ -150,10 +169,57 @@ class TradingEngineCore:
         self._stop_out: StopOutConfig | None = config.stop_out
         self._stop_out_enabled: bool = config.stop_out is not None and config.stop_out.enabled
         self._margin_safety_enabled: bool = self._margin_call_enabled or self._stop_out_enabled
+        self._risk: RiskConfig | None = config.risk
+        self._challenge: ChallengeConfig | None = (
+            config.challenge
+            if (config.challenge is not None and config.challenge.enabled)
+            else None
+        )
+        self._risk_or_challenge_enabled: bool = (
+            self._risk is not None or self._challenge is not None
+        )
+        self._default_trailing_stop: TrailingStopConfig | None = config.default_trailing_stop
+        self._default_break_even: BreakEvenRule | None = config.default_break_even
+        self._has_default_automation: bool = (
+            self._default_trailing_stop is not None or self._default_break_even is not None
+        )
 
         init_time = config.initial_time_utc if config.initial_time_utc is not None else _EPOCH_UTC
         self._current_time_utc: datetime = init_time
         self._ledger = AccountLedger(config=config, initial_time_utc=init_time)
+        if self._challenge is not None:
+            self._ledger.challenge_status = ChallengeStatus.ACTIVE
+
+        self._risk_day_anchor: DailyCandleAnchor = (
+            self._risk.daily_anchor
+            if (self._risk is not None and self._risk.daily_anchor is not None)
+            else (
+                self._challenge.daily_anchor
+                if (self._challenge is not None and self._challenge.daily_anchor is not None)
+                else (
+                    config.daily_anchor
+                    if config.daily_anchor is not None
+                    else default_daily_candle_anchor()
+                )
+            )
+        )
+        self._order_day_anchor: DailyCandleAnchor = (
+            config.daily_anchor
+            if config.daily_anchor is not None
+            else default_daily_candle_anchor()
+        )
+        self._risk_day_date: date | None = None
+        self._risk_day_next_utc: datetime | None = None
+        self._risk_day_start_balance: Decimal = self._ledger.balance
+        self._risk_day_start_equity: Decimal = self._ledger.equity
+        self._high_water_mark_equity: Decimal = self._ledger.equity
+        self._challenge_start_utc: datetime | None = config.initial_time_utc
+        self._trading_days_done: set[date] = set()
+        self._daily_realized_pnl: dict[date, Decimal] = {}
+        self._next_order_expiry_utc: datetime | None = None
+        self._next_oco_seq: int = 1
+        self._oco_groups: dict[str, list[str]] = {}
+
         self._events = EventLog()
         self._equity = EquityRecorder(sample_interval_seconds=config.equity_sample_interval_seconds)
         self._record_snapshot_point(init_time, force=True, emit_event=False)
@@ -349,12 +415,31 @@ class TradingEngineCore:
         open_list = slot.open_list
         pending_list = slot.pending_list
 
+        if self._risk_or_challenge_enabled:
+            if self._challenge is not None and self._challenge_start_utc is None:
+                self._challenge_start_utc = event_time
+            if self._risk_day_next_utc is None or event_time >= self._risk_day_next_utc:
+                self._advance_risk_day(event_time)
+
+        expiry_due = (
+            self._next_order_expiry_utc is not None
+            and event_time >= self._next_order_expiry_utc
+        )
+        if expiry_due:
+            self._expire_pending_orders(event_time)
+            expiry_due = False
+
         swap_ready_skip = not self._swap_enabled or (
             self._swap_next_rollover_utc is not None and event_time < self._swap_next_rollover_utc
         )
 
         # Hot idle path: no open positions globally and no pending orders on this symbol.
         if not open_list and not pending_list and not self._open_positions:
+            if (
+                self._challenge is not None
+                and self._ledger.challenge_status == ChallengeStatus.ACTIVE
+            ):
+                self._evaluate_challenge_state(event_time=event_time)
             self._ledger.updated_at_utc = event_time
             next_eq = self._equity.next_sample_time
             if next_eq is None or event_time >= next_eq:
@@ -368,7 +453,14 @@ class TradingEngineCore:
             and not pending_list
             and swap_ready_skip
             and not self._margin_safety_enabled
-            and all(pos.sl is None and pos.tp is None for pos in open_list)
+            and not self._risk_or_challenge_enabled
+            and all(
+                pos.sl is None
+                and pos.tp is None
+                and pos.trailing_stop is None
+                and (pos.break_even is None or pos.break_even_applied)
+                for pos in open_list
+            )
         ):
             close_px = engine_bar.close.quantize(spec.price_quant, rounding=ROUND_HALF_UP)
             if slot.is_std_same_ccy:
@@ -404,8 +496,9 @@ class TradingEngineCore:
             and not pending_list
             and swap_ready_skip
             and not self._margin_safety_enabled
+            and not self._risk_or_challenge_enabled
         ):
-            # Positions open on other symbols, none on sym, no swap/margin checks needed.
+            # Positions open on other symbols, none on sym, no swap/margin/risk checks needed.
             self._ledger.updated_at_utc = event_time
             next_eq = self._equity.next_sample_time
             if next_eq is None or event_time >= next_eq:
@@ -452,81 +545,33 @@ class TradingEngineCore:
                 else:
                     self._mark_position(spec, pos, quotes)
 
-        # Step 2: Evaluate pending orders on this symbol in FIFO creation order.
+        # Step 2: Evaluate pending orders on this symbol (with OCO conflict handling).
         intrabar_opened: dict[str, OrderType] = {}
         if pending_list:
-            for order in list(pending_list):
-                outcome = evaluate_pending_order(order, quotes, self._config.intrabar_policy)
-                if outcome.triggered_stop_now and not order.stop_triggered:
-                    order.stop_triggered = True
-                    order.stop_triggered_time = event_time
-                    self._events.append(
-                        time_utc=event_time,
-                        event_type=EventType.ORDER_MODIFIED,
-                        payload={
-                            "order_id": order.id,
-                            "symbol": order.symbol,
-                            "reason": "stop_limit_triggered",
-                            "stop_price": decimal_to_str(order.stop_price),
-                            "limit_price": decimal_to_str(order.limit_price),
-                        },
-                    )
+            b_chg, opened_map = self._evaluate_pending_orders_on_bar(
+                spec=spec,
+                quotes=quotes,
+                pending_list=pending_list,
+                event_time=event_time,
+            )
+            if b_chg:
+                balance_changed = True
+            intrabar_opened = opened_map
 
-                if outcome.ambiguous and not outcome.filled:
-                    # Ambiguous stop-limit pullback stayed pending under current policy.
-                    order.ambiguous = True
-                    order.policy_used = outcome.policy_used
-                    self._ledger.ambiguous_fills += 1
+        # Step 3: Update Break-Even & Trailing Stop at bar end for next bar (no look-ahead).
+        if open_list:
+            self._update_break_even_and_trailing(
+                spec=spec,
+                quotes=quotes,
+                open_list=open_list,
+                event_time=event_time,
+                intrabar_opened=intrabar_opened,
+            )
 
-                if outcome.filled and outcome.fill_price is not None:
-                    opened_pos, closed_or_reduced = self._execute_order_fill(
-                        order=order,
-                        spec=spec,
-                        exec_price=outcome.fill_price,
-                        exec_time=event_time,
-                        quotes=quotes,
-                        outcome=outcome,
-                    )
-                    if closed_or_reduced:
-                        balance_changed = True
-                    if opened_pos is not None:
-                        if not outcome.gap_fill:
-                            intrabar_opened[opened_pos.id] = order.type
-                        if opened_pos.sl is not None or opened_pos.tp is not None:
-                            same_bar_exit = resolve_same_bar_entry_exit(
-                                side=opened_pos.side,
-                                entry_type=order.type,
-                                entry_price=outcome.fill_price,
-                                entry_gap_fill=outcome.gap_fill,
-                                sl=opened_pos.sl,
-                                tp=opened_pos.tp,
-                                q=quotes,
-                                policy=self._config.intrabar_policy,
-                            )
-                            if same_bar_exit.ambiguous:
-                                opened_pos.ambiguous = True
-                                opened_pos.policy_used = same_bar_exit.policy_used
-                                if not order.ambiguous:
-                                    self._ledger.ambiguous_fills += 1
-                            if same_bar_exit.closed and same_bar_exit.close_price is not None:
-                                assert same_bar_exit.close_reason is not None
-                                self._close_open_position(
-                                    pos=opened_pos,
-                                    spec=spec,
-                                    close_price=same_bar_exit.close_price,
-                                    close_volume=opened_pos.volume,
-                                    close_time=event_time,
-                                    quotes=quotes,
-                                    reason=same_bar_exit.close_reason,
-                                    gap_fill=same_bar_exit.gap_fill,
-                                    intrabar=same_bar_exit.intrabar,
-                                    ambiguous=same_bar_exit.ambiguous,
-                                    policy_used=same_bar_exit.policy_used,
-                                )
-                                balance_changed = True
-
-        # Step 4: Evaluate worst-case intrabar Margin Call & Stop-Out safety checks.
-        if self._margin_safety_enabled and self._evaluate_margin_safety_on_bar(
+        # Step 4: Evaluate worst-case intrabar Margin Safety, Risk Rules, and Challenge Status.
+        if (
+            self._margin_safety_enabled or self._risk_or_challenge_enabled
+        ) and self._evaluate_margin_and_risk_on_bar(
             sym=sym,
             spec=spec,
             quotes=quotes,
@@ -555,6 +600,10 @@ class TradingEngineCore:
         limit_price: DecimalLike | None = None,
         sl: DecimalLike | None = None,
         tp: DecimalLike | None = None,
+        time_in_force: TimeInForce | str = TimeInForce.GTC,
+        expire_time: datetime | None = None,
+        trailing_stop: TrailingStopConfig | None = None,
+        break_even: BreakEvenRule | None = None,
         tag: str = "",
         comment: str = "",
     ) -> Order:
@@ -562,29 +611,78 @@ class TradingEngineCore:
         norm_symbol = symbol.strip()
         parsed_side = OrderSide(side)
         parsed_type = OrderType(order_type)
+        parsed_tif = TimeInForce(time_in_force)
         spec = self._specs.get(norm_symbol)
         quotes = self._get_quotes(norm_symbol)
         cur_bid = quotes.c_bid if quotes is not None else None
         cur_ask = quotes.c_ask if quotes is not None else None
+        now = self._current_time_utc
 
-        err, norm_vol, norm_px, norm_stop, norm_limit, norm_sl, norm_tp, entry_ref = (
-            validate_new_order_inputs(
-                spec=spec,
-                symbol=norm_symbol,
-                side=parsed_side,
-                order_type=parsed_type,
-                raw_volume=volume,
-                raw_price=price,
-                raw_stop_price=stop_price,
-                raw_limit_price=limit_price,
-                raw_sl=sl,
-                raw_tp=tp,
-                current_bid=cur_bid,
-                current_ask=cur_ask,
-                config=self._config,
-                converter=self._converter,
+        if self._ledger.risk_locked:
+            lock_reason = self._ledger.risk_lock_reason or "Account is risk-locked."
+            err: tuple[EngineErrorCode, str] | None = (
+                EngineErrorCode.ACCOUNT_LOCKED,
+                lock_reason,
             )
-        )
+            norm_vol = ZERO
+            norm_px = norm_stop = norm_limit = norm_sl = norm_tp = None
+            entry_ref = ZERO
+        elif self._challenge is not None and self._ledger.challenge_status in (
+            ChallengeStatus.PASSED,
+            ChallengeStatus.FAILED,
+        ):
+            err = (
+                EngineErrorCode.ACCOUNT_LOCKED,
+                (
+                    f"Account locked because challenge already ended "
+                    f"({self._ledger.challenge_status.value})."
+                ),
+            )
+            norm_vol = ZERO
+            norm_px = norm_stop = norm_limit = norm_sl = norm_tp = None
+            entry_ref = ZERO
+        else:
+            err, norm_vol, norm_px, norm_stop, norm_limit, norm_sl, norm_tp, entry_ref = (
+                validate_new_order_inputs(
+                    spec=spec,
+                    symbol=norm_symbol,
+                    side=parsed_side,
+                    order_type=parsed_type,
+                    raw_volume=volume,
+                    raw_price=price,
+                    raw_stop_price=stop_price,
+                    raw_limit_price=limit_price,
+                    raw_sl=sl,
+                    raw_tp=tp,
+                    current_bid=cur_bid,
+                    current_ask=cur_ask,
+                    config=self._config,
+                    converter=self._converter,
+                )
+            )
+
+        resolved_expire: datetime | None = None
+        if err is None and parsed_type != OrderType.MARKET:
+            if parsed_tif == TimeInForce.GTD:
+                if expire_time is None:
+                    err = (
+                        EngineErrorCode.INVALID_CONFIG,
+                        "GTD order requires expire_time.",
+                    )
+                else:
+                    resolved_expire = ensure_utc(expire_time)
+                    if resolved_expire <= now:
+                        err = (
+                            EngineErrorCode.INVALID_CONFIG,
+                            "GTD expire_time must be strictly after current simulation time.",
+                        )
+            elif parsed_tif == TimeInForce.DAY:
+                resolved_expire = self._resolve_next_anchor_close(now, self._order_day_anchor)
+            elif expire_time is not None:
+                err = (
+                    EngineErrorCode.INVALID_CONFIG,
+                    "expire_time is only valid with TimeInForce.GTD.",
+                )
 
         if err is None:
             assert spec is not None and quotes is not None
@@ -614,6 +712,12 @@ class TradingEngineCore:
                     ),
                 )
 
+        if err is None and self._risk is not None:
+            assert spec is not None
+            err = self._check_order_risk_limits(
+                symbol=norm_symbol, side=parsed_side, volume=norm_vol
+            )
+
         if err is None:
             assert spec is not None and quotes is not None
             projected_px = entry_ref
@@ -635,7 +739,6 @@ class TradingEngineCore:
                 err = margin_err
 
         order_id = self._allocate_order_id()
-        now = self._current_time_utc
 
         if err is not None:
             code, reason = err
@@ -656,6 +759,10 @@ class TradingEngineCore:
                 reject_reason=reason,
                 tag=tag,
                 comment=comment,
+                time_in_force=parsed_tif,
+                expire_time=resolved_expire,
+                trailing_stop=trailing_stop,
+                break_even=break_even,
             )
             self._orders[order_id] = rejected
             self._order_history.append(rejected)
@@ -689,25 +796,34 @@ class TradingEngineCore:
             created_time=now,
             tag=tag,
             comment=comment,
+            time_in_force=parsed_tif,
+            expire_time=resolved_expire,
+            trailing_stop=trailing_stop,
+            break_even=break_even,
         )
         self._orders[order_id] = order
         self._order_history.append(order)
+        placed_payload: dict[str, Any] = {
+            "order_id": order.id,
+            "symbol": order.symbol,
+            "side": order.side.value,
+            "type": order.type.value,
+            "volume": decimal_to_str(order.volume),
+            "price": decimal_to_str(order.price),
+            "stop_price": decimal_to_str(order.stop_price),
+            "limit_price": decimal_to_str(order.limit_price),
+            "sl": decimal_to_str(order.sl),
+            "tp": decimal_to_str(order.tp),
+            "tag": order.tag,
+        }
+        if parsed_tif != TimeInForce.GTC:
+            placed_payload["time_in_force"] = parsed_tif.value
+        if resolved_expire is not None:
+            placed_payload["expire_time"] = format_iso_utc(resolved_expire)
         self._events.append(
             time_utc=now,
             event_type=EventType.ORDER_PLACED,
-            payload={
-                "order_id": order.id,
-                "symbol": order.symbol,
-                "side": order.side.value,
-                "type": order.type.value,
-                "volume": decimal_to_str(order.volume),
-                "price": decimal_to_str(order.price),
-                "stop_price": decimal_to_str(order.stop_price),
-                "limit_price": decimal_to_str(order.limit_price),
-                "sl": decimal_to_str(order.sl),
-                "tp": decimal_to_str(order.tp),
-                "tag": order.tag,
-            },
+            payload=placed_payload,
         )
 
         if order.type == OrderType.MARKET:
@@ -729,12 +845,147 @@ class TradingEngineCore:
                 ),
             )
             self._ledger.recompute_totals(self._open_positions, at_utc=now)
+            if self._risk_or_challenge_enabled:
+                self._evaluate_risk_and_challenge_instant(event_time=now)
+                self._ledger.recompute_totals(self._open_positions, at_utc=now)
             if closed_or_reduced:
                 self._record_snapshot_point(now, force=True, emit_event=True)
             return order.clone()
 
         self._pending_by_symbol.setdefault(norm_symbol, []).append(order)
+        if resolved_expire is not None and (
+            self._next_order_expiry_utc is None
+            or resolved_expire < self._next_order_expiry_utc
+        ):
+            self._next_order_expiry_utc = resolved_expire
         return order.clone()
+
+    def link_orders(
+        self,
+        order_ids: Sequence[str],
+        *,
+        cancel_on_manual_cancel: bool = False,
+    ) -> ActionResult:
+        """Link 2 or more resting pending orders in an OCO (One-Cancels-Other) group."""
+        unique_ids = list(dict.fromkeys(order_ids))
+        if len(unique_ids) < 2:
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.OCO_CONFLICT,
+                error_message="OCO link requires at least 2 distinct pending orders.",
+            )
+        targets: list[Order] = []
+        for oid in unique_ids:
+            ord_ = self._orders.get(oid)
+            if ord_ is None:
+                return ActionResult(
+                    ok=False,
+                    error_code=EngineErrorCode.ORDER_NOT_FOUND,
+                    error_message=f"Order {oid!r} not found.",
+                )
+            if ord_.status != OrderStatus.PENDING:
+                return ActionResult(
+                    ok=False,
+                    error_code=EngineErrorCode.ORDER_NOT_PENDING,
+                    error_message=f"Order {oid!r} is {ord_.status.value}, not pending.",
+                )
+            if ord_.oco_group_id is not None:
+                return ActionResult(
+                    ok=False,
+                    error_code=EngineErrorCode.OCO_CONFLICT,
+                    error_message=(
+                        f"Order {oid!r} already belongs to OCO group {ord_.oco_group_id!r}."
+                    ),
+                )
+            targets.append(ord_)
+
+        group_id = f"oco-{self._next_oco_seq:06d}"
+        self._next_oco_seq += 1
+        self._oco_groups[group_id] = list(unique_ids)
+        for ord_ in targets:
+            ord_.oco_group_id = group_id
+            ord_.oco_cancel_on_manual_cancel = cancel_on_manual_cancel
+
+        self._events.append(
+            time_utc=self._current_time_utc,
+            event_type=EventType.ORDERS_LINKED,
+            payload={
+                "oco_group_id": group_id,
+                "order_ids": unique_ids,
+                "cancel_on_manual_cancel": cancel_on_manual_cancel,
+            },
+        )
+        return ActionResult(ok=True, order_id=group_id)
+
+    def place_oco_orders(
+        self,
+        orders: Sequence[dict[str, Any]],
+        *,
+        cancel_on_manual_cancel: bool = False,
+    ) -> tuple[list[Order], ActionResult]:
+        """Atomically place 2+ pending orders and link them in an OCO group."""
+        if len(orders) < 2:
+            return [], ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.OCO_CONFLICT,
+                error_message="place_oco_orders requires at least 2 order specs.",
+            )
+        placed: list[Order] = []
+        for spec_dict in orders:
+            ord_ = self.place_order(**spec_dict)
+            placed.append(ord_)
+            if ord_.status != OrderStatus.PENDING:
+                # Roll back earlier placed siblings cleanly
+                for prior in placed[:-1]:
+                    if self._orders[prior.id].status == OrderStatus.PENDING:
+                        self.cancel_order(prior.id, reason="oco_rollback")
+                return placed, ActionResult(
+                    ok=False,
+                    error_code=ord_.reject_code or EngineErrorCode.INVALID_PRICE,
+                    error_message=ord_.reject_reason or "Pending OCO leg rejected.",
+                )
+        link_res = self.link_orders(
+            [o.id for o in placed], cancel_on_manual_cancel=cancel_on_manual_cancel
+        )
+        return [self._orders[o.id].clone() for o in placed], link_res
+
+    def place_bracket(
+        self,
+        *,
+        symbol: str,
+        side: OrderSide | str,
+        order_type: OrderType | str,
+        volume: DecimalLike,
+        price: DecimalLike | None = None,
+        stop_price: DecimalLike | None = None,
+        limit_price: DecimalLike | None = None,
+        sl: DecimalLike,
+        tp: DecimalLike,
+        time_in_force: TimeInForce | str = TimeInForce.GTC,
+        expire_time: datetime | None = None,
+        trailing_stop: TrailingStopConfig | None = None,
+        break_even: BreakEvenRule | None = None,
+        tag: str = "",
+        comment: str = "",
+    ) -> Order:
+        """Convenience bracket helper placing an order with mandatory SL and TP."""
+        return self.place_order(
+            symbol=symbol,
+            side=side,
+            order_type=order_type,
+            volume=volume,
+            price=price,
+            stop_price=stop_price,
+            limit_price=limit_price,
+            sl=sl,
+            tp=tp,
+            time_in_force=time_in_force,
+            expire_time=expire_time,
+            trailing_stop=trailing_stop,
+            break_even=break_even,
+            tag=tag,
+            comment=comment,
+        )
 
     def modify_order(
         self,
@@ -842,7 +1093,7 @@ class TradingEngineCore:
         return ActionResult(ok=True, order_id=order.id)
 
     def cancel_order(self, order_id: str, *, reason: str = "") -> ActionResult:
-        """Cancel a resting pending order."""
+        """Cancel a resting pending order (and OCO siblings if configured)."""
         order = self._orders.get(order_id)
         if order is None:
             return ActionResult(
@@ -860,6 +1111,7 @@ class TradingEngineCore:
         now = self._current_time_utc
         order.status = OrderStatus.CANCELLED
         order.cancelled_time = now
+        order.cancel_reason = reason or "manual"
         self._remove_pending(order)
         self._events.append(
             time_utc=now,
@@ -870,6 +1122,19 @@ class TradingEngineCore:
                 "reason": reason,
             },
         )
+        if (
+            order.oco_group_id is not None
+            and order.oco_cancel_on_manual_cancel
+            and reason not in ("oco_sibling_filled", "oco_manual_cancel", "oco_rollback")
+        ):
+            self._cancel_oco_siblings(
+                oco_group_id=order.oco_group_id,
+                trigger_order_id=order.id,
+                event_time=now,
+                reason="oco_manual_cancel",
+            )
+        if order.expire_time is not None:
+            self._recompute_next_order_expiry()
         return ActionResult(ok=True, order_id=order.id)
 
     # ------------------------------------------------------------------
@@ -883,8 +1148,12 @@ class TradingEngineCore:
         tp: DecimalLike | None = None,
         clear_sl: bool = False,
         clear_tp: bool = False,
+        trailing_stop: TrailingStopConfig | None = None,
+        clear_trailing_stop: bool = False,
+        break_even: BreakEvenRule | None = None,
+        clear_break_even: bool = False,
     ) -> ActionResult:
-        """Modify SL and/or TP on an open position relative to current market price."""
+        """Modify SL, TP, trailing stop, or break-even config on an open position."""
         pos = self._positions.get(position_id)
         if pos is None:
             return ActionResult(
@@ -929,6 +1198,18 @@ class TradingEngineCore:
 
         pos.sl = new_sl
         pos.tp = new_tp
+        if clear_trailing_stop:
+            pos.trailing_stop = None
+            pos.trailing_activated = False
+        elif trailing_stop is not None:
+            pos.trailing_stop = trailing_stop
+            pos.trailing_activated = False
+        if clear_break_even:
+            pos.break_even = None
+            pos.break_even_applied = False
+        elif break_even is not None:
+            pos.break_even = break_even
+            pos.break_even_applied = False
         self._events.append(
             time_utc=self._current_time_utc,
             event_type=EventType.POSITION_MODIFIED,
@@ -937,6 +1218,87 @@ class TradingEngineCore:
                 "symbol": pos.symbol,
                 "sl": decimal_to_str(pos.sl),
                 "tp": decimal_to_str(pos.tp),
+            },
+        )
+        return ActionResult(ok=True, position_ids=(pos.id,))
+
+    def move_to_break_even(
+        self,
+        position_id: str,
+        *,
+        offset: DecimalLike = ZERO,
+        offset_unit: DistanceUnit | str = DistanceUnit.PRICE,
+        account_for_costs: bool = False,
+    ) -> ActionResult:
+        """Manually move an open position's SL to break-even (+ optional offset/costs)."""
+        pos = self._positions.get(position_id)
+        if pos is None:
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.POSITION_NOT_FOUND,
+                error_message=f"Position {position_id!r} not found.",
+            )
+        if pos.status != PositionStatus.OPEN:
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.POSITION_NOT_OPEN,
+                error_message=f"Position {position_id!r} is already closed.",
+            )
+        parsed_unit = DistanceUnit(offset_unit)
+        if parsed_unit == DistanceUnit.MONEY:
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.INVALID_CONFIG,
+                error_message="Break-even offset_unit must be price, pips, ticks, or points.",
+            )
+        off_val = coerce_decimal(offset, field_name="break_even.offset")
+        if off_val < ZERO:
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.INVALID_CONFIG,
+                error_message=f"Break-even offset must be >= 0, got {off_val}.",
+            )
+        spec = self._specs[pos.symbol]
+        quotes = self._get_quotes(pos.symbol)
+        assert quotes is not None
+        target_sl, offset_px, cost_px = self._compute_break_even_sl(
+            pos=pos,
+            spec=spec,
+            offset=off_val,
+            offset_unit=parsed_unit,
+            account_for_costs=account_for_costs,
+        )
+        err = validate_modify_position(
+            position=pos,
+            current_bid=quotes.c_bid,
+            current_ask=quotes.c_ask,
+            new_sl=target_sl,
+            new_tp=pos.tp,
+        )
+        if err is not None:
+            return ActionResult(ok=False, error_code=err[0], error_message=err[1])
+
+        if pos.sl is not None:
+            if pos.side == OrderSide.BUY and pos.sl >= target_sl:
+                pos.break_even_applied = True
+                return ActionResult(ok=True, position_ids=(pos.id,))
+            if pos.side == OrderSide.SELL and pos.sl <= target_sl:
+                pos.break_even_applied = True
+                return ActionResult(ok=True, position_ids=(pos.id,))
+
+        pos.sl = target_sl
+        pos.break_even_applied = True
+        now = self._current_time_utc
+        self._events.append(
+            time_utc=now,
+            event_type=EventType.BREAK_EVEN_SET,
+            payload={
+                "position_id": pos.id,
+                "symbol": pos.symbol,
+                "sl": decimal_to_str(target_sl),
+                "offset": decimal_to_str(offset_px),
+                "cost_buffer_price": decimal_to_str(cost_px),
+                "manual": True,
             },
         )
         return ActionResult(ok=True, position_ids=(pos.id,))
@@ -1005,6 +1367,9 @@ class TradingEngineCore:
         if pos.status == PositionStatus.OPEN:
             self._mark_position(spec, pos, quotes)
         self._ledger.recompute_totals(self._open_positions, at_utc=now)
+        if self._risk_or_challenge_enabled:
+            self._evaluate_risk_and_challenge_instant(event_time=now)
+            self._ledger.recompute_totals(self._open_positions, at_utc=now)
         self._sync_margin_call_recovery()
         self._record_snapshot_point(now, force=True, emit_event=True)
         return ActionResult(ok=True, position_ids=(pos.id,), realized_pnl=realized)
@@ -1048,6 +1413,9 @@ class TradingEngineCore:
 
         if closed_ids:
             self._ledger.recompute_totals(self._open_positions, at_utc=now)
+            if self._risk_or_challenge_enabled:
+                self._evaluate_risk_and_challenge_instant(event_time=now)
+                self._ledger.recompute_totals(self._open_positions, at_utc=now)
             self._sync_margin_call_recovery()
             self._record_snapshot_point(now, force=True, emit_event=True)
 
@@ -1065,6 +1433,19 @@ class TradingEngineCore:
         tp: DecimalLike | None = None,
     ) -> ActionResult:
         """Atomically close a position and open the opposite side of equal volume."""
+        if self._ledger.risk_locked or (
+            self._challenge is not None
+            and self._ledger.challenge_status in (ChallengeStatus.PASSED, ChallengeStatus.FAILED)
+        ):
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.ACCOUNT_LOCKED,
+                error_message=(
+                    self._ledger.risk_lock_reason
+                    or self._ledger.challenge_reason
+                    or "Account is locked."
+                ),
+            )
         pos = self._positions.get(position_id)
         if pos is None:
             return ActionResult(
@@ -1226,9 +1607,21 @@ class TradingEngineCore:
                 "margin_price_basis": self._config.margin_price_basis.value,
                 "margin_call": self._margin_call.to_dict() if self._margin_call else None,
                 "stop_out": self._stop_out.to_dict() if self._stop_out else None,
+                "risk": self._risk.to_dict() if self._risk else None,
+                "challenge": self._challenge.to_dict() if self._challenge else None,
                 "daily_anchor": (
                     {"tz": self._config.daily_anchor.tz, "time": self._config.daily_anchor.time}
                     if self._config.daily_anchor is not None
+                    else None
+                ),
+                "default_trailing_stop": (
+                    self._default_trailing_stop.to_dict()
+                    if self._default_trailing_stop is not None
+                    else None
+                ),
+                "default_break_even": (
+                    self._default_break_even.to_dict()
+                    if self._default_break_even is not None
                     else None
                 ),
                 "label": self._config.label,
@@ -1238,6 +1631,34 @@ class TradingEngineCore:
             "swap_next_rollover_utc": (
                 format_iso_utc(self._swap_next_rollover_utc)
                 if self._swap_next_rollover_utc is not None
+                else None
+            ),
+            "risk_runtime": {
+                "risk_day_date": self._risk_day_date.isoformat() if self._risk_day_date else None,
+                "risk_day_next_utc": (
+                    format_iso_utc(self._risk_day_next_utc)
+                    if self._risk_day_next_utc is not None
+                    else None
+                ),
+                "risk_day_start_balance": decimal_to_str(self._risk_day_start_balance),
+                "risk_day_start_equity": decimal_to_str(self._risk_day_start_equity),
+                "high_water_mark_equity": decimal_to_str(self._high_water_mark_equity),
+                "challenge_start_utc": (
+                    format_iso_utc(self._challenge_start_utc)
+                    if self._challenge_start_utc is not None
+                    else None
+                ),
+                "trading_days_done": sorted(d.isoformat() for d in self._trading_days_done),
+                "daily_realized_pnl": {
+                    d.isoformat(): decimal_to_str(v)
+                    for d, v in sorted(self._daily_realized_pnl.items())
+                },
+            },
+            "next_oco_seq": self._next_oco_seq,
+            "oco_groups": {gid: list(oids) for gid, oids in sorted(self._oco_groups.items())},
+            "next_order_expiry_utc": (
+                format_iso_utc(self._next_order_expiry_utc)
+                if self._next_order_expiry_utc is not None
                 else None
             ),
             "instruments": [
@@ -1275,6 +1696,7 @@ class TradingEngineCore:
         margin_model: MarginModel | None = None,
         commission_model: CommissionModel | None = None,
         slippage_model: SlippageModel | None = None,
+        consistency_hook: ConsistencyRuleHook | None = None,
     ) -> TradingEngineCore:
         """Reconstruct a TradingEngineCore with identical state from a serialized dict."""
         cfg_data = payload["config"]
@@ -1340,9 +1762,31 @@ class TradingEngineCore:
                 if cfg_data.get("stop_out") is not None
                 else None
             ),
+            risk=(
+                RiskConfig.from_dict(cfg_data["risk"])
+                if cfg_data.get("risk") is not None
+                else None
+            ),
+            challenge=(
+                ChallengeConfig.from_dict(
+                    cfg_data["challenge"], consistency_hook=consistency_hook
+                )
+                if cfg_data.get("challenge") is not None
+                else None
+            ),
             daily_anchor=(
                 parse_daily_candle_anchor(cfg_data["daily_anchor"])
                 if cfg_data.get("daily_anchor") is not None
+                else None
+            ),
+            default_trailing_stop=(
+                TrailingStopConfig.from_dict(cfg_data["default_trailing_stop"])
+                if cfg_data.get("default_trailing_stop") is not None
+                else None
+            ),
+            default_break_even=(
+                BreakEvenRule.from_dict(cfg_data["default_break_even"])
+                if cfg_data.get("default_break_even") is not None
                 else None
             ),
             label=str(cfg_data.get("label", "")),
@@ -1361,6 +1805,51 @@ class TradingEngineCore:
         raw_next_rollover = payload.get("swap_next_rollover_utc")
         engine._swap_next_rollover_utc = (
             parse_iso_utc(str(raw_next_rollover)) if raw_next_rollover else None
+        )
+        rr = payload.get("risk_runtime") or {}
+        if rr:
+            engine._risk_day_date = (
+                date.fromisoformat(str(rr["risk_day_date"]))
+                if rr.get("risk_day_date")
+                else None
+            )
+            engine._risk_day_next_utc = (
+                parse_iso_utc(str(rr["risk_day_next_utc"]))
+                if rr.get("risk_day_next_utc")
+                else None
+            )
+            if rr.get("risk_day_start_balance") is not None:
+                engine._risk_day_start_balance = coerce_decimal(
+                    rr["risk_day_start_balance"], field_name="risk_day_start_balance"
+                )
+            if rr.get("risk_day_start_equity") is not None:
+                engine._risk_day_start_equity = coerce_decimal(
+                    rr["risk_day_start_equity"], field_name="risk_day_start_equity"
+                )
+            if rr.get("high_water_mark_equity") is not None:
+                engine._high_water_mark_equity = coerce_decimal(
+                    rr["high_water_mark_equity"], field_name="high_water_mark_equity"
+                )
+            engine._challenge_start_utc = (
+                parse_iso_utc(str(rr["challenge_start_utc"]))
+                if rr.get("challenge_start_utc")
+                else None
+            )
+            engine._trading_days_done = {
+                date.fromisoformat(str(d)) for d in rr.get("trading_days_done", [])
+            }
+            engine._daily_realized_pnl = {
+                date.fromisoformat(str(k)): coerce_decimal(v, field_name=f"daily_pnl[{k}]")
+                for k, v in rr.get("daily_realized_pnl", {}).items()
+            }
+        engine._next_oco_seq = int(payload.get("next_oco_seq", 1))
+        engine._oco_groups = {
+            str(gid): [str(oid) for oid in oids]
+            for gid, oids in payload.get("oco_groups", {}).items()
+        }
+        raw_next_exp = payload.get("next_order_expiry_utc")
+        engine._next_order_expiry_utc = (
+            parse_iso_utc(str(raw_next_exp)) if raw_next_exp else None
         )
 
         for sym, bar_data in payload.get("last_bars", {}).items():
@@ -1688,6 +2177,30 @@ class TradingEngineCore:
                 bar_range=quotes.bar_range,
             )
 
+        if self._risk is not None and order.type != OrderType.MARKET:
+            risk_err = self._check_order_risk_limits(
+                symbol=order.symbol, side=order.side, volume=order.volume
+            )
+            if risk_err is not None:
+                code, reason = risk_err
+                order.status = OrderStatus.REJECTED
+                order.reject_code = code
+                order.reject_reason = reason
+                self._remove_pending(order)
+                if order.expire_time is not None:
+                    self._recompute_next_order_expiry()
+                self._events.append(
+                    time_utc=exec_time,
+                    event_type=EventType.ORDER_REJECTED,
+                    payload={
+                        "order_id": order.id,
+                        "symbol": order.symbol,
+                        "error_code": code.value,
+                        "reason": reason,
+                    },
+                )
+                return None, False
+
         margin_err = self._check_order_margin(
             spec=spec,
             side=order.side,
@@ -1701,6 +2214,8 @@ class TradingEngineCore:
             order.reject_code = code
             order.reject_reason = reason
             self._remove_pending(order)
+            if order.expire_time is not None:
+                self._recompute_next_order_expiry()
             self._events.append(
                 time_utc=exec_time,
                 event_type=EventType.ORDER_REJECTED,
@@ -1765,6 +2280,20 @@ class TradingEngineCore:
             event_type=EventType.ORDER_FILLED,
             payload=fill_payload,
         )
+        if order.oco_group_id is not None:
+            self._cancel_oco_siblings(
+                oco_group_id=order.oco_group_id,
+                trigger_order_id=order.id,
+                event_time=exec_time,
+                reason="oco_sibling_filled",
+            )
+        if order.expire_time is not None:
+            self._recompute_next_order_expiry()
+        if self._challenge is not None:
+            self._record_trading_day(exec_time)
+
+        resolved_ts = order.trailing_stop or self._default_trailing_stop
+        resolved_be = order.break_even or self._default_break_even
 
         if self._config.mode == AccountMode.HEDGING:
             open_comm = self._calc_open_commission(spec, order.side, order.volume, exec_price)
@@ -1791,6 +2320,8 @@ class TradingEngineCore:
                 entry_spread_cost=spread_cost_total,
                 entry_slippage_cost=slip_cost_total,
                 entry_commission=open_comm,
+                trailing_stop=resolved_ts,
+                break_even=resolved_be,
             )
             order.position_id = pos.id
             return pos, open_comm > ZERO_MONEY
@@ -1822,6 +2353,8 @@ class TradingEngineCore:
                 entry_spread_cost=spread_cost_total,
                 entry_slippage_cost=slip_cost_total,
                 entry_commission=open_comm,
+                trailing_stop=resolved_ts,
+                break_even=resolved_be,
             )
             order.position_id = pos.id
             return pos, open_comm > ZERO_MONEY
@@ -1834,6 +2367,12 @@ class TradingEngineCore:
             existing.open_price = quantize_price(raw_avg, spec)
             existing.volume = combined_vol
             existing.initial_volume += order.volume
+            if order.trailing_stop is not None:
+                existing.trailing_stop = order.trailing_stop
+                existing.trailing_activated = False
+            if order.break_even is not None:
+                existing.break_even = order.break_even
+                existing.break_even_applied = False
             if spread_cost_total > ZERO_MONEY:
                 existing.spread_cost += self._ledger.record_spread_cost(spread_cost_total)
             if slip_cost_total > ZERO_MONEY:
@@ -1843,6 +2382,8 @@ class TradingEngineCore:
                 charged_comm = self._ledger.apply_commission(open_comm, at_utc=exec_time)
                 existing.commission += charged_comm
                 existing.net_realized_pnl -= charged_comm
+                if self._challenge is not None:
+                    self._record_daily_pnl_delta(exec_time, -charged_comm)
                 self._emit_commission_event(
                     time_utc=exec_time,
                     order_id=order.id,
@@ -1981,6 +2522,8 @@ class TradingEngineCore:
             entry_spread_cost=open_spread,
             entry_slippage_cost=open_slip,
             entry_commission=open_comm,
+            trailing_stop=resolved_ts,
+            break_even=resolved_be,
         )
         order.position_id = rev_pos.id
         return rev_pos, True
@@ -2042,6 +2585,8 @@ class TradingEngineCore:
         entry_spread_cost: Decimal = ZERO_MONEY,
         entry_slippage_cost: Decimal = ZERO_MONEY,
         entry_commission: Decimal = ZERO_MONEY,
+        trailing_stop: TrailingStopConfig | None = None,
+        break_even: BreakEvenRule | None = None,
     ) -> Position:
         pid = self._allocate_position_id()
         mark_px = quotes.c_bid if side == OrderSide.BUY else quotes.c_ask
@@ -2056,6 +2601,8 @@ class TradingEngineCore:
             if entry_commission > ZERO_MONEY
             else zero_m
         )
+        if charged_comm > ZERO_MONEY and self._challenge is not None:
+            self._record_daily_pnl_delta(open_time, -charged_comm)
         pos = Position(
             id=pid,
             symbol=spec.symbol,
@@ -2079,6 +2626,8 @@ class TradingEngineCore:
             closed_spread_cost=zero_m,
             closed_slippage_cost=zero_m,
             last_swap_check_time=open_time,
+            trailing_stop=trailing_stop,
+            break_even=break_even,
             gap_fill=gap_fill,
             intrabar=intrabar,
             ambiguous=ambiguous,
@@ -2268,6 +2817,7 @@ class TradingEngineCore:
         )
 
         close_comm = self._calc_close_commission(spec, pos.side, close_volume, close_price)
+        charged_close_comm = self._ledger._zero_money
         if close_comm > ZERO_MONEY:
             charged_close_comm = self._ledger.apply_commission(close_comm, at_utc=close_time)
             pos.commission = pos.commission + charged_close_comm
@@ -2281,6 +2831,8 @@ class TradingEngineCore:
                 volume=close_volume,
                 amount=charged_close_comm,
             )
+        if self._challenge is not None:
+            self._record_daily_pnl_delta(close_time, realized - charged_close_comm)
         return realized
 
     def _record_snapshot_point(
@@ -2397,6 +2949,8 @@ class TradingEngineCore:
             if q_swap != zero_m:
                 pos.swap = pos.swap + q_swap
                 pos.net_realized_pnl = pos.net_realized_pnl + q_swap
+                if self._challenge is not None:
+                    self._record_daily_pnl_delta(at_utc, q_swap)
                 self._events.append(
                     time_utc=at_utc,
                     event_type=EventType.SWAP_CHARGED,
@@ -2503,12 +3057,13 @@ class TradingEngineCore:
             return max(self._open_positions, key=lambda p: (p.open_time, p.id))
         return min(self._open_positions, key=lambda p: (p.floating_pnl, p.open_time, p.id))
 
-    def _cancel_all_pending_on_stop_out(self, event_time: datetime) -> None:
+    def _cancel_all_pending(self, event_time: datetime, *, reason: str) -> None:
         for order in self._order_history:
             if order.status != OrderStatus.PENDING:
                 continue
             order.status = OrderStatus.CANCELLED
             order.cancelled_time = event_time
+            order.cancel_reason = reason
             self._remove_pending(order)
             self._events.append(
                 time_utc=event_time,
@@ -2516,11 +3071,928 @@ class TradingEngineCore:
                 payload={
                     "order_id": order.id,
                     "symbol": order.symbol,
-                    "reason": "stop_out",
+                    "reason": reason,
                 },
             )
+        self._next_order_expiry_utc = None
 
-    def _evaluate_margin_safety_on_bar(
+    def _resolve_next_anchor_close(
+        self, after_utc: datetime, anchor: DailyCandleAnchor
+    ) -> datetime:
+        td = _trading_anchor_date_for_utc(after_utc, anchor)
+        return resolve_anchor_utc_on_date(td + timedelta(days=1), anchor)
+
+    def _recompute_next_order_expiry(self) -> None:
+        earliest: datetime | None = None
+        for pending in self._pending_by_symbol.values():
+            for ord_ in pending:
+                if ord_.expire_time is not None and (
+                    earliest is None or ord_.expire_time < earliest
+                ):
+                    earliest = ord_.expire_time
+        self._next_order_expiry_utc = earliest
+
+    def _expire_pending_orders(self, event_time: datetime) -> None:
+        changed = False
+        for sym_pending in self._pending_by_symbol.values():
+            for order in list(sym_pending):
+                if order.expire_time is None or event_time < order.expire_time:
+                    continue
+                order.status = OrderStatus.EXPIRED
+                order.cancelled_time = event_time
+                order.cancel_reason = "expired"
+                self._remove_pending(order)
+                self._events.append(
+                    time_utc=event_time,
+                    event_type=EventType.ORDER_EXPIRED,
+                    payload={
+                        "order_id": order.id,
+                        "symbol": order.symbol,
+                        "time_in_force": order.time_in_force.value,
+                        "expire_time": format_iso_utc(order.expire_time),
+                    },
+                )
+                changed = True
+        if changed or self._next_order_expiry_utc is not None:
+            self._recompute_next_order_expiry()
+
+    def _cancel_oco_siblings(
+        self,
+        *,
+        oco_group_id: str,
+        trigger_order_id: str,
+        event_time: datetime,
+        reason: str,
+    ) -> None:
+        member_ids = self._oco_groups.get(oco_group_id, ())
+        expiry_touched = False
+        for oid in member_ids:
+            if oid == trigger_order_id:
+                continue
+            sib = self._orders.get(oid)
+            if sib is None or sib.status != OrderStatus.PENDING:
+                continue
+            sib.status = OrderStatus.CANCELLED
+            sib.cancelled_time = event_time
+            sib.cancel_reason = reason
+            if sib.expire_time is not None:
+                expiry_touched = True
+            self._remove_pending(sib)
+            self._events.append(
+                time_utc=event_time,
+                event_type=EventType.ORDER_CANCELLED,
+                payload={
+                    "order_id": sib.id,
+                    "symbol": sib.symbol,
+                    "reason": reason,
+                    "oco_group_id": oco_group_id,
+                },
+            )
+            self._events.append(
+                time_utc=event_time,
+                event_type=EventType.ORDER_OCO_CANCELLED,
+                payload={
+                    "order_id": sib.id,
+                    "symbol": sib.symbol,
+                    "oco_group_id": oco_group_id,
+                    "triggered_by_order_id": trigger_order_id,
+                    "reason": reason,
+                },
+            )
+        if expiry_touched:
+            self._recompute_next_order_expiry()
+
+    def _oco_path_distance_rank(
+        self, order: Order, outcome: PendingTriggerOutcome, quotes: BarQuotes
+    ) -> tuple[int, Decimal]:
+        """Rank OCO fill precedence along OHLC bar trajectory (lower tuple triggers first)."""
+        if outcome.gap_fill:
+            return (0, ZERO)
+        fill_px = outcome.fill_price or ZERO
+        o_px = quotes.o_ask if order.side == OrderSide.BUY else quotes.o_bid
+        first_extreme = quotes.l_bid if quotes.low_before_high else quotes.h_bid
+        first_is_low = quotes.low_before_high
+        reaches_on_first_leg = (
+            (fill_px <= o_px and fill_px >= quotes.l_ask)
+            if (first_is_low and order.side == OrderSide.BUY)
+            else (
+                (fill_px <= o_px and fill_px >= quotes.l_bid)
+                if (first_is_low and order.side == OrderSide.SELL)
+                else (
+                    (fill_px >= o_px and fill_px <= quotes.h_ask)
+                    if (not first_is_low and order.side == OrderSide.BUY)
+                    else (fill_px >= o_px and fill_px <= quotes.h_bid)
+                )
+            )
+        )
+        leg = 1 if reaches_on_first_leg else 2
+        if leg == 1:
+            return (1, abs(fill_px - o_px))
+        return (2, abs(fill_px - first_extreme))
+
+    def _resolve_same_bar_oco_candidates(
+        self,
+        candidates: list[tuple[Order, PendingTriggerOutcome]],
+        quotes: BarQuotes,
+    ) -> tuple[Order, PendingTriggerOutcome]:
+        """Choose single winning OCO order when 2+ siblings trigger on the same bar."""
+        policy = self._config.intrabar_policy
+        if policy == IntrabarPolicy.OHLC_PATH:
+            win_ord, win_out = min(
+                candidates, key=lambda item: self._oco_path_distance_rank(item[0], item[1], quotes)
+            )
+        else:
+            def _close_pnl_score(item: tuple[Order, PendingTriggerOutcome]) -> Decimal:
+                ord_, out = item
+                assert out.fill_price is not None
+                close_ref = quotes.c_bid if ord_.side == OrderSide.BUY else quotes.c_ask
+                raw = (
+                    close_ref - out.fill_price
+                    if ord_.side == OrderSide.BUY
+                    else out.fill_price - close_ref
+                )
+                return raw * ord_.volume
+
+            if policy == IntrabarPolicy.PESSIMISTIC:
+                win_ord, win_out = min(candidates, key=_close_pnl_score)
+            else:
+                win_ord, win_out = max(candidates, key=_close_pnl_score)
+
+        return win_ord, PendingTriggerOutcome(
+            triggered_stop_now=win_out.triggered_stop_now,
+            filled=True,
+            fill_price=win_out.fill_price,
+            gap_fill=win_out.gap_fill,
+            intrabar=win_out.intrabar,
+            ambiguous=True,
+            policy_used=policy,
+            is_limit_fill=win_out.is_limit_fill,
+        )
+
+    def _evaluate_pending_orders_on_bar(
+        self,
+        *,
+        spec: InstrumentSpec,
+        quotes: BarQuotes,
+        pending_list: list[Order],
+        event_time: datetime,
+    ) -> tuple[bool, dict[str, OrderType]]:
+        """Evaluate pending orders FIFO, resolving any same-bar OCO sibling conflicts cleanly."""
+        balance_changed = False
+        intrabar_opened: dict[str, OrderType] = {}
+        has_oco = any(ord_.oco_group_id is not None for ord_ in pending_list)
+
+        if not has_oco:
+            for order in list(pending_list):
+                outcome = evaluate_pending_order(order, quotes, self._config.intrabar_policy)
+                b_chg, opened_pos, was_gap = self._apply_pending_outcome(
+                    order=order,
+                    outcome=outcome,
+                    spec=spec,
+                    quotes=quotes,
+                    event_time=event_time,
+                )
+                if b_chg:
+                    balance_changed = True
+                if opened_pos is not None and not was_gap:
+                    intrabar_opened[opened_pos.id] = order.type
+            return balance_changed, intrabar_opened
+
+        # OCO-aware two-stage evaluation
+        evaluated: list[tuple[Order, PendingTriggerOutcome]] = []
+        oco_fills: dict[str, list[tuple[Order, PendingTriggerOutcome]]] = {}
+        for order in list(pending_list):
+            outcome = evaluate_pending_order(order, quotes, self._config.intrabar_policy)
+            if outcome.triggered_stop_now and not order.stop_triggered:
+                order.stop_triggered = True
+                order.stop_triggered_time = event_time
+                self._events.append(
+                    time_utc=event_time,
+                    event_type=EventType.ORDER_MODIFIED,
+                    payload={
+                        "order_id": order.id,
+                        "symbol": order.symbol,
+                        "reason": "stop_limit_triggered",
+                        "stop_price": decimal_to_str(order.stop_price),
+                        "limit_price": decimal_to_str(order.limit_price),
+                    },
+                )
+            if outcome.ambiguous and not outcome.filled:
+                order.ambiguous = True
+                order.policy_used = outcome.policy_used
+                self._ledger.ambiguous_fills += 1
+            if outcome.filled and outcome.fill_price is not None:
+                if order.oco_group_id is not None:
+                    oco_fills.setdefault(order.oco_group_id, []).append((order, outcome))
+                evaluated.append((order, outcome))
+
+        oco_winner_by_group: dict[str, tuple[str, PendingTriggerOutcome]] = {}
+        for gid, cands in oco_fills.items():
+            if len(cands) >= 2:
+                w_ord, w_out = self._resolve_same_bar_oco_candidates(cands, quotes)
+                oco_winner_by_group[gid] = (w_ord.id, w_out)
+
+        for order, outcome in evaluated:
+            if order.status != OrderStatus.PENDING:
+                continue
+            if order.oco_group_id is not None and order.oco_group_id in oco_winner_by_group:
+                win_id, win_out = oco_winner_by_group[order.oco_group_id]
+                if order.id != win_id:
+                    continue
+                outcome = win_out
+            b_chg, opened_pos, was_gap = self._apply_pending_outcome(
+                order=order,
+                outcome=outcome,
+                spec=spec,
+                quotes=quotes,
+                event_time=event_time,
+                stop_limit_already_logged=True,
+            )
+            if b_chg:
+                balance_changed = True
+            if opened_pos is not None and not was_gap:
+                intrabar_opened[opened_pos.id] = order.type
+        return balance_changed, intrabar_opened
+
+    def _apply_pending_outcome(
+        self,
+        *,
+        order: Order,
+        outcome: PendingTriggerOutcome,
+        spec: InstrumentSpec,
+        quotes: BarQuotes,
+        event_time: datetime,
+        stop_limit_already_logged: bool = False,
+    ) -> tuple[bool, Position | None, bool]:
+        if not stop_limit_already_logged:
+            if outcome.triggered_stop_now and not order.stop_triggered:
+                order.stop_triggered = True
+                order.stop_triggered_time = event_time
+                self._events.append(
+                    time_utc=event_time,
+                    event_type=EventType.ORDER_MODIFIED,
+                    payload={
+                        "order_id": order.id,
+                        "symbol": order.symbol,
+                        "reason": "stop_limit_triggered",
+                        "stop_price": decimal_to_str(order.stop_price),
+                        "limit_price": decimal_to_str(order.limit_price),
+                    },
+                )
+            if outcome.ambiguous and not outcome.filled:
+                order.ambiguous = True
+                order.policy_used = outcome.policy_used
+                self._ledger.ambiguous_fills += 1
+
+        if not outcome.filled or outcome.fill_price is None:
+            return False, None, False
+
+        balance_changed = False
+        opened_pos, closed_or_reduced = self._execute_order_fill(
+            order=order,
+            spec=spec,
+            exec_price=outcome.fill_price,
+            exec_time=event_time,
+            quotes=quotes,
+            outcome=outcome,
+        )
+        if closed_or_reduced:
+            balance_changed = True
+        surviving_pos: Position | None = opened_pos
+        if opened_pos is not None and (opened_pos.sl is not None or opened_pos.tp is not None):
+            same_bar_exit = resolve_same_bar_entry_exit(
+                side=opened_pos.side,
+                entry_type=order.type,
+                entry_price=outcome.fill_price,
+                entry_gap_fill=outcome.gap_fill,
+                sl=opened_pos.sl,
+                tp=opened_pos.tp,
+                q=quotes,
+                policy=self._config.intrabar_policy,
+            )
+            if same_bar_exit.ambiguous:
+                opened_pos.ambiguous = True
+                opened_pos.policy_used = same_bar_exit.policy_used
+                if not order.ambiguous:
+                    self._ledger.ambiguous_fills += 1
+            if same_bar_exit.closed and same_bar_exit.close_price is not None:
+                assert same_bar_exit.close_reason is not None
+                self._close_open_position(
+                    pos=opened_pos,
+                    spec=spec,
+                    close_price=same_bar_exit.close_price,
+                    close_volume=opened_pos.volume,
+                    close_time=event_time,
+                    quotes=quotes,
+                    reason=same_bar_exit.close_reason,
+                    gap_fill=same_bar_exit.gap_fill,
+                    intrabar=same_bar_exit.intrabar,
+                    ambiguous=same_bar_exit.ambiguous,
+                    policy_used=same_bar_exit.policy_used,
+                )
+                balance_changed = True
+                surviving_pos = None
+        return balance_changed, surviving_pos, outcome.gap_fill
+
+    def _compute_break_even_sl(
+        self,
+        *,
+        pos: Position,
+        spec: InstrumentSpec,
+        offset: Decimal,
+        offset_unit: DistanceUnit,
+        account_for_costs: bool,
+    ) -> tuple[Decimal, Decimal, Decimal]:
+        offset_px = (
+            distance_unit_to_price(
+                amount=offset,
+                unit=offset_unit,
+                spec=spec,
+                volume=pos.volume,
+                converter=self._converter,
+                account_currency=self._acct_ccy,
+            )
+            if offset > ZERO
+            else ZERO
+        )
+        cost_px = ZERO
+        if account_for_costs:
+            close_comm_est = self._calc_close_commission(
+                spec, pos.side, pos.volume, pos.open_price
+            )
+            net_cost_acct = max(ZERO_MONEY, pos.commission - pos.swap + close_comm_est)
+            if net_cost_acct > ZERO_MONEY:
+                cost_quote = (
+                    self._converter.convert(net_cost_acct, self._acct_ccy, spec.quote_currency)
+                    if spec.quote_currency != self._acct_ccy
+                    else net_cost_acct
+                )
+                raw_px = cost_quote / (pos.volume * spec.contract_size)
+                ticks = (raw_px / spec.price_quant).to_integral_value(rounding=ROUND_CEILING)
+                cost_px = (ticks * spec.price_quant).quantize(spec.price_quant)
+
+        if pos.side == OrderSide.BUY:
+            target_sl = quantize_price(pos.open_price + offset_px + cost_px, spec)
+        else:
+            target_sl = quantize_price(pos.open_price - offset_px - cost_px, spec)
+        return target_sl, offset_px, cost_px
+
+    def _update_break_even_and_trailing(
+        self,
+        *,
+        spec: InstrumentSpec,
+        quotes: BarQuotes,
+        open_list: list[Position],
+        event_time: datetime,
+        intrabar_opened: dict[str, OrderType],
+    ) -> None:
+        """Apply one-shot Break-Even & ratchet Trailing Stop after bar exits (no look-ahead)."""
+        for pos in open_list:
+            be_rule = pos.break_even
+            ts_cfg = pos.trailing_stop
+            if be_rule is None and ts_cfg is None:
+                continue
+
+            same_bar_new = pos.id in intrabar_opened
+            if pos.side == OrderSide.BUY:
+                fav_px = quotes.c_bid if same_bar_new else quotes.h_bid
+                gain_px = max(ZERO, fav_px - pos.open_price)
+            else:
+                fav_px = quotes.c_ask if same_bar_new else quotes.l_ask
+                gain_px = max(ZERO, pos.open_price - fav_px)
+
+            # 1) Auto Break-Even (one-shot)
+            if be_rule is not None and not pos.break_even_applied:
+                trig_px = distance_unit_to_price(
+                    amount=be_rule.trigger,
+                    unit=be_rule.trigger_unit,
+                    spec=spec,
+                    volume=pos.volume,
+                    converter=self._converter,
+                    account_currency=self._acct_ccy,
+                )
+                if gain_px >= trig_px:
+                    target_sl, offset_px, cost_px = self._compute_break_even_sl(
+                        pos=pos,
+                        spec=spec,
+                        offset=be_rule.offset,
+                        offset_unit=be_rule.offset_unit,
+                        account_for_costs=be_rule.account_for_costs,
+                    )
+                    valid_side = (
+                        target_sl < quotes.c_bid
+                        if pos.side == OrderSide.BUY
+                        else target_sl > quotes.c_ask
+                    )
+                    if valid_side:
+                        tighter = (
+                            pos.sl is None
+                            or (pos.side == OrderSide.BUY and target_sl > pos.sl)
+                            or (pos.side == OrderSide.SELL and target_sl < pos.sl)
+                        )
+                        if tighter:
+                            pos.sl = target_sl
+                            self._events.append(
+                                time_utc=event_time,
+                                event_type=EventType.BREAK_EVEN_SET,
+                                payload={
+                                    "position_id": pos.id,
+                                    "symbol": pos.symbol,
+                                    "sl": decimal_to_str(target_sl),
+                                    "offset": decimal_to_str(offset_px),
+                                    "cost_buffer_price": decimal_to_str(cost_px),
+                                    "manual": False,
+                                },
+                            )
+                        pos.break_even_applied = True
+
+            # 2) Trailing Stop (ratchets strictly in favorable direction for next bar)
+            if ts_cfg is not None:
+                if not pos.trailing_activated:
+                    if ts_cfg.activation is None:
+                        pos.trailing_activated = True
+                    else:
+                        act_unit = (
+                            ts_cfg.activation_unit
+                            if ts_cfg.activation_unit is not None
+                            else ts_cfg.unit
+                        )
+                        act_px = distance_unit_to_price(
+                            amount=ts_cfg.activation,
+                            unit=act_unit,
+                            spec=spec,
+                            volume=pos.volume,
+                            converter=self._converter,
+                            account_currency=self._acct_ccy,
+                        )
+                        if gain_px >= act_px:
+                            pos.trailing_activated = True
+
+                if pos.trailing_activated:
+                    dist_px = distance_unit_to_price(
+                        amount=ts_cfg.distance,
+                        unit=ts_cfg.unit,
+                        spec=spec,
+                        volume=pos.volume,
+                        converter=self._converter,
+                        account_currency=self._acct_ccy,
+                    )
+                    step_px = (
+                        distance_unit_to_price(
+                            amount=ts_cfg.step,
+                            unit=ts_cfg.unit,
+                            spec=spec,
+                            volume=pos.volume,
+                            converter=self._converter,
+                            account_currency=self._acct_ccy,
+                        )
+                        if ts_cfg.step > ZERO
+                        else ZERO
+                    )
+                    if pos.side == OrderSide.BUY:
+                        candidate = quantize_price(fav_px - dist_px, spec)
+                        should_move = (
+                            candidate > ZERO
+                            and (
+                                pos.sl is None
+                                or (
+                                    candidate > pos.sl
+                                    and (step_px == ZERO or (candidate - pos.sl) >= step_px)
+                                )
+                            )
+                        )
+                    else:
+                        candidate = quantize_price(fav_px + dist_px, spec)
+                        should_move = (
+                            candidate > ZERO
+                            and (
+                                pos.sl is None
+                                or (
+                                    candidate < pos.sl
+                                    and (step_px == ZERO or (pos.sl - candidate) >= step_px)
+                                )
+                            )
+                        )
+                    if should_move:
+                        prev_sl = pos.sl
+                        pos.sl = candidate
+                        self._events.append(
+                            time_utc=event_time,
+                            event_type=EventType.TRAILING_STOP_MOVED,
+                            payload={
+                                "position_id": pos.id,
+                                "symbol": pos.symbol,
+                                "sl": decimal_to_str(candidate),
+                                "previous_sl": decimal_to_str(prev_sl),
+                                "reference_price": decimal_to_str(fav_px),
+                            },
+                        )
+
+    def _check_order_risk_limits(
+        self, *, symbol: str, side: OrderSide, volume: Decimal
+    ) -> tuple[EngineErrorCode, str] | None:
+        if self._risk is None:
+            return None
+        risk = self._risk
+        if risk.max_lot_per_order is not None and volume > risk.max_lot_per_order:
+            return (
+                EngineErrorCode.RISK_RULE_REJECTED,
+                f"Order volume {volume} exceeds max_lot_per_order {risk.max_lot_per_order}.",
+            )
+
+        existing = (
+            self._find_netting_position(symbol)
+            if self._config.mode == AccountMode.NETTING
+            else None
+        )
+        is_netting_reduce_or_close = (
+            existing is not None and existing.side != side and volume <= existing.volume
+        )
+        if is_netting_reduce_or_close:
+            return None
+
+        # Determine incremental positions & total lots after execution
+        if risk.max_open_positions is not None:
+            adds_new_position = (
+                self._config.mode == AccountMode.HEDGING or existing is None
+            )
+            if adds_new_position and len(self._open_positions) >= risk.max_open_positions:
+                return (
+                    EngineErrorCode.RISK_RULE_REJECTED,
+                    f"Open position count {len(self._open_positions)} reached max_open_positions "
+                    f"{risk.max_open_positions}.",
+                )
+
+        if risk.max_total_lots is not None:
+            current_lots = sum((p.volume for p in self._open_positions), ZERO)
+            if existing is not None and existing.side != side:
+                projected_lots = current_lots - existing.volume + (volume - existing.volume)
+            else:
+                projected_lots = current_lots + volume
+            if projected_lots > risk.max_total_lots:
+                return (
+                    EngineErrorCode.RISK_RULE_REJECTED,
+                    f"Projected total lots {projected_lots} exceeds max_total_lots "
+                    f"{risk.max_total_lots}.",
+                )
+        return None
+
+    def _advance_risk_day(self, event_time: datetime) -> None:
+        td = _trading_anchor_date_for_utc(event_time, self._risk_day_anchor)
+        next_open = resolve_anchor_utc_on_date(td + timedelta(days=1), self._risk_day_anchor)
+        if self._risk_day_date != td:
+            self._risk_day_date = td
+            self._risk_day_next_utc = next_open
+            self._risk_day_start_balance = self._ledger.balance
+            self._risk_day_start_equity = self._ledger.equity
+
+    def _record_trading_day(self, at_utc: datetime) -> None:
+        td = _trading_anchor_date_for_utc(at_utc, self._risk_day_anchor)
+        self._trading_days_done.add(td)
+
+    def _record_daily_pnl_delta(self, at_utc: datetime, delta: Decimal) -> None:
+        if delta == ZERO_MONEY:
+            return
+        td = _trading_anchor_date_for_utc(at_utc, self._risk_day_anchor)
+        prev = self._daily_realized_pnl.get(td, self._ledger._zero_money)
+        self._daily_realized_pnl[td] = prev + delta
+
+    def _compute_daily_loss_metric(self, basis: DailyLossBasis) -> Decimal:
+        if basis == DailyLossBasis.BALANCE:
+            return max(ZERO_MONEY, self._risk_day_start_balance - self._ledger.balance)
+        if basis == DailyLossBasis.EQUITY:
+            return max(ZERO_MONEY, self._risk_day_start_equity - self._ledger.equity)
+        if self._risk_day_start_equity <= ZERO:
+            return ZERO
+        loss = max(ZERO_MONEY, self._risk_day_start_equity - self._ledger.equity)
+        return (loss / self._risk_day_start_equity) * Decimal("100")
+
+    def _close_positions_at_stage(
+        self,
+        *,
+        event_time: datetime,
+        reason: CloseReason,
+        sym: str | None = None,
+        spec: InstrumentSpec | None = None,
+        quotes: BarQuotes | None = None,
+        stage_name: str = "close",
+        bid_px: Decimal = ZERO,
+        ask_px: Decimal = ZERO,
+    ) -> bool:
+        changed = False
+        for victim in list(self._open_positions):
+            if sym is not None and victim.symbol == sym and spec is not None and quotes is not None:
+                v_spec = spec
+                v_quotes = quotes
+                raw_px = bid_px if victim.side == OrderSide.BUY else ask_px
+            else:
+                v_spec = self._specs[victim.symbol]
+                v_q = self._get_quotes(victim.symbol)
+                assert v_q is not None
+                v_quotes = v_q
+                raw_px = v_quotes.c_bid if victim.side == OrderSide.BUY else v_quotes.c_ask
+            self._close_open_position(
+                pos=victim,
+                spec=v_spec,
+                close_price=raw_px,
+                close_volume=victim.volume,
+                close_time=event_time,
+                quotes=v_quotes,
+                reason=reason,
+                gap_fill=(stage_name == "open"),
+                intrabar=(stage_name in ("low", "high")),
+                ambiguous=False,
+                policy_used=None,
+            )
+            changed = True
+        self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
+        return changed
+
+    def _lock_account_from_risk(
+        self,
+        *,
+        rule_name: str,
+        reason: str,
+        event_time: datetime,
+        sym: str | None = None,
+        spec: InstrumentSpec | None = None,
+        quotes: BarQuotes | None = None,
+        stage_name: str = "close",
+        bid_px: Decimal = ZERO,
+        ask_px: Decimal = ZERO,
+    ) -> bool:
+        assert self._risk is not None
+        closed_any = False
+        if self._risk.breach_response == BreachResponse.CLOSE_ALL_AND_LOCK:
+            closed_any = self._close_positions_at_stage(
+                event_time=event_time,
+                reason=CloseReason.RISK_RULE,
+                sym=sym,
+                spec=spec,
+                quotes=quotes,
+                stage_name=stage_name,
+                bid_px=bid_px,
+                ask_px=ask_px,
+            )
+            self._cancel_all_pending(event_time, reason="risk_rule")
+        self._ledger.risk_locked = True
+        self._ledger.risk_lock_reason = reason
+        self._events.append(
+            time_utc=event_time,
+            event_type=EventType.RISK_RULE_TRIGGERED,
+            payload={
+                "rule": rule_name,
+                "reason": reason,
+                "breach_response": self._risk.breach_response.value,
+                "equity": decimal_to_str(self._ledger.equity),
+                "balance": decimal_to_str(self._ledger.balance),
+                "stage": stage_name,
+            },
+        )
+        self._events.append(
+            time_utc=event_time,
+            event_type=EventType.ACCOUNT_LOCKED,
+            payload={"reason": reason, "source": "risk_rule"},
+        )
+        return closed_any
+
+    def _evaluate_risk_rules_at_current_ledger(
+        self,
+        *,
+        event_time: datetime,
+        sym: str | None = None,
+        spec: InstrumentSpec | None = None,
+        quotes: BarQuotes | None = None,
+        stage_name: str = "close",
+        bid_px: Decimal = ZERO,
+        ask_px: Decimal = ZERO,
+    ) -> bool:
+        if self._risk is None or self._ledger.risk_locked:
+            return False
+        risk = self._risk
+        if risk.max_daily_loss is not None:
+            daily_metric = self._compute_daily_loss_metric(risk.daily_loss_basis)
+            if daily_metric >= risk.max_daily_loss:
+                return self._lock_account_from_risk(
+                    rule_name="max_daily_loss",
+                    reason=(
+                        f"Daily loss limit breached ({daily_metric} >= {risk.max_daily_loss} "
+                        f"on {risk.daily_loss_basis.value})."
+                    ),
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+
+        if risk.max_total_drawdown is not None:
+            dd_base = (
+                self._config.quantize_money(self._config.starting_balance)
+                if risk.drawdown_mode == DrawdownMode.STATIC
+                else self._high_water_mark_equity
+            )
+            dd_amount = max(ZERO_MONEY, dd_base - self._ledger.equity)
+            dd_metric = (
+                ((dd_amount / dd_base) * Decimal("100") if dd_base > ZERO else ZERO)
+                if risk.total_drawdown_is_percent
+                else dd_amount
+            )
+            if dd_metric >= risk.max_total_drawdown:
+                return self._lock_account_from_risk(
+                    rule_name="max_total_drawdown",
+                    reason=(
+                        f"Max total drawdown ({risk.drawdown_mode.value}) breached "
+                        f"({dd_metric} >= {risk.max_total_drawdown})."
+                    ),
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+        return False
+
+    def _end_challenge(
+        self,
+        *,
+        status: ChallengeStatus,
+        reason: str,
+        event_time: datetime,
+        sym: str | None = None,
+        spec: InstrumentSpec | None = None,
+        quotes: BarQuotes | None = None,
+        stage_name: str = "close",
+        bid_px: Decimal = ZERO,
+        ask_px: Decimal = ZERO,
+    ) -> bool:
+        assert self._challenge is not None
+        closed_any = False
+        if self._challenge.breach_position_action == ChallengeLockAction.CLOSE_ALL:
+            closed_any = self._close_positions_at_stage(
+                event_time=event_time,
+                reason=CloseReason.CHALLENGE,
+                sym=sym,
+                spec=spec,
+                quotes=quotes,
+                stage_name=stage_name,
+                bid_px=bid_px,
+                ask_px=ask_px,
+            )
+            self._cancel_all_pending(event_time, reason="challenge_ended")
+        self._ledger.challenge_status = status
+        self._ledger.challenge_reason = reason
+        self._ledger.risk_locked = True
+        self._ledger.risk_lock_reason = reason
+
+        evt_type = (
+            EventType.CHALLENGE_PASSED
+            if status == ChallengeStatus.PASSED
+            else EventType.CHALLENGE_FAILED
+        )
+        self._events.append(
+            time_utc=event_time,
+            event_type=evt_type,
+            payload={
+                "status": status.value,
+                "reason": reason,
+                "equity": decimal_to_str(self._ledger.equity),
+                "balance": decimal_to_str(self._ledger.balance),
+                "trading_days": len(self._trading_days_done),
+                "stage": stage_name,
+            },
+        )
+        self._events.append(
+            time_utc=event_time,
+            event_type=EventType.ACCOUNT_LOCKED,
+            payload={"reason": reason, "source": f"challenge_{status.value}"},
+        )
+        return closed_any
+
+    def _evaluate_challenge_state(
+        self,
+        *,
+        event_time: datetime,
+        sym: str | None = None,
+        spec: InstrumentSpec | None = None,
+        quotes: BarQuotes | None = None,
+        stage_name: str = "close",
+        bid_px: Decimal = ZERO,
+        ask_px: Decimal = ZERO,
+    ) -> bool:
+        if self._challenge is None or self._ledger.challenge_status != ChallengeStatus.ACTIVE:
+            return False
+        ch = self._challenge
+        start_bal = self._config.quantize_money(self._config.starting_balance)
+
+        # 1) Check Fail conditions first (daily loss & total loss)
+        if ch.max_daily_loss is not None:
+            daily_metric = self._compute_daily_loss_metric(ch.daily_loss_basis)
+            if daily_metric >= ch.max_daily_loss:
+                return self._end_challenge(
+                    status=ChallengeStatus.FAILED,
+                    reason=(
+                        f"Challenge max_daily_loss breached "
+                        f"({daily_metric} >= {ch.max_daily_loss})."
+                    ),
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+
+        if ch.max_total_loss is not None:
+            total_loss = max(ZERO_MONEY, start_bal - self._ledger.equity)
+            loss_metric = (
+                ((total_loss / start_bal) * Decimal("100") if start_bal > ZERO else ZERO)
+                if ch.total_loss_is_percent
+                else total_loss
+            )
+            if loss_metric >= ch.max_total_loss:
+                return self._end_challenge(
+                    status=ChallengeStatus.FAILED,
+                    reason=(
+                        f"Challenge max_total_loss breached ({loss_metric} >= {ch.max_total_loss})."
+                    ),
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+
+        # 2) Check Pass conditions
+        if ch.profit_target is not None:
+            gain = self._ledger.equity - start_bal
+            gain_metric = (
+                ((gain / start_bal) * Decimal("100") if start_bal > ZERO else ZERO)
+                if ch.profit_target_is_percent
+                else gain
+            )
+            profit_ok = gain_metric >= ch.profit_target
+        elif ch.time_limit_days is not None and self._challenge_start_utc is not None:
+            deadline = self._challenge_start_utc + timedelta(days=ch.time_limit_days)
+            profit_ok = event_time >= deadline
+        else:
+            profit_ok = False
+
+        days_ok = len(self._trading_days_done) >= ch.min_trading_days
+        if profit_ok and days_ok:
+            hook_ok = True
+            if ch.consistency_hook is not None:
+                hook_ok = ch.consistency_hook.check_passed(
+                    state=self._ledger.snapshot(),
+                    closed_positions=self.get_closed_positions(),
+                    daily_pnls=dict(self._daily_realized_pnl),
+                )
+            if hook_ok:
+                return self._end_challenge(
+                    status=ChallengeStatus.PASSED,
+                    reason="Challenge target and criteria satisfied.",
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+
+        # 3) Check Time Limit expiration
+        if ch.time_limit_days is not None and self._challenge_start_utc is not None:
+            deadline = self._challenge_start_utc + timedelta(days=ch.time_limit_days)
+            if event_time >= deadline:
+                return self._end_challenge(
+                    status=ChallengeStatus.FAILED,
+                    reason=f"Challenge time_limit_days ({ch.time_limit_days}d) expired.",
+                    event_time=event_time,
+                    sym=sym,
+                    spec=spec,
+                    quotes=quotes,
+                    stage_name=stage_name,
+                    bid_px=bid_px,
+                    ask_px=ask_px,
+                )
+        return False
+
+    def _evaluate_risk_and_challenge_instant(self, *, event_time: datetime) -> None:
+        if event_time >= (self._risk_day_next_utc or _EPOCH_UTC):
+            self._advance_risk_day(event_time)
+        if self._ledger.equity > self._high_water_mark_equity:
+            self._high_water_mark_equity = self._ledger.equity
+        self._evaluate_risk_rules_at_current_ledger(event_time=event_time)
+        self._evaluate_challenge_state(event_time=event_time)
+
+    def _evaluate_margin_and_risk_on_bar(
         self,
         *,
         sym: str,
@@ -2530,13 +4002,20 @@ class TradingEngineCore:
         event_time: datetime,
         intrabar_opened: dict[str, OrderType],
     ) -> bool:
-        """Evaluate Margin Call and Stop-Out across deterministic intrabar stages."""
+        """Evaluate Margin Call, Stop-Out, Risk Rules, and Challenge Status across bar stages."""
+        balance_changed = False
+        any_stop_out = False
+
+        if self._ledger.equity > self._high_water_mark_equity:
+            self._high_water_mark_equity = self._ledger.equity
+
         if not self._open_positions:
             self._sync_margin_call_recovery()
-            return False
-
-        balance_changed = False
-        any_liquidated = False
+            if self._evaluate_risk_rules_at_current_ledger(event_time=event_time):
+                balance_changed = True
+            if self._evaluate_challenge_state(event_time=event_time):
+                balance_changed = True
+            return balance_changed
 
         if not open_list:
             stages: list[tuple[str, Decimal, Decimal]] = [("close", ZERO, ZERO)]
@@ -2555,10 +4034,11 @@ class TradingEngineCore:
             else:
                 flt_low = self._stage_sum_floating_sym(spec, open_list, quotes.l_bid, quotes.l_ask)
                 flt_high = self._stage_sum_floating_sym(spec, open_list, quotes.h_bid, quotes.h_ask)
-                if policy == IntrabarPolicy.PESSIMISTIC:
-                    first_low = flt_low <= flt_high
-                else:
-                    first_low = flt_low >= flt_high
+                first_low = (
+                    flt_low <= flt_high
+                    if policy == IntrabarPolicy.PESSIMISTIC
+                    else flt_low >= flt_high
+                )
                 mid_stages = (
                     [("low", quotes.l_bid, quotes.l_ask), ("high", quotes.h_bid, quotes.h_ask)]
                     if first_low
@@ -2574,8 +4054,6 @@ class TradingEngineCore:
             stages.append(("close", quotes.c_bid, quotes.c_ask))
 
         for stage_name, bid_px, ask_px in stages:
-            if not self._open_positions:
-                break
             if open_list:
                 for pos in open_list:
                     if not self._position_eligible_at_stage(
@@ -2588,6 +4066,9 @@ class TradingEngineCore:
                     mark_px = bid_px if pos.side == OrderSide.BUY else ask_px
                     self._mark_position_price(spec, pos, mark_px)
             self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
+
+            if self._ledger.equity > self._high_water_mark_equity:
+                self._high_water_mark_equity = self._ledger.equity
 
             self._check_margin_call_at_current_ledger(
                 sym=sym, stage=stage_name, event_time=event_time
@@ -2645,12 +4126,33 @@ class TradingEngineCore:
                     ambiguous=False,
                     policy_used=None,
                 )
-                any_liquidated = True
+                any_stop_out = True
                 balance_changed = True
                 self._ledger.recompute_totals(self._open_positions, at_utc=event_time)
 
-        if any_liquidated and self._stop_out is not None and self._stop_out.cancel_pending_orders:
-            self._cancel_all_pending_on_stop_out(event_time)
+            if self._evaluate_risk_rules_at_current_ledger(
+                event_time=event_time,
+                sym=sym,
+                spec=spec,
+                quotes=quotes,
+                stage_name=stage_name,
+                bid_px=bid_px,
+                ask_px=ask_px,
+            ):
+                balance_changed = True
+            if self._evaluate_challenge_state(
+                event_time=event_time,
+                sym=sym,
+                spec=spec,
+                quotes=quotes,
+                stage_name=stage_name,
+                bid_px=bid_px,
+                ask_px=ask_px,
+            ):
+                balance_changed = True
+
+        if any_stop_out and self._stop_out is not None and self._stop_out.cancel_pending_orders:
+            self._cancel_all_pending(event_time, reason="stop_out")
 
         self._sync_margin_call_recovery()
         return balance_changed

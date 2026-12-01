@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     )
     from app.engine.margin import MarginModel
     from app.engine.pricing import SpreadModel
+    from app.engine.risk import ChallengeConfig, RiskConfig
 
 DecimalLike = Decimal | int | str | float
 
@@ -124,6 +125,7 @@ class OrderStatus(StrEnum):
     FILLED = "filled"
     PARTIALLY_FILLED = "partially_filled"
     CANCELLED = "cancelled"
+    EXPIRED = "expired"
     REJECTED = "rejected"
 
 
@@ -168,6 +170,7 @@ class EventType(StrEnum):
     STOP_OUT = "stop_out"
     ORDER_EXPIRED = "order_expired"
     RISK_RULE_TRIGGERED = "risk_rule_triggered"
+    ACCOUNT_LOCKED = "account_locked"
     CHALLENGE_PASSED = "challenge_passed"
     CHALLENGE_FAILED = "challenge_failed"
     TRAILING_STOP_MOVED = "trailing_stop_moved"
@@ -491,6 +494,8 @@ class AccountConfig:
     margin_price_basis: MarginPriceBasis = MarginPriceBasis.CURRENT_PRICE
     margin_call: MarginCallConfig | None = None
     stop_out: StopOutConfig | None = None
+    risk: RiskConfig | None = None
+    challenge: ChallengeConfig | None = None
     daily_anchor: DailyCandleAnchor | None = None
     default_break_even: BreakEvenRule | None = None
     default_trailing_stop: TrailingStopConfig | None = None
