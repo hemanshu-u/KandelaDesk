@@ -53,6 +53,7 @@ interface EditableFileDraft {
 const SOURCE_TZ_SUGGESTIONS = [
   'UTC',
   'America/New_York',
+  'EST5EDT_EU',
   'EST',
   'Europe/London',
   'Asia/Kolkata',
@@ -370,7 +371,7 @@ export function ImportWizardView({
               type="text"
               className="input"
               aria-label="Folder path to scan"
-              placeholder="Folder path (e.g. C:\Users\hp\Desktop\XauUsd bot\data)"
+              placeholder="Folder path (e.g. C:\Users\hp\Desktop\TradingAstra\data)"
               value={folderInput}
               onChange={(e) => setFolderInput(e.target.value)}
             />

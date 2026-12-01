@@ -20,6 +20,7 @@ __pycache__/
 # Logs & local data
 *.log
 .astra-test-data/
+/data/
 .env
 .env.local
 

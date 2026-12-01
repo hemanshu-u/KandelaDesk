@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -761,28 +762,96 @@ class DataCatalogRepository:
             ).fetchone()
             return int(row["version"]) if row is not None else 2
 
-    def delete_symbol_catalog(self, symbol: str) -> None:
-        """Remove all catalog rows for `symbol`, bump data version, and prune orphaned sources."""
+    def has_symbol_state(self, symbol: str) -> bool:
+        """Return True if any SQLite market/replay/chart state exists for `symbol`."""
+        cleaned = symbol.strip().upper()
+        with self._conn_mgr.connect() as conn:
+            for table in (
+                "data_segments",
+                "validation_issues",
+                "quarantined_rows",
+                "source_seams",
+                "replay_last_positions",
+                "chart_symbol_prefs",
+            ):
+                row = conn.execute(
+                    f"SELECT 1 FROM {table} WHERE symbol = ? LIMIT 1;",
+                    (cleaned,),
+                ).fetchone()
+                if row is not None:
+                    return True
+        return False
+
+    def purge_symbol_records(
+        self,
+        symbol: str,
+        *,
+        pre_commit_hook: Callable[[], None] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically purge all SQLite market/cache/replay metadata for `symbol`."""
+        cleaned = symbol.strip().upper()
         now = format_iso_utc(utc_now())
         with self._conn_mgr.transaction() as conn:
-            source_rows = conn.execute(
+            seg_sources = conn.execute(
                 "SELECT DISTINCT source_id FROM data_segments WHERE symbol = ?;",
-                (symbol,),
+                (cleaned,),
             ).fetchall()
-            source_ids = [str(r["source_id"]) for r in source_rows]
+            issue_sources = conn.execute(
+                "SELECT DISTINCT source_id FROM validation_issues "
+                "WHERE symbol = ? AND source_id IS NOT NULL;",
+                (cleaned,),
+            ).fetchall()
+            q_sources = conn.execute(
+                "SELECT DISTINCT source_id FROM quarantined_rows "
+                "WHERE symbol = ? AND source_id IS NOT NULL;",
+                (cleaned,),
+            ).fetchall()
+            candidate_source_ids = sorted(
+                {str(r["source_id"]) for r in (*seg_sources, *issue_sources, *q_sources)}
+            )
 
-            conn.execute("DELETE FROM source_seams WHERE symbol = ?;", (symbol,))
-            conn.execute("DELETE FROM validation_issues WHERE symbol = ?;", (symbol,))
-            conn.execute("DELETE FROM quarantined_rows WHERE symbol = ?;", (symbol,))
-            conn.execute("DELETE FROM data_segments WHERE symbol = ?;", (symbol,))
+            removed_seams = conn.execute(
+                "DELETE FROM source_seams WHERE symbol = ?;",
+                (cleaned,),
+            ).rowcount
+            removed_issues = conn.execute(
+                "DELETE FROM validation_issues WHERE symbol = ?;",
+                (cleaned,),
+            ).rowcount
+            removed_quarantined = conn.execute(
+                "DELETE FROM quarantined_rows WHERE symbol = ?;",
+                (cleaned,),
+            ).rowcount
+            removed_segments = conn.execute(
+                "DELETE FROM data_segments WHERE symbol = ?;",
+                (cleaned,),
+            ).rowcount
+            cleared_replay = (
+                conn.execute(
+                    "DELETE FROM replay_last_positions WHERE symbol = ?;",
+                    (cleaned,),
+                ).rowcount
+                > 0
+            )
+            cleared_prefs = (
+                conn.execute(
+                    "DELETE FROM chart_symbol_prefs WHERE symbol = ?;",
+                    (cleaned,),
+                ).rowcount
+                > 0
+            )
 
-            for sid in source_ids:
+            removed_sources = 0
+            for sid in candidate_source_ids:
                 still_used = conn.execute(
                     "SELECT 1 FROM data_segments WHERE source_id = ? LIMIT 1;",
                     (sid,),
                 ).fetchone()
                 if still_used is None:
-                    conn.execute("DELETE FROM data_sources WHERE id = ?;", (sid,))
+                    removed_sources += conn.execute(
+                        "DELETE FROM data_sources WHERE id = ?;",
+                        (sid,),
+                    ).rowcount
 
             conn.execute(
                 """
@@ -792,5 +861,28 @@ class DataCatalogRepository:
                     version = symbol_data_versions.version + 1,
                     updated_at_utc = excluded.updated_at_utc;
                 """,
-                (symbol, now),
+                (cleaned, now),
             )
+            ver_row = conn.execute(
+                "SELECT version FROM symbol_data_versions WHERE symbol = ?;",
+                (cleaned,),
+            ).fetchone()
+            new_version = int(ver_row["version"]) if ver_row is not None else 2
+
+            if pre_commit_hook is not None:
+                pre_commit_hook()
+
+        return {
+            "removed_seams": max(0, removed_seams),
+            "removed_issues": max(0, removed_issues),
+            "removed_quarantined_rows": max(0, removed_quarantined),
+            "removed_segments": max(0, removed_segments),
+            "removed_sources": max(0, removed_sources),
+            "cleared_replay_position": cleared_replay,
+            "cleared_chart_prefs": cleared_prefs,
+            "data_version": new_version,
+        }
+
+    def delete_symbol_catalog(self, symbol: str) -> None:
+        """Remove all catalog rows for `symbol`, bump data version, and prune orphaned sources."""
+        self.purge_symbol_records(symbol)

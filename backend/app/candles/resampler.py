@@ -196,13 +196,18 @@ def _build_slices_union_sql(
     store: DuckDBMarketStore,
     symbol: str,
     slices: list[PlannedSourceSlice],
-) -> tuple[str, list[Any]]:
+    include_volume: bool = True,
+    include_spread: bool = True,
+) -> tuple[str, list[Any], Timeframe | None]:
     """Build coalesced per-resolution `UNION ALL` SQL across overlapping Parquet partitions."""
     slices_by_res: dict[Timeframe, list[PlannedSourceSlice]] = defaultdict(list)
     for slc in slices:
         slices_by_res[slc.native_resolution].append(slc)
 
     ordered_resolutions = sorted(slices_by_res, key=lambda tf: RESOLUTION_RANK[tf])
+    single_res: Timeframe | None = (
+        ordered_resolutions[0] if len(ordered_resolutions) == 1 else None
+    )
     slice_queries: list[str] = []
     bind_params: list[Any] = []
 
@@ -226,11 +231,17 @@ def _build_slices_union_sql(
             continue
 
         res_files = sorted(pruned_files_set)
-        vol_expr = "volume" if "volume" in cols else "NULL::DOUBLE AS volume"
-        spr_expr = "spread" if "spread" in cols else "NULL::DOUBLE AS spread"
-        active_filter = (
-            " AND COALESCE(is_active, TRUE) = TRUE" if "is_active" in cols else ""
+        vol_expr = (
+            "volume"
+            if (include_volume and "volume" in cols)
+            else "NULL::DOUBLE AS volume"
         )
+        spr_expr = (
+            "spread"
+            if (include_spread and "spread" in cols)
+            else "NULL::DOUBLE AS spread"
+        )
+        active_filter = " AND is_active = TRUE" if "is_active" in cols else ""
         rank = RESOLUTION_RANK[res]
         step_s = native_step_seconds(res)
 
@@ -252,6 +263,17 @@ def _build_slices_union_sql(
             range_pred = f"({preds})"
             range_params = [val for pair in non_empty_intervals for val in pair]
 
+        extra_cols_sql = ""
+        if single_res is None:
+            extra_cols_sql = (
+                f",\n                '{res.value}'::VARCHAR AS native_res,\n"
+                f"                {rank}::INTEGER AS native_rank,\n"
+                f"                {step_s}::BIGINT AS native_step_s"
+            )
+
+        vol_col_sql = f",\n                {vol_expr}" if include_volume else ""
+        spr_col_sql = f",\n                {spr_expr}" if include_spread else ""
+
         slice_queries.append(
             f"""
             SELECT
@@ -259,12 +281,7 @@ def _build_slices_union_sql(
                 open,
                 high,
                 low,
-                close,
-                {vol_expr},
-                {spr_expr},
-                '{res.value}'::VARCHAR AS native_res,
-                {rank}::INTEGER AS native_rank,
-                {step_s}::BIGINT AS native_step_s
+                close{vol_col_sql}{spr_col_sql}{extra_cols_sql}
             FROM read_parquet(?)
             WHERE {range_pred}{active_filter}
             """
@@ -272,7 +289,7 @@ def _build_slices_union_sql(
         bind_params.append(res_files)
         bind_params.extend(range_params)
 
-    return " UNION ALL ".join(slice_queries), bind_params
+    return " UNION ALL ".join(slice_queries), bind_params, single_res
 
 
 def _pick_pre_agg_grid(epochs: list[int]) -> tuple[int, int] | None:
@@ -314,12 +331,20 @@ def build_parquet_cache_duckdb(
     slices: list[PlannedSourceSlice],
     output_parquet: Path,
     tmp_parquet: Path,
+    include_volume: bool = True,
+    include_spread: bool = True,
 ) -> None:
     """Aggregate active disjoint source Parquet slices into one sorted cache Parquet file."""
     if not slices:
         return
 
-    union_sql, bind_params = _build_slices_union_sql(store=store, symbol=symbol, slices=slices)
+    union_sql, bind_params, single_res = _build_slices_union_sql(
+        store=store,
+        symbol=symbol,
+        slices=slices,
+        include_volume=include_volume,
+        include_spread=include_spread,
+    )
     if not union_sql:
         return
 
@@ -335,6 +360,8 @@ def build_parquet_cache_duckdb(
     )
     out_sql_path = tmp_parquet.as_posix().replace("'", "''")
     has_coarse_slices = any(RESOLUTION_RANK[s.native_resolution] >= 4 for s in slices)
+    single_rank = RESOLUTION_RANK[single_res] if single_res is not None else None
+    single_step_s = native_step_seconds(single_res) if single_res is not None else None
 
     with store.connect() as conn:
         conn.execute("SET preserve_insertion_order = false;")
@@ -431,6 +458,68 @@ def build_parquet_cache_duckdb(
                     f"((CAST(epoch(time_utc) AS BIGINT) - {pre_phase}) // {pre_step_s}) "
                     f"* {pre_step_s} + {pre_phase}"
                 )
+                pre_vol_select = (
+                    "sum(volume) AS vol_sum, count(volume) AS vol_cnt"
+                    if include_volume
+                    else "0.0::DOUBLE AS vol_sum, 0::BIGINT AS vol_cnt"
+                )
+                pre_spr_select = (
+                    "arg_max(spread, time_utc) AS spread, "
+                    "max(CASE WHEN spread IS NOT NULL THEN time_utc END) AS spread_t, "
+                    "max(spread) AS spread_max"
+                    if include_spread
+                    else (
+                        "NULL::DOUBLE AS spread, NULL::TIMESTAMPTZ AS spread_t, "
+                        "NULL::DOUBLE AS spread_max"
+                    )
+                )
+                out_vol_select = (
+                    "CASE WHEN COALESCE(sum(vol_cnt), 0) = 0 "
+                    "THEN NULL ELSE sum(vol_sum) END AS volume"
+                    if include_volume
+                    else "NULL::DOUBLE AS volume"
+                )
+                out_spr_select = (
+                    "arg_max(spread, spread_t) AS spread, max(spread_max) AS spread_max"
+                    if include_spread
+                    else "NULL::DOUBLE AS spread, NULL::DOUBLE AS spread_max"
+                )
+                if single_res is not None and single_rank is not None and single_step_s is not None:
+                    is_coarse_expr = f"{single_rank >= 4 or single_step_s > pre_step_s}::BOOLEAN"
+                    pre_key_expr = (
+                        pre_bin_expr
+                        if (single_rank < 4 and single_step_s <= pre_step_s)
+                        else "CAST(epoch(time_utc) AS BIGINT)"
+                    )
+                    pre_res_select = (
+                        f"{single_rank}::INTEGER AS min_native_rank, "
+                        f"{single_step_s}::BIGINT AS native_step_s, "
+                        f"count(*)::BIGINT * {single_step_s} AS covered_seconds"
+                    )
+                    group_by_sql = (
+                        "GROUP BY 1"
+                        if (single_rank < 4 and single_step_s <= pre_step_s)
+                        else "GROUP BY 1, 2"
+                    )
+                    pre_group_cols = f"{pre_key_expr} AS pre_ep, {is_coarse_expr} AS is_coarse"
+                    rank_select_out = f"'{single_res.value}'::VARCHAR AS native_resolution"
+                    min_rank_agg = f"{single_rank}::INTEGER AS min_native_rank"
+                    finest_step_agg = f"{single_step_s}::BIGINT AS finest_native_step_s"
+                else:
+                    pre_group_cols = (
+                        f"CASE WHEN native_rank < 4 AND native_step_s <= {pre_step_s} "
+                        f"THEN {pre_bin_expr} ELSE CAST(epoch(time_utc) AS BIGINT) END AS pre_ep, "
+                        f"(native_rank >= 4 OR native_step_s > {pre_step_s}) AS is_coarse"
+                    )
+                    pre_res_select = (
+                        "min(native_rank) AS min_native_rank, "
+                        "min(native_step_s) AS native_step_s, "
+                        "sum(native_step_s) AS covered_seconds"
+                    )
+                    group_by_sql = "GROUP BY 1, 2"
+                    rank_select_out = f"{rank_case_sql} AS native_resolution"
+                    min_rank_agg = "min(min_native_rank) AS min_native_rank"
+                    finest_step_agg = "min(native_step_s) AS finest_native_step_s"
                 coarse_mm_sql = (
                     "bool_or(is_coarse AND min_native_rank >= 4 AND "
                     "(ABS(CAST(epoch(min_t) AS BIGINT) - CAST(epoch(bucket_start) AS BIGINT)) "
@@ -445,28 +534,18 @@ def build_parquet_cache_duckdb(
                     ),
                     pre_grouped AS (
                         SELECT
-                            CASE
-                                WHEN native_rank < 4 AND native_step_s <= {pre_step_s}
-                                    THEN {pre_bin_expr}
-                                ELSE CAST(epoch(time_utc) AS BIGINT)
-                            END AS pre_ep,
-                            (native_rank >= 4 OR native_step_s > {pre_step_s}) AS is_coarse,
+                            {pre_group_cols},
                             min(time_utc) AS min_t,
                             max(time_utc) AS max_t,
                             arg_min(open, time_utc) AS open,
                             max(high) AS high,
                             min(low) AS low,
                             arg_max(close, time_utc) AS close,
-                            sum(volume) AS vol_sum,
-                            count(volume) AS vol_cnt,
-                            arg_max(spread, time_utc) AS spread,
-                            max(CASE WHEN spread IS NOT NULL THEN time_utc END) AS spread_t,
-                            max(spread) AS spread_max,
-                            min(native_rank) AS min_native_rank,
-                            min(native_step_s) AS native_step_s,
-                            sum(native_step_s) AS covered_seconds
+                            {pre_vol_select},
+                            {pre_spr_select},
+                            {pre_res_select}
                         FROM raw_bars
-                        GROUP BY 1, 2
+                        {group_by_sql}
                     ),
                     pre_agg AS (
                         SELECT to_timestamp(pre_ep)::TIMESTAMPTZ AS h_utc, * FROM pre_grouped
@@ -480,14 +559,10 @@ def build_parquet_cache_duckdb(
                             max(high) AS high,
                             min(low) AS low,
                             arg_max(close, max_t) AS close,
-                            CASE
-                                WHEN COALESCE(sum(vol_cnt), 0) = 0 THEN NULL
-                                ELSE sum(vol_sum)
-                            END AS volume,
-                            arg_max(spread, spread_t) AS spread,
-                            max(spread_max) AS spread_max,
-                            min(min_native_rank) AS min_native_rank,
-                            min(native_step_s) AS finest_native_step_s,
+                            {out_vol_select},
+                            {out_spr_select},
+                            {min_rank_agg},
+                            {finest_step_agg},
                             sum(covered_seconds) AS covered_seconds,
                             {coarse_mm_sql} AS anchor_mismatch
                         FROM bucketed
@@ -502,7 +577,7 @@ def build_parquet_cache_duckdb(
                         volume,
                         spread,
                         spread_max,
-                        {rank_case_sql} AS native_resolution,
+                        {rank_select_out},
                         ({partial_sql}) AS partial,
                         anchor_mismatch
                     FROM grouped
@@ -515,6 +590,11 @@ def build_parquet_cache_duckdb(
                     bucketed_cte=raw_join_cte,
                     partial_sql=partial_sql,
                     out_sql_path=out_sql_path,
+                    include_volume=include_volume,
+                    include_spread=include_spread,
+                    single_res=single_res,
+                    single_step_s=single_step_s,
+                    single_rank=single_rank,
                 )
         else:
             step_s = native_step_seconds(target_timeframe)
@@ -526,18 +606,43 @@ def build_parquet_cache_duckdb(
                     f"((CAST(epoch(time_utc) AS BIGINT) - {direct_phase}) // {step_s}) "
                     f"* {step_s} + {direct_phase}"
                 )
-                mismatch_sql = (
-                    f"""bool_or(
-                                CASE
-                                    WHEN native_rank >= 4 THEN
-                                        ABS(CAST(epoch(time_utc) AS BIGINT) - ({direct_bin_expr}))
-                                        % native_step_s != 0
-                                    ELSE FALSE
-                                END
-                            )"""
-                    if has_coarse_slices
-                    else "FALSE"
+                vol_agg = (
+                    "sum(volume) AS volume" if include_volume else "NULL::DOUBLE AS volume"
                 )
+                spr_agg = (
+                    "arg_max(spread, time_utc) AS spread, max(spread) AS spread_max"
+                    if include_spread
+                    else "NULL::DOUBLE AS spread, NULL::DOUBLE AS spread_max"
+                )
+                if single_res is not None and single_rank is not None and single_step_s is not None:
+                    res_agg = f"count(*)::BIGINT * {single_step_s} AS covered_seconds"
+                    res_select = f"'{single_res.value}'::VARCHAR AS native_resolution"
+                    if has_coarse_slices:
+                        mismatch_sql = (
+                            f"bool_or(ABS(CAST(epoch(time_utc) AS BIGINT) - ({direct_bin_expr})) "
+                            f"% {single_step_s} != 0)"
+                        )
+                    else:
+                        mismatch_sql = "FALSE"
+                else:
+                    res_agg = (
+                        "min(native_rank) AS min_native_rank, "
+                        "sum(native_step_s) AS covered_seconds"
+                    )
+                    res_select = f"{rank_case_sql} AS native_resolution"
+                    mismatch_sql = (
+                        f"""bool_or(
+                                    CASE
+                                        WHEN native_rank >= 4 THEN
+                                            ABS(CAST(epoch(time_utc) AS BIGINT)
+                                                - ({direct_bin_expr}))
+                                            % native_step_s != 0
+                                        ELSE FALSE
+                                    END
+                                )"""
+                        if has_coarse_slices
+                        else "FALSE"
+                    )
                 sql = f"""
                 COPY (
                     WITH raw_bars AS (
@@ -550,11 +655,9 @@ def build_parquet_cache_duckdb(
                             max(high) AS high,
                             min(low) AS low,
                             arg_max(close, time_utc) AS close,
-                            sum(volume) AS volume,
-                            arg_max(spread, time_utc) AS spread,
-                            max(spread) AS spread_max,
-                            min(native_rank) AS min_native_rank,
-                            sum(native_step_s) AS covered_seconds,
+                            {vol_agg},
+                            {spr_agg},
+                            {res_agg},
                             {mismatch_sql} AS anchor_mismatch
                         FROM raw_bars
                         GROUP BY 1
@@ -568,7 +671,7 @@ def build_parquet_cache_duckdb(
                         volume,
                         spread,
                         spread_max,
-                        {rank_case_sql} AS native_resolution,
+                        {res_select},
                         (covered_seconds < {step_s}) AS partial,
                         anchor_mismatch
                     FROM grouped
@@ -601,6 +704,11 @@ def build_parquet_cache_duckdb(
                     bucketed_cte=bucketed_cte,
                     partial_sql=partial_sql,
                     out_sql_path=out_sql_path,
+                    include_volume=include_volume,
+                    include_spread=include_spread,
+                    single_res=single_res,
+                    single_step_s=single_step_s,
+                    single_rank=single_rank,
                 )
 
         try:
@@ -626,7 +734,50 @@ def _build_exact_asof_copy_sql(
     bucketed_cte: str,
     partial_sql: str,
     out_sql_path: str,
+    include_volume: bool = True,
+    include_spread: bool = True,
+    single_res: Timeframe | None = None,
+    single_step_s: int | None = None,
+    single_rank: int | None = None,
 ) -> str:
+    vol_agg = (
+        "CASE WHEN count(volume) = 0 THEN NULL ELSE sum(volume) END AS volume"
+        if include_volume
+        else "NULL::DOUBLE AS volume"
+    )
+    spr_agg = (
+        "arg_max(spread, bucketed.time_utc) AS spread, max(spread) AS spread_max"
+        if include_spread
+        else "NULL::DOUBLE AS spread, NULL::DOUBLE AS spread_max"
+    )
+    if single_res is not None and single_step_s is not None and single_rank is not None:
+        res_sql = (
+            f"'{single_res.value}'::VARCHAR AS native_resolution,\n"
+            f"                {single_step_s}::BIGINT AS finest_native_step_s,\n"
+            f"                count(*)::BIGINT * {single_step_s} AS covered_seconds,\n"
+            + (
+                f"                bool_or((ABS(CAST(epoch(bucketed.time_utc) AS BIGINT) "
+                f"- CAST(epoch(bucket_start) AS BIGINT)) % {single_step_s}) != 0) "
+                "AS anchor_mismatch"
+                if single_rank >= 4
+                else "                FALSE AS anchor_mismatch"
+            )
+        )
+    else:
+        res_sql = """arg_min(native_res, native_rank) AS native_resolution,
+                min(native_step_s) AS finest_native_step_s,
+                sum(native_step_s) AS covered_seconds,
+                bool_or(
+                    native_rank >= 4
+                    AND (
+                        ABS(
+                            CAST(epoch(bucketed.time_utc) AS BIGINT)
+                            - CAST(epoch(bucket_start) AS BIGINT)
+                        )
+                        % native_step_s
+                    ) != 0
+                ) AS anchor_mismatch"""
+
     return f"""
     COPY (
         WITH raw_bars AS (
@@ -641,22 +792,9 @@ def _build_exact_asof_copy_sql(
                 max(high) AS high,
                 min(low) AS low,
                 arg_max(close, bucketed.time_utc) AS close,
-                CASE WHEN count(volume) = 0 THEN NULL ELSE sum(volume) END AS volume,
-                arg_max(spread, bucketed.time_utc) AS spread,
-                max(spread) AS spread_max,
-                arg_min(native_res, native_rank) AS native_resolution,
-                min(native_step_s) AS finest_native_step_s,
-                sum(native_step_s) AS covered_seconds,
-                bool_or(
-                    native_rank >= 4
-                    AND (
-                        ABS(
-                            CAST(epoch(bucketed.time_utc) AS BIGINT)
-                            - CAST(epoch(bucket_start) AS BIGINT)
-                        )
-                        % native_step_s
-                    ) != 0
-                ) AS anchor_mismatch
+                {vol_agg},
+                {spr_agg},
+                {res_sql}
             FROM bucketed
             GROUP BY bucket_start, bucket_end
         )

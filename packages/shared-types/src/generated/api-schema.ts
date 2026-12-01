@@ -400,7 +400,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Symbol Data
-         * @description Delete all imported Parquet files and catalog metadata for a symbol.
+         * @description Atomically purge all stored market files, caches, and metadata for one symbol.
          */
         delete: operations["delete_symbol_data_api_v1_data_library__symbol__delete"];
         options?: never;
@@ -1124,6 +1124,56 @@ export interface components {
             symbol: string;
             /** Deleted Parquet Files */
             deleted_parquet_files: number;
+            /**
+             * Deleted Cache Files
+             * @default 0
+             */
+            deleted_cache_files: number;
+            /**
+             * Deleted Quarantine Files
+             * @default 0
+             */
+            deleted_quarantine_files: number;
+            /**
+             * Removed Segments
+             * @default 0
+             */
+            removed_segments: number;
+            /**
+             * Removed Sources
+             * @default 0
+             */
+            removed_sources: number;
+            /**
+             * Removed Issues
+             * @default 0
+             */
+            removed_issues: number;
+            /**
+             * Removed Quarantined Rows
+             * @default 0
+             */
+            removed_quarantined_rows: number;
+            /**
+             * Removed Seams
+             * @default 0
+             */
+            removed_seams: number;
+            /**
+             * Cleared Replay Position
+             * @default false
+             */
+            cleared_replay_position: boolean;
+            /**
+             * Cleared Chart Prefs
+             * @default false
+             */
+            cleared_chart_prefs: boolean;
+            /**
+             * Data Version
+             * @default 1
+             */
+            data_version: number;
         };
         /**
          * DetectedSegmentPreview

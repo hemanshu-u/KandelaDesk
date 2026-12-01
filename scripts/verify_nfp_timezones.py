@@ -15,10 +15,10 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import Settings  # noqa: E402
-from app.core.timeframes import format_iso_utc  # noqa: E402
-from app.ingestion.nfp_verifier import format_nfp_report_table, verify_nfp_releases  # noqa: E402
-from app.market.duckdb_store import DuckDBMarketStore  # noqa: E402
+from app.core.config import Settings
+from app.core.timeframes import format_iso_utc
+from app.ingestion.nfp_verifier import format_nfp_report_table, verify_nfp_releases
+from app.market.duckdb_store import DuckDBMarketStore
 
 
 def _json_default(obj: Any) -> Any:

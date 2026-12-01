@@ -4,6 +4,7 @@
 
 ```text
 TradingAstra/
+├── data/                         Read-only XAUUSD HistData M1 source folder (git-ignored; never modify/write into)
 ├── apps/
 │   ├── desktop/                  Electron main + preload (TypeScript -> bundled CJS)
 │   │   ├── src/main.ts           Window creation, IPC handlers, crash logging
@@ -52,4 +53,4 @@ TradingAstra/
 - **`backend/app/`** MUST NOT import UI libraries or depend on Electron/Node.
 - **`backend/app/instruments/`** MUST keep preset definitions in JSON data (`presets.json`), never in Python `if/else` symbol branches.
 - **`packages/shared-types/src/generated/`** MUST NOT be edited manually; always regenerate via `npm run generate:types`.
-- **External user data folders (e.g. `XauUsd bot\data`)** MUST NEVER be modified or written into; raw imports copy/convert into `%APPDATA%\TradingAstra\market\` starting in Phase 1.
+- **Market source folders (`C:\Users\hp\Desktop\TradingAstra\data\` active git-ignored source, and archived `C:\Users\hp\Desktop\XauUsd bot\data\`)** MUST NEVER be modified, renamed, moved, or written into by any app code, script, or test; raw imports copy/convert into `%APPDATA%\TradingAstra\market\`.

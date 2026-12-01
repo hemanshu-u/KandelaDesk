@@ -14,14 +14,14 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.candles import CandleCache, CandleService  # noqa: E402
-from app.core.paths import resolve_paths  # noqa: E402
-from app.core.timeframes import Timeframe  # noqa: E402
-from app.db.connection import SQLiteConnectionManager  # noqa: E402
-from app.db.repositories import DataCatalogRepository, SettingsRepository  # noqa: E402
-from app.instruments.registry import SqliteInstrumentRegistry  # noqa: E402
-from app.market.duckdb_store import DuckDBMarketStore  # noqa: E402
-from app.providers.file_provider import FileProvider  # noqa: E402
+from app.candles import CandleCache, CandleService
+from app.core.paths import resolve_paths
+from app.core.timeframes import Timeframe
+from app.db.connection import SQLiteConnectionManager
+from app.db.repositories import DataCatalogRepository, SettingsRepository
+from app.instruments.registry import SqliteInstrumentRegistry
+from app.market.duckdb_store import DuckDBMarketStore
+from app.providers.file_provider import FileProvider
 
 BENCHMARK_TIMEFRAMES: list[tuple[Timeframe, datetime | None]] = [
     (Timeframe.M1, None),

@@ -393,3 +393,112 @@ def test_streaming_large_file_memory_bounded(tmp_path: Path) -> None:
     assert report["files"][0]["total_valid_rows"] == total_rows
     # Bounded streaming heap well under 96 MB for 5 flush chunks
     assert peak_bytes < 96 * 1024 * 1024
+
+
+def test_eu_dst_eastern_custom_timezone_handles_gap_weeks_and_dst() -> None:
+    """Verify EST5EDT_EU switches on last Sun Mar/Oct while staying UTC-5 / UTC-4."""
+    conv = LocalToUtcConverter("EST5EDT_EU")
+
+    # Winter: UTC-5
+    assert conv.convert("2026-01-15 08:30:00").time_utc == datetime(2026, 1, 15, 13, 30, tzinfo=UTC)
+    # Between US spring DST (Mar 8) and EU spring DST (Mar 29): still UTC-5!
+    assert conv.convert("2026-03-16 08:30:00").time_utc == datetime(2026, 3, 16, 13, 30, tzinfo=UTC)
+    # After EU spring DST (Mar 29): switches to UTC-4
+    assert conv.convert("2026-03-30 08:30:00").time_utc == datetime(2026, 3, 30, 12, 30, tzinfo=UTC)
+    # Summer: UTC-4
+    assert conv.convert("2024-07-15 08:30:00").time_utc == datetime(2024, 7, 15, 12, 30, tzinfo=UTC)
+    # Between EU fall DST (Oct 25) and US fall DST (Nov 1): already UTC-5!
+    assert conv.convert("2021-11-05 07:30:00").time_utc == datetime(2021, 11, 5, 12, 30, tzinfo=UTC)
+    assert conv.convert("2026-10-26 08:30:00").time_utc == datetime(
+        2026, 10, 26, 13, 30, tzinfo=UTC
+    )
+
+    # EU fall-back ambiguity in chronological order: 2024-10-26 20:30 (= 2024-10-27 01:30 London)
+    conv_fb = LocalToUtcConverter("EST5EDT_EU")
+    first = conv_fb.convert("2024-10-26 20:30:00")
+    second = conv_fb.convert("2024-10-26 20:30:00")
+    assert first.is_dst_ambiguous is True
+    assert first.time_utc == datetime(2024, 10, 27, 0, 30, tzinfo=UTC)
+    assert second.time_utc == datetime(2024, 10, 27, 1, 30, tzinfo=UTC)
+
+
+def test_windowed_rewind_sorting_and_rule_2b_vs_large_ooo(tmp_path: Path) -> None:
+    """Recover -60s micro-rewinds with non-flat 2B pref while quarantining conflicts & -59m OOO."""
+    import asyncio
+
+    paths, store, catalog, _registry, manager = _make_runtime(tmp_path)
+    csv_p = tmp_path / "DAT_ASCII_XAUUSD_M1_202606.csv"
+    lines = [
+        # Normal 19:00
+        "20260601 190000;4000.0;4002.0;3999.0;4001.0;0",
+        # Case A (first non-flat, second flat): 19:01 full arrives first, 19:01 flat arrives after
+        "20260601 190100;4001.0;4004.0;4000.5;4003.0;0",
+        # Case B (first flat, second non-flat via -60s rewind): 19:02/03 flat -> 19:02/03 full
+        "20260601 190200;4003.0;4003.0;4003.0;4003.0;0",
+        "20260601 190300;4005.0;4005.0;4005.0;4005.0;0",
+        "20260601 190200;4003.0;4006.0;4002.0;4005.0;0",
+        "20260601 190300;4005.0;4008.0;4004.0;4007.0;0",
+        "20260601 190100;4001.0;4001.0;4001.0;4001.0;0",
+        # Case C (neither flat): keep first (19:04), quarantine second
+        "20260601 190400;4007.0;4009.0;4006.0;4008.0;0",
+        "20260601 190400;4007.0;4010.0;4005.0;4009.5;0",
+        # Case D (exact duplicate): 19:05 repeated identically -> duplicate_exact (info only)
+        "20260601 190500;4008.0;4011.0;4007.5;4010.0;0",
+        "20260601 190500;4008.0;4011.0;4007.5;4010.0;0",
+        # Advance watermark past 19:00+10m (19:20) and inject a -59m (18:21) large OOO repeat
+        "20260601 192000;4010.0;4012.0;4009.0;4011.0;0",
+        "20260601 182100;3990.0;3991.0;3989.0;3990.5;0",
+    ]
+    csv_p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    catalog.create_import_job("job-rewind-2b", total_files=1)
+    report = manager.run_import_job_sync(
+        "job-rewind-2b",
+        ImportJobRequest(
+            files=[
+                ImportFileConfig(
+                    file_path=str(csv_p),
+                    symbol="XAUUSD",
+                    source_timezone="UTC",
+                    delimiter=";",
+                    has_header=False,
+                    priority=200,
+                )
+            ]
+        ),
+    )
+
+    f_rep = report["files"][0]
+    assert f_rep["total_valid_rows"] == 7  # 19:00, 19:01, 19:02, 19:03, 19:04, 19:05, 19:20
+    # Quarantined: 19:01 flat + 19:02 flat + 19:03 flat + 19:04 2nd + 18:21 OOO = 5 (19:05 = info)
+    assert f_rep["quarantined_rows"] == 5
+    rstats = f_rep["rewind_stats"]
+    assert rstats["conflicts_nonflat_promoted"] == 2
+    assert rstats["conflicts_first_kept_vs_flat"] == 1
+    assert rstats["conflicts_neither_flat"] == 1
+    assert rstats["exact_duplicates"] == 1
+    assert rstats["outside_window_ooo"] == 1
+
+    async def _check() -> list[object]:
+        provider = FileProvider(store, catalog=catalog)
+        bars_out = await provider.get_history(
+            "XAUUSD",
+            datetime(2026, 6, 1, 19, 0, tzinfo=UTC),
+            datetime(2026, 6, 1, 19, 25, tzinfo=UTC),
+            resolution=Timeframe.M1,
+        )
+        by_min = {b.time_utc.minute: b for b in bars_out}
+        # 19:01 kept first non-flat; 19:02 & 19:03 promoted non-flat; 19:04 kept first
+        assert by_min[1].high == 4004.0 and by_min[1].low == 4000.5
+        assert by_min[2].high == 4006.0 and by_min[2].low == 4002.0
+        assert by_min[3].high == 4008.0 and by_min[3].low == 4004.0
+        assert by_min[4].high == 4009.0 and by_min[4].close == 4008.0
+        return list(bars_out)
+
+    asyncio.run(_check())
+
+    issues = catalog.list_issues(symbol="XAUUSD")
+    issue_types = {str(i["type"]) for i in issues}
+    assert "duplicate_conflict" in issue_types
+    assert "duplicate_exact" in issue_types
+    assert "out_of_order" in issue_types

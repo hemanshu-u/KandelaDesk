@@ -10,6 +10,45 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app.core.errors import BadRequestError
 from app.ingestion.models import TimestampFormat
 
+_LONDON_TZ = ZoneInfo("Europe/London")
+_FIVE_HOURS = timedelta(hours=5)
+
+
+class _EuDstEasternTz(tzinfo):
+    """Eastern offset (`UTC-05:00` winter / `UTC-04:00` summer) switching on EU DST dates."""
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        if dt is None:
+            return -_FIVE_HOURS
+        london_local = (dt.replace(tzinfo=None) + _FIVE_HOURS).replace(
+            tzinfo=_LONDON_TZ,
+            fold=dt.fold,
+        )
+        london_off = _LONDON_TZ.utcoffset(london_local) or timedelta(0)
+        return london_off - _FIVE_HOURS
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        if dt is None:
+            return timedelta(0)
+        london_local = (dt.replace(tzinfo=None) + _FIVE_HOURS).replace(
+            tzinfo=_LONDON_TZ,
+            fold=dt.fold,
+        )
+        return _LONDON_TZ.dst(london_local) or timedelta(0)
+
+    def tzname(self, dt: datetime | None) -> str:
+        return "EDT-EU" if self.dst(dt) != timedelta(0) else "EST-EU"
+
+    def fromutc(self, dt: datetime) -> datetime:
+        if dt.tzinfo is not self:
+            raise ValueError("fromutc: dt.tzinfo is not self")
+        london_wall = _LONDON_TZ.fromutc(dt.replace(tzinfo=_LONDON_TZ))
+        shifted = london_wall.replace(tzinfo=None) - _FIVE_HOURS
+        return shifted.replace(tzinfo=self, fold=london_wall.fold)
+
+
+EST5EDT_EU = _EuDstEasternTz()
+
 _FIXED_OFFSET_RE = re.compile(
     r"^(?:UTC|GMT)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$",
     re.IGNORECASE,
@@ -24,9 +63,15 @@ _FIXED_ALIASES: dict[str, tzinfo] = {
     "IST": ZoneInfo("Asia/Kolkata"),
 }
 
+_CUSTOM_DST_ALIASES: dict[str, tzinfo] = {
+    "EST5EDT_EU": EST5EDT_EU,
+    "EU_EASTERN": EST5EDT_EU,
+    "AMERICA/NEW_YORK_EU_DST": EST5EDT_EU,
+}
+
 
 def parse_timezone_spec(tz_spec: str) -> tzinfo:
-    """Resolve an IANA timezone name or fixed offset string (`EST`, `UTC-5`, `+05:30`)."""
+    """Resolve an IANA timezone name or fixed offset string (`EST`, `EST5EDT_EU`, `UTC-5`)."""
     cleaned = tz_spec.strip()
     if not cleaned:
         raise BadRequestError("Source timezone specification must not be empty.")
@@ -34,6 +79,8 @@ def parse_timezone_spec(tz_spec: str) -> tzinfo:
     upper = cleaned.upper()
     if upper in _FIXED_ALIASES:
         return _FIXED_ALIASES[upper]
+    if upper in _CUSTOM_DST_ALIASES:
+        return _CUSTOM_DST_ALIASES[upper]
 
     if upper.startswith("UTC") and len(cleaned) > 3:
         offset_part = cleaned[3:].strip()

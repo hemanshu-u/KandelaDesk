@@ -376,7 +376,7 @@ async function runReplayE2ETest(tmpBase) {
   const realDataDir = process.env.APPDATA ? join(process.env.APPDATA, 'TradingAstra') : '';
   const hasRealXauusd =
     Boolean(realDataDir) &&
-    existsSync(join(realDataDir, 'db', 'trading_astra.sqlite')) &&
+    existsSync(join(realDataDir, 'db', 'trading_astra.db')) &&
     existsSync(join(realDataDir, 'market', 'XAUUSD'));
 
   const dataDir = hasRealXauusd ? realDataDir : join(tmpBase, 'replay-e2e-data');

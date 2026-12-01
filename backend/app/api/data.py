@@ -31,6 +31,7 @@ from app.api.schemas import (
     ValidationIssueItem,
     VerifyTimezoneRequest,
 )
+from app.candles import CandleCache
 from app.core.errors import BadRequestError, NotFoundError
 from app.core.paths import AstraPaths
 from app.core.timeframes import format_iso_utc
@@ -38,6 +39,7 @@ from app.db.repositories import DataCatalogRepository
 from app.ingestion.detector import inspect_data_file, scan_folder_for_data_files
 from app.ingestion.importer import ImportJobManager
 from app.ingestion.models import ImportJobRequest, ImportJobSummary, TimezoneVerificationReport
+from app.ingestion.purge import purge_symbol_market_data
 from app.ingestion.reconciler import compute_and_store_seams, reconcile_symbol_overlaps
 from app.ingestion.tz_verifier import verify_source_timezone
 from app.instruments.registry import SqliteInstrumentRegistry
@@ -314,23 +316,46 @@ async def export_validation_report(
 
 @router.delete("/library/{symbol}", response_model=DeleteSymbolDataResponse)
 async def delete_symbol_data(symbol: str, request: Request) -> DeleteSymbolDataResponse:
-    """Delete all imported Parquet files and catalog metadata for a symbol."""
+    """Atomically purge all stored market files, caches, and metadata for one symbol."""
     sym = _normalize_symbol(symbol)
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     store = cast(DuckDBMarketStore, request.app.state.duckdb)
+    paths = cast(AstraPaths, request.app.state.paths)
+    cache = cast(CandleCache, request.app.state.candle_cache)
 
-    has_catalog = catalog.has_data_for_symbol(sym)
-    existing_resolutions = store.list_symbol_resolutions(sym)
-    if not has_catalog and not existing_resolutions:
+    replay_manager = getattr(request.app.state, "replay_manager", None)
+    if replay_manager is not None:
+        active_engine = replay_manager.get_active_for_symbol(sym)
+        if active_engine is not None:
+            await replay_manager.stop_session(active_engine.replay_id)
+
+    result = purge_symbol_market_data(
+        sym,
+        paths=paths,
+        catalog=catalog,
+        store=store,
+        cache=cache,
+    )
+    if not result.had_any_data:
         raise NotFoundError(
             f"No imported market data found for symbol {sym!r}.",
             details={"symbol": sym},
         )
 
-    catalog.delete_symbol_catalog(sym)
-    deleted_files = len(store.symbol_all_files(sym))
-    store.delete_symbol_files(sym)
-    return DeleteSymbolDataResponse(symbol=sym, deleted_parquet_files=deleted_files)
+    return DeleteSymbolDataResponse(
+        symbol=result.symbol,
+        deleted_parquet_files=result.deleted_parquet_files,
+        deleted_cache_files=result.deleted_cache_files,
+        deleted_quarantine_files=result.deleted_quarantine_files,
+        removed_segments=result.removed_segments,
+        removed_sources=result.removed_sources,
+        removed_issues=result.removed_issues,
+        removed_quarantined_rows=result.removed_quarantined_rows,
+        removed_seams=result.removed_seams,
+        cleared_replay_position=result.cleared_replay_position,
+        cleared_chart_prefs=result.cleared_chart_prefs,
+        data_version=result.data_version,
+    )
 
 
 @router.put("/sources/{source_id}/priority", response_model=UpdateSourcePriorityResponse)

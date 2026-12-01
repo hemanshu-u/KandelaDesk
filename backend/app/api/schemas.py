@@ -294,6 +294,16 @@ class DeleteSymbolDataResponse(BaseModel):
 
     symbol: str
     deleted_parquet_files: int
+    deleted_cache_files: int = 0
+    deleted_quarantine_files: int = 0
+    removed_segments: int = 0
+    removed_sources: int = 0
+    removed_issues: int = 0
+    removed_quarantined_rows: int = 0
+    removed_seams: int = 0
+    cleared_replay_position: bool = False
+    cleared_chart_prefs: bool = False
+    data_version: int = 1
 
 
 class DailyCandleAnchorPresetItem(BaseModel):

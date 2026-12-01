@@ -114,6 +114,11 @@ def verify_real_data_sidecar() -> dict[str, object]:
             rng = client.get(f"{base_url}/api/v1/chart/range?symbol=XAUUSD", headers=headers).json()
             cov = client.get(f"{base_url}/api/v1/chart/coverage?symbol=XAUUSD", headers=headers).json()
 
+            assert "1m" in rng["available_resolutions"]
+            cov_map = {item["timeframe"]: item["status"] for item in cov["timeframes"]}
+            assert cov_map
+            assert all(status == "available" for status in cov_map.values()), cov_map
+
             tf_results: dict[str, dict[str, object]] = {}
             for tf in ("1H", "5m", "1D", "1W", "1M"):
                 r = client.get(
@@ -123,6 +128,8 @@ def verify_real_data_sidecar() -> dict[str, object]:
                 assert r.status_code == 200, f"{tf} failed: {r.text}"
                 body = r.json()
                 assert body["count"] > 0, f"Expected bars for XAUUSD {tf}"
+                assert body["native_resolution"][-1] == "1m"
+                assert all(v is None for v in body["spread"]), "Expected NULL spread for HistData"
                 tf_results[tf] = {
                     "count": body["count"],
                     "first_bar_ts": body["time"][0],
@@ -130,25 +137,34 @@ def verify_real_data_sidecar() -> dict[str, object]:
                     "sample_native_res": body["native_resolution"][-1],
                 }
 
-            # Range honesty: requesting 1m in 2023 must return 0 bars + unavailable_ranges
+            # Range honesty: 1m exists in 2023 (full HistData), absent beyond 2026-11-13
             m1_2023 = client.get(
                 f"{base_url}/api/v1/chart/candles?symbol=XAUUSD&timeframe=1m"
                 "&from=2023-06-01T00:00:00Z&to=2023-06-02T00:00:00Z",
                 headers=headers,
             ).json()
-            assert m1_2023["count"] == 0
-            assert len(m1_2023["unavailable_ranges"]) >= 1
+            assert m1_2023["count"] > 500
+            assert m1_2023["unavailable_ranges"] == []
+            m1_future = client.get(
+                f"{base_url}/api/v1/chart/candles?symbol=XAUUSD&timeframe=1m"
+                "&from=2026-11-20T00:00:00Z&to=2026-11-21T00:00:00Z",
+                headers=headers,
+            ).json()
+            assert m1_future["count"] == 0
+            assert m1_future["unavailable_ranges"] == []
 
             # Request graceful shutdown via authenticated POST
             shut = client.post(f"{base_url}/api/v1/system/shutdown", headers=headers)
             assert shut.status_code == 200
+            shutdown_requested = True
     finally:
+        if not locals().get("shutdown_requested") and proc.poll() is None:
+            proc.terminate()
         proc.wait(timeout=8)
         time.sleep(0.5)
         assert not _pid_alive(proc.pid), f"Sidecar PID {proc.pid} stayed alive"
         assert _descendant_pids(proc.pid) == [], "Child python process leaked!"
 
-    cov_map = {item["timeframe"]: item["status"] for item in cov["timeframes"]}
     return {
         "settings": {
             "display_timezone": settings["display_timezone"],
@@ -163,10 +179,10 @@ def verify_real_data_sidecar() -> dict[str, object]:
         },
         "coverage_status": cov_map,
         "timeframe_checks": tf_results,
-        "m1_2023_honesty": {
-            "count": m1_2023["count"],
-            "unavailable_ranges_count": len(m1_2023["unavailable_ranges"]),
-            "finest_available": m1_2023["unavailable_ranges"][0]["finest_available_resolution"],
+        "m1_2023_count": m1_2023["count"],
+        "m1_future_honesty": {
+            "count": m1_future["count"],
+            "unavailable_ranges_count": len(m1_future["unavailable_ranges"]),
         },
         "sidecar_orphans": 0,
     }

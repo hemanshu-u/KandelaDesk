@@ -1688,7 +1688,7 @@
           "data"
         ],
         "summary": "Delete Symbol Data",
-        "description": "Delete all imported Parquet files and catalog metadata for a symbol.",
+        "description": "Atomically purge all stored market files, caches, and metadata for one symbol.",
         "operationId": "delete_symbol_data_api_v1_data_library__symbol__delete",
         "parameters": [
           {
@@ -4208,6 +4208,56 @@
           "deleted_parquet_files": {
             "type": "integer",
             "title": "Deleted Parquet Files"
+          },
+          "deleted_cache_files": {
+            "type": "integer",
+            "title": "Deleted Cache Files",
+            "default": 0
+          },
+          "deleted_quarantine_files": {
+            "type": "integer",
+            "title": "Deleted Quarantine Files",
+            "default": 0
+          },
+          "removed_segments": {
+            "type": "integer",
+            "title": "Removed Segments",
+            "default": 0
+          },
+          "removed_sources": {
+            "type": "integer",
+            "title": "Removed Sources",
+            "default": 0
+          },
+          "removed_issues": {
+            "type": "integer",
+            "title": "Removed Issues",
+            "default": 0
+          },
+          "removed_quarantined_rows": {
+            "type": "integer",
+            "title": "Removed Quarantined Rows",
+            "default": 0
+          },
+          "removed_seams": {
+            "type": "integer",
+            "title": "Removed Seams",
+            "default": 0
+          },
+          "cleared_replay_position": {
+            "type": "boolean",
+            "title": "Cleared Replay Position",
+            "default": false
+          },
+          "cleared_chart_prefs": {
+            "type": "boolean",
+            "title": "Cleared Chart Prefs",
+            "default": false
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version",
+            "default": 1
           }
         },
         "type": "object",

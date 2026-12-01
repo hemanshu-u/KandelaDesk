@@ -305,6 +305,8 @@ class CandleService:
                     slices=full_plan.slices,
                     output_parquet=cache_file,
                     tmp_parquet=tmp_file,
+                    include_volume=any(seg.has_volume for seg in segments),
+                    include_spread=any(seg.has_spread for seg in segments),
                 )
                 self._cache.commit_temp_file(tmp_file, cache_file)
 

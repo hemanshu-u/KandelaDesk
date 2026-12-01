@@ -1,4 +1,6 @@
-# Data Folder Discovery Notes (`XauUsd bot\data`)
+# Data Folder Discovery Notes (`XauUsd bot\data` -> `TradingAstra\data`)
+
+> **Phase 3.1 Supersession Notice:** Starting in **Phase 3.1** ([ADR-024..028](file:///c:/Users/hp/Desktop/TradingAstra/docs/DECISIONS.md)), **XAUUSD uses HistData `1m` exclusively** from the read-only git-ignored folder `C:\Users\hp\Desktop\TradingAstra\data` (`42` files). All Exness/MT5 XAUUSD files in `C:\Users\hp\Desktop\XauUsd bot\data` are retired from the app store and initial import profile (`EURUSD` and `BTCUSD` remain untouched). `C:\Users\hp\Desktop\XauUsd bot\data` remains untouched (`82/82` archived baseline SHA-256 hashes unchanged). See **Section 11** below for the complete Phase 3.1 inventory, timezone proof, Rule `2B` audit, validation report, and restore instructions.
 
 > **Read-Only Audit (Phase 0):** Inspected `C:\Users\hp\Desktop\XauUsd bot\data` without modifying, moving, renaming, or importing any files. No data import occurs in Phase 0 (planned for Phase 1).
 
@@ -270,3 +272,123 @@ Updated [nfp_verifier.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/i
   - `1m` native `step_forward(1)` + `tail_candle` (30 steps): avg `0.19 ms`, max `0.40 ms`.
   - `1H` viewed timeframe with `1m` steps + live forming tail (30 steps): avg `0.98 ms`, max `1.79 ms`.
   - Full 12-month `2023` seek + step sweep (`ReplayWindowStore` `max_chunks=6, max_bars=25,000`): steady-state delta `12.62 MB`, peak `15.34 MB` (`cached_bars=5,455`, `cached_chunks=6`).
+
+---
+
+## 11. Phase 3.1: HistData-Only XAUUSD Cleanup, Dual-TZ & Micro-Rewind Audit
+
+### 11.1 Backup, Atomic Purge & Hash Baseline Verification
+
+- **Pre-purge full backup:** Copied `%APPDATA%\TradingAstra\market\` and `%APPDATA%\TradingAstra\db\` to `%APPDATA%\TradingAstra\backups\pre_phase_3_1_20261201_080527\` (`718` files, `92,951,576` bytes; 100% file-count and byte-size verified).
+  - **How to restore:** Stop any running Trading Astra / Python sidecar processes, delete or rename active `%APPDATA%\TradingAstra\market\` and `%APPDATA%\TradingAstra\db\`, copy `backups\pre_phase_3_1_20261201_080527\market` and `\db` back to `%APPDATA%\TradingAstra\`, clear `%APPDATA%\TradingAstra\cache\`, and relaunch Trading Astra.
+- **Atomic XAUUSD purge (`purge_symbol_market_data("XAUUSD")`):**
+  - Removed **`676`** Parquet files, **`6`** candle cache files, **`0`** external quarantine files, **`31`** `data_segments` rows, **`27`** `data_sources` rows, **`3,334`** `validation_issues` rows, **`2,442`** `quarantined_rows` rows, and **`30`** `source_seams` rows; cleared XAUUSD `replay_last_positions` & `chart_prefs`; bumped `XAUUSD` `data_version` (`-> 3` on purge, `-> 4` on re-import).
+  - Kept `XAUUSD` instrument registry entry intact; left `EURUSD` (`1` segment, `1H`, `17,295` rows) and `BTCUSD` (`1` segment, `15m`, `17,280` rows) completely untouched.
+- **Dual read-only hash baseline ([source_hashes_baseline.json](file:///c:/Users/hp/Desktop/TradingAstra/docs/source_hashes_baseline.json)):**
+  - Active folder (`C:\Users\hp\Desktop\TradingAstra\data`, git-ignored via `/data/`): **`42` files** (`21` CSV + `21` `.txt` gap logs), all SHA-256 verified identical before and after import.
+  - Archived folder (`C:\Users\hp\Desktop\XauUsd bot\data` under `"archived_sources"`): **`82` files**, all SHA-256 verified unchanged (`0` mismatches).
+
+### 11.2 New Source Folder Inventory (`C:\Users\hp\Desktop\TradingAstra\data`)
+
+- **Format across all `21` CSVs:** Headerless `;`-delimited OHLCV (`YYYYMMDD HHMMSS;open;high;low;close;0`), dot decimal separator, zero-filled `volume = 0`, no spread/bid/ask columns, native `60s` (`1m`) spacing from timestamp deltas, zero extra symbols or non-`1m` files.
+- **Complete continuous range:** **`2016-01-03 18:01:00` -> `2026-11-13 16:58:00`** source clock (`2016-01-03T23:01:00Z` .. `2026-11-13T21:58:00Z` UTC). Every year (`2016–2025`) and every `2026` month (`202601–202611`) is present, with every `.csv` and `.txt` file SHA-256 byte-identical to its counterpart in the archived folder.
+
+| File | CSV Size (B) | Raw Rows | Companion `.txt` (Size / Lines) | First Source Row (Excerpt) | Last Source Row (Excerpt) |
+|---|---:|---:|---|---|---|
+| `DAT_ASCII_XAUUSD_M1_2016.csv` | 23,325,390 | 353,415 | `2016.txt` (57,875 B / 958) | `20160103 180100;1066.30...` | `20161230 164800;...;1151.17` |
+| `DAT_ASCII_XAUUSD_M1_2017.csv` | 23,255,760 | 352,360 | `2017.txt` (32,924 B / 543) | `20170102 180100;1150.67...` | `20171229 165800;...;1302.46` |
+| `DAT_ASCII_XAUUSD_M1_2018.csv` | 23,349,348 | 353,778 | `2018.txt` (44,819 B / 742) | `20180101 180100;1302.34...` | `20181231 165800;...;1282.305` |
+| `DAT_ASCII_XAUUSD_M1_2019.csv` | 23,277,408 | 352,688 | `2019.txt` (102,274 B / 1,696) | `20190101 180000;1282.295...` | `20191231 165800;...;1516.785` |
+| `DAT_ASCII_XAUUSD_M1_2020.csv` | 23,387,166 | 354,351 | `2020.txt` (22,017 B / 363) | `20200101 180000;1518.768...` | `20201231 165800;...;1897.918` |
+| `DAT_ASCII_XAUUSD_M1_2021.csv` | 23,327,436 | 353,446 | `2021.txt` (16,960 B / 279) | `20210103 180000;1904.998...` | `20211231 165800;...;1829.078` |
+| `DAT_ASCII_XAUUSD_M1_2022.csv` | 23,405,448 | 354,628 | `2022.txt` (18,522 B / 305) | `20220102 180000;1828.604...` | `20221230 165700;...;1823.025` |
+| `DAT_ASCII_XAUUSD_M1_2023.csv` | 20,381,592 | 308,812 | `2023.txt` (65,733 B / 1,074) | `20230102 180000;1826.837...` | `20231229 165700;...;2062.728` |
+| `DAT_ASCII_XAUUSD_M1_2024.csv` | 23,473,032 | 355,652 | `2024.txt` (19,363 B / 319) | `20240101 180000;2062.598...` | `20241231 165700;...;2624.155` |
+| `DAT_ASCII_XAUUSD_M1_2025.csv` | 23,364,726 | 354,011 | `2025.txt` (15,531 B / 255) | `20250101 180000;2625.098...` | `20251231 165700;...;4318.379` |
+| `DAT_ASCII_XAUUSD_M1_202601.csv` | 1,902,582 | 28,827 | `202601.txt` (1,157 B / 22) | `20260101 180000;4323.698...` | `20260130 165800;...;4891.195` |
+| `DAT_ASCII_XAUUSD_M1_202602.csv` | 1,810,314 | 27,429 | `202602.txt` (1,640 B / 30) | `20260201 180600;4817.598...` | `20260227 165800;...;5278.718` |
+| `DAT_ASCII_XAUUSD_M1_202603.csv` | 2,019,270 | 30,595 | `202603.txt` (1,528 B / 28) | `20260301 180000;5372.198...` | `20260331 235800;...;4680.655` |
+| `DAT_ASCII_XAUUSD_M1_202604.csv` | 1,912,416 | 28,976 | `202604.txt` (1,281 B / 24) | `20260401 000000;4681.578...` | `20260430 235800;...;4626.755` |
+| `DAT_ASCII_XAUUSD_M1_202605.csv` | 1,902,252 | 28,822 | `202605.txt` (1,278 B / 24) | `20260501 000000;4626.435...` | `20260531 235800;...;4515.375` |
+| `DAT_ASCII_XAUUSD_M1_202606.csv` | 1,989,504 | 30,144 | `202606.txt` (1,282 B / 24) | `20260601 000000;4516.105...` | `20260630 235800;...;3979.865` |
+| `DAT_ASCII_XAUUSD_M1_202607.csv` | 2,073,324 | 31,414 | `202607.txt` (1,282 B / 24) | `20260701 000000;3980.635...` | `20260731 165800;...;4042.025` |
+| `DAT_ASCII_XAUUSD_M1_202608.csv` | 1,942,842 | 29,437 | `202608.txt` (1,280 B / 24) | `20260802 180000;4081.935...` | `20260831 235800;...;4437.855` |
+| `DAT_ASCII_XAUUSD_M1_202609.csv` | 2,018,412 | 30,582 | `202609.txt` (1,340 B / 25) | `20260901 000000;4436.565...` | `20260930 235800;...;4175.575` |
+| `DAT_ASCII_XAUUSD_M1_202610.csv` | 2,008,248 | 30,428 | `202610.txt` (1,281 B / 24) | `20261001 000000;4175.025...` | `20261030 155800;...;3875.165` |
+| `DAT_ASCII_XAUUSD_M1_202611.csv` | 965,646 | 14,631 | `202611.txt` (661 B / 14) | `20261101 180000;3869.055...` | `20261113 165800;...;3884.355` |
+| **Total** | — | **3,804,426** | **21 `.txt` files** | `20160103 180100` | `20261113 165800` |
+
+### 11.3 Approved Policy `1A`: Split Historical Timezone (`America/New_York` 2016–2018, `EST5EDT_EU` 2019–2026)
+
+- **Why split at 2018 / 2019:**
+  1. **Source-independent Sunday opens (`Sun_open_UTC`):** Under `America/New_York`, `2016–2018` open cleanly at `22:01` / `23:01` UTC (`18:01 EDT/EST`); under `EST5EDT_EU` (`UTC-05:00` EU winter / `UTC-04:00` EU summer, switching last Sunday of March & October at `01:00 UTC`), `2019–2026` open cleanly at `22:00` / `23:00` UTC (`18:00`).
+  2. **October fall-back duplicate signature:** Only `2019–2025` contain the 60 repeated `19:00..19:59` (`-59m`) rows on European fall-back Sundays (`2019-10-27`, `2020-10-25`, `2021-10-31`, `2022-10-30`, `2023-10-29`, `2024-10-27`, `2025-10-26`). `2016–2018` have zero Oct/Nov fall-back repeats (`quar=0`).
+  3. **Read-only cross-check vs archived `exness_XAUUSD_H1.csv` (`2020–2026`, UTC):** All `2020–2026` months align at `UTC-05:00` (Nov–Mar, `corr = 0.989–0.998` outside switch weeks) and `UTC-04:00` (Apr–Oct, `corr = 0.949–0.999` outside switch weeks). Switching `2026-03` and `2026-10` from `America/New_York` to `EST5EDT_EU` improves `2026-03` H1 correlation from `0.3901` (`MAE $11.276`) to **`0.9920`** (`MAE $0.551`) and `2026-10` from `0.7450` (`MAE $1.765`) to **`0.9982`** (`MAE $0.297`).
+  4. **Updated NFP Proof (`2016–2026`, `scripts/verify_nfp_timezones.py`):** **`111/130` (`85.38%`)** exact-minute `12:30` / `13:30 UTC` spikes (`0` DST-hour errors across all 11 years!):
+     - `2016: 12/12 (100.0%)` | `2017: 10/12 (83.33%)` | `2018: 12/12 (100.0%)` | `2019: 11/12 (91.67%)` | `2020: 7/12 (58.33%)` | `2021: 11/12 (91.67%)` | `2022: 8/12 (66.67%)` | `2023: 8/12 (66.67%)` | `2024: 12/12 (100.0%)` | `2025: 10/11 (90.91%)` | `2026: 10/11 (90.91%)`.
+     - Early-November NFP releases between EU & US DST switches (`2019-11-01`, `2021-11-05`, `2022-11-04`, `2023-11-03`, `2024-11-01`) all now match exact `12:30 UTC` (`+0m PASS`).
+
+### 11.4 Empirical Rule `2B` Test & Recovered vs Quarantined Counts
+
+- **Pre-decision benchmark vs read-only `exness_XAUUSD_M5_180d.csv` (`202606–202611`):** Across all `743` changed `5m` buckets containing `-60s` conflict pairs where one row is flat (`high == low`) and the other has `high > low`, non-flat strictly beat flat on every metric:
+  - vs Exness Bid: **High `99.0%`** (`194 vs 2`, `547` ties), **Low `65.9%`** (`110 vs 57`, `576` ties), **Close `83.7%`** (`144 vs 28`, `571` ties)
+  - vs Exness Mid: **High `99.0%`** (`194 vs 2`), **Low `63.3%`** (`105 vs 61`), **Close `82.6%`** (`142 vs 30`), **Combined HLC `82.4%`** (`346 vs 74`, `323` ties)
+- **Applied behavior (`MICRO_REWIND_WINDOW = 10m`, never altering prices):**
+  - `2019–2025` (annual Oct `-59m` repeat): per year, `10` monotonic pre-repeat pairs buffered, `1` exact duplicate deduplicated before cutoff + `11` exact duplicates skipped (`exact_duplicates = 11`), `48` out-of-order rows quarantined (`outside_window_ooo = 49` buffered cutoff events yielding `48` SQLite `out_of_order` quarantined rows per year = **`336`** total quarantined + **`84`** exact duplicates skipped across `2019–2025`).
+  - `202606–202611` (`-60s` rewinds): recovered **`879`** unmodified non-flat `1m` bars (`0` flat-over-non-flat promotions), kept chronological first on remaining conflicts, and quarantined **`2,036`** conflicting duplicate rows (`202607` & later also include `12` triple-row timestamps):
+
+| Month CSV | Valid 1m Bars | Rewinds Reordered | Quarantined Conflicts | Non-Flat Promoted (`2B`) | First Kept vs Flat | Both Flat | Neither Flat |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `202606` | 30,118 | 13 | 26 | 13 | 10 | 0 | 3 |
+| `202607` | 31,138 | 138 | 276 | 124 | 114 | 0 | 26 |
+| `202608` | 29,339 | 49 | 98 | 44 | 42 | 0 | 12 |
+| `202609` | 30,208 | 187 | 374 | 162 | 141 | 0 | 41 |
+| `202610` | 29,998 | 215 | 430 | 185 | 162 | 0 | 49 |
+| `202611` | 13,799 | 416 | 832 | 351 | 291 | 0 | 107 |
+| **Total (`202606–11`)** | **164,600** | **1,018** | **2,036** | **879** | **760** | **0** | **238** |
+
+### 11.5 Re-Import Validation Report (`3,801,970` Active `1m` Bars, `priority = 200`, `spread = NULL`)
+
+- **XAUUSD Store State:** `21` active `1m` segments (`inactive = 0`), `20` `1m -> 1m` contiguous source seams (`gap_seconds` `120..263,580s`, `overlap_bars = 0`), `2,372` total quarantined rows (`2,036` `Conflicting duplicate`, `336` `Out-of-order`), `EURUSD` (`17,295` `1H`) & `BTCUSD` (`17,280` `15m`) untouched.
+- **Aggregate `validation_issues` across XAUUSD:**
+  - `gap_expected_weekend`: `21` source summary records (`516` closures)
+  - `gap_known_source`: `21` source summary records (`4,612` bars documented in HistData `.txt` logs)
+  - `gap_expected_holiday`: `6` (`6` closures across `2018–2021`, `2024–2025`)
+  - `gap_unexplained`: `190` gaps (`65,309` missing bars)
+  - `zero_range_streak`: `9` streaks (`101` bars)
+  - Outliers (`12` warnings total — kept intact, never altered):
+    - `extreme_range_outlier` (`5`): `2016-09-02T12:30Z` (`23.40`), `2021-08-08T22:57Z` (`46.54`), `2023-05-03T22:00Z` (`32.73`), `2026-03-24T11:01Z` (`68.81`), `2026-09-04T12:30Z` (`82.16`)
+    - `price_jump_outlier` (`7`): `2020-03-15T22:00Z` (`34.45`), `2021-08-08T22:57Z` (`45.47`), `2022-02-27T23:00Z` (`32.77`), `2025-04-22T22:00Z` (`60.23`), `2025-05-11T22:00Z` (`50.37`), `2026-04-12T22:00Z` (`76.80`), `2026-09-04T12:30Z` (`69.17`)
+
+| Year | Active `1m` Bars | Quarantined | Weighted Score | Known `.txt` / Wkd / Hol | Unexplained Gaps (Count / Bars) | Biggest Unexplained Gap (UTC) |
+|---:|---:|---:|---:|---|---|---|
+| `2016` | 353,415 | 0 | 79.90 | 544 / 41 / 0 | 34 / 5,014 | `73.05h` (`4,382` bars) `2016-03-24T20:58Z -> 03-27T22:01Z` |
+| `2017` | 352,360 | 0 | 86.48 | 410 / 42 / 0 | 10 / 610 | `5.03h` (`301` bars) `2017-02-20T17:59Z -> 02-20T23:01Z` |
+| `2018` | 353,778 | 0 | 81.59 | 464 / 47 / 1 | 15 / 5,891 | `73.03h` (`4,381` bars) `2018-03-29T20:59Z -> 04-01T22:01Z` |
+| `2019` | 352,628 | 48 | 75.33 | 888 / 50 / 1 | 33 / 5,847 | `73.03h` (`4,381` bars) `2019-04-18T20:58Z -> 04-21T22:00Z` |
+| `2020` | 354,291 | 48 | 76.20 | 270 / 49 / 1 | 10 / 7,023 | `73.02h` (`4,380` bars) `2020-04-09T20:59Z -> 04-12T22:00Z` |
+| `2021` | 353,386 | 48 | 77.12 | 227 / 49 / 1 | 10 / 7,102 | `73.02h` (`4,380` bars) `2021-04-01T20:59Z -> 04-04T22:00Z` |
+| `2022` | 354,568 | 48 | 78.67 | 249 / 49 / 0 | 14 / 5,954 | `73.03h` (`4,381` bars) `2022-04-14T20:58Z -> 04-17T22:00Z` |
+| `2023` | 308,752 | 48 | 69.84 | 885 / 54 / 0 | 41 / 11,769 | `74.03h` (`4,441` bars) `2023-04-06T20:58Z -> 04-09T23:00Z` |
+| `2024` | 355,592 | 48 | 79.64 | 244 / 50 / 1 | 12 / 5,648 | `73.03h` (`4,381` bars) `2024-03-28T20:58Z -> 03-31T22:00Z` |
+| `2025` | 353,951 | 48 | 79.56 | 238 / 46 / 1 | 6 / 5,226 | `73.03h` (`4,381` bars) `2025-04-17T20:58Z -> 04-20T22:00Z` |
+| `2026` | 309,249 | 2,036 | 70.69 | 193 / 39 / 0 | 5 / 5,225 | `73.03h` (`4,381` bars) `2026-04-02T20:58Z -> 04-05T22:00Z` |
+
+### 11.6 Phase 3.1 Verification: Coverage, Anchors, Benchmarks & Replay
+
+- **`/chart/coverage` & Resampling:** All 10 timeframes (`1m..1M`) show `"available"` with `0` `unavailable_ranges` across `2016–2026`; `anchor_mismatch = False`, `spread = None`, and `native_resolution = "1m"` on `1H` (`66,785` bars), `4H` (`17,153` bars), `1D` (`2,805` NY `17:00` / `3,373` IST `00:00`), `1W` (`567` bars), and `1M` (`131` bars).
+- **Spot checks (`NY 17:00` 1D):** `2020-03` COVID crash (`1451.15..1703.32`); `2022-05` FOMC 50bp (`1861.30..1909.63`); `2022-06` FOMC 75bp (`1807.25..1857.42`); `2022-11` FOMC 75bp (`1616.48..1681.72`).
+- **Updated Phase 3.1 Candle Benchmarks (`scripts/benchmark_candles.py --symbol XAUUSD --limit 5000`):**
+
+| Timeframe | Bars | Cold (ms) | Warm (ms) | Cache Size (KB) | Target Check |
+|---|---:|---:|---:|---:|---|
+| `1m` | 5,000 | 460.0 | 205.9 | 0.0 | Cold `< 1.5s`, Warm `< 300ms` |
+| `5m` | 5,000 | **1,241.1** | 20.8 | 15,280.5 | Down from `1,771.2 ms` via sparse-col fast path |
+| `15m` | 5,000 | 670.0 | 24.0 | 5,375.3 | Cold `< 1.5s`, Warm `< 300ms` |
+| `1H` | 5,000 | 958.0 | 33.5 | 1,509.5 | Cold `< 1.5s`, Warm `< 300ms` |
+| `4H` | 5,000 | 833.5 | 35.7 | 402.9 | Cold `< 1.5s`, Warm `< 300ms` |
+| `1D` | 3,373 | 866.1 | 29.0 | 83.2 | Cold `< 1.5s`, Warm `< 300ms` |
+| `1W` | 567 | 747.1 | 21.2 | 16.1 | Cold `< 1.5s`, Warm `< 300ms` |
+| `1M` | 131 | 712.9 | 24.2 | 5.3 | Cold `< 1.5s`, Warm `< 300ms` |
+
+- **Replay & UI Verification:** Verified `1m` step (forward/backward) and `play`/`pause`/`stop` in both `2018-06-15T12:30Z` and `2025-06-06T12:30Z` (`native = 1m`, `spread = None`); synthetic mixed-resolution (`1m -> 5m`) transitions remain verified in `test_replay_engine.py`, `test_replay_no_lookahead.py`, and `test_replay_api.py`. Electron UI smoke check confirmed `Chart` (`Native coverage: 2016-2026: 1m`) and `Data Library` (`21` segments, no Exness) render with `0` console errors and `0` orphan processes.

@@ -1,14 +1,12 @@
-"""Repeatable initial data import profile for Trading Astra (Phases 1, 1.1, and 1.2).
+"""Repeatable HistData-only XAUUSD M1 import profile for Trading Astra (Phase 3.1).
 
-Reads strictly in read-only mode from `C:\\Users\\hp\\Desktop\\XauUsd bot\\data`
+Reads strictly in read-only mode from `C:\\Users\\hp\\Desktop\\TradingAstra\\data`
 (verified by SHA-256 hashes before and after execution) and imports:
-  - XAUUSD: HistData 2016-2020 (priority 200, native 1m, verified America/New_York)
-            + HistData 2021-2026-11 (priority 190, native 1m, verified America/New_York)
-            + Exness M5 180d (priority 150, native 5m, active after 2026-11-13)
-            + MT5 Exness M15/H1/H4 (priority 120/110/100, mixed 1D + intraday split)
-            + Exness H1/H4 (priority 95/90, UTC bid/ask gap fill)
-  - EURUSD: Yahoo Finance 1h (native 1H only)
-  - BTCUSD: Binance BTCUSDT 15m (resolved via broker alias BTCUSDT -> BTCUSD)
+  - XAUUSD 2016-2018: HistData M1 (`America/New_York`, bar open time, priority 200, native 1m)
+  - XAUUSD 2019-2026-11: HistData M1 (`EST5EDT_EU`, EU-DST UTC-5/-4, bar open, priority 200)
+
+Exness XAUUSD sources are retired. `EURUSD` and `BTCUSD` remain untouched in the
+user catalog without re-importing from the retired archive directory.
 """
 
 from __future__ import annotations
@@ -19,7 +17,6 @@ import hashlib
 import json
 import sys
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,21 +26,21 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import Settings  # noqa: E402
-from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc  # noqa: E402
-from app.db.connection import SQLiteConnectionManager  # noqa: E402
-from app.db.migrations import run_migrations  # noqa: E402
-from app.db.repositories import DataCatalogRepository  # noqa: E402
-from app.ingestion.detector import inspect_data_file, scan_folder_for_data_files  # noqa: E402
-from app.ingestion.importer import ImportJobManager  # noqa: E402
-from app.ingestion.models import ImportFileConfig, ImportJobRequest  # noqa: E402
-from app.ingestion.tz_verifier import verify_source_timezone  # noqa: E402
-from app.instruments.registry import SqliteInstrumentRegistry  # noqa: E402
-from app.market.duckdb_store import DuckDBMarketStore  # noqa: E402
-from app.providers.file_provider import FileProvider  # noqa: E402
+from app.core.config import Settings
+from app.core.timeframes import ensure_utc, format_iso_utc
+from app.db.connection import SQLiteConnectionManager
+from app.db.migrations import run_migrations
+from app.db.repositories import DataCatalogRepository
+from app.ingestion.detector import inspect_data_file, scan_folder_for_data_files
+from app.ingestion.importer import ImportJobManager
+from app.ingestion.models import ImportFileConfig, ImportJobRequest
+from app.instruments.registry import SqliteInstrumentRegistry
+from app.market.duckdb_store import DuckDBMarketStore
+from app.providers.file_provider import FileProvider
 
-DEFAULT_SOURCE_DIR = Path(r"C:\Users\hp\Desktop\XauUsd bot\data")
+DEFAULT_SOURCE_DIR = REPO_ROOT / "data"
 DEFAULT_BASELINE_PATH = REPO_ROOT / "docs" / "source_hashes_baseline.json"
+DEFAULT_PRIORITY = 200
 
 
 def compute_source_hashes(source_dir: Path) -> dict[str, dict[str, Any]]:
@@ -59,13 +56,47 @@ def compute_source_hashes(source_dir: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+def build_histdata_profile(source_dir: Path) -> list[tuple[Path, str, str, int]]:
+    """Build deterministic `(csv_path, symbol, timezone, priority)` import targets."""
+    targets: list[tuple[Path, str, str, int]] = []
+    for yr in range(2016, 2019):
+        csv_p = (
+            source_dir
+            / f"HISTDATA_COM_ASCII_XAUUSD_M1{yr}"
+            / f"DAT_ASCII_XAUUSD_M1_{yr}.csv"
+        )
+        targets.append((csv_p, "XAUUSD", "America/New_York", DEFAULT_PRIORITY))
+
+    for yr in range(2019, 2026):
+        csv_p = (
+            source_dir
+            / f"HISTDATA_COM_ASCII_XAUUSD_M1{yr}"
+            / f"DAT_ASCII_XAUUSD_M1_{yr}.csv"
+        )
+        targets.append((csv_p, "XAUUSD", "EST5EDT_EU", DEFAULT_PRIORITY))
+
+    for mo in range(1, 12):
+        ym = f"2026{mo:02d}"
+        csv_p = (
+            source_dir
+            / "HISTDATA_COM_ASCII_XAUUSD_M12026"
+            / f"HISTDATA_COM_ASCII_XAUUSD_M1{ym}"
+            / f"DAT_ASCII_XAUUSD_M1_{ym}.csv"
+        )
+        targets.append((csv_p, "XAUUSD", "EST5EDT_EU", DEFAULT_PRIORITY))
+
+    return targets
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Trading Astra Phase 1 initial import.")
+    parser = argparse.ArgumentParser(
+        description="Run Trading Astra HistData-only XAUUSD M1 import profile."
+    )
     parser.add_argument(
         "--source-dir",
         type=Path,
         default=DEFAULT_SOURCE_DIR,
-        help="Read-only historical CSV directory.",
+        help="Read-only HistData M1 CSV directory (default: repo data/).",
     )
     parser.add_argument(
         "--data-dir",
@@ -74,14 +105,12 @@ def main() -> int:
         help="Optional override for Trading Astra app data directory (defaults to APPDATA).",
     )
     parser.add_argument(
-        "--histdata-tz",
-        default=None,
-        help="Optional override timezone for HistData files (default: use verifier result).",
-    )
-    parser.add_argument(
         "--update-baseline",
         action="store_true",
-        help="Write updated source file SHA-256 manifest to docs/source_hashes_baseline.json.",
+        help=(
+            "Update active entries in docs/source_hashes_baseline.json "
+            "preserving archived_sources."
+        ),
     )
     args = parser.parse_args()
 
@@ -98,31 +127,16 @@ def main() -> int:
         f"(importable market files: {len(all_files)})"
     )
 
-    print("[2/5] Running Timezone Verification Tool across overlapping months...")
-    hist_2020 = source_dir / "HISTDATA_COM_ASCII_XAUUSD_M12020" / "DAT_ASCII_XAUUSD_M1_2020.csv"
-    exness_h1 = source_dir / "exness_XAUUSD_H1.csv"
-    mt5_h1 = source_dir / "mt5_exness_XAUUSD_H1.csv"
+    profile_targets = build_histdata_profile(source_dir)
+    for path, *_ in profile_targets:
+        if not path.is_file():
+            print(f"ERROR: Expected HistData CSV missing: {path}", file=sys.stderr)
+            return 1
 
-    tz_report_exness = verify_source_timezone(hist_2020, exness_h1)
-    tz_report_mt5 = verify_source_timezone(hist_2020, mt5_h1)
-    chosen_hist_tz = args.histdata_tz or tz_report_exness.recommended_timezone
     print(
-        f"      HistData 2020 vs exness_XAUUSD_H1 -> "
-        f"recommended={tz_report_exness.recommended_timezone} "
-        f"(confidence={tz_report_exness.confidence}, "
-        f"months={tz_report_exness.months_analyzed}, "
-        f"dst_shifts={tz_report_exness.dst_transitions_detected})"
+        "[2/5] Initializing storage, migrations, and Instrument Registry "
+        "(America/New_York for 2016-2018; EST5EDT_EU for 2019-2026-11)..."
     )
-    print(
-        f"      HistData 2020 vs mt5_exness_XAUUSD_H1 -> "
-        f"recommended={tz_report_mt5.recommended_timezone} "
-        f"(confidence={tz_report_mt5.confidence}, "
-        f"months={tz_report_mt5.months_analyzed}, "
-        f"dst_shifts={tz_report_mt5.dst_transitions_detected})"
-    )
-    print(f"      Selected HistData source timezone: {chosen_hist_tz}")
-
-    print("[3/5] Initializing storage, migrations, and Instrument Registry...")
     settings = (
         Settings(data_dir=args.data_dir)
         if args.data_dir is not None
@@ -144,53 +158,10 @@ def main() -> int:
         registry=registry,
     )
 
-    profile_targets: list[tuple[Path, str, str, int]] = []
-    for yr in range(2016, 2021):
-        csv_p = (
-            source_dir
-            / f"HISTDATA_COM_ASCII_XAUUSD_M1{yr}"
-            / f"DAT_ASCII_XAUUSD_M1_{yr}.csv"
-        )
-        profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 200))
-
-    for yr in range(2021, 2026):
-        csv_p = (
-            source_dir
-            / f"HISTDATA_COM_ASCII_XAUUSD_M1{yr}"
-            / f"DAT_ASCII_XAUUSD_M1_{yr}.csv"
-        )
-        profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 190))
-
-    for mo in range(1, 12):
-        ym = f"2026{mo:02d}"
-        csv_p = (
-            source_dir
-            / "HISTDATA_COM_ASCII_XAUUSD_M12026"
-            / f"HISTDATA_COM_ASCII_XAUUSD_M1{ym}"
-            / f"DAT_ASCII_XAUUSD_M1_{ym}.csv"
-        )
-        profile_targets.append((csv_p, "XAUUSD", chosen_hist_tz, 190))
-
-    profile_targets.extend(
-        [
-            (source_dir / "exness_XAUUSD_M5_180d.csv", "XAUUSD", "UTC", 150),
-            (source_dir / "mt5_exness_XAUUSD_M15.csv", "XAUUSD", "UTC", 120),
-            (source_dir / "mt5_exness_XAUUSD_H1.csv", "XAUUSD", "UTC", 110),
-            (source_dir / "mt5_exness_XAUUSD_H4.csv", "XAUUSD", "UTC", 100),
-            (source_dir / "exness_XAUUSD_H1.csv", "XAUUSD", "UTC", 95),
-            (source_dir / "exness_XAUUSD_H4.csv", "XAUUSD", "UTC", 90),
-            (source_dir / "yf_EURUSD_X_1h_730d.csv", "EURUSD", "UTC", 100),
-            (source_dir / "BTCUSDT_15m_180d.csv", "BTCUSDT", "UTC", 100),
-        ]
-    )
-
     import_configs: list[ImportFileConfig] = []
     skipped_already_imported: list[str] = []
     imported_paths_set: set[Path] = set()
     for path, raw_sym, tz_name, prio in profile_targets:
-        if not path.is_file():
-            print(f"ERROR: Expected profile file missing: {path}", file=sys.stderr)
-            return 1
         imported_paths_set.add(path.resolve())
         resolved_inst = registry.resolve_alias(raw_sym)
         if resolved_inst is None:
@@ -218,8 +189,8 @@ def main() -> int:
         )
 
     print(
-        f"[4/5] Pending new profile files: {len(import_configs)} "
-        f"(already imported & preserved untouched: {len(skipped_already_imported)})"
+        f"[3/5] Running HistData M1 import for {len(import_configs)} file(s) "
+        f"(already imported: {len(skipped_already_imported)})..."
     )
     if import_configs:
         job_id = f"initial-{uuid.uuid4().hex[:10]}"
@@ -228,27 +199,30 @@ def main() -> int:
     else:
         job_report = {"job_id": None, "files": [], "impacted_symbols": []}
 
-    print("[5/5] Verifying source hashes unchanged & summarizing catalog coverage...")
+    print("[4/5] Verifying source hashes unchanged (strict read-only check)...")
     hashes_after = compute_source_hashes(source_dir)
     if hashes_before != hashes_after:
         print("CRITICAL ERROR: Source directory hashes changed!", file=sys.stderr)
         return 2
     print(f"      READ-ONLY VERIFIED: All {len(hashes_after)} source file SHA-256 hashes match.")
     if args.update_baseline:
+        existing_baseline: dict[str, Any] = {}
+        if DEFAULT_BASELINE_PATH.is_file():
+            existing_baseline = json.loads(DEFAULT_BASELINE_PATH.read_text(encoding="utf-8"))
+        out_baseline: dict[str, Any] = {
+            "source_dir": str(source_dir),
+            "total_files": len(hashes_after),
+            "files": hashes_after,
+        }
+        if "archived_sources" in existing_baseline:
+            out_baseline["archived_sources"] = existing_baseline["archived_sources"]
         DEFAULT_BASELINE_PATH.write_text(
-            json.dumps(
-                {
-                    "source_dir": str(source_dir),
-                    "total_files": len(hashes_after),
-                    "files": hashes_after,
-                },
-                indent=2,
-            )
-            + "\n",
+            json.dumps(out_baseline, indent=2) + "\n",
             encoding="utf-8",
         )
         print(f"      Updated baseline hash manifest: {DEFAULT_BASELINE_PATH}")
 
+    print("[5/5] Summarizing catalog coverage and validating single-source XAUUSD...")
     provider = FileProvider(store, catalog=catalog)
     imported_symbols = catalog.list_symbols_with_data()
     skipped_files = [
@@ -259,12 +233,12 @@ def main() -> int:
 
     summary_payload: dict[str, Any] = {
         "data_dir": str(paths.data_dir),
+        "source_dir": str(source_dir),
         "source_file_count": len(hashes_after),
         "source_hashes_verified_unchanged": True,
-        "timezone_verification": {
-            "hist_2020_vs_exness_h1": tz_report_exness.model_dump(mode="json"),
-            "hist_2020_vs_mt5_h1": tz_report_mt5.model_dump(mode="json"),
-            "applied_histdata_tz": chosen_hist_tz,
+        "timezone_policy": {
+            "2016_2018": "America/New_York",
+            "2019_2026": "EST5EDT_EU",
         },
         "job_report": job_report,
         "skipped_already_imported_count": len(skipped_already_imported),
@@ -333,41 +307,20 @@ def main() -> int:
                 "quarantined_count": quarantined,
             }
 
-        # Verify early-2021 sub-daily hole is now filled
-        hole_h1 = await provider.get_history(
-            "XAUUSD",
-            datetime(2021, 1, 1, 0, 0, tzinfo=UTC),
-            datetime(2021, 3, 2, 22, 0, tzinfo=UTC),
-            resolution=Timeframe.H1,
-        )
-        hole_h4 = await provider.get_history(
-            "XAUUSD",
-            datetime(2021, 1, 1, 0, 0, tzinfo=UTC),
-            datetime(2021, 3, 2, 22, 0, tzinfo=UTC),
-            resolution=Timeframe.H4,
-        )
-        summary_payload["early_2021_hole_bars"] = {
-            "1H": len(hole_h1),
-            "4H": len(hole_h4),
-        }
-        assert len(hole_h1) > 900, f"Expected >900 1H bars in Jan-Feb 2021, got {len(hole_h1)}"
-        assert len(hole_h4) > 200, f"Expected >200 4H bars in Jan-Feb 2021, got {len(hole_h4)}"
-
     asyncio.run(_collect_provider_stats())
 
-    # Assert expected resolution honesty
-    assert summary_payload["symbols"]["EURUSD"]["native_resolutions"] == ["1H"]
-    assert summary_payload["symbols"]["BTCUSD"]["native_resolutions"] == ["15m"]
-    assert "1m" in summary_payload["symbols"]["XAUUSD"]["native_resolutions"]
-    assert "5m" in summary_payload["symbols"]["XAUUSD"]["native_resolutions"]
-    assert "15m" in summary_payload["symbols"]["XAUUSD"]["native_resolutions"]
-    assert "1H" in summary_payload["symbols"]["XAUUSD"]["native_resolutions"]
-    assert "4H" in summary_payload["symbols"]["XAUUSD"]["native_resolutions"]
+    xau_info = summary_payload["symbols"]["XAUUSD"]
+    assert xau_info["native_resolutions"] == ["1m"], xau_info["native_resolutions"]
+    assert all(not seg["has_spread"] for seg in xau_info["segments"]), "XAUUSD spread must be NULL"
+    if "EURUSD" in summary_payload["symbols"]:
+        assert summary_payload["symbols"]["EURUSD"]["native_resolutions"] == ["1H"]
+    if "BTCUSD" in summary_payload["symbols"]:
+        assert summary_payload["symbols"]["BTCUSD"]["native_resolutions"] == ["15m"]
 
     out_path = paths.logs_dir / "initial_import_summary.json"
     out_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
 
-    print("\n=== INITIAL IMPORT SUMMARY ===")
+    print("\n=== HISTDATA-ONLY IMPORT SUMMARY ===")
     for sym, info in summary_payload["symbols"].items():
         print(
             f"  {sym}: resolutions={info['native_resolutions']}, "
@@ -378,9 +331,8 @@ def main() -> int:
             print(
                 f"    - [{seg['native_resolution']}] {seg['source_name']}: "
                 f"{seg['row_count']:,} rows, {seg['start_utc']}..{seg['end_utc']}, "
-                f"score={seg['quality_score']}, spread={seg['has_spread']} "
-                f"(from={seg['spread_from_utc']}), vol={seg['has_volume']}, "
-                f"active={seg['is_active']}"
+                f"score={seg['quality_score']}, spread={seg['has_spread']}, "
+                f"vol={seg['has_volume']}, active={seg['is_active']}"
             )
         print("    Coverage per year (active / inactive):")
         for yr_row in info["coverage_per_year"]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import heapq
 import logging
 import os
 import shutil
@@ -55,6 +56,7 @@ logger = logging.getLogger("trading_astra.ingestion.importer")
 
 CHUNK_FLUSH_SIZE = 25_000
 REGIME_SWITCH_STREAK = 5
+MICRO_REWIND_WINDOW = timedelta(minutes=10)
 
 WsBroadcastFn = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -179,6 +181,117 @@ def clean_orphaned_staging_dirs(staging_dir: Path) -> int:
             shutil.rmtree(entry, ignore_errors=True)
             removed += 1
     return removed
+
+
+def _select_primary_row_for_timestamp(
+    rows: list[tuple[BarInputRow, float]],
+    stats_out: dict[str, int] | None = None,
+) -> tuple[tuple[BarInputRow, float], list[tuple[BarInputRow, float]]]:
+    """Select active bar + trailing duplicate/conflict rows for one UTC timestamp.
+
+    Rule 2B (verified against Exness 5m UTC reference):
+    - Exact OHLC duplicates keep the first chronological row; others emit as exact duplicates.
+    - When differing OHLC conflict rows occur and the first row is flat (`high == low`) while
+      a subsequent row has full candle range (`high > low`), promote that unmodified non-flat
+      row first and leave the flat row trailing to quarantine as `duplicate_conflict`.
+    - Otherwise (first is non-flat, both flat, or neither flat), keep the chronological first
+      row and trail conflicting duplicates to quarantine without ever altering prices.
+    """
+    first_pair = rows[0]
+    if len(rows) == 1:
+        return first_pair, []
+
+    first_bar = first_pair[0]
+    first_ohlc = (first_bar.open, first_bar.high, first_bar.low, first_bar.close)
+    primary_idx = 0
+    if first_bar.high == first_bar.low:
+        for idx, (candidate, _frac) in enumerate(rows[1:], start=1):
+            if candidate.high > candidate.low:
+                primary_idx = idx
+                break
+
+    primary_pair = rows[primary_idx]
+    primary_bar = primary_pair[0]
+    primary_ohlc = (primary_bar.open, primary_bar.high, primary_bar.low, primary_bar.close)
+    extras = [pair for idx, pair in enumerate(rows) if idx != primary_idx]
+
+    if stats_out is not None:
+        has_conflict = False
+        first_is_flat = first_bar.high == first_bar.low
+        saw_nonflat_other = False
+        for cand_bar, _ in extras:
+            cand_ohlc = (cand_bar.open, cand_bar.high, cand_bar.low, cand_bar.close)
+            if cand_ohlc == primary_ohlc:
+                stats_out["exact_duplicates"] = stats_out.get("exact_duplicates", 0) + 1
+            else:
+                has_conflict = True
+                stats_out["conflicts_total"] = stats_out.get("conflicts_total", 0) + 1
+                if cand_bar.high > cand_bar.low:
+                    saw_nonflat_other = True
+        if has_conflict:
+            if primary_idx != 0:
+                stats_out["conflicts_nonflat_promoted"] = (
+                    stats_out.get("conflicts_nonflat_promoted", 0) + 1
+                )
+            elif not first_is_flat and not saw_nonflat_other:
+                stats_out["conflicts_first_kept_vs_flat"] = (
+                    stats_out.get("conflicts_first_kept_vs_flat", 0) + 1
+                )
+            elif first_is_flat and not saw_nonflat_other:
+                stats_out["conflicts_both_flat"] = stats_out.get("conflicts_both_flat", 0) + 1
+            else:
+                stats_out["conflicts_neither_flat"] = (
+                    stats_out.get("conflicts_neither_flat", 0) + 1
+                )
+    _ = first_ohlc
+    return primary_pair, extras
+
+
+def _iter_window_sorted_rows(
+    row_iter: Iterator[tuple[BarInputRow, float]],
+    *,
+    rewind_window: timedelta,
+    stats_out: dict[str, int] | None = None,
+) -> Iterator[tuple[BarInputRow, float]]:
+    """Sort small-window out-of-order rewinds cleanly while passing large OOO straight through."""
+    pending: dict[datetime, list[tuple[BarInputRow, float]]] = {}
+    min_heap: list[datetime] = []
+    max_seen_utc: datetime | None = None
+    last_flushed_utc: datetime | None = None
+
+    def _emit_timestamp(ts: datetime) -> Iterator[tuple[BarInputRow, float]]:
+        nonlocal last_flushed_utc
+        bucket = pending.pop(ts)
+        last_flushed_utc = ts
+        primary, extras = _select_primary_row_for_timestamp(bucket, stats_out=stats_out)
+        yield primary
+        yield from extras
+
+    for bar, frac in row_iter:
+        ts = bar.time_utc
+        if last_flushed_utc is not None and ts <= last_flushed_utc:
+            if stats_out is not None:
+                stats_out["outside_window_ooo"] = stats_out.get("outside_window_ooo", 0) + 1
+            yield bar, frac
+            continue
+
+        if max_seen_utc is not None and ts < max_seen_utc and stats_out is not None:
+            stats_out["rewinds_reordered"] = stats_out.get("rewinds_reordered", 0) + 1
+
+        if max_seen_utc is None or ts > max_seen_utc:
+            max_seen_utc = ts
+
+        if ts not in pending:
+            pending[ts] = []
+            heapq.heappush(min_heap, ts)
+        pending[ts].append((bar, frac))
+
+        watermark = max_seen_utc - rewind_window
+        while min_heap and min_heap[0] < watermark:
+            yield from _emit_timestamp(heapq.heappop(min_heap))
+
+    while min_heap:
+        yield from _emit_timestamp(heapq.heappop(min_heap))
 
 
 def _iter_source_rows(
@@ -643,7 +756,22 @@ class ImportJobManager:
         spread_unit = cfg.spread_unit
 
         parse_quarantine: list[QuarantinedRowRecord] = []
-        row_iter = _iter_source_rows(cfg, instrument, parse_quarantine)
+        raw_iter = _iter_source_rows(cfg, instrument, parse_quarantine)
+        rewind_stats: dict[str, int] = {
+            "rewinds_reordered": 0,
+            "outside_window_ooo": 0,
+            "exact_duplicates": 0,
+            "conflicts_total": 0,
+            "conflicts_nonflat_promoted": 0,
+            "conflicts_first_kept_vs_flat": 0,
+            "conflicts_both_flat": 0,
+            "conflicts_neither_flat": 0,
+        }
+        row_iter = _iter_window_sorted_rows(
+            raw_iter,
+            rewind_window=MICRO_REWIND_WINDOW,
+            stats_out=rewind_stats,
+        )
 
         # Look ahead initial rows to classify first native resolution
         lookahead: list[BarInputRow] = []
@@ -774,6 +902,11 @@ class ImportJobManager:
                 if candidate_streak:
                     prev_time = bar.time_utc
                     continue
+
+            if candidate_streak:
+                for _, buffered_bar in candidate_streak:
+                    _accept_into_current(buffered_bar)
+                candidate_streak.clear()
 
             _accept_into_current(bar)
             prev_time = bar.time_utc
@@ -915,6 +1048,7 @@ class ImportJobManager:
             "quarantined_rows": len(parse_quarantine)
             + sum(s.validator_result.quarantined_count for s in staged_segments),
             "segments": segment_summaries,
+            "rewind_stats": rewind_stats,
         }
 
     def revalidate_symbol(self, symbol: str) -> list[dict[str, Any]]:
