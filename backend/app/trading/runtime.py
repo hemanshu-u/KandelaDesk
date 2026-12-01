@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.core.anchors import DailyCandleAnchor
-from app.core.errors import BadRequestError, ConflictError, ErrorCode
+from app.core.errors import BadRequestError, ConflictError, ErrorCode, SessionReadOnlyError
 from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine import (
     AccountConfig,
@@ -118,6 +118,7 @@ class TradingRuntime:
         self._on_progress = on_progress
 
         self._status = RuntimeStatus.ACTIVE
+        self._read_only = False
         self._fault_error: dict[str, str] | None = None
         self._stale_reason: str | None = None
         self._runtime_seq = 0
@@ -253,6 +254,15 @@ class TradingRuntime:
     def status(self) -> RuntimeStatus:
         """Current runtime lifecycle status."""
         return self._status
+
+    @property
+    def read_only(self) -> bool:
+        """True when bound to an ended read-only backtest session."""
+        return self._read_only
+
+    def set_read_only(self, read_only: bool) -> None:
+        """Mark runtime as permanently frozen/read-only (ended session inspection)."""
+        self._read_only = read_only
 
     @property
     def engine(self) -> TradingEngineCore:
@@ -513,6 +523,8 @@ class TradingRuntime:
             )
 
     def _ensure_command_allowed(self) -> None:
+        if self._read_only:
+            raise SessionReadOnlyError()
         if self._status != RuntimeStatus.ACTIVE:
             raise ConflictError(
                 f"Trading commands are disabled while runtime is {self._status.value}.",
@@ -1161,6 +1173,8 @@ class TradingRuntime:
     async def reset(self, *, account_config: AccountConfig | None = None) -> dict[str, Any]:
         """Reset engine, checkpoints, and journal cleanly at current replay cursor."""
         async with self._replay_engine.exclusive_lock:
+            if self._read_only:
+                raise SessionReadOnlyError()
             r_state = self._replay_engine.snapshot()
             cfg = account_config or self._engine.config
             clean_cfg = AccountConfig(
@@ -1219,6 +1233,8 @@ class TradingRuntime:
     async def acknowledge_stale(self) -> dict[str, Any]:
         """Clear STALE status if data update does not require full reset."""
         async with self._replay_engine.exclusive_lock:
+            if self._read_only:
+                raise SessionReadOnlyError()
             if self._status != RuntimeStatus.STALE:
                 return self.build_state_payload()
             r_state = self._replay_engine.snapshot()
@@ -1245,6 +1261,8 @@ class TradingRuntime:
         _ = paused
 
         async with self._replay_engine.exclusive_lock:
+            if self._read_only:
+                raise SessionReadOnlyError()
             if self._status == RuntimeStatus.DETACHED:
                 raise ConflictError("Trading runtime is detached.")
             r_state = self._replay_engine.snapshot()
@@ -1311,6 +1329,7 @@ class TradingRuntime:
             "checkpoint_bar_interval": self._ckpt_bar_interval,
             "checkpoint_cmd_interval": self._ckpt_cmd_interval,
             "status": self._status.value,
+            "read_only": self._read_only,
             "fault_error": self._fault_error,
             "stale_reason": self._stale_reason,
             "runtime_seq": self._runtime_seq,
@@ -1373,6 +1392,7 @@ class TradingRuntime:
             on_progress=on_progress,
         )
         runtime._status = RuntimeStatus(str(payload.get("status", RuntimeStatus.ACTIVE.value)))
+        runtime._read_only = bool(payload.get("read_only", False))
         runtime._fault_error = payload.get("fault_error")
         runtime._stale_reason = payload.get("stale_reason")
         runtime._runtime_seq = int(payload.get("runtime_seq", 0))

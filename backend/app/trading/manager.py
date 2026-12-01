@@ -45,6 +45,33 @@ class TradingManager:
         self._on_progress = on_progress
         self._runtimes: dict[str, TradingRuntime] = {}
 
+    def attach_restored(
+        self,
+        *,
+        replay_id: str,
+        runtime_payload: dict[str, Any],
+        read_only: bool = False,
+    ) -> TradingRuntime:
+        """Rehydrate a persisted TradingRuntime onto an existing active ReplayEngine."""
+        replay_engine = self._replay_manager.get_session(replay_id)
+        existing = self._runtimes.pop(replay_id, None)
+        if existing is not None:
+            replay_engine.set_runtime_hook(None)
+        rt = TradingRuntime.from_dict(
+            runtime_payload,
+            replay_engine=replay_engine,
+            on_state=self._handle_state,
+            on_update=self._on_update,
+            on_event=self._on_event,
+            on_rewound=self._on_rewound,
+            on_progress=self._on_progress,
+        )
+        rt.set_read_only(read_only)
+        if read_only:
+            replay_engine.set_runtime_hook(None)
+        self._runtimes[replay_id] = rt
+        return rt
+
     def set_callbacks(
         self,
         *,

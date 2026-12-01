@@ -1,5 +1,6 @@
 """Headless Phase 5 backtest session management & persistence."""
 
+from app.sessions.manager import SessionManager
 from app.sessions.models import (
     SessionChartState,
     SessionEndReason,
@@ -31,6 +32,7 @@ __all__ = [
     "SessionChartState",
     "SessionEndReason",
     "SessionEquityPoint",
+    "SessionManager",
     "SessionRecord",
     "SessionRepository",
     "SessionSortField",
