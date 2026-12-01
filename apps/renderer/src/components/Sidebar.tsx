@@ -27,10 +27,10 @@ const NAV_ITEMS: ReadonlyArray<{
   icon: LucideIcon;
 }> = [
   { id: 'chart', label: 'Chart', icon: CandlestickChart },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'data', label: 'Data', icon: Database },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
   { id: 'system', label: 'System', icon: Activity },
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
 export function Sidebar({
