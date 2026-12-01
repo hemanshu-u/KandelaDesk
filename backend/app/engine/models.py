@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -273,7 +274,7 @@ class AccountConfig:
     leverage: int = 100
     mode: AccountMode = AccountMode.HEDGING
     intrabar_policy: IntrabarPolicy = IntrabarPolicy.PESSIMISTIC
-    conversion_rates: dict[str, Decimal] = field(default_factory=dict)
+    conversion_rates: Mapping[str, DecimalLike] = field(default_factory=dict)
     conversion_provider: ConversionProvider | None = None
     spread_model: SpreadModel | None = None
     margin_model: MarginModel | None = None
@@ -281,6 +282,7 @@ class AccountConfig:
     equity_sample_interval_seconds: int = 3600
     money_decimals: int = 2
     initial_time_utc: datetime | None = None
+    _money_quant: Decimal = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.starting_balance = coerce_decimal(
@@ -328,18 +330,21 @@ class AccountConfig:
             )
         if self.initial_time_utc is not None:
             self.initial_time_utc = ensure_utc(self.initial_time_utc)
+        self._money_quant = (
+            Decimal(1) if self.money_decimals == 0 else Decimal(1).scaleb(-self.money_decimals)
+        )
 
     @property
     def money_quant(self) -> Decimal:
         """Decimal quantizer for this account's money decimals."""
-        return Decimal(1) if self.money_decimals == 0 else Decimal(1).scaleb(-self.money_decimals)
+        return self._money_quant
 
     def quantize_money(self, amount: Decimal) -> Decimal:
         """Round money consistently using ROUND_HALF_UP."""
-        return amount.quantize(self.money_quant, rounding=ROUND_HALF_UP)
+        return amount.quantize(self._money_quant, rounding=ROUND_HALF_UP)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class AccountState:
     """Point-in-time snapshot of account metrics."""
 

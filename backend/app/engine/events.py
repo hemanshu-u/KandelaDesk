@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -95,12 +95,23 @@ class EquityRecorder:
         points: list[EquityPoint] | None = None,
     ) -> None:
         self._sample_interval_seconds = sample_interval_seconds
+        self._sample_td = timedelta(seconds=sample_interval_seconds)
         self._points: list[EquityPoint] = list(points) if points else []
+        self._next_sample_time: datetime | None = (
+            self._points[-1].time_utc + self._sample_td
+            if self._points and sample_interval_seconds > 0
+            else None
+        )
 
     @property
     def points(self) -> list[EquityPoint]:
         """Return shallow copy of recorded equity points."""
         return list(self._points)
+
+    @property
+    def next_sample_time(self) -> datetime | None:
+        """Earliest timestamp at which the next non-forced point will record."""
+        return self._next_sample_time
 
     def maybe_record(
         self,
@@ -113,7 +124,15 @@ class EquityRecorder:
         force: bool = False,
     ) -> bool:
         """Record a snapshot if forced, first point, or sample interval has elapsed."""
-        norm_time = ensure_utc(time_utc)
+        norm_time = time_utc if time_utc.tzinfo is UTC else ensure_utc(time_utc)
+
+        if (
+            not force
+            and self._next_sample_time is not None
+            and norm_time < self._next_sample_time
+        ):
+            return False
+
         point = EquityPoint(
             time_utc=norm_time,
             balance=balance,
@@ -123,24 +142,19 @@ class EquityRecorder:
         )
         if not self._points:
             self._points.append(point)
+            if self._sample_interval_seconds > 0:
+                self._next_sample_time = norm_time + self._sample_td
             return True
 
         last = self._points[-1]
         if norm_time == last.time_utc:
-            if force:
-                self._points[-1] = point
-                return True
-            return False
-
-        if force or self._sample_interval_seconds == 0:
-            self._points.append(point)
+            self._points[-1] = point
             return True
 
-        elapsed = (norm_time - last.time_utc).total_seconds()
-        if elapsed >= self._sample_interval_seconds:
-            self._points.append(point)
-            return True
-        return False
+        self._points.append(point)
+        if self._sample_interval_seconds > 0:
+            self._next_sample_time = norm_time + self._sample_td
+        return True
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize equity series cleanly."""

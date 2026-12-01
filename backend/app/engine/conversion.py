@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
 
@@ -71,7 +72,7 @@ class FixedRateProvider:
     loudly with ``MISSING_CONVERSION_RATE``.
     """
 
-    def __init__(self, rates: dict[str, DecimalLike] | None = None) -> None:
+    def __init__(self, rates: Mapping[str, DecimalLike] | None = None) -> None:
         self._raw_rates: dict[tuple[str, str], Decimal] = {}
         self._adj: dict[str, list[tuple[str, bool, Decimal]]] = {}
         self._path_cache: dict[tuple[str, str], list[tuple[bool, Decimal]]] = {}
