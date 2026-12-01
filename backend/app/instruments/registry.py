@@ -10,7 +10,7 @@ from typing import Protocol, runtime_checkable
 from app.core.errors import ConflictError, StorageError
 from app.core.timeframes import format_iso_utc, utc_now
 from app.db.connection import SQLiteConnectionManager
-from app.instruments.models import AssetClass, Instrument, TradingHoursHint
+from app.instruments.models import AssetClass, Instrument, MarginMode, TradingHoursHint
 
 DEFAULT_PRESETS_PATH = Path(__file__).resolve().parent / "presets.json"
 
@@ -87,6 +87,7 @@ class SqliteInstrumentRegistry:
             base_currency=str(row["base_currency"]),
             quote_currency=str(row["quote_currency"]),
             margin_currency=str(row["margin_currency"]),
+            margin_mode=MarginMode(str(row["margin_mode"])),
             trading_hours=trading_hours,
             broker_aliases=[str(a) for a in aliases],
         )
@@ -155,9 +156,9 @@ class SqliteInstrumentRegistry:
                     symbol, display_name, asset_class, digits,
                     pip_size, tick_size, tick_value, contract_size,
                     lot_min, lot_max, lot_step,
-                    base_currency, quote_currency, margin_currency,
+                    base_currency, quote_currency, margin_currency, margin_mode,
                     trading_hours_json, broker_aliases_json, updated_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(symbol) DO UPDATE SET
                     display_name = excluded.display_name,
                     asset_class = excluded.asset_class,
@@ -172,6 +173,7 @@ class SqliteInstrumentRegistry:
                     base_currency = excluded.base_currency,
                     quote_currency = excluded.quote_currency,
                     margin_currency = excluded.margin_currency,
+                    margin_mode = excluded.margin_mode,
                     trading_hours_json = excluded.trading_hours_json,
                     broker_aliases_json = excluded.broker_aliases_json,
                     updated_at_utc = excluded.updated_at_utc;
@@ -191,6 +193,7 @@ class SqliteInstrumentRegistry:
                     instrument.base_currency,
                     instrument.quote_currency,
                     instrument.margin_currency,
+                    instrument.margin_mode.value,
                     trading_hours_json,
                     aliases_json,
                     now_utc,

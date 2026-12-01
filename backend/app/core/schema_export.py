@@ -43,7 +43,7 @@ from app.ingestion.models import (
     TimestampFormat,
     TimezoneVerificationReport,
 )
-from app.instruments.models import AssetClass, Instrument, TradingHoursHint
+from app.instruments.models import AssetClass, Instrument, MarginMode, TradingHoursHint
 from app.main import create_app
 from app.providers.models import (
     Bar,
@@ -149,6 +149,7 @@ def build_combined_openapi_schema() -> dict[str, Any]:
     enum_types = {
         "Timeframe": [t.value for t in Timeframe],
         "AssetClass": [a.value for a in AssetClass],
+        "MarginMode": [m.value for m in MarginMode],
         "TimestampFormat": [f.value for f in TimestampFormat],
         "BarTimestampConvention": [c.value for c in BarTimestampConvention],
         "IssueSeverity": [s.value for s in IssueSeverity],

@@ -4902,6 +4902,10 @@
             "minLength": 1,
             "title": "Margin Currency"
           },
+          "margin_mode": {
+            "$ref": "#/components/schemas/MarginMode",
+            "default": "standard"
+          },
           "trading_hours": {
             "anyOf": [
               {
@@ -4982,6 +4986,14 @@
         ],
         "title": "InstrumentListResponse",
         "description": "Registered instruments plus available built-in JSON presets."
+      },
+      "MarginMode": {
+        "type": "string",
+        "enum": [
+          "standard"
+        ],
+        "title": "MarginMode",
+        "description": "Instrument margin calculation mode (Phase 4A uses standard; extensible later)."
       },
       "MonthlyTimezoneMatch": {
         "properties": {
@@ -7307,7 +7319,8 @@
         "enum": [
           "market",
           "limit",
-          "stop"
+          "stop",
+          "stop_limit"
         ],
         "title": "OrderType",
         "type": "string"

@@ -19,6 +19,12 @@ class AssetClass(StrEnum):
     OTHER = "other"
 
 
+class MarginMode(StrEnum):
+    """Instrument margin calculation mode (Phase 4A uses standard; extensible later)."""
+
+    STANDARD = "standard"
+
+
 class TradingHoursHint(BaseModel):
     """Optional descriptive market schedule metadata (for display/session hints)."""
 
@@ -44,6 +50,7 @@ class Instrument(BaseModel):
     base_currency: str = Field(min_length=1, max_length=16)
     quote_currency: str = Field(min_length=1, max_length=16)
     margin_currency: str = Field(min_length=1, max_length=16)
+    margin_mode: MarginMode = Field(default=MarginMode.STANDARD)
     trading_hours: TradingHoursHint | None = None
     broker_aliases: list[str] = Field(default_factory=list)
 

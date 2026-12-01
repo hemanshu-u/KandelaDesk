@@ -56,6 +56,7 @@ def test_registry_crud_and_alias_resolution(registry: SqliteInstrumentRegistry) 
     loaded = registry.get("EURUSD")
     assert loaded is not None
     assert loaded.display_name == "Euro vs US Dollar"
+    assert loaded.margin_mode.value == "standard"
     assert loaded.broker_aliases == ["EURUSD.m", "EUR/USD"]
 
     # Case-insensitive canonical and alias resolution

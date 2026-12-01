@@ -1462,6 +1462,8 @@ export interface components {
             quote_currency: string;
             /** Margin Currency */
             margin_currency: string;
+            /** @default standard */
+            margin_mode: components["schemas"]["MarginMode"];
             trading_hours?: components["schemas"]["TradingHoursHint"] | null;
             /** Broker Aliases */
             broker_aliases?: string[];
@@ -1485,6 +1487,12 @@ export interface components {
             /** Presets */
             presets: components["schemas"]["Instrument"][];
         };
+        /**
+         * MarginMode
+         * @description Instrument margin calculation mode (Phase 4A uses standard; extensible later).
+         * @enum {string}
+         */
+        MarginMode: "standard";
         /**
          * MonthlyTimezoneMatch
          * @description Month-by-month alignment result comparing a target file against a UTC reference.
@@ -2475,7 +2483,7 @@ export interface components {
          * @description Supported order execution types.
          * @enum {string}
          */
-        OrderType: "market" | "limit" | "stop";
+        OrderType: "market" | "limit" | "stop" | "stop_limit";
         /**
          * PositionSnapshot
          * @description Open position representation returned by the trading engine.

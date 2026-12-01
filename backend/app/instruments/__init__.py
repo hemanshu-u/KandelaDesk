@@ -1,6 +1,6 @@
 """Instrument models, preset loader, and SQLite-backed InstrumentRegistry."""
 
-from app.instruments.models import AssetClass, Instrument, TradingHoursHint
+from app.instruments.models import AssetClass, Instrument, MarginMode, TradingHoursHint
 from app.instruments.registry import (
     DEFAULT_PRESETS_PATH,
     InstrumentRegistry,
@@ -13,6 +13,7 @@ __all__ = [
     "DEFAULT_PRESETS_PATH",
     "Instrument",
     "InstrumentRegistry",
+    "MarginMode",
     "SqliteInstrumentRegistry",
     "TradingHoursHint",
     "load_instrument_presets",
