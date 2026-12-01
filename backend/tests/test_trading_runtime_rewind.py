@@ -9,6 +9,7 @@ import time
 import tracemalloc
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -551,10 +552,11 @@ def test_lifecycle_finish_stale_and_fault_recovery() -> None:
         def boom(*_args: object, **_kwargs: object) -> object:
             raise RuntimeError("injected engine invariant fault")
 
-        setattr(runtime.engine, "process_bar", boom)
+        eng_any: Any = runtime.engine
+        eng_any.process_bar = boom
         with pytest.raises(ConflictError):
             await replay.step_forward(1)
-        setattr(runtime.engine, "process_bar", orig_proc)
+        eng_any.process_bar = orig_proc
         assert current_status(runtime) == RuntimeStatus.FAULTED.value
         assert replay.snapshot().status == ReplayStatus.PAUSED
         assert states_seen[-1]["status"] == RuntimeStatus.FAULTED.value
