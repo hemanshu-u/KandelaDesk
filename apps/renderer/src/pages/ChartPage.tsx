@@ -28,7 +28,8 @@ import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
 import { LeftToolRail } from '../components/chart/LeftToolRail';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
-import { ReplayBanner } from '../components/replay/ReplayBanner';
+import { ToastContainer } from '../components/common/ToastContainer';
+import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
 import { parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
@@ -514,35 +515,6 @@ export function ChartPage({
         </div>
       )}
 
-      {state.bannerNotice && (
-        <div
-          className={`banner ${state.bannerNotice.severity === 'warn' ? 'banner-warn' : 'banner-info'}`}
-          role="status"
-        >
-          <div className="banner-body">
-            <strong>{state.bannerNotice.title}:</strong> {state.bannerNotice.detail}
-          </div>
-          {state.bannerNotice.suggestedTimeframe && (
-            <button
-              type="button"
-              className="btn btn-primary btn-compact btn-nowrap"
-              onClick={() => {
-                if (state.bannerNotice?.suggestedTimeframe) {
-                  const targetCenter =
-                    resolveActiveJumpCenterSec() ??
-                    (state.visibleRangeSec
-                      ? Math.floor((state.visibleRangeSec.from + state.visibleRangeSec.to) / 2)
-                      : null);
-                  handleSelectTimeframe(state.bannerNotice.suggestedTimeframe, targetCenter);
-                }
-              }}
-            >
-              Switch to {state.bannerNotice.suggestedTimeframe}
-            </button>
-          )}
-        </div>
-      )}
-
       <div className="chart-workspace-body">
         <LeftToolRail />
 
@@ -595,6 +567,51 @@ export function ChartPage({
                 }}
               />
             </ErrorBoundary>
+
+            <ToastContainer
+              toasts={(() => {
+                const items: ToastItem[] = [];
+                if (state.bannerNotice) {
+                  const bannerNotice = state.bannerNotice;
+                  const targetTf = bannerNotice.suggestedTimeframe;
+                  items.push({
+                    id: `honesty-${bannerNotice.title}`,
+                    dedupeKey: `honesty::${bannerNotice.title}::${bannerNotice.detail}`,
+                    severity: bannerNotice.severity,
+                    title: bannerNotice.title,
+                    detail: bannerNotice.detail,
+                    actionLabel: targetTf ? `Switch to ${targetTf}` : undefined,
+                    onAction: targetTf
+                      ? () => {
+                          const targetCenter =
+                            resolveActiveJumpCenterSec() ??
+                            (state.visibleRangeSec
+                              ? Math.floor(
+                                  (state.visibleRangeSec.from + state.visibleRangeSec.to) / 2,
+                                )
+                              : null);
+                          handleSelectTimeframe(targetTf, targetCenter);
+                        }
+                      : undefined,
+                    onDismiss: () => store.dismissBannerNotice(),
+                    autoDismissMs: 5500,
+                  });
+                }
+                if (replay.notice) {
+                  const rNotice = replay.notice;
+                  items.push({
+                    id: `replay-${rNotice.id}`,
+                    dedupeKey: `replay::${rNotice.title}::${rNotice.detail}`,
+                    severity: rNotice.severity,
+                    title: rNotice.title,
+                    detail: rNotice.detail,
+                    onDismiss: () => replayStore.dismissNotice(),
+                    autoDismissMs: 4500,
+                  });
+                }
+                return items;
+              })()}
+            />
           </div>
 
           {(replayPanelOpen || replay.active) && (
@@ -633,7 +650,6 @@ export function ChartPage({
                   void replayStore.exitReplay();
                 }}
               />
-              <ReplayBanner notice={replay.notice} onDismiss={() => replayStore.dismissNotice()} />
             </ErrorBoundary>
           )}
 

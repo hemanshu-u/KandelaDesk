@@ -81,6 +81,7 @@ export class ReplayStore {
   private readonly chartStore: ChartStore;
   private activeFeed: ReplayCandleFeed | null = null;
   private noticeSeq = 0;
+  private lastNoticeTimes = new Map<string, number>();
   private prevWsState: WsConnectionState = 'disconnected';
   private resyncInFlight = false;
 
@@ -108,7 +109,31 @@ export class ReplayStore {
     }
   }
 
-  private pushNotice(severity: 'info' | 'warn' | 'error', title: string, detail: string): void {
+  private pushNotice(
+    severity: 'info' | 'warn' | 'error',
+    title: string,
+    detail: string,
+    options?: { dedupeKey?: string; cooldownMs?: number },
+  ): void {
+    const key = options?.dedupeKey ?? `${severity}::${title}::${detail}`;
+    const now = Date.now();
+    if (options?.cooldownMs && options.cooldownMs > 0) {
+      const prevAt = this.lastNoticeTimes.get(key) ?? 0;
+      if (now - prevAt < options.cooldownMs) {
+        return;
+      }
+    }
+    this.lastNoticeTimes.set(key, now);
+
+    if (
+      this.state.notice &&
+      this.state.notice.severity === severity &&
+      this.state.notice.title === title &&
+      this.state.notice.detail === detail
+    ) {
+      return;
+    }
+
     this.noticeSeq += 1;
     this.setState({
       notice: {
@@ -127,14 +152,6 @@ export class ReplayStore {
   setPickStartMode(enabled: boolean): void {
     this.setState({
       pickStartMode: enabled,
-      notice: enabled
-        ? {
-            id: ++this.noticeSeq,
-            severity: 'info',
-            title: 'Select replay start bar',
-            detail: 'Click any candlestick on the chart to cut history there and begin replay.',
-          }
-        : this.state.notice,
     });
   }
 
@@ -516,7 +533,7 @@ export class ReplayStore {
       if (p.replay_id !== activeId) return;
       this.surfaceEvents([p.event], this.state.replayState);
       if (p.event.event_type === 'data_changed') {
-        void this.resyncActiveSession('Underlying symbol data changed; replay paused and reloaded.');
+        void this.resyncActiveSession();
       }
     }
   }
@@ -669,16 +686,14 @@ export class ReplayStore {
     const last = events[events.length - 1];
     if (!last) return;
     if (last.event_type === 'resolution_changed') {
-      this.pushNotice('warn', 'Resolution changed', last.message);
+      this.pushNotice('warn', 'Resolution changed', last.message, {
+        dedupeKey: 'resolution_changed',
+      });
     } else if (last.event_type === 'ended') {
-      this.pushNotice(
-        'info',
-        'Reached end of stored history',
-        `Replay reached the final stored bar for ${state.symbol}. Step back, jump, or exit.`,
-      );
+      // Ended state is rendered persistently inline on the replay bar.
     } else if (last.event_type === 'data_changed') {
+      // Data-changed pause is rendered persistently inline on the replay bar.
       this.setState({ pausedByDataChange: true });
-      this.pushNotice('warn', 'Market data updated', last.message);
     } else if (last.event_type === 'gap_skipped') {
       const gap = state.last_gap;
       if (gap && (gap.kind !== 'data_gap' || gap.duration_seconds >= 900)) {
@@ -688,7 +703,10 @@ export class ReplayStore {
             : gap.kind === 'holiday'
               ? 'Holiday gap skipped'
               : 'Data gap skipped';
-        this.pushNotice('info', label, gap.reason);
+        this.pushNotice('info', label, gap.reason, {
+          dedupeKey: `gap:${gap.kind}`,
+          cooldownMs: 4500,
+        });
       }
     }
   }

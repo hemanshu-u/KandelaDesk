@@ -114,6 +114,9 @@ export function SettingsPage({
           <li>
             <strong>FastAPI, Pydantic, Electron, React, Vite</strong> — MIT Licenses.
           </li>
+          <li>
+            <strong>Lucide React (lucide-react)</strong> — ISC License. Original vector workspace icons.
+          </li>
         </ul>
       </section>
     </div>

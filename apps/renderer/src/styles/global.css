@@ -23,6 +23,32 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+
 code,
 pre,
 .mono {
@@ -1386,86 +1412,6 @@ pre,
   cursor: pointer;
 }
 
-.resolution-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 4px 10px;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 11.5px;
-}
-
-.strip-left,
-.strip-chips {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.strip-label,
-.strip-legend {
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.res-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-family: var(--font-mono);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.res-chip:hover,
-.res-chip.active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background-color: var(--accent-muted);
-}
-
-.inline-dot {
-  margin-left: 0;
-  vertical-align: middle;
-}
-
-.btn-active {
-  border-color: var(--accent);
-  background-color: var(--accent-muted);
-  color: var(--accent);
-}
-
-.ohlc-legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 6px 10px;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-}
-
-.legend-group,
-.legend-metrics {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .legend-symbol {
   font-weight: 700;
   color: var(--text-primary);
@@ -1488,22 +1434,6 @@ pre,
   color: var(--chart-down);
 }
 
-.banner-info {
-  background-color: var(--accent-muted);
-  border-color: var(--accent);
-  color: var(--text-primary);
-}
-
-.chart-stage {
-  position: relative;
-  flex: 1;
-  min-height: 320px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background-color: var(--chart-bg);
-}
-
 .chart-canvas-wrap {
   position: relative;
   width: 100%;
@@ -1519,7 +1449,7 @@ pre,
 .chart-overlay-pill {
   position: absolute;
   top: 10px;
-  right: 12px;
+  right: 72px;
   z-index: 5;
   padding: 4px 10px;
   border-radius: 999px;
@@ -1533,6 +1463,7 @@ pre,
 .chart-overlay-left {
   right: auto;
   left: 12px;
+  top: 46px;
 }
 
 .chart-empty-state {
@@ -1554,36 +1485,103 @@ pre,
   margin-bottom: 4px;
 }
 
-.chart-footnote {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  padding: 2px 4px;
-}
-
-.anchor-compact-wrap {
-  position: relative;
-}
-
-.anchor-popover {
-  position: absolute;
-  top: 34px;
-  left: 0;
-  z-index: 30;
-  min-width: 260px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-}
-
 .tf-btn.unavailable {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast-stack {
+  position: absolute;
+  right: 76px;
+  bottom: 34px;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100% - 96px));
+  pointer-events: none;
+}
+
+.toast-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  font-size: 12px;
+  animation: toastEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast-card.severity-warn {
+  border-left-color: var(--status-warn);
+}
+
+.toast-card.severity-error {
+  border-left-color: var(--status-error);
+}
+
+.toast-icon {
+  margin-top: 1px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.toast-card.severity-warn .toast-icon {
+  color: var(--status-warn);
+}
+
+.toast-card.severity-error .toast-icon {
+  color: var(--status-error);
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toast-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.toast-detail {
+  color: var(--text-secondary);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.toast-actions {
+  margin-top: 4px;
+}
+
+.toast-close {
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.toast-close:hover {
+  opacity: 1;
 }
 
 @keyframes replayBarEnter {
@@ -2033,8 +2031,10 @@ pre,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sidebar,
   .replay-bar,
-  .chart-replay-cut-wipe {
+  .chart-replay-cut-wipe,
+  .toast-card {
     animation: none !important;
     transition: none !important;
   }

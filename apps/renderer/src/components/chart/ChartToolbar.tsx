@@ -403,8 +403,8 @@ export function ChartToolbar({
       </div>
 
       <div className="toolbar-cluster toolbar-right">
-        {!hideDateInline && (
-          <div className="popover-anchor">
+        <div className="popover-anchor">
+          {!hideDateInline && (
             <button
               type="button"
               className={`tb-btn ${openPopover === 'date' ? 'active' : ''}`}
@@ -416,8 +416,9 @@ export function ChartToolbar({
               <Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
               <span>Go to Date</span>
             </button>
+          )}
 
-            {openPopover === 'date' && (
+          {openPopover === 'date' && (
               <div
                 className="tb-popover tb-date-popover"
                 role="dialog"
@@ -494,7 +495,6 @@ export function ChartToolbar({
               </div>
             )}
           </div>
-        )}
 
         {!hideEdgeJumps && (
           <>

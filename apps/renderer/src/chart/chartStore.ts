@@ -31,6 +31,7 @@ export class ChartStore {
   private viewportSeq = 0;
   private loadingMoreLock = false;
   private displayTimezone = 'Asia/Kolkata';
+  private dismissedNoticeKey: string | null = null;
 
   constructor(initialAnchor: DailyCandleAnchor = { tz: 'America/New_York', time: '17:00' }) {
     this.state = {
@@ -149,7 +150,20 @@ export class ChartStore {
     ) {
       return;
     }
-    this.setState({ visibleRangeSec, bannerNotice: notice });
+    this.setState({
+      visibleRangeSec,
+      bannerNotice:
+        notice && `${notice.title}::${notice.detail}` === this.dismissedNoticeKey
+          ? null
+          : notice,
+    });
+  }
+
+  dismissBannerNotice(): void {
+    if (this.state.bannerNotice) {
+      this.dismissedNoticeKey = `${this.state.bannerNotice.title}::${this.state.bannerNotice.detail}`;
+      this.setState({ bannerNotice: null });
+    }
   }
 
   async initializeSymbols(
@@ -213,6 +227,7 @@ export class ChartStore {
     const anchor = params.anchor ?? this.state.anchor;
     this.loadingMoreLock = false;
 
+    this.dismissedNoticeKey = null;
     this.setState({
       activeSymbol: params.symbol,
       activeTimeframe: params.timeframe ?? this.state.activeTimeframe,
