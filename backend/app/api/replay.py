@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Annotated, cast
+from typing import TYPE_CHECKING, Annotated, cast
+
+if TYPE_CHECKING:
+    from app.api.trading import TradingWsBroadcaster
 
 from fastapi import APIRouter, Depends, Query, Request
 
@@ -127,10 +130,15 @@ class ReplayWsBroadcaster:
         self._ws_hub = ws_hub
         self._candle_service = candle_service
         self._manager: ReplayManager | None = None
+        self._trading_broadcaster: TradingWsBroadcaster | None = None
 
     def bind_manager(self, manager: ReplayManager) -> None:
         """Bind owning ReplayManager once constructed."""
         self._manager = manager
+
+    def bind_trading_broadcaster(self, broadcaster: TradingWsBroadcaster) -> None:
+        """Attach TradingWsBroadcaster so `trading.update` aligns strictly with `replay.tick`."""
+        self._trading_broadcaster = broadcaster
 
     async def on_state(self, state: ReplayState) -> None:
         """Broadcast `replay.state` envelope."""
@@ -181,6 +189,8 @@ class ReplayWsBroadcaster:
                 "payload": payload,
             }
         )
+        if self._trading_broadcaster is not None:
+            await self._trading_broadcaster.on_replay_tick(result)
 
     async def on_event(self, replay_id: str, event: ReplayEvent) -> None:
         """Broadcast structured `replay.event` envelope."""

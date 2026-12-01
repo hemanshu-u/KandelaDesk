@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -9,6 +10,13 @@ from pydantic import BaseModel, Field
 from app.candles.models import Candle
 from app.core.timeframes import Timeframe, utc_now_ms
 from app.replay.models import ReplayEvent, ReplayState, RevealedBar
+from app.trading.schemas import (
+    AccountStateSchema,
+    OrderSchema,
+    PositionSchema,
+    TradingEventItem,
+    TradingStateResponse,
+)
 
 
 class WsEnvelope(BaseModel):
@@ -78,3 +86,59 @@ class WsReplayEventPayload(BaseModel):
     seq: int
     replay_id: str
     event: ReplayEvent
+
+
+class WsTradingStatePayload(BaseModel):
+    """Payload streamed on `trading.state` on attach/reset/command/rewind/fault/stale."""
+
+    state: TradingStateResponse
+
+
+class WsTradingUpdatePayload(BaseModel):
+    """Coalesced bar-tick trading snapshot on `trading.update` with matching replay `seq`."""
+
+    runtime_id: str
+    replay_id: str
+    symbol: str
+    seq: int
+    runtime_seq: int
+    status: str
+    cursor_utc: datetime
+    bar_close_utc: datetime
+    account: AccountStateSchema
+    open_positions: list[PositionSchema] = Field(default_factory=list)
+    pending_orders: list[OrderSchema] = Field(default_factory=list)
+    events: list[TradingEventItem] = Field(default_factory=list)
+
+
+class WsTradingEventPayload(BaseModel):
+    """Individual important trading event streamed losslessly on `trading.event`."""
+
+    replay_id: str
+    event: TradingEventItem
+
+
+class WsTradingRewoundPayload(BaseModel):
+    """Rewind notification streamed on `trading.rewound` after Option A timeline jump."""
+
+    replay_id: str
+    from_cursor_utc: datetime
+    to_cursor_utc: datetime
+    to_bar_close_utc: datetime
+    restored_checkpoint_cursor_utc: datetime
+    replayed_bars: int
+    replayed_commands: int
+    discarded_commands: int
+    seq: int
+    state: TradingStateResponse
+
+
+class WsTradingProgressPayload(BaseModel):
+    """Progress notification streamed on `trading.progress` during long forward jumps."""
+
+    replay_id: str
+    runtime_id: str
+    processed_bars: int
+    total_estimate: int
+    percent: int
+    cursor_utc: datetime

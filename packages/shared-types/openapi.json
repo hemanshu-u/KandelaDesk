@@ -3128,10 +3128,1843 @@
           }
         }
       }
+    },
+    "/api/v1/trading/attach": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Attach Trading",
+        "description": "Attach a TradingRuntime to an active replay session cleanly.",
+        "operationId": "attach_trading_api_v1_trading_attach_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradingAttachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/reset": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Reset Trading",
+        "description": "Reset the active trading runtime or acknowledge stale market data.",
+        "operationId": "reset_trading_api_v1_trading_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradingResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/detach": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Detach Trading",
+        "description": "Detach TradingRuntime cleanly from its ReplayEngine.",
+        "operationId": "detach_trading_api_v1_trading_detach_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TradingSessionRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingDetachResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/finish": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Finish Trading Session",
+        "description": "Finalize trading session, optionally flattening open trades & returning final report.",
+        "operationId": "finish_trading_session_api_v1_trading_finish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradingFinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingFinishResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/state": {
+      "get": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Get Trading State",
+        "description": "Return current complete account, position, order, and runtime state.",
+        "operationId": "get_trading_state_api_v1_trading_state_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/orders": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Place Order",
+        "description": "Place a market or pending order atomically against current revealed replay bar.",
+        "operationId": "place_order_api_v1_trading_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/orders/link": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Link Orders Oco",
+        "description": "Link 2+ resting pending orders into an OCO group.",
+        "operationId": "link_orders_oco_api_v1_trading_orders_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkOrdersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/orders/{order_id}": {
+      "patch": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Modify Pending Order",
+        "description": "Modify resting pending order price/triggers/SL/TP cleanly.",
+        "operationId": "modify_pending_order_api_v1_trading_orders__order_id__patch",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Cancel Pending Order",
+        "description": "Cancel a resting pending order cleanly.",
+        "operationId": "cancel_pending_order_api_v1_trading_orders__order_id__delete",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/positions/close-all": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Close All Positions",
+        "description": "Close all currently open positions atomically.",
+        "operationId": "close_all_positions_api_v1_trading_positions_close_all_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CloseAllPositionsRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/positions/{position_id}/close": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Close Position",
+        "description": "Close an open position (full or partial volume).",
+        "operationId": "close_position_api_v1_trading_positions__position_id__close_post",
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ClosePositionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/positions/{position_id}/reverse": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Reverse Position",
+        "description": "Atomically close and flip an open position to the opposite side.",
+        "operationId": "reverse_position_api_v1_trading_positions__position_id__reverse_post",
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReversePositionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/positions/{position_id}": {
+      "patch": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Modify Position",
+        "description": "Update SL/TP/trailing-stop/break-even rule on an open position.",
+        "operationId": "modify_position_api_v1_trading_positions__position_id__patch",
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyPositionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/positions/{position_id}/break-even": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Move Position Break Even",
+        "description": "Manually move SL to break-even (+ optional offset/cost buffer).",
+        "operationId": "move_position_break_even_api_v1_trading_positions__position_id__break_even_post",
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MoveBreakEvenRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingActionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/events": {
+      "get": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Get Trading Events",
+        "description": "Return engine events strictly after `since_seq` with `bar_close_utc` projection.",
+        "operationId": "get_trading_events_api_v1_trading_events_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "since_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Since Seq"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingEventsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/equity": {
+      "get": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Get Trading Equity",
+        "description": "Return recorded equity curve series.",
+        "operationId": "get_trading_equity_api_v1_trading_equity_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingEquityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/history": {
+      "get": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Get Trading History",
+        "description": "Return closed positions (with costs, MAE/MFE, R-multiple) and order history.",
+        "operationId": "get_trading_history_api_v1_trading_history_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "start_utc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Utc"
+            }
+          },
+          {
+            "name": "end_utc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Utc"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingHistoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trading/preview": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Preview Order Or Edit",
+        "description": "Zero-side-effect margin, cost, P&L at SL/TP, R:R, and validation check.",
+        "operationId": "preview_order_or_edit_api_v1_trading_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradingPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/risk-calc": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Calculate Risk Sizing",
+        "description": "Compute floored & clamped lot size for risk % or money and SL distance.",
+        "operationId": "calculate_risk_sizing_api_v1_trading_risk_calc_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskCalcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskCalcResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/quote": {
+      "get": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Get Trading Quote",
+        "description": "Return current bid/ask/spread/pip specifications for active replay symbol.",
+        "operationId": "get_trading_quote_api_v1_trading_quote_get",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingQuoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccountMode": {
+        "type": "string",
+        "enum": [
+          "hedging",
+          "netting"
+        ],
+        "title": "AccountMode",
+        "description": "Position accounting mode per account."
+      },
+      "AccountStateSchema": {
+        "properties": {
+          "balance": {
+            "type": "string",
+            "title": "Balance"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "used_margin": {
+            "type": "string",
+            "title": "Used Margin"
+          },
+          "free_margin": {
+            "type": "string",
+            "title": "Free Margin"
+          },
+          "margin_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Level"
+          },
+          "floating_pnl": {
+            "type": "string",
+            "title": "Floating Pnl"
+          },
+          "realized_pnl": {
+            "type": "string",
+            "title": "Realized Pnl"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AccountMode"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "ambiguous_fills": {
+            "type": "integer",
+            "title": "Ambiguous Fills",
+            "default": 0
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          },
+          "commission_total": {
+            "type": "string",
+            "title": "Commission Total",
+            "default": "0.00"
+          },
+          "swap_total": {
+            "type": "string",
+            "title": "Swap Total",
+            "default": "0.00"
+          },
+          "spread_cost_total": {
+            "type": "string",
+            "title": "Spread Cost Total",
+            "default": "0.00"
+          },
+          "slippage_cost_total": {
+            "type": "string",
+            "title": "Slippage Cost Total",
+            "default": "0.00"
+          },
+          "gross_realized_pnl": {
+            "type": "string",
+            "title": "Gross Realized Pnl",
+            "default": "0.00"
+          },
+          "net_realized_pnl": {
+            "type": "string",
+            "title": "Net Realized Pnl",
+            "default": "0.00"
+          },
+          "margin_call_active": {
+            "type": "boolean",
+            "title": "Margin Call Active",
+            "default": false
+          },
+          "risk_locked": {
+            "type": "boolean",
+            "title": "Risk Locked",
+            "default": false
+          },
+          "risk_lock_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Lock Reason"
+          },
+          "challenge_status": {
+            "$ref": "#/components/schemas/ChallengeStatus",
+            "default": "disabled"
+          },
+          "challenge_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "balance",
+          "equity",
+          "used_margin",
+          "free_margin",
+          "floating_pnl",
+          "realized_pnl",
+          "currency",
+          "mode",
+          "leverage",
+          "updated_at_utc"
+        ],
+        "title": "AccountStateSchema",
+        "description": "JSON representation of AccountState with string Decimal values."
+      },
       "AddPresetRequest": {
         "properties": {
           "symbol": {
@@ -3378,6 +5211,67 @@
         "title": "BarTimestampConvention",
         "description": "Whether source timestamps represent bar OPEN time or bar CLOSE time."
       },
+      "BreachResponse": {
+        "type": "string",
+        "enum": [
+          "block_new_orders",
+          "close_all_and_lock"
+        ],
+        "title": "BreachResponse",
+        "description": "Action taken when a hard risk rule is breached."
+      },
+      "BreakEvenInput": {
+        "properties": {
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Trigger"
+          },
+          "trigger_unit": {
+            "$ref": "#/components/schemas/DistanceUnit",
+            "default": "price"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Offset",
+            "default": "0"
+          },
+          "offset_unit": {
+            "$ref": "#/components/schemas/DistanceUnit",
+            "default": "price"
+          },
+          "account_for_costs": {
+            "type": "boolean",
+            "title": "Account For Costs",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "trigger"
+        ],
+        "title": "BreakEvenInput",
+        "description": "Auto break-even rule attachment/default config."
+      },
       "CancelImportResponse": {
         "properties": {
           "job_id": {
@@ -3484,6 +5378,143 @@
         "title": "Candle",
         "description": "Single aggregated or native OHLCV candle normalized to UTC open time."
       },
+      "ChallengeConfigInput": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "profit_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Target"
+          },
+          "profit_target_is_percent": {
+            "type": "boolean",
+            "title": "Profit Target Is Percent",
+            "default": false
+          },
+          "max_daily_loss": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Daily Loss"
+          },
+          "daily_loss_basis": {
+            "$ref": "#/components/schemas/DailyLossBasis",
+            "default": "equity"
+          },
+          "max_total_loss": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Loss"
+          },
+          "total_loss_is_percent": {
+            "type": "boolean",
+            "title": "Total Loss Is Percent",
+            "default": false
+          },
+          "min_trading_days": {
+            "type": "integer",
+            "title": "Min Trading Days",
+            "default": 0
+          },
+          "time_limit_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Limit Days"
+          },
+          "breach_position_action": {
+            "$ref": "#/components/schemas/ChallengeLockAction",
+            "default": "close_all"
+          },
+          "consistency_hook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsistencyHookInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyCandleAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ChallengeConfigInput",
+        "description": "Prop-style challenge evaluation configuration."
+      },
+      "ChallengeLockAction": {
+        "type": "string",
+        "enum": [
+          "close_all",
+          "freeze"
+        ],
+        "title": "ChallengeLockAction",
+        "description": "Action on open positions when a challenge ends."
+      },
+      "ChallengeStatus": {
+        "type": "string",
+        "enum": [
+          "disabled",
+          "active",
+          "passed",
+          "failed"
+        ],
+        "title": "ChallengeStatus",
+        "description": "Prop-firm evaluation challenge lifecycle status."
+      },
       "ChartCoverageResponse": {
         "properties": {
           "symbol": {
@@ -3580,6 +5611,86 @@
         ],
         "title": "ChartSymbolPrefsResponse",
         "description": "Persisted chart viewport preferences per symbol."
+      },
+      "CloseAllPositionsRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          }
+        },
+        "type": "object",
+        "title": "CloseAllPositionsRequest",
+        "description": "Flatten all open positions (`POST /trading/positions/close-all`)."
+      },
+      "ClosePositionRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "type": "object",
+        "title": "ClosePositionRequest",
+        "description": "Close full or partial position (`POST /trading/positions/{id}/close`)."
+      },
+      "CloseReason": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "sl",
+          "tp",
+          "reverse",
+          "closed_by_netting",
+          "end_of_data",
+          "stop_out",
+          "risk_rule",
+          "challenge"
+        ],
+        "title": "CloseReason",
+        "description": "Reason an open position was closed or reduced."
       },
       "ColumnMapping": {
         "properties": {
@@ -3931,6 +6042,121 @@
         "title": "ColumnarCandles",
         "description": "Compact columnar OHLCV candle window with coverage and range-honesty metadata."
       },
+      "CommissionConfigInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "zero",
+              "fixed_per_lot",
+              "percent_of_notional"
+            ],
+            "title": "Type",
+            "default": "zero"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CommissionMode",
+            "default": "per_lot_per_side"
+          },
+          "round_turn_timing": {
+            "$ref": "#/components/schemas/RoundTurnTiming",
+            "default": "half_open_half_close"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "per_side": {
+            "type": "boolean",
+            "title": "Per Side",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "CommissionConfigInput",
+        "description": "REST configuration for broker commission billing."
+      },
+      "CommissionMode": {
+        "type": "string",
+        "enum": [
+          "per_lot_per_side",
+          "per_lot_round_turn",
+          "percent_of_notional"
+        ],
+        "title": "CommissionMode",
+        "description": "Supported commission fee structures."
+      },
+      "ConsistencyHookInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "max_single_day_share",
+            "title": "Type",
+            "default": "max_single_day_share"
+          },
+          "max_share_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Max Share Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_share_percent"
+        ],
+        "title": "ConsistencyHookInput",
+        "description": "Built-in challenge consistency constraint config."
+      },
       "CoverageSpan": {
         "properties": {
           "start_utc": {
@@ -4057,6 +6283,16 @@
         ],
         "title": "DailyCandleAnchorSettingsResponse",
         "description": "Current daily candle anchor alongside all built-in presets."
+      },
+      "DailyLossBasis": {
+        "type": "string",
+        "enum": [
+          "balance",
+          "equity",
+          "percent"
+        ],
+        "title": "DailyLossBasis",
+        "description": "Reference metric for daily loss limits."
       },
       "DataLibraryListResponse": {
         "properties": {
@@ -4300,6 +6536,68 @@
         ],
         "title": "DetectedSegmentPreview",
         "description": "Preview of a contiguous resolution regime discovered in a file."
+      },
+      "DistanceUnit": {
+        "type": "string",
+        "enum": [
+          "price",
+          "pips",
+          "ticks",
+          "points",
+          "money"
+        ],
+        "title": "DistanceUnit",
+        "description": "Unit used for trailing stop and break-even distances/thresholds."
+      },
+      "DrawdownMode": {
+        "type": "string",
+        "enum": [
+          "static",
+          "trailing"
+        ],
+        "title": "DrawdownMode",
+        "description": "Reference watermark mode for maximum total drawdown limits."
+      },
+      "EquityPointItem": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "bar_close_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bar Close Utc"
+          },
+          "balance": {
+            "type": "string",
+            "title": "Balance"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "floating_pnl": {
+            "type": "string",
+            "title": "Floating Pnl"
+          },
+          "used_margin": {
+            "type": "string",
+            "title": "Used Margin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "bar_close_utc",
+          "balance",
+          "equity",
+          "floating_pnl",
+          "used_margin"
+        ],
+        "title": "EquityPointItem",
+        "description": "Serialized EquityPoint with added `bar_close_utc` projection."
       },
       "ErrorBody": {
         "properties": {
@@ -4986,6 +7284,77 @@
         "title": "InstrumentListResponse",
         "description": "Registered instruments plus available built-in JSON presets."
       },
+      "IntrabarPolicy": {
+        "type": "string",
+        "enum": [
+          "pessimistic",
+          "optimistic",
+          "ohlc_path"
+        ],
+        "title": "IntrabarPolicy",
+        "description": "Policy used when a single bar hits multiple price triggers."
+      },
+      "LinkOrdersRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "order_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 2,
+            "title": "Order Ids"
+          },
+          "cancel_on_manual_cancel": {
+            "type": "boolean",
+            "title": "Cancel On Manual Cancel",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_ids"
+        ],
+        "title": "LinkOrdersRequest",
+        "description": "Link resting pending orders as OCO (`POST /trading/orders/link`)."
+      },
+      "MarginCallConfigInput": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Level",
+            "default": "1.00"
+          }
+        },
+        "type": "object",
+        "title": "MarginCallConfigInput",
+        "description": "Margin call alert threshold config (level ratio 1.00 == 100%)."
+      },
       "MarginMode": {
         "type": "string",
         "enum": [
@@ -4993,6 +7362,220 @@
         ],
         "title": "MarginMode",
         "description": "Instrument margin calculation mode (Phase 4A uses standard; extensible later)."
+      },
+      "MarginPriceBasis": {
+        "type": "string",
+        "enum": [
+          "current_price",
+          "open_price"
+        ],
+        "title": "MarginPriceBasis",
+        "description": "Price used to mark position notional margin."
+      },
+      "ModifyOrderRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Price"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "clear_sl": {
+            "type": "boolean",
+            "title": "Clear Sl",
+            "default": false
+          },
+          "clear_tp": {
+            "type": "boolean",
+            "title": "Clear Tp",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ModifyOrderRequest",
+        "description": "Modify resting pending order (`PATCH /trading/orders/{order_id}`)."
+      },
+      "ModifyPositionRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "clear_sl": {
+            "type": "boolean",
+            "title": "Clear Sl",
+            "default": false
+          },
+          "clear_tp": {
+            "type": "boolean",
+            "title": "Clear Tp",
+            "default": false
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailingStopInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clear_trailing_stop": {
+            "type": "boolean",
+            "title": "Clear Trailing Stop",
+            "default": false
+          },
+          "break_even": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakEvenInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clear_break_even": {
+            "type": "boolean",
+            "title": "Clear Break Even",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ModifyPositionRequest",
+        "description": "Edit SL/TP/trailing/break-even on an open position."
       },
       "MonthlyTimezoneMatch": {
         "properties": {
@@ -5037,6 +7620,923 @@
         ],
         "title": "MonthlyTimezoneMatch",
         "description": "Month-by-month alignment result comparing a target file against a UTC reference."
+      },
+      "MoveBreakEvenRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Offset",
+            "default": "0"
+          },
+          "offset_unit": {
+            "$ref": "#/components/schemas/DistanceUnit",
+            "default": "price"
+          },
+          "account_for_costs": {
+            "type": "boolean",
+            "title": "Account For Costs",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "MoveBreakEvenRequest",
+        "description": "Manually move SL to break-even (+ offset/costs)."
+      },
+      "OrderSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Price"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "created_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created Time"
+          },
+          "filled_volume": {
+            "type": "string",
+            "title": "Filled Volume",
+            "default": "0"
+          },
+          "filled_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filled Price"
+          },
+          "filled_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filled Time"
+          },
+          "cancelled_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled Time"
+          },
+          "reject_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Code"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "default": ""
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "default": ""
+          },
+          "stop_triggered": {
+            "type": "boolean",
+            "title": "Stop Triggered",
+            "default": false
+          },
+          "stop_triggered_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Triggered Time"
+          },
+          "gap_fill": {
+            "type": "boolean",
+            "title": "Gap Fill",
+            "default": false
+          },
+          "intrabar": {
+            "type": "boolean",
+            "title": "Intrabar",
+            "default": false
+          },
+          "ambiguous": {
+            "type": "boolean",
+            "title": "Ambiguous",
+            "default": false
+          },
+          "policy_used": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntrabarPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "slippage": {
+            "type": "string",
+            "title": "Slippage",
+            "default": "0"
+          },
+          "slippage_cost": {
+            "type": "string",
+            "title": "Slippage Cost",
+            "default": "0.00"
+          },
+          "time_in_force": {
+            "$ref": "#/components/schemas/TimeInForce",
+            "default": "gtc"
+          },
+          "expire_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire Time"
+          },
+          "oco_group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oco Group Id"
+          },
+          "oco_cancel_on_manual_cancel": {
+            "type": "boolean",
+            "title": "Oco Cancel On Manual Cancel",
+            "default": false
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailing Stop"
+          },
+          "break_even": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even"
+          },
+          "bar_close_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Close Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "side",
+          "type",
+          "volume",
+          "status",
+          "created_time"
+        ],
+        "title": "OrderSchema",
+        "description": "JSON representation of an Order."
+      },
+      "OrderSide": {
+        "type": "string",
+        "enum": [
+          "buy",
+          "sell"
+        ],
+        "title": "OrderSide",
+        "description": "Trade direction."
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "filled",
+          "partially_filled",
+          "cancelled",
+          "expired",
+          "rejected"
+        ],
+        "title": "OrderStatus",
+        "description": "Lifecycle states for engine orders."
+      },
+      "OrderType": {
+        "type": "string",
+        "enum": [
+          "market",
+          "limit",
+          "stop",
+          "stop_limit"
+        ],
+        "title": "OrderType",
+        "description": "Supported order execution types."
+      },
+      "PlaceOrderRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "order_type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Volume"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Price"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "time_in_force": {
+            "$ref": "#/components/schemas/TimeInForce",
+            "default": "gtc"
+          },
+          "expire_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire Time"
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailingStopInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "break_even": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakEvenInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "default": ""
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "side",
+          "order_type",
+          "volume"
+        ],
+        "title": "PlaceOrderRequest",
+        "description": "Order placement request (`POST /trading/orders`)."
+      },
+      "PlaceOrderResponse": {
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderSchema"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order",
+          "state"
+        ],
+        "title": "PlaceOrderResponse",
+        "description": "Response for `POST /trading/orders`."
+      },
+      "PositionSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "initial_volume": {
+            "type": "string",
+            "title": "Initial Volume"
+          },
+          "open_price": {
+            "type": "string",
+            "title": "Open Price"
+          },
+          "open_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Open Time"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PositionStatus"
+          },
+          "close_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Price"
+          },
+          "close_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Time"
+          },
+          "close_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CloseReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "realized_pnl": {
+            "type": "string",
+            "title": "Realized Pnl",
+            "default": "0.00"
+          },
+          "floating_pnl": {
+            "type": "string",
+            "title": "Floating Pnl",
+            "default": "0.00"
+          },
+          "margin": {
+            "type": "string",
+            "title": "Margin",
+            "default": "0.00"
+          },
+          "commission": {
+            "type": "string",
+            "title": "Commission",
+            "default": "0.00"
+          },
+          "swap": {
+            "type": "string",
+            "title": "Swap",
+            "default": "0.00"
+          },
+          "spread_cost": {
+            "type": "string",
+            "title": "Spread Cost",
+            "default": "0.00"
+          },
+          "slippage_cost": {
+            "type": "string",
+            "title": "Slippage Cost",
+            "default": "0.00"
+          },
+          "gross_realized_pnl": {
+            "type": "string",
+            "title": "Gross Realized Pnl",
+            "default": "0.00"
+          },
+          "net_realized_pnl": {
+            "type": "string",
+            "title": "Net Realized Pnl",
+            "default": "0.00"
+          },
+          "closed_spread_cost": {
+            "type": "string",
+            "title": "Closed Spread Cost",
+            "default": "0.00"
+          },
+          "closed_slippage_cost": {
+            "type": "string",
+            "title": "Closed Slippage Cost",
+            "default": "0.00"
+          },
+          "last_swap_check_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Swap Check Time"
+          },
+          "swap_days_charged": {
+            "type": "integer",
+            "title": "Swap Days Charged",
+            "default": 0
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailing Stop"
+          },
+          "trailing_activated": {
+            "type": "boolean",
+            "title": "Trailing Activated",
+            "default": false
+          },
+          "break_even": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even"
+          },
+          "break_even_applied": {
+            "type": "boolean",
+            "title": "Break Even Applied",
+            "default": false
+          },
+          "gap_fill": {
+            "type": "boolean",
+            "title": "Gap Fill",
+            "default": false
+          },
+          "intrabar": {
+            "type": "boolean",
+            "title": "Intrabar",
+            "default": false
+          },
+          "ambiguous": {
+            "type": "boolean",
+            "title": "Ambiguous",
+            "default": false
+          },
+          "policy_used": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntrabarPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "default": ""
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "default": ""
+          },
+          "entry_order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Order Id"
+          },
+          "initial_sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Sl"
+          },
+          "initial_risk_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Risk Money"
+          },
+          "mfe_money": {
+            "type": "string",
+            "title": "Mfe Money",
+            "default": "0.00"
+          },
+          "mae_money": {
+            "type": "string",
+            "title": "Mae Money",
+            "default": "0.00"
+          },
+          "mfe_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfe Price"
+          },
+          "mae_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae Price"
+          },
+          "r_multiple": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Multiple"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "side",
+          "volume",
+          "initial_volume",
+          "open_price",
+          "open_time",
+          "status"
+        ],
+        "title": "PositionSchema",
+        "description": "JSON representation of a Position including costs and MAE/MFE/R telemetry."
+      },
+      "PositionStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "PositionStatus",
+        "description": "Lifecycle states for engine positions."
       },
       "PreviewRow": {
         "properties": {
@@ -6087,6 +9587,414 @@
         "title": "RevealedBar",
         "description": "Single native bar revealed by replay alongside its true resolution and close UTC."
       },
+      "ReversePositionRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          }
+        },
+        "type": "object",
+        "title": "ReversePositionRequest",
+        "description": "Atomically reverse an open position (`POST /trading/positions/{id}/reverse`)."
+      },
+      "RiskCalcRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "risk_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Percent"
+          },
+          "risk_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Amount"
+          },
+          "risk_basis": {
+            "type": "string",
+            "enum": [
+              "balance",
+              "equity"
+            ],
+            "title": "Risk Basis",
+            "default": "balance"
+          },
+          "sl_distance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl Distance"
+          },
+          "sl_unit": {
+            "$ref": "#/components/schemas/DistanceUnit",
+            "default": "price"
+          },
+          "entry_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Price"
+          },
+          "sl_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl Price"
+          }
+        },
+        "type": "object",
+        "title": "RiskCalcRequest",
+        "description": "Deterministic risk sizing request (`POST /trading/risk-calc`)."
+      },
+      "RiskCalcResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "account_currency": {
+            "type": "string",
+            "title": "Account Currency"
+          },
+          "risk_basis": {
+            "type": "string",
+            "title": "Risk Basis"
+          },
+          "basis_amount": {
+            "type": "string",
+            "title": "Basis Amount"
+          },
+          "target_risk_amount": {
+            "type": "string",
+            "title": "Target Risk Amount"
+          },
+          "sl_distance_price": {
+            "type": "string",
+            "title": "Sl Distance Price"
+          },
+          "sl_pips": {
+            "type": "string",
+            "title": "Sl Pips"
+          },
+          "raw_volume": {
+            "type": "string",
+            "title": "Raw Volume"
+          },
+          "stepped_volume": {
+            "type": "string",
+            "title": "Stepped Volume"
+          },
+          "suggested_volume": {
+            "type": "string",
+            "title": "Suggested Volume"
+          },
+          "actual_risk_amount": {
+            "type": "string",
+            "title": "Actual Risk Amount"
+          },
+          "actual_risk_percent": {
+            "type": "string",
+            "title": "Actual Risk Percent"
+          },
+          "pip_value_per_lot": {
+            "type": "string",
+            "title": "Pip Value Per Lot"
+          },
+          "pip_value_at_volume": {
+            "type": "string",
+            "title": "Pip Value At Volume"
+          },
+          "clamped": {
+            "type": "boolean",
+            "title": "Clamped"
+          },
+          "clamp_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clamp Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "account_currency",
+          "risk_basis",
+          "basis_amount",
+          "target_risk_amount",
+          "sl_distance_price",
+          "sl_pips",
+          "raw_volume",
+          "stepped_volume",
+          "suggested_volume",
+          "actual_risk_amount",
+          "actual_risk_percent",
+          "pip_value_per_lot",
+          "pip_value_at_volume",
+          "clamped"
+        ],
+        "title": "RiskCalcResponse",
+        "description": "Response for `POST /trading/risk-calc`."
+      },
+      "RiskConfigInput": {
+        "properties": {
+          "max_open_positions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Open Positions"
+          },
+          "max_lot_per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Lot Per Order"
+          },
+          "max_total_lots": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Lots"
+          },
+          "max_daily_loss": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Daily Loss"
+          },
+          "daily_loss_basis": {
+            "$ref": "#/components/schemas/DailyLossBasis",
+            "default": "equity"
+          },
+          "max_total_drawdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Drawdown"
+          },
+          "total_drawdown_is_percent": {
+            "type": "boolean",
+            "title": "Total Drawdown Is Percent",
+            "default": false
+          },
+          "drawdown_mode": {
+            "$ref": "#/components/schemas/DrawdownMode",
+            "default": "static"
+          },
+          "breach_response": {
+            "$ref": "#/components/schemas/BreachResponse",
+            "default": "close_all_and_lock"
+          },
+          "daily_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyCandleAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "RiskConfigInput",
+        "description": "Account risk management caps and drawdown policy."
+      },
+      "RoundTurnTiming": {
+        "type": "string",
+        "enum": [
+          "half_open_half_close",
+          "all_at_close"
+        ],
+        "title": "RoundTurnTiming",
+        "description": "When per-lot round-turn commission is billed."
+      },
+      "RuntimeStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "finished",
+          "stale",
+          "faulted",
+          "detached"
+        ],
+        "title": "RuntimeStatus",
+        "description": "Lifecycle status of a replay-bound TradingRuntime session."
+      },
       "ScanFolderFileItem": {
         "properties": {
           "file_path": {
@@ -6166,6 +10074,82 @@
         ],
         "title": "ShutdownResponse",
         "description": "Payload returned by `POST /api/v1/system/shutdown`."
+      },
+      "SlippageConfigInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "zero",
+              "fixed",
+              "range_proportional"
+            ],
+            "title": "Type",
+            "default": "zero"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/SpreadUnit",
+            "default": "price"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "max_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Amount"
+          },
+          "max_unit": {
+            "$ref": "#/components/schemas/SpreadUnit",
+            "default": "price"
+          }
+        },
+        "type": "object",
+        "title": "SlippageConfigInput",
+        "description": "REST configuration for deterministic adverse execution slippage."
       },
       "SnapNotice": {
         "properties": {
@@ -6317,6 +10301,102 @@
         "title": "SpeedMode",
         "description": "How playback speed is interpreted during continuous playback."
       },
+      "SpreadConfigInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "zero",
+              "fixed",
+              "session",
+              "data"
+            ],
+            "title": "Type",
+            "default": "zero"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/SpreadUnit",
+            "default": "price"
+          },
+          "default_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Default Amount",
+            "default": "0"
+          },
+          "default_unit": {
+            "$ref": "#/components/schemas/SpreadUnit",
+            "default": "price"
+          },
+          "windows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "fallback_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Fallback Amount",
+            "default": "0"
+          },
+          "fallback_unit": {
+            "$ref": "#/components/schemas/SpreadUnit",
+            "default": "price"
+          }
+        },
+        "type": "object",
+        "title": "SpreadConfigInput",
+        "description": "REST configuration for deterministic bid/ask spread model."
+      },
+      "SpreadUnit": {
+        "type": "string",
+        "enum": [
+          "price",
+          "pips",
+          "ticks",
+          "points"
+        ],
+        "title": "SpreadUnit",
+        "description": "Unit used when expressing fixed spread or slippage widths."
+      },
       "StartImportResponse": {
         "properties": {
           "job_id": {
@@ -6344,6 +10424,188 @@
         ],
         "title": "StepUnit",
         "description": "Granularity used when advancing/rewinding replay with step actions."
+      },
+      "StopOutConfigInput": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Level",
+            "default": "0.50"
+          },
+          "order": {
+            "$ref": "#/components/schemas/StopOutOrder",
+            "default": "largest_loss_first"
+          },
+          "cancel_pending_orders": {
+            "type": "boolean",
+            "title": "Cancel Pending Orders",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "StopOutConfigInput",
+        "description": "Forced liquidation stop-out threshold config."
+      },
+      "StopOutOrder": {
+        "type": "string",
+        "enum": [
+          "largest_loss_first",
+          "most_recent_first"
+        ],
+        "title": "StopOutOrder",
+        "description": "Selection order when liquidating positions upon stop-out."
+      },
+      "SwapConfigInput": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyCandleAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwapRateInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_symbol": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SwapRateInput"
+            },
+            "type": "object",
+            "title": "Per Symbol"
+          },
+          "triple_swap_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triple Swap Weekday",
+            "default": 2
+          },
+          "charge_weekends": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charge Weekends"
+          }
+        },
+        "type": "object",
+        "title": "SwapConfigInput",
+        "description": "REST overnight swap rollover schedule configuration."
+      },
+      "SwapRateInput": {
+        "properties": {
+          "long_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Long Rate"
+          },
+          "short_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Short Rate"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/SwapUnit",
+            "default": "money_per_lot"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "triple_swap_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triple Swap Weekday"
+          }
+        },
+        "type": "object",
+        "required": [
+          "long_rate",
+          "short_rate"
+        ],
+        "title": "SwapRateInput",
+        "description": "Long/short overnight swap rate per symbol or fallback."
+      },
+      "SwapUnit": {
+        "type": "string",
+        "enum": [
+          "money_per_lot",
+          "points",
+          "pips"
+        ],
+        "title": "SwapUnit",
+        "description": "Unit for expressing long/short overnight swap financing rates."
       },
       "SymbolLibraryDetailResponse": {
         "properties": {
@@ -6621,6 +10883,16 @@
         "title": "SystemInfoResponse",
         "description": "Payload returned by `GET /api/v1/system/info`."
       },
+      "TimeInForce": {
+        "type": "string",
+        "enum": [
+          "gtc",
+          "day",
+          "gtd"
+        ],
+        "title": "TimeInForce",
+        "description": "Pending order expiration lifetime rules."
+      },
       "Timeframe": {
         "type": "string",
         "enum": [
@@ -6780,6 +11052,461 @@
         "title": "TimezoneVerificationReport",
         "description": "Full overlap verification report recommending the best source timezone."
       },
+      "TradingActionResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "order_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Order Ids"
+          },
+          "position_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Position Ids"
+          },
+          "realized_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized Pnl"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "TradingActionResponse",
+        "description": "Response for order/position mutation endpoints."
+      },
+      "TradingAttachRequest": {
+        "properties": {
+          "replay_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Replay Id"
+          },
+          "starting_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Starting Balance",
+            "default": "10000.00"
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Currency",
+            "default": "USD"
+          },
+          "leverage": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Leverage",
+            "default": 100
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AccountMode",
+            "default": "hedging"
+          },
+          "intrabar_policy": {
+            "$ref": "#/components/schemas/IntrabarPolicy",
+            "default": "pessimistic"
+          },
+          "margin_price_basis": {
+            "$ref": "#/components/schemas/MarginPriceBasis",
+            "default": "open_price"
+          },
+          "conversion_rates": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Conversion Rates"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommissionConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slippage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlippageConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwapConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginCallConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopOutConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyCandleAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_break_even": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakEvenInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_trailing_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailingStopInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "equity_sample_interval_seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Equity Sample Interval Seconds",
+            "default": 3600
+          },
+          "money_decimals": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "title": "Money Decimals",
+            "default": 2
+          }
+        },
+        "type": "object",
+        "required": [
+          "replay_id"
+        ],
+        "title": "TradingAttachRequest",
+        "description": "Attach a TradingRuntime to an active replay session (`POST /trading/attach`).\n\nNote: REST/runtime attach defaults `margin_price_basis` to `open_price` per Phase 4C\nconvention (broker standard), while TradingEngineCore keeps `current_price` for 4A parity."
+      },
+      "TradingDetachResponse": {
+        "properties": {
+          "detached": {
+            "type": "boolean",
+            "title": "Detached",
+            "default": true
+          },
+          "state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "TradingDetachResponse",
+        "description": "Confirmation payload after detaching trading runtime."
+      },
+      "TradingEquityResponse": {
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "title": "Runtime Id"
+          },
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPointItem"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime_id",
+          "replay_id"
+        ],
+        "title": "TradingEquityResponse",
+        "description": "Response for `GET /trading/equity`."
+      },
+      "TradingEventItem": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "bar_close_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bar Close Utc"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "time_utc",
+          "bar_close_utc",
+          "type"
+        ],
+        "title": "TradingEventItem",
+        "description": "Serialized EngineEvent with added `bar_close_utc` projection."
+      },
+      "TradingEventsResponse": {
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "title": "Runtime Id"
+          },
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TradingEventItem"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime_id",
+          "replay_id"
+        ],
+        "title": "TradingEventsResponse",
+        "description": "Response for `GET /trading/events`."
+      },
+      "TradingFinishRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "close_open_positions": {
+            "type": "boolean",
+            "title": "Close Open Positions",
+            "default": true
+          },
+          "cancel_pending_orders": {
+            "type": "boolean",
+            "title": "Cancel Pending Orders",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "TradingFinishRequest",
+        "description": "Finalize trading session cleanly (`POST /trading/finish`)."
+      },
+      "TradingFinishResponse": {
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "title": "Runtime Id"
+          },
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuntimeStatus"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountStateSchema"
+          },
+          "history": {
+            "$ref": "#/components/schemas/TradingHistoryResponse"
+          },
+          "equity_curve": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPointItem"
+            },
+            "type": "array",
+            "title": "Equity Curve"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TradingEventItem"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime_id",
+          "replay_id",
+          "status",
+          "account",
+          "history"
+        ],
+        "title": "TradingFinishResponse",
+        "description": "Final session summary returned by `POST /trading/finish`."
+      },
+      "TradingHistoryResponse": {
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "title": "Runtime Id"
+          },
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "closed_positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionSchema"
+            },
+            "type": "array",
+            "title": "Closed Positions"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSchema"
+            },
+            "type": "array",
+            "title": "Orders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime_id",
+          "replay_id"
+        ],
+        "title": "TradingHistoryResponse",
+        "description": "Response for `GET /trading/history`."
+      },
       "TradingHoursHint": {
         "properties": {
           "timezone": {
@@ -6810,6 +11537,937 @@
         "type": "object",
         "title": "TradingHoursHint",
         "description": "Optional descriptive market schedule metadata (for display/session hints)."
+      },
+      "TradingPreviewRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide",
+            "default": "buy"
+          },
+          "order_type": {
+            "$ref": "#/components/schemas/OrderType",
+            "default": "market"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Volume",
+            "default": "0.01"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Price"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "clear_sl": {
+            "type": "boolean",
+            "title": "Clear Sl",
+            "default": false
+          },
+          "clear_tp": {
+            "type": "boolean",
+            "title": "Clear Tp",
+            "default": false
+          },
+          "time_in_force": {
+            "$ref": "#/components/schemas/TimeInForce",
+            "default": "gtc"
+          },
+          "expire_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire Time"
+          }
+        },
+        "type": "object",
+        "title": "TradingPreviewRequest",
+        "description": "What-if preview for new order or SL/TP edit (`POST /trading/preview`)."
+      },
+      "TradingPreviewResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "rejection_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Code"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "order_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "entry_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Price"
+          },
+          "sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          },
+          "current_bid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Bid"
+          },
+          "current_ask": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Ask"
+          },
+          "spread_price": {
+            "type": "string",
+            "title": "Spread Price"
+          },
+          "required_margin": {
+            "type": "string",
+            "title": "Required Margin"
+          },
+          "projected_used_margin": {
+            "type": "string",
+            "title": "Projected Used Margin"
+          },
+          "free_margin_after": {
+            "type": "string",
+            "title": "Free Margin After"
+          },
+          "margin_level_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Level After"
+          },
+          "estimated_open_commission": {
+            "type": "string",
+            "title": "Estimated Open Commission"
+          },
+          "estimated_spread_cost": {
+            "type": "string",
+            "title": "Estimated Spread Cost"
+          },
+          "pnl_at_sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl At Sl"
+          },
+          "pnl_at_tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl At Tp"
+          },
+          "risk_reward_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward Ratio"
+          },
+          "pip_value": {
+            "type": "string",
+            "title": "Pip Value"
+          },
+          "pip_value_per_lot": {
+            "type": "string",
+            "title": "Pip Value Per Lot"
+          },
+          "sl_pips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl Pips"
+          },
+          "tp_pips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Pips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "symbol",
+          "action",
+          "side",
+          "volume",
+          "spread_price",
+          "required_margin",
+          "projected_used_margin",
+          "free_margin_after",
+          "estimated_open_commission",
+          "estimated_spread_cost",
+          "pip_value",
+          "pip_value_per_lot"
+        ],
+        "title": "TradingPreviewResponse",
+        "description": "Response for `POST /trading/preview`."
+      },
+      "TradingQuoteResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "time_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Utc"
+          },
+          "bid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask"
+          },
+          "spread_price": {
+            "type": "string",
+            "title": "Spread Price"
+          },
+          "spread_pips": {
+            "type": "string",
+            "title": "Spread Pips"
+          },
+          "pip_value_per_lot": {
+            "type": "string",
+            "title": "Pip Value Per Lot"
+          },
+          "contract_size": {
+            "type": "string",
+            "title": "Contract Size"
+          },
+          "digits": {
+            "type": "integer",
+            "title": "Digits"
+          },
+          "pip_size": {
+            "type": "string",
+            "title": "Pip Size"
+          },
+          "tick_size": {
+            "type": "string",
+            "title": "Tick Size"
+          },
+          "tick_value": {
+            "type": "string",
+            "title": "Tick Value"
+          },
+          "lot_min": {
+            "type": "string",
+            "title": "Lot Min"
+          },
+          "lot_max": {
+            "type": "string",
+            "title": "Lot Max"
+          },
+          "lot_step": {
+            "type": "string",
+            "title": "Lot Step"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "quote_currency": {
+            "type": "string",
+            "title": "Quote Currency"
+          },
+          "margin_currency": {
+            "type": "string",
+            "title": "Margin Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "spread_price",
+          "spread_pips",
+          "pip_value_per_lot",
+          "contract_size",
+          "digits",
+          "pip_size",
+          "tick_size",
+          "tick_value",
+          "lot_min",
+          "lot_max",
+          "lot_step",
+          "base_currency",
+          "quote_currency",
+          "margin_currency"
+        ],
+        "title": "TradingQuoteResponse",
+        "description": "Response for `GET /trading/quote`."
+      },
+      "TradingResetRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "acknowledge_stale_only": {
+            "type": "boolean",
+            "title": "Acknowledge Stale Only",
+            "default": false
+          },
+          "starting_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Balance"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "leverage": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leverage"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intrabar_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntrabarPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_price_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginPriceBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conversion_rates": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Rates"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommissionConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slippage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlippageConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwapConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginCallConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopOutConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallengeConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "title": "TradingResetRequest",
+        "description": "Reset runtime & account cleanly (`POST /trading/reset`)."
+      },
+      "TradingSessionRef": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          }
+        },
+        "type": "object",
+        "title": "TradingSessionRef",
+        "description": "Session reference defaulting to active single runtime if `replay_id` is omitted."
+      },
+      "TradingStateResponse": {
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "title": "Runtime Id"
+          },
+          "replay_id": {
+            "type": "string",
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuntimeStatus"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
+          },
+          "fault_error": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fault Error"
+          },
+          "bound_data_version": {
+            "type": "integer",
+            "title": "Bound Data Version"
+          },
+          "runtime_seq": {
+            "type": "integer",
+            "title": "Runtime Seq"
+          },
+          "replay_seq": {
+            "type": "integer",
+            "title": "Replay Seq"
+          },
+          "cursor_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cursor Utc"
+          },
+          "replay_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replay Time Utc"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountStateSchema"
+          },
+          "open_positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionSchema"
+            },
+            "type": "array",
+            "title": "Open Positions"
+          },
+          "pending_orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSchema"
+            },
+            "type": "array",
+            "title": "Pending Orders"
+          },
+          "checkpoint_count": {
+            "type": "integer",
+            "title": "Checkpoint Count",
+            "default": 0
+          },
+          "journal_count": {
+            "type": "integer",
+            "title": "Journal Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime_id",
+          "replay_id",
+          "symbol",
+          "symbols",
+          "status",
+          "bound_data_version",
+          "runtime_seq",
+          "replay_seq",
+          "cursor_utc",
+          "replay_time_utc",
+          "account"
+        ],
+        "title": "TradingStateResponse",
+        "description": "Complete live trading runtime state (`GET /trading/state`, `/attach`, `/reset`)."
+      },
+      "TrailingStopInput": {
+        "properties": {
+          "distance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Distance"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/DistanceUnit",
+            "default": "price"
+          },
+          "activation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation"
+          },
+          "activation_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Step",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "distance"
+        ],
+        "title": "TrailingStopInput",
+        "description": "Trailing stop attachment/default config."
       },
       "UnavailableRange": {
         "properties": {
@@ -7304,26 +12962,6 @@
         "title": "OrderRequest",
         "type": "object"
       },
-      "OrderSide": {
-        "description": "Trade direction.",
-        "enum": [
-          "buy",
-          "sell"
-        ],
-        "title": "OrderSide",
-        "type": "string"
-      },
-      "OrderType": {
-        "description": "Supported order execution types.",
-        "enum": [
-          "market",
-          "limit",
-          "stop",
-          "stop_limit"
-        ],
-        "title": "OrderType",
-        "type": "string"
-      },
       "PositionSnapshot": {
         "description": "Open position representation returned by the trading engine.",
         "properties": {
@@ -7695,6 +13333,215 @@
         "title": "WsReplayTickPayload",
         "type": "object"
       },
+      "WsTradingEventPayload": {
+        "description": "Individual important trading event streamed losslessly on `trading.event`.",
+        "properties": {
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/TradingEventItem"
+          }
+        },
+        "required": [
+          "replay_id",
+          "event"
+        ],
+        "title": "WsTradingEventPayload",
+        "type": "object"
+      },
+      "WsTradingProgressPayload": {
+        "description": "Progress notification streamed on `trading.progress` during long forward jumps.",
+        "properties": {
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "runtime_id": {
+            "title": "Runtime Id",
+            "type": "string"
+          },
+          "processed_bars": {
+            "title": "Processed Bars",
+            "type": "integer"
+          },
+          "total_estimate": {
+            "title": "Total Estimate",
+            "type": "integer"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          },
+          "cursor_utc": {
+            "format": "date-time",
+            "title": "Cursor Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "replay_id",
+          "runtime_id",
+          "processed_bars",
+          "total_estimate",
+          "percent",
+          "cursor_utc"
+        ],
+        "title": "WsTradingProgressPayload",
+        "type": "object"
+      },
+      "WsTradingRewoundPayload": {
+        "description": "Rewind notification streamed on `trading.rewound` after Option A timeline jump.",
+        "properties": {
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "from_cursor_utc": {
+            "format": "date-time",
+            "title": "From Cursor Utc",
+            "type": "string"
+          },
+          "to_cursor_utc": {
+            "format": "date-time",
+            "title": "To Cursor Utc",
+            "type": "string"
+          },
+          "to_bar_close_utc": {
+            "format": "date-time",
+            "title": "To Bar Close Utc",
+            "type": "string"
+          },
+          "restored_checkpoint_cursor_utc": {
+            "format": "date-time",
+            "title": "Restored Checkpoint Cursor Utc",
+            "type": "string"
+          },
+          "replayed_bars": {
+            "title": "Replayed Bars",
+            "type": "integer"
+          },
+          "replayed_commands": {
+            "title": "Replayed Commands",
+            "type": "integer"
+          },
+          "discarded_commands": {
+            "title": "Discarded Commands",
+            "type": "integer"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          }
+        },
+        "required": [
+          "replay_id",
+          "from_cursor_utc",
+          "to_cursor_utc",
+          "to_bar_close_utc",
+          "restored_checkpoint_cursor_utc",
+          "replayed_bars",
+          "replayed_commands",
+          "discarded_commands",
+          "seq",
+          "state"
+        ],
+        "title": "WsTradingRewoundPayload",
+        "type": "object"
+      },
+      "WsTradingStatePayload": {
+        "description": "Payload streamed on `trading.state` on attach/reset/command/rewind/fault/stale.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/TradingStateResponse"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "WsTradingStatePayload",
+        "type": "object"
+      },
+      "WsTradingUpdatePayload": {
+        "description": "Coalesced bar-tick trading snapshot on `trading.update` with matching replay `seq`.",
+        "properties": {
+          "runtime_id": {
+            "title": "Runtime Id",
+            "type": "string"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "runtime_seq": {
+            "title": "Runtime Seq",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "cursor_utc": {
+            "format": "date-time",
+            "title": "Cursor Utc",
+            "type": "string"
+          },
+          "bar_close_utc": {
+            "format": "date-time",
+            "title": "Bar Close Utc",
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountStateSchema"
+          },
+          "open_positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionSchema"
+            },
+            "title": "Open Positions",
+            "type": "array"
+          },
+          "pending_orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSchema"
+            },
+            "title": "Pending Orders",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TradingEventItem"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runtime_id",
+          "replay_id",
+          "symbol",
+          "seq",
+          "runtime_seq",
+          "status",
+          "cursor_utc",
+          "bar_close_utc",
+          "account"
+        ],
+        "title": "WsTradingUpdatePayload",
+        "type": "object"
+      },
       "IssueSeverity": {
         "type": "string",
         "enum": [
@@ -7729,6 +13576,32 @@
           "dst_ambiguous_time",
           "dst_nonexistent_time",
           "source_seam"
+        ]
+      },
+      "EngineErrorCode": {
+        "type": "string",
+        "enum": [
+          "UNKNOWN_SYMBOL",
+          "INVALID_CONFIG",
+          "INVALID_VOLUME",
+          "INVALID_PRICE",
+          "INVALID_STOP_LOSS",
+          "INVALID_TAKE_PROFIT",
+          "INVALID_ORDER",
+          "ORDER_NOT_FOUND",
+          "ORDER_NOT_PENDING",
+          "POSITION_NOT_FOUND",
+          "POSITION_NOT_OPEN",
+          "MISSING_CONVERSION_RATE",
+          "MISSING_MARKET_PRICE",
+          "INSUFFICIENT_MARGIN",
+          "ACCOUNT_LOCKED",
+          "RISK_RULE_REJECTED",
+          "OCO_CONFLICT",
+          "NON_MONOTONIC_BAR",
+          "UNSUPPORTED_MARGIN_MODE",
+          "UNSUPPORTED_OPERATION",
+          "SERIALIZATION_ERROR"
         ]
       }
     }

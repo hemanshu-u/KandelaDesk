@@ -25,6 +25,8 @@ from app.api.replay import ReplayWsBroadcaster
 from app.api.replay import router as replay_router
 from app.api.settings import router as settings_router
 from app.api.system import router as system_router
+from app.api.trading import TradingWsBroadcaster
+from app.api.trading import router as trading_router
 from app.candles import CandleCache, CandleService
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
@@ -39,6 +41,7 @@ from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
 from app.providers.file_provider import FileProvider
 from app.replay import ReplayManager, ReplayPositionRepository
+from app.trading import TradingManager
 from app.ws.hub import WebSocketHub
 from app.ws.hub import router as ws_router
 
@@ -137,6 +140,19 @@ def create_app(
         on_event=replay_broadcaster.on_event,
     )
     replay_broadcaster.bind_manager(replay_manager)
+    trading_manager = TradingManager(
+        replay_manager=replay_manager,
+        instrument_getter=registry.get,
+    )
+    trading_broadcaster = TradingWsBroadcaster(ws_hub, trading_manager)
+    trading_manager.set_callbacks(
+        on_state=trading_broadcaster.on_state,
+        on_update=trading_broadcaster.on_update,
+        on_event=trading_broadcaster.on_event,
+        on_rewound=trading_broadcaster.on_rewound,
+        on_progress=trading_broadcaster.on_progress,
+    )
+    replay_broadcaster.bind_trading_broadcaster(trading_broadcaster)
 
     logger.info(
         "Initialized %s backend (sqlite schema v%d, data_dir=%s)",
@@ -158,6 +174,7 @@ def create_app(
         try:
             yield
         finally:
+            await trading_manager.shutdown()
             await replay_manager.shutdown()
             if watchdog is not None:
                 watchdog.stop()
@@ -192,6 +209,7 @@ def create_app(
     app.state.import_manager = import_manager
     app.state.replay_pos_repo = replay_pos_repo
     app.state.replay_manager = replay_manager
+    app.state.trading_manager = trading_manager
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 
@@ -224,10 +242,11 @@ def create_app(
     @app.exception_handler(AstraError)
     async def handle_astra_error(request: Request, exc: AstraError) -> JSONResponse:
         request_id = getattr(request.state, "request_id", "-")
-        logger.warning("AstraError [%s]: %s", exc.code.value, exc.message)
+        err_code = exc.api_code or exc.code.value
+        logger.warning("AstraError [%s]: %s", err_code, exc.message)
         return _error_json_response(
             status_code=exc.status_code,
-            code=exc.code.value,
+            code=err_code,
             message=exc.message,
             request_id=request_id,
             details=exc.details,
@@ -280,6 +299,7 @@ def create_app(
     app.include_router(data_router, prefix=API_V1_PREFIX)
     app.include_router(chart_router, prefix=API_V1_PREFIX)
     app.include_router(replay_router, prefix=API_V1_PREFIX)
+    app.include_router(trading_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

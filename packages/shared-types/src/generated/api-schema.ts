@@ -728,10 +728,486 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trading/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Trading
+         * @description Attach a TradingRuntime to an active replay session cleanly.
+         */
+        post: operations["attach_trading_api_v1_trading_attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Trading
+         * @description Reset the active trading runtime or acknowledge stale market data.
+         */
+        post: operations["reset_trading_api_v1_trading_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detach Trading
+         * @description Detach TradingRuntime cleanly from its ReplayEngine.
+         */
+        post: operations["detach_trading_api_v1_trading_detach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Trading Session
+         * @description Finalize trading session, optionally flattening open trades & returning final report.
+         */
+        post: operations["finish_trading_session_api_v1_trading_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trading State
+         * @description Return current complete account, position, order, and runtime state.
+         */
+        get: operations["get_trading_state_api_v1_trading_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place Order
+         * @description Place a market or pending order atomically against current revealed replay bar.
+         */
+        post: operations["place_order_api_v1_trading_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/orders/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Orders Oco
+         * @description Link 2+ resting pending orders into an OCO group.
+         */
+        post: operations["link_orders_oco_api_v1_trading_orders_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Pending Order
+         * @description Cancel a resting pending order cleanly.
+         */
+        delete: operations["cancel_pending_order_api_v1_trading_orders__order_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Modify Pending Order
+         * @description Modify resting pending order price/triggers/SL/TP cleanly.
+         */
+        patch: operations["modify_pending_order_api_v1_trading_orders__order_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/trading/positions/close-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close All Positions
+         * @description Close all currently open positions atomically.
+         */
+        post: operations["close_all_positions_api_v1_trading_positions_close_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/positions/{position_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Position
+         * @description Close an open position (full or partial volume).
+         */
+        post: operations["close_position_api_v1_trading_positions__position_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/positions/{position_id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse Position
+         * @description Atomically close and flip an open position to the opposite side.
+         */
+        post: operations["reverse_position_api_v1_trading_positions__position_id__reverse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/positions/{position_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Modify Position
+         * @description Update SL/TP/trailing-stop/break-even rule on an open position.
+         */
+        patch: operations["modify_position_api_v1_trading_positions__position_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/trading/positions/{position_id}/break-even": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Position Break Even
+         * @description Manually move SL to break-even (+ optional offset/cost buffer).
+         */
+        post: operations["move_position_break_even_api_v1_trading_positions__position_id__break_even_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trading Events
+         * @description Return engine events strictly after `since_seq` with `bar_close_utc` projection.
+         */
+        get: operations["get_trading_events_api_v1_trading_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/equity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trading Equity
+         * @description Return recorded equity curve series.
+         */
+        get: operations["get_trading_equity_api_v1_trading_equity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trading History
+         * @description Return closed positions (with costs, MAE/MFE, R-multiple) and order history.
+         */
+        get: operations["get_trading_history_api_v1_trading_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Order Or Edit
+         * @description Zero-side-effect margin, cost, P&L at SL/TP, R:R, and validation check.
+         */
+        post: operations["preview_order_or_edit_api_v1_trading_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/risk-calc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calculate Risk Sizing
+         * @description Compute floored & clamped lot size for risk % or money and SL distance.
+         */
+        post: operations["calculate_risk_sizing_api_v1_trading_risk_calc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trading Quote
+         * @description Return current bid/ask/spread/pip specifications for active replay symbol.
+         */
+        get: operations["get_trading_quote_api_v1_trading_quote_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountMode
+         * @description Position accounting mode per account.
+         * @enum {string}
+         */
+        AccountMode: "hedging" | "netting";
+        /**
+         * AccountStateSchema
+         * @description JSON representation of AccountState with string Decimal values.
+         */
+        AccountStateSchema: {
+            /** Balance */
+            balance: string;
+            /** Equity */
+            equity: string;
+            /** Used Margin */
+            used_margin: string;
+            /** Free Margin */
+            free_margin: string;
+            /** Margin Level */
+            margin_level?: string | null;
+            /** Floating Pnl */
+            floating_pnl: string;
+            /** Realized Pnl */
+            realized_pnl: string;
+            /** Currency */
+            currency: string;
+            mode: components["schemas"]["AccountMode"];
+            /** Leverage */
+            leverage: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Ambiguous Fills
+             * @default 0
+             */
+            ambiguous_fills: number;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+            /**
+             * Commission Total
+             * @default 0.00
+             */
+            commission_total: string;
+            /**
+             * Swap Total
+             * @default 0.00
+             */
+            swap_total: string;
+            /**
+             * Spread Cost Total
+             * @default 0.00
+             */
+            spread_cost_total: string;
+            /**
+             * Slippage Cost Total
+             * @default 0.00
+             */
+            slippage_cost_total: string;
+            /**
+             * Gross Realized Pnl
+             * @default 0.00
+             */
+            gross_realized_pnl: string;
+            /**
+             * Net Realized Pnl
+             * @default 0.00
+             */
+            net_realized_pnl: string;
+            /**
+             * Margin Call Active
+             * @default false
+             */
+            margin_call_active: boolean;
+            /**
+             * Risk Locked
+             * @default false
+             */
+            risk_locked: boolean;
+            /** Risk Lock Reason */
+            risk_lock_reason?: string | null;
+            /** @default disabled */
+            challenge_status: components["schemas"]["ChallengeStatus"];
+            /** Challenge Reason */
+            challenge_reason?: string | null;
+        };
         /**
          * AddPresetRequest
          * @description Request to register an instrument from built-in presets.
@@ -817,6 +1293,34 @@ export interface components {
          */
         BarTimestampConvention: "open" | "close";
         /**
+         * BreachResponse
+         * @description Action taken when a hard risk rule is breached.
+         * @enum {string}
+         */
+        BreachResponse: "block_new_orders" | "close_all_and_lock";
+        /**
+         * BreakEvenInput
+         * @description Auto break-even rule attachment/default config.
+         */
+        BreakEvenInput: {
+            /** Trigger */
+            trigger: string | number;
+            /** @default price */
+            trigger_unit: components["schemas"]["DistanceUnit"];
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: string | number;
+            /** @default price */
+            offset_unit: components["schemas"]["DistanceUnit"];
+            /**
+             * Account For Costs
+             * @default false
+             */
+            account_for_costs: boolean;
+        };
+        /**
          * CancelImportResponse
          * @description Result of requesting cancellation of a running import job.
          */
@@ -868,6 +1372,58 @@ export interface components {
             forming: boolean;
         };
         /**
+         * ChallengeConfigInput
+         * @description Prop-style challenge evaluation configuration.
+         */
+        ChallengeConfigInput: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Profit Target */
+            profit_target?: string | number | null;
+            /**
+             * Profit Target Is Percent
+             * @default false
+             */
+            profit_target_is_percent: boolean;
+            /** Max Daily Loss */
+            max_daily_loss?: string | number | null;
+            /** @default equity */
+            daily_loss_basis: components["schemas"]["DailyLossBasis"];
+            /** Max Total Loss */
+            max_total_loss?: string | number | null;
+            /**
+             * Total Loss Is Percent
+             * @default false
+             */
+            total_loss_is_percent: boolean;
+            /**
+             * Min Trading Days
+             * @default 0
+             */
+            min_trading_days: number;
+            /** Time Limit Days */
+            time_limit_days?: number | null;
+            /** @default close_all */
+            breach_position_action: components["schemas"]["ChallengeLockAction"];
+            consistency_hook?: components["schemas"]["ConsistencyHookInput"] | null;
+            daily_anchor?: components["schemas"]["DailyCandleAnchor"] | null;
+        };
+        /**
+         * ChallengeLockAction
+         * @description Action on open positions when a challenge ends.
+         * @enum {string}
+         */
+        ChallengeLockAction: "close_all" | "freeze";
+        /**
+         * ChallengeStatus
+         * @description Prop-firm evaluation challenge lifecycle status.
+         * @enum {string}
+         */
+        ChallengeStatus: "disabled" | "active" | "passed" | "failed";
+        /**
          * ChartCoverageResponse
          * @description Per-timeframe availability and unavailable gap metadata for `symbol`.
          */
@@ -906,6 +1462,32 @@ export interface components {
             /** Updated At Utc */
             updated_at_utc?: string | null;
         };
+        /**
+         * CloseAllPositionsRequest
+         * @description Flatten all open positions (`POST /trading/positions/close-all`).
+         */
+        CloseAllPositionsRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+        };
+        /**
+         * ClosePositionRequest
+         * @description Close full or partial position (`POST /trading/positions/{id}/close`).
+         */
+        ClosePositionRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Volume */
+            volume?: string | number | null;
+        };
+        /**
+         * CloseReason
+         * @description Reason an open position was closed or reduced.
+         * @enum {string}
+         */
+        CloseReason: "manual" | "sl" | "tp" | "reverse" | "closed_by_netting" | "end_of_data" | "stop_out" | "risk_rule" | "challenge";
         /**
          * ColumnMapping
          * @description Maps source file column names or 0-based positional indices (`col_0`) to Astra fields.
@@ -994,6 +1576,53 @@ export interface components {
             unavailable_ranges?: components["schemas"]["UnavailableRange"][];
         };
         /**
+         * CommissionConfigInput
+         * @description REST configuration for broker commission billing.
+         */
+        CommissionConfigInput: {
+            /**
+             * Type
+             * @default zero
+             * @enum {string}
+             */
+            type: "zero" | "fixed_per_lot" | "percent_of_notional";
+            /** Amount */
+            amount?: string | number | null;
+            /** @default per_lot_per_side */
+            mode: components["schemas"]["CommissionMode"];
+            /** @default half_open_half_close */
+            round_turn_timing: components["schemas"]["RoundTurnTiming"];
+            /** Currency */
+            currency?: string | null;
+            /** Percent */
+            percent?: string | number | null;
+            /**
+             * Per Side
+             * @default true
+             */
+            per_side: boolean;
+        };
+        /**
+         * CommissionMode
+         * @description Supported commission fee structures.
+         * @enum {string}
+         */
+        CommissionMode: "per_lot_per_side" | "per_lot_round_turn" | "percent_of_notional";
+        /**
+         * ConsistencyHookInput
+         * @description Built-in challenge consistency constraint config.
+         */
+        ConsistencyHookInput: {
+            /**
+             * Type
+             * @default max_single_day_share
+             * @constant
+             */
+            type: "max_single_day_share";
+            /** Max Share Percent */
+            max_share_percent: string | number;
+        };
+        /**
          * CoverageSpan
          * @description Contiguous time span describing which native resolution supplies `timeframe`.
          */
@@ -1055,6 +1684,12 @@ export interface components {
             /** Presets */
             presets: components["schemas"]["DailyCandleAnchorPresetItem"][];
         };
+        /**
+         * DailyLossBasis
+         * @description Reference metric for daily loss limits.
+         * @enum {string}
+         */
+        DailyLossBasis: "balance" | "equity" | "percent";
         /**
          * DataLibraryListResponse
          * @description All symbols with imported historical data.
@@ -1189,6 +1824,42 @@ export interface components {
             sample_start_raw: string;
             /** Sample End Raw */
             sample_end_raw: string;
+        };
+        /**
+         * DistanceUnit
+         * @description Unit used for trailing stop and break-even distances/thresholds.
+         * @enum {string}
+         */
+        DistanceUnit: "price" | "pips" | "ticks" | "points" | "money";
+        /**
+         * DrawdownMode
+         * @description Reference watermark mode for maximum total drawdown limits.
+         * @enum {string}
+         */
+        DrawdownMode: "static" | "trailing";
+        /**
+         * EquityPointItem
+         * @description Serialized EquityPoint with added `bar_close_utc` projection.
+         */
+        EquityPointItem: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /**
+             * Bar Close Utc
+             * Format: date-time
+             */
+            bar_close_utc: string;
+            /** Balance */
+            balance: string;
+            /** Equity */
+            equity: string;
+            /** Floating Pnl */
+            floating_pnl: string;
+            /** Used Margin */
+            used_margin: string;
         };
         /**
          * ErrorBody
@@ -1487,11 +2158,116 @@ export interface components {
             presets: components["schemas"]["Instrument"][];
         };
         /**
+         * IntrabarPolicy
+         * @description Policy used when a single bar hits multiple price triggers.
+         * @enum {string}
+         */
+        IntrabarPolicy: "pessimistic" | "optimistic" | "ohlc_path";
+        /**
+         * LinkOrdersRequest
+         * @description Link resting pending orders as OCO (`POST /trading/orders/link`).
+         */
+        LinkOrdersRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Order Ids */
+            order_ids: string[];
+            /**
+             * Cancel On Manual Cancel
+             * @default false
+             */
+            cancel_on_manual_cancel: boolean;
+        };
+        /**
+         * MarginCallConfigInput
+         * @description Margin call alert threshold config (level ratio 1.00 == 100%).
+         */
+        MarginCallConfigInput: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Level
+             * @default 1.00
+             */
+            level: string | number;
+        };
+        /**
          * MarginMode
          * @description Instrument margin calculation mode (Phase 4A uses standard; extensible later).
          * @enum {string}
          */
         MarginMode: "standard";
+        /**
+         * MarginPriceBasis
+         * @description Price used to mark position notional margin.
+         * @enum {string}
+         */
+        MarginPriceBasis: "current_price" | "open_price";
+        /**
+         * ModifyOrderRequest
+         * @description Modify resting pending order (`PATCH /trading/orders/{order_id}`).
+         */
+        ModifyOrderRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Price */
+            price?: string | number | null;
+            /** Stop Price */
+            stop_price?: string | number | null;
+            /** Limit Price */
+            limit_price?: string | number | null;
+            /** Sl */
+            sl?: string | number | null;
+            /** Tp */
+            tp?: string | number | null;
+            /**
+             * Clear Sl
+             * @default false
+             */
+            clear_sl: boolean;
+            /**
+             * Clear Tp
+             * @default false
+             */
+            clear_tp: boolean;
+        };
+        /**
+         * ModifyPositionRequest
+         * @description Edit SL/TP/trailing/break-even on an open position.
+         */
+        ModifyPositionRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Sl */
+            sl?: string | number | null;
+            /** Tp */
+            tp?: string | number | null;
+            /**
+             * Clear Sl
+             * @default false
+             */
+            clear_sl: boolean;
+            /**
+             * Clear Tp
+             * @default false
+             */
+            clear_tp: boolean;
+            trailing_stop?: components["schemas"]["TrailingStopInput"] | null;
+            /**
+             * Clear Trailing Stop
+             * @default false
+             */
+            clear_trailing_stop: boolean;
+            break_even?: components["schemas"]["BreakEvenInput"] | null;
+            /**
+             * Clear Break Even
+             * @default false
+             */
+            clear_break_even: boolean;
+        };
         /**
          * MonthlyTimezoneMatch
          * @description Month-by-month alignment result comparing a target file against a UTC reference.
@@ -1515,6 +2291,371 @@ export interface components {
              */
             is_dst_shift_from_prev: boolean;
         };
+        /**
+         * MoveBreakEvenRequest
+         * @description Manually move SL to break-even (+ offset/costs).
+         */
+        MoveBreakEvenRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: string | number;
+            /** @default price */
+            offset_unit: components["schemas"]["DistanceUnit"];
+            /**
+             * Account For Costs
+             * @default false
+             */
+            account_for_costs: boolean;
+        };
+        /**
+         * OrderSchema
+         * @description JSON representation of an Order.
+         */
+        OrderSchema: {
+            /** Id */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            side: components["schemas"]["OrderSide"];
+            type: components["schemas"]["OrderType"];
+            /** Volume */
+            volume: string;
+            /** Price */
+            price?: string | null;
+            /** Stop Price */
+            stop_price?: string | null;
+            /** Limit Price */
+            limit_price?: string | null;
+            /** Sl */
+            sl?: string | null;
+            /** Tp */
+            tp?: string | null;
+            status: components["schemas"]["OrderStatus"];
+            /**
+             * Created Time
+             * Format: date-time
+             */
+            created_time: string;
+            /**
+             * Filled Volume
+             * @default 0
+             */
+            filled_volume: string;
+            /** Filled Price */
+            filled_price?: string | null;
+            /** Filled Time */
+            filled_time?: string | null;
+            /** Cancelled Time */
+            cancelled_time?: string | null;
+            /** Reject Code */
+            reject_code?: string | null;
+            /** Reject Reason */
+            reject_reason?: string | null;
+            /**
+             * Tag
+             * @default
+             */
+            tag: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /**
+             * Stop Triggered
+             * @default false
+             */
+            stop_triggered: boolean;
+            /** Stop Triggered Time */
+            stop_triggered_time?: string | null;
+            /**
+             * Gap Fill
+             * @default false
+             */
+            gap_fill: boolean;
+            /**
+             * Intrabar
+             * @default false
+             */
+            intrabar: boolean;
+            /**
+             * Ambiguous
+             * @default false
+             */
+            ambiguous: boolean;
+            policy_used?: components["schemas"]["IntrabarPolicy"] | null;
+            /** Position Id */
+            position_id?: string | null;
+            /**
+             * Slippage
+             * @default 0
+             */
+            slippage: string;
+            /**
+             * Slippage Cost
+             * @default 0.00
+             */
+            slippage_cost: string;
+            /** @default gtc */
+            time_in_force: components["schemas"]["TimeInForce"];
+            /** Expire Time */
+            expire_time?: string | null;
+            /** Oco Group Id */
+            oco_group_id?: string | null;
+            /**
+             * Oco Cancel On Manual Cancel
+             * @default false
+             */
+            oco_cancel_on_manual_cancel: boolean;
+            /** Cancel Reason */
+            cancel_reason?: string | null;
+            /** Trailing Stop */
+            trailing_stop?: {
+                [key: string]: unknown;
+            } | null;
+            /** Break Even */
+            break_even?: {
+                [key: string]: unknown;
+            } | null;
+            /** Bar Close Utc */
+            bar_close_utc?: string | null;
+        };
+        /**
+         * OrderSide
+         * @description Trade direction.
+         * @enum {string}
+         */
+        OrderSide: "buy" | "sell";
+        /**
+         * OrderStatus
+         * @description Lifecycle states for engine orders.
+         * @enum {string}
+         */
+        OrderStatus: "pending" | "filled" | "partially_filled" | "cancelled" | "expired" | "rejected";
+        /**
+         * OrderType
+         * @description Supported order execution types.
+         * @enum {string}
+         */
+        OrderType: "market" | "limit" | "stop" | "stop_limit";
+        /**
+         * PlaceOrderRequest
+         * @description Order placement request (`POST /trading/orders`).
+         */
+        PlaceOrderRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            side: components["schemas"]["OrderSide"];
+            order_type: components["schemas"]["OrderType"];
+            /** Volume */
+            volume: string | number;
+            /** Price */
+            price?: string | number | null;
+            /** Stop Price */
+            stop_price?: string | number | null;
+            /** Limit Price */
+            limit_price?: string | number | null;
+            /** Sl */
+            sl?: string | number | null;
+            /** Tp */
+            tp?: string | number | null;
+            /** @default gtc */
+            time_in_force: components["schemas"]["TimeInForce"];
+            /** Expire Time */
+            expire_time?: string | null;
+            trailing_stop?: components["schemas"]["TrailingStopInput"] | null;
+            break_even?: components["schemas"]["BreakEvenInput"] | null;
+            /**
+             * Tag
+             * @default
+             */
+            tag: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * PlaceOrderResponse
+         * @description Response for `POST /trading/orders`.
+         */
+        PlaceOrderResponse: {
+            order: components["schemas"]["OrderSchema"];
+            state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * PositionSchema
+         * @description JSON representation of a Position including costs and MAE/MFE/R telemetry.
+         */
+        PositionSchema: {
+            /** Id */
+            id: string;
+            /** Symbol */
+            symbol: string;
+            side: components["schemas"]["OrderSide"];
+            /** Volume */
+            volume: string;
+            /** Initial Volume */
+            initial_volume: string;
+            /** Open Price */
+            open_price: string;
+            /**
+             * Open Time
+             * Format: date-time
+             */
+            open_time: string;
+            /** Sl */
+            sl?: string | null;
+            /** Tp */
+            tp?: string | null;
+            status: components["schemas"]["PositionStatus"];
+            /** Close Price */
+            close_price?: string | null;
+            /** Close Time */
+            close_time?: string | null;
+            close_reason?: components["schemas"]["CloseReason"] | null;
+            /**
+             * Realized Pnl
+             * @default 0.00
+             */
+            realized_pnl: string;
+            /**
+             * Floating Pnl
+             * @default 0.00
+             */
+            floating_pnl: string;
+            /**
+             * Margin
+             * @default 0.00
+             */
+            margin: string;
+            /**
+             * Commission
+             * @default 0.00
+             */
+            commission: string;
+            /**
+             * Swap
+             * @default 0.00
+             */
+            swap: string;
+            /**
+             * Spread Cost
+             * @default 0.00
+             */
+            spread_cost: string;
+            /**
+             * Slippage Cost
+             * @default 0.00
+             */
+            slippage_cost: string;
+            /**
+             * Gross Realized Pnl
+             * @default 0.00
+             */
+            gross_realized_pnl: string;
+            /**
+             * Net Realized Pnl
+             * @default 0.00
+             */
+            net_realized_pnl: string;
+            /**
+             * Closed Spread Cost
+             * @default 0.00
+             */
+            closed_spread_cost: string;
+            /**
+             * Closed Slippage Cost
+             * @default 0.00
+             */
+            closed_slippage_cost: string;
+            /** Last Swap Check Time */
+            last_swap_check_time?: string | null;
+            /**
+             * Swap Days Charged
+             * @default 0
+             */
+            swap_days_charged: number;
+            /** Trailing Stop */
+            trailing_stop?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Trailing Activated
+             * @default false
+             */
+            trailing_activated: boolean;
+            /** Break Even */
+            break_even?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Break Even Applied
+             * @default false
+             */
+            break_even_applied: boolean;
+            /**
+             * Gap Fill
+             * @default false
+             */
+            gap_fill: boolean;
+            /**
+             * Intrabar
+             * @default false
+             */
+            intrabar: boolean;
+            /**
+             * Ambiguous
+             * @default false
+             */
+            ambiguous: boolean;
+            policy_used?: components["schemas"]["IntrabarPolicy"] | null;
+            /**
+             * Tag
+             * @default
+             */
+            tag: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Entry Order Id */
+            entry_order_id?: string | null;
+            /** Initial Sl */
+            initial_sl?: string | null;
+            /** Initial Risk Money */
+            initial_risk_money?: string | null;
+            /**
+             * Mfe Money
+             * @default 0.00
+             */
+            mfe_money: string;
+            /**
+             * Mae Money
+             * @default 0.00
+             */
+            mae_money: string;
+            /** Mfe Price */
+            mfe_price?: string | null;
+            /** Mae Price */
+            mae_price?: string | null;
+            /** R Multiple */
+            r_multiple?: string | null;
+        };
+        /**
+         * PositionStatus
+         * @description Lifecycle states for engine positions.
+         * @enum {string}
+         */
+        PositionStatus: "open" | "closed";
         /**
          * PreviewRow
          * @description Single raw vs parsed row shown in import preview before execution.
@@ -1948,6 +3089,124 @@ export interface components {
             close_utc: string;
         };
         /**
+         * ReversePositionRequest
+         * @description Atomically reverse an open position (`POST /trading/positions/{id}/reverse`).
+         */
+        ReversePositionRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Sl */
+            sl?: string | number | null;
+            /** Tp */
+            tp?: string | number | null;
+        };
+        /**
+         * RiskCalcRequest
+         * @description Deterministic risk sizing request (`POST /trading/risk-calc`).
+         */
+        RiskCalcRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** Risk Percent */
+            risk_percent?: string | number | null;
+            /** Risk Amount */
+            risk_amount?: string | number | null;
+            /**
+             * Risk Basis
+             * @default balance
+             * @enum {string}
+             */
+            risk_basis: "balance" | "equity";
+            /** Sl Distance */
+            sl_distance?: string | number | null;
+            /** @default price */
+            sl_unit: components["schemas"]["DistanceUnit"];
+            /** Entry Price */
+            entry_price?: string | number | null;
+            /** Sl Price */
+            sl_price?: string | number | null;
+        };
+        /**
+         * RiskCalcResponse
+         * @description Response for `POST /trading/risk-calc`.
+         */
+        RiskCalcResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Account Currency */
+            account_currency: string;
+            /** Risk Basis */
+            risk_basis: string;
+            /** Basis Amount */
+            basis_amount: string;
+            /** Target Risk Amount */
+            target_risk_amount: string;
+            /** Sl Distance Price */
+            sl_distance_price: string;
+            /** Sl Pips */
+            sl_pips: string;
+            /** Raw Volume */
+            raw_volume: string;
+            /** Stepped Volume */
+            stepped_volume: string;
+            /** Suggested Volume */
+            suggested_volume: string;
+            /** Actual Risk Amount */
+            actual_risk_amount: string;
+            /** Actual Risk Percent */
+            actual_risk_percent: string;
+            /** Pip Value Per Lot */
+            pip_value_per_lot: string;
+            /** Pip Value At Volume */
+            pip_value_at_volume: string;
+            /** Clamped */
+            clamped: boolean;
+            /** Clamp Note */
+            clamp_note?: string | null;
+        };
+        /**
+         * RiskConfigInput
+         * @description Account risk management caps and drawdown policy.
+         */
+        RiskConfigInput: {
+            /** Max Open Positions */
+            max_open_positions?: number | null;
+            /** Max Lot Per Order */
+            max_lot_per_order?: string | number | null;
+            /** Max Total Lots */
+            max_total_lots?: string | number | null;
+            /** Max Daily Loss */
+            max_daily_loss?: string | number | null;
+            /** @default equity */
+            daily_loss_basis: components["schemas"]["DailyLossBasis"];
+            /** Max Total Drawdown */
+            max_total_drawdown?: string | number | null;
+            /**
+             * Total Drawdown Is Percent
+             * @default false
+             */
+            total_drawdown_is_percent: boolean;
+            /** @default static */
+            drawdown_mode: components["schemas"]["DrawdownMode"];
+            /** @default close_all_and_lock */
+            breach_response: components["schemas"]["BreachResponse"];
+            daily_anchor?: components["schemas"]["DailyCandleAnchor"] | null;
+        };
+        /**
+         * RoundTurnTiming
+         * @description When per-lot round-turn commission is billed.
+         * @enum {string}
+         */
+        RoundTurnTiming: "half_open_half_close" | "all_at_close";
+        /**
+         * RuntimeStatus
+         * @description Lifecycle status of a replay-bound TradingRuntime session.
+         * @enum {string}
+         */
+        RuntimeStatus: "active" | "finished" | "stale" | "faulted" | "detached";
+        /**
          * ScanFolderFileItem
          * @description Single importable file discovered while scanning a source directory.
          */
@@ -1986,6 +3245,28 @@ export interface components {
         ShutdownResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * SlippageConfigInput
+         * @description REST configuration for deterministic adverse execution slippage.
+         */
+        SlippageConfigInput: {
+            /**
+             * Type
+             * @default zero
+             * @enum {string}
+             */
+            type: "zero" | "fixed" | "range_proportional";
+            /** Amount */
+            amount?: string | number | null;
+            /** @default price */
+            unit: components["schemas"]["SpreadUnit"];
+            /** Fraction */
+            fraction?: string | number | null;
+            /** Max Amount */
+            max_amount?: string | number | null;
+            /** @default price */
+            max_unit: components["schemas"]["SpreadUnit"];
         };
         /**
          * SnapNotice
@@ -2049,6 +3330,46 @@ export interface components {
          */
         SpeedMode: "bars_per_sec" | "timeframe_per_sec";
         /**
+         * SpreadConfigInput
+         * @description REST configuration for deterministic bid/ask spread model.
+         */
+        SpreadConfigInput: {
+            /**
+             * Type
+             * @default zero
+             * @enum {string}
+             */
+            type: "zero" | "fixed" | "session" | "data";
+            /** Amount */
+            amount?: string | number | null;
+            /** @default price */
+            unit: components["schemas"]["SpreadUnit"];
+            /**
+             * Default Amount
+             * @default 0
+             */
+            default_amount: string | number;
+            /** @default price */
+            default_unit: components["schemas"]["SpreadUnit"];
+            /** Windows */
+            windows?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Fallback Amount
+             * @default 0
+             */
+            fallback_amount: string | number;
+            /** @default price */
+            fallback_unit: components["schemas"]["SpreadUnit"];
+        };
+        /**
+         * SpreadUnit
+         * @description Unit used when expressing fixed spread or slippage widths.
+         * @enum {string}
+         */
+        SpreadUnit: "price" | "pips" | "ticks" | "points";
+        /**
          * StartImportResponse
          * @description Acknowledgement returned when an import job starts in the background.
          */
@@ -2064,6 +3385,81 @@ export interface components {
          * @enum {string}
          */
         StepUnit: "native" | "timeframe";
+        /**
+         * StopOutConfigInput
+         * @description Forced liquidation stop-out threshold config.
+         */
+        StopOutConfigInput: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Level
+             * @default 0.50
+             */
+            level: string | number;
+            /** @default largest_loss_first */
+            order: components["schemas"]["StopOutOrder"];
+            /**
+             * Cancel Pending Orders
+             * @default true
+             */
+            cancel_pending_orders: boolean;
+        };
+        /**
+         * StopOutOrder
+         * @description Selection order when liquidating positions upon stop-out.
+         * @enum {string}
+         */
+        StopOutOrder: "largest_loss_first" | "most_recent_first";
+        /**
+         * SwapConfigInput
+         * @description REST overnight swap rollover schedule configuration.
+         */
+        SwapConfigInput: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            anchor?: components["schemas"]["DailyCandleAnchor"] | null;
+            default_rate?: components["schemas"]["SwapRateInput"] | null;
+            /** Per Symbol */
+            per_symbol?: {
+                [key: string]: components["schemas"]["SwapRateInput"];
+            };
+            /**
+             * Triple Swap Weekday
+             * @default 2
+             */
+            triple_swap_weekday: number | null;
+            /** Charge Weekends */
+            charge_weekends?: boolean | null;
+        };
+        /**
+         * SwapRateInput
+         * @description Long/short overnight swap rate per symbol or fallback.
+         */
+        SwapRateInput: {
+            /** Long Rate */
+            long_rate: string | number;
+            /** Short Rate */
+            short_rate: string | number;
+            /** @default money_per_lot */
+            unit: components["schemas"]["SwapUnit"];
+            /** Currency */
+            currency?: string | null;
+            /** Triple Swap Weekday */
+            triple_swap_weekday?: number | null;
+        };
+        /**
+         * SwapUnit
+         * @description Unit for expressing long/short overnight swap financing rates.
+         * @enum {string}
+         */
+        SwapUnit: "money_per_lot" | "points" | "pips";
         /**
          * SymbolLibraryDetailResponse
          * @description Full Data Library diagnostic view for a single symbol.
@@ -2170,6 +3566,12 @@ export interface components {
             pid: number;
         };
         /**
+         * TimeInForce
+         * @description Pending order expiration lifetime rules.
+         * @enum {string}
+         */
+        TimeInForce: "gtc" | "day" | "gtd";
+        /**
          * Timeframe
          * @description Canonical chart and data timeframes supported across Trading Astra.
          * @enum {string}
@@ -2228,6 +3630,195 @@ export interface components {
             notes?: string[];
         };
         /**
+         * TradingActionResponse
+         * @description Response for order/position mutation endpoints.
+         */
+        TradingActionResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Order Ids */
+            order_ids?: string[];
+            /** Position Ids */
+            position_ids?: string[];
+            /** Realized Pnl */
+            realized_pnl?: string | null;
+            state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * TradingAttachRequest
+         * @description Attach a TradingRuntime to an active replay session (`POST /trading/attach`).
+         *
+         *     Note: REST/runtime attach defaults `margin_price_basis` to `open_price` per Phase 4C
+         *     convention (broker standard), while TradingEngineCore keeps `current_price` for 4A parity.
+         */
+        TradingAttachRequest: {
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Starting Balance
+             * @default 10000.00
+             */
+            starting_balance: string | number;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Leverage
+             * @default 100
+             */
+            leverage: number;
+            /** @default hedging */
+            mode: components["schemas"]["AccountMode"];
+            /** @default pessimistic */
+            intrabar_policy: components["schemas"]["IntrabarPolicy"];
+            /** @default open_price */
+            margin_price_basis: components["schemas"]["MarginPriceBasis"];
+            /** Conversion Rates */
+            conversion_rates?: {
+                [key: string]: string | number;
+            };
+            spread?: components["schemas"]["SpreadConfigInput"] | null;
+            commission?: components["schemas"]["CommissionConfigInput"] | null;
+            slippage?: components["schemas"]["SlippageConfigInput"] | null;
+            swap?: components["schemas"]["SwapConfigInput"] | null;
+            margin_call?: components["schemas"]["MarginCallConfigInput"] | null;
+            stop_out?: components["schemas"]["StopOutConfigInput"] | null;
+            risk?: components["schemas"]["RiskConfigInput"] | null;
+            challenge?: components["schemas"]["ChallengeConfigInput"] | null;
+            daily_anchor?: components["schemas"]["DailyCandleAnchor"] | null;
+            default_break_even?: components["schemas"]["BreakEvenInput"] | null;
+            default_trailing_stop?: components["schemas"]["TrailingStopInput"] | null;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Equity Sample Interval Seconds
+             * @default 3600
+             */
+            equity_sample_interval_seconds: number;
+            /**
+             * Money Decimals
+             * @default 2
+             */
+            money_decimals: number;
+        };
+        /**
+         * TradingDetachResponse
+         * @description Confirmation payload after detaching trading runtime.
+         */
+        TradingDetachResponse: {
+            /**
+             * Detached
+             * @default true
+             */
+            detached: boolean;
+            state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * TradingEquityResponse
+         * @description Response for `GET /trading/equity`.
+         */
+        TradingEquityResponse: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /** Points */
+            points?: components["schemas"]["EquityPointItem"][];
+        };
+        /**
+         * TradingEventItem
+         * @description Serialized EngineEvent with added `bar_close_utc` projection.
+         */
+        TradingEventItem: {
+            /** Seq */
+            seq: number;
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /**
+             * Bar Close Utc
+             * Format: date-time
+             */
+            bar_close_utc: string;
+            /** Type */
+            type: string;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * TradingEventsResponse
+         * @description Response for `GET /trading/events`.
+         */
+        TradingEventsResponse: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /** Events */
+            events?: components["schemas"]["TradingEventItem"][];
+        };
+        /**
+         * TradingFinishRequest
+         * @description Finalize trading session cleanly (`POST /trading/finish`).
+         */
+        TradingFinishRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /**
+             * Close Open Positions
+             * @default true
+             */
+            close_open_positions: boolean;
+            /**
+             * Cancel Pending Orders
+             * @default true
+             */
+            cancel_pending_orders: boolean;
+        };
+        /**
+         * TradingFinishResponse
+         * @description Final session summary returned by `POST /trading/finish`.
+         */
+        TradingFinishResponse: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            status: components["schemas"]["RuntimeStatus"];
+            account: components["schemas"]["AccountStateSchema"];
+            history: components["schemas"]["TradingHistoryResponse"];
+            /** Equity Curve */
+            equity_curve?: components["schemas"]["EquityPointItem"][];
+            /** Events */
+            events?: components["schemas"]["TradingEventItem"][];
+        };
+        /**
+         * TradingHistoryResponse
+         * @description Response for `GET /trading/history`.
+         */
+        TradingHistoryResponse: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /** Closed Positions */
+            closed_positions?: components["schemas"]["PositionSchema"][];
+            /** Orders */
+            orders?: components["schemas"]["OrderSchema"][];
+        };
+        /**
          * TradingHoursHint
          * @description Optional descriptive market schedule metadata (for display/session hints).
          */
@@ -2241,6 +3832,265 @@ export interface components {
             sessions?: string[];
             /** Notes */
             notes?: string | null;
+        };
+        /**
+         * TradingPreviewRequest
+         * @description What-if preview for new order or SL/TP edit (`POST /trading/preview`).
+         */
+        TradingPreviewRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Position Id */
+            position_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** @default buy */
+            side: components["schemas"]["OrderSide"];
+            /** @default market */
+            order_type: components["schemas"]["OrderType"];
+            /**
+             * Volume
+             * @default 0.01
+             */
+            volume: string | number;
+            /** Price */
+            price?: string | number | null;
+            /** Stop Price */
+            stop_price?: string | number | null;
+            /** Limit Price */
+            limit_price?: string | number | null;
+            /** Sl */
+            sl?: string | number | null;
+            /** Tp */
+            tp?: string | number | null;
+            /**
+             * Clear Sl
+             * @default false
+             */
+            clear_sl: boolean;
+            /**
+             * Clear Tp
+             * @default false
+             */
+            clear_tp: boolean;
+            /** @default gtc */
+            time_in_force: components["schemas"]["TimeInForce"];
+            /** Expire Time */
+            expire_time?: string | null;
+        };
+        /**
+         * TradingPreviewResponse
+         * @description Response for `POST /trading/preview`.
+         */
+        TradingPreviewResponse: {
+            /** Valid */
+            valid: boolean;
+            /** Rejection Code */
+            rejection_code?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Action */
+            action: string;
+            side: components["schemas"]["OrderSide"];
+            order_type?: components["schemas"]["OrderType"] | null;
+            /** Volume */
+            volume: string;
+            /** Entry Price */
+            entry_price?: string | null;
+            /** Sl */
+            sl?: string | null;
+            /** Tp */
+            tp?: string | null;
+            /** Current Bid */
+            current_bid?: string | null;
+            /** Current Ask */
+            current_ask?: string | null;
+            /** Spread Price */
+            spread_price: string;
+            /** Required Margin */
+            required_margin: string;
+            /** Projected Used Margin */
+            projected_used_margin: string;
+            /** Free Margin After */
+            free_margin_after: string;
+            /** Margin Level After */
+            margin_level_after?: string | null;
+            /** Estimated Open Commission */
+            estimated_open_commission: string;
+            /** Estimated Spread Cost */
+            estimated_spread_cost: string;
+            /** Pnl At Sl */
+            pnl_at_sl?: string | null;
+            /** Pnl At Tp */
+            pnl_at_tp?: string | null;
+            /** Risk Reward Ratio */
+            risk_reward_ratio?: string | null;
+            /** Pip Value */
+            pip_value: string;
+            /** Pip Value Per Lot */
+            pip_value_per_lot: string;
+            /** Sl Pips */
+            sl_pips?: string | null;
+            /** Tp Pips */
+            tp_pips?: string | null;
+        };
+        /**
+         * TradingQuoteResponse
+         * @description Response for `GET /trading/quote`.
+         */
+        TradingQuoteResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Time Utc */
+            time_utc?: string | null;
+            /** Bid */
+            bid?: string | null;
+            /** Ask */
+            ask?: string | null;
+            /** Spread Price */
+            spread_price: string;
+            /** Spread Pips */
+            spread_pips: string;
+            /** Pip Value Per Lot */
+            pip_value_per_lot: string;
+            /** Contract Size */
+            contract_size: string;
+            /** Digits */
+            digits: number;
+            /** Pip Size */
+            pip_size: string;
+            /** Tick Size */
+            tick_size: string;
+            /** Tick Value */
+            tick_value: string;
+            /** Lot Min */
+            lot_min: string;
+            /** Lot Max */
+            lot_max: string;
+            /** Lot Step */
+            lot_step: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /** Margin Currency */
+            margin_currency: string;
+        };
+        /**
+         * TradingResetRequest
+         * @description Reset runtime & account cleanly (`POST /trading/reset`).
+         */
+        TradingResetRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /**
+             * Acknowledge Stale Only
+             * @default false
+             */
+            acknowledge_stale_only: boolean;
+            /** Starting Balance */
+            starting_balance?: string | number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Leverage */
+            leverage?: number | null;
+            mode?: components["schemas"]["AccountMode"] | null;
+            intrabar_policy?: components["schemas"]["IntrabarPolicy"] | null;
+            margin_price_basis?: components["schemas"]["MarginPriceBasis"] | null;
+            /** Conversion Rates */
+            conversion_rates?: {
+                [key: string]: string | number;
+            } | null;
+            spread?: components["schemas"]["SpreadConfigInput"] | null;
+            commission?: components["schemas"]["CommissionConfigInput"] | null;
+            slippage?: components["schemas"]["SlippageConfigInput"] | null;
+            swap?: components["schemas"]["SwapConfigInput"] | null;
+            margin_call?: components["schemas"]["MarginCallConfigInput"] | null;
+            stop_out?: components["schemas"]["StopOutConfigInput"] | null;
+            risk?: components["schemas"]["RiskConfigInput"] | null;
+            challenge?: components["schemas"]["ChallengeConfigInput"] | null;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * TradingSessionRef
+         * @description Session reference defaulting to active single runtime if `replay_id` is omitted.
+         */
+        TradingSessionRef: {
+            /** Replay Id */
+            replay_id?: string | null;
+        };
+        /**
+         * TradingStateResponse
+         * @description Complete live trading runtime state (`GET /trading/state`, `/attach`, `/reset`).
+         */
+        TradingStateResponse: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Symbols */
+            symbols: string[];
+            status: components["schemas"]["RuntimeStatus"];
+            /** Stale Reason */
+            stale_reason?: string | null;
+            /** Fault Error */
+            fault_error?: {
+                [key: string]: string;
+            } | null;
+            /** Bound Data Version */
+            bound_data_version: number;
+            /** Runtime Seq */
+            runtime_seq: number;
+            /** Replay Seq */
+            replay_seq: number;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+            /**
+             * Replay Time Utc
+             * Format: date-time
+             */
+            replay_time_utc: string;
+            account: components["schemas"]["AccountStateSchema"];
+            /** Open Positions */
+            open_positions?: components["schemas"]["PositionSchema"][];
+            /** Pending Orders */
+            pending_orders?: components["schemas"]["OrderSchema"][];
+            /**
+             * Checkpoint Count
+             * @default 0
+             */
+            checkpoint_count: number;
+            /**
+             * Journal Count
+             * @default 0
+             */
+            journal_count: number;
+        };
+        /**
+         * TrailingStopInput
+         * @description Trailing stop attachment/default config.
+         */
+        TrailingStopInput: {
+            /** Distance */
+            distance: string | number;
+            /** @default price */
+            unit: components["schemas"]["DistanceUnit"];
+            /** Activation */
+            activation?: string | number | null;
+            activation_unit?: components["schemas"]["DistanceUnit"] | null;
+            /**
+             * Step
+             * @default 0
+             */
+            step: string | number;
         };
         /**
          * UnavailableRange
@@ -2472,18 +4322,6 @@ export interface components {
             comment: string;
         };
         /**
-         * OrderSide
-         * @description Trade direction.
-         * @enum {string}
-         */
-        OrderSide: "buy" | "sell";
-        /**
-         * OrderType
-         * @description Supported order execution types.
-         * @enum {string}
-         */
-        OrderType: "market" | "limit" | "stop" | "stop_limit";
-        /**
          * PositionSnapshot
          * @description Open position representation returned by the trading engine.
          */
@@ -2676,10 +4514,121 @@ export interface components {
             /** Available Timeframes */
             available_timeframes?: components["schemas"]["Timeframe"][];
         };
+        /**
+         * WsTradingEventPayload
+         * @description Individual important trading event streamed losslessly on `trading.event`.
+         */
+        WsTradingEventPayload: {
+            /** Replay Id */
+            replay_id: string;
+            event: components["schemas"]["TradingEventItem"];
+        };
+        /**
+         * WsTradingProgressPayload
+         * @description Progress notification streamed on `trading.progress` during long forward jumps.
+         */
+        WsTradingProgressPayload: {
+            /** Replay Id */
+            replay_id: string;
+            /** Runtime Id */
+            runtime_id: string;
+            /** Processed Bars */
+            processed_bars: number;
+            /** Total Estimate */
+            total_estimate: number;
+            /** Percent */
+            percent: number;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+        };
+        /**
+         * WsTradingRewoundPayload
+         * @description Rewind notification streamed on `trading.rewound` after Option A timeline jump.
+         */
+        WsTradingRewoundPayload: {
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * From Cursor Utc
+             * Format: date-time
+             */
+            from_cursor_utc: string;
+            /**
+             * To Cursor Utc
+             * Format: date-time
+             */
+            to_cursor_utc: string;
+            /**
+             * To Bar Close Utc
+             * Format: date-time
+             */
+            to_bar_close_utc: string;
+            /**
+             * Restored Checkpoint Cursor Utc
+             * Format: date-time
+             */
+            restored_checkpoint_cursor_utc: string;
+            /** Replayed Bars */
+            replayed_bars: number;
+            /** Replayed Commands */
+            replayed_commands: number;
+            /** Discarded Commands */
+            discarded_commands: number;
+            /** Seq */
+            seq: number;
+            state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * WsTradingStatePayload
+         * @description Payload streamed on `trading.state` on attach/reset/command/rewind/fault/stale.
+         */
+        WsTradingStatePayload: {
+            state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * WsTradingUpdatePayload
+         * @description Coalesced bar-tick trading snapshot on `trading.update` with matching replay `seq`.
+         */
+        WsTradingUpdatePayload: {
+            /** Runtime Id */
+            runtime_id: string;
+            /** Replay Id */
+            replay_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Seq */
+            seq: number;
+            /** Runtime Seq */
+            runtime_seq: number;
+            /** Status */
+            status: string;
+            /**
+             * Cursor Utc
+             * Format: date-time
+             */
+            cursor_utc: string;
+            /**
+             * Bar Close Utc
+             * Format: date-time
+             */
+            bar_close_utc: string;
+            account: components["schemas"]["AccountStateSchema"];
+            /** Open Positions */
+            open_positions?: components["schemas"]["PositionSchema"][];
+            /** Pending Orders */
+            pending_orders?: components["schemas"]["OrderSchema"][];
+            /** Events */
+            events?: components["schemas"]["TradingEventItem"][];
+        };
         /** @enum {string} */
         IssueSeverity: "info" | "warning" | "error";
         /** @enum {string} */
         IssueType: "duplicate_exact" | "duplicate_conflict" | "out_of_order" | "invalid_ohlc" | "invalid_price" | "zero_range_streak" | "price_jump_outlier" | "extreme_range_outlier" | "gap_expected_weekend" | "gap_expected_holiday" | "gap_known_source" | "gap_unexplained" | "all_zero_volume" | "missing_volume" | "spread_missing" | "spread_all_zero" | "spread_partial_zero" | "spread_negative" | "spread_implausible" | "mixed_resolution_split" | "dst_ambiguous_time" | "dst_nonexistent_time" | "source_seam";
+        /** @enum {string} */
+        EngineErrorCode: "UNKNOWN_SYMBOL" | "INVALID_CONFIG" | "INVALID_VOLUME" | "INVALID_PRICE" | "INVALID_STOP_LOSS" | "INVALID_TAKE_PROFIT" | "INVALID_ORDER" | "ORDER_NOT_FOUND" | "ORDER_NOT_PENDING" | "POSITION_NOT_FOUND" | "POSITION_NOT_OPEN" | "MISSING_CONVERSION_RATE" | "MISSING_MARKET_PRICE" | "INSUFFICIENT_MARGIN" | "ACCOUNT_LOCKED" | "RISK_RULE_REJECTED" | "OCO_CONFLICT" | "NON_MONOTONIC_BAR" | "UNSUPPORTED_MARGIN_MODE" | "UNSUPPORTED_OPERATION" | "SERIALIZATION_ERROR";
     };
     responses: never;
     parameters: never;
@@ -5073,6 +7022,1212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplayLastPositionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    attach_trading_api_v1_trading_attach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingAttachRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_trading_api_v1_trading_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    detach_trading_api_v1_trading_detach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TradingSessionRef"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingDetachResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    finish_trading_session_api_v1_trading_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingFinishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingFinishResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trading_state_api_v1_trading_state_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingStateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    place_order_api_v1_trading_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceOrderResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_orders_oco_api_v1_trading_orders_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkOrdersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_pending_order_api_v1_trading_orders__order_id__delete: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+            };
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    modify_pending_order_api_v1_trading_orders__order_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModifyOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_all_positions_api_v1_trading_positions_close_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CloseAllPositionsRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_position_api_v1_trading_positions__position_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClosePositionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reverse_position_api_v1_trading_positions__position_id__reverse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReversePositionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    modify_position_api_v1_trading_positions__position_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModifyPositionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    move_position_break_even_api_v1_trading_positions__position_id__break_even_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MoveBreakEvenRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trading_events_api_v1_trading_events_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+                since_seq?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingEventsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trading_equity_api_v1_trading_equity_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingEquityResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trading_history_api_v1_trading_history_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+                symbol?: string | null;
+                start_utc?: string | null;
+                end_utc?: string | null;
+                outcome?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingHistoryResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_order_or_edit_api_v1_trading_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingPreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    calculate_risk_sizing_api_v1_trading_risk_calc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskCalcRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskCalcResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trading_quote_api_v1_trading_quote_get: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+                symbol?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingQuoteResponse"];
                 };
             };
             /** @description Unauthorized */

@@ -44,12 +44,14 @@ class AstraError(Exception):
         message: str,
         *,
         code: ErrorCode = ErrorCode.INTERNAL_ERROR,
+        api_code: str | None = None,
         status_code: int = 500,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
+        self.api_code = api_code
         self.status_code = status_code
         self.details = details or {}
 
@@ -127,4 +129,33 @@ class StorageError(AstraError):
             code=ErrorCode.STORAGE_ERROR,
             status_code=500,
             details=details,
+        )
+
+
+class EngineDomainError(AstraError):
+    """Wraps a deterministic trading-engine error preserving its stable EngineErrorCode."""
+
+    def __init__(
+        self,
+        *,
+        engine_code: str,
+        message: str,
+        status_code: int = 400,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        base_code = ErrorCode.BAD_REQUEST
+        if status_code == 404:
+            base_code = ErrorCode.NOT_FOUND
+        elif status_code == 409:
+            base_code = ErrorCode.CONFLICT
+        elif status_code == 501:
+            base_code = ErrorCode.UNSUPPORTED_OPERATION
+        merged = dict(details or {})
+        merged.setdefault("engine_error_code", engine_error_code_str := engine_code)
+        super().__init__(
+            message,
+            code=base_code,
+            api_code=engine_error_code_str,
+            status_code=status_code,
+            details=merged,
         )

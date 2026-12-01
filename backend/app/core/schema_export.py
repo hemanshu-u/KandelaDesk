@@ -23,6 +23,26 @@ from app.core.config import Settings
 from app.core.contracts import AlertConditionType, AlertRule
 from app.core.logging import close_logging
 from app.core.timeframes import Timeframe
+from app.engine import (
+    AccountMode,
+    BreachResponse,
+    ChallengeStatus,
+    CloseReason,
+    CommissionMode,
+    DailyLossBasis,
+    DistanceUnit,
+    DrawdownMode,
+    EngineErrorCode,
+    IntrabarPolicy,
+    MarginPriceBasis,
+    OrderStatus,
+    PositionStatus,
+    RoundTurnTiming,
+    SpreadUnit,
+    StopOutOrder,
+    SwapUnit,
+    TimeInForce,
+)
 from app.engine.contracts import (
     AccountSnapshot,
     OrderRequest,
@@ -30,6 +50,7 @@ from app.engine.contracts import (
     OrderType,
     PositionSnapshot,
 )
+from app.engine.risk import ChallengeLockAction
 from app.ingestion.models import (
     BarTimestampConvention,
     ColumnMapping,
@@ -67,6 +88,18 @@ from app.replay.models import (
     RevealedBar,
     SnapNotice,
 )
+from app.trading.models import RuntimeStatus
+from app.trading.schemas import (
+    AccountStateSchema,
+    EquityPointItem,
+    OrderSchema,
+    PositionSchema,
+    RiskCalcResponse,
+    TradingEventItem,
+    TradingPreviewResponse,
+    TradingQuoteResponse,
+    TradingStateResponse,
+)
 from app.validation.models import IssueSeverity, IssueType
 from app.ws.schemas import (
     WsDataImportProgressPayload,
@@ -77,6 +110,11 @@ from app.ws.schemas import (
     WsReplayEventPayload,
     WsReplayStatePayload,
     WsReplayTickPayload,
+    WsTradingEventPayload,
+    WsTradingProgressPayload,
+    WsTradingRewoundPayload,
+    WsTradingStatePayload,
+    WsTradingUpdatePayload,
 )
 
 
@@ -123,6 +161,20 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (WsReplayStatePayload, "validation"),
         (WsReplayTickPayload, "validation"),
         (WsReplayEventPayload, "validation"),
+        (WsTradingStatePayload, "validation"),
+        (WsTradingUpdatePayload, "validation"),
+        (WsTradingEventPayload, "validation"),
+        (WsTradingRewoundPayload, "validation"),
+        (WsTradingProgressPayload, "validation"),
+        (AccountStateSchema, "validation"),
+        (OrderSchema, "validation"),
+        (PositionSchema, "validation"),
+        (TradingEventItem, "validation"),
+        (EquityPointItem, "validation"),
+        (TradingStateResponse, "validation"),
+        (TradingPreviewResponse, "validation"),
+        (RiskCalcResponse, "validation"),
+        (TradingQuoteResponse, "validation"),
         (ReplayClockState, "validation"),
         (ReplayState, "validation"),
         (ReplayLastPosition, "validation"),
@@ -160,6 +212,26 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         "GapKind": [s.value for s in GapKind],
         "OrderSide": [s.value for s in OrderSide],
         "OrderType": [t.value for t in OrderType],
+        "OrderStatus": [s.value for s in OrderStatus],
+        "PositionStatus": [s.value for s in PositionStatus],
+        "CloseReason": [r.value for r in CloseReason],
+        "AccountMode": [m.value for m in AccountMode],
+        "IntrabarPolicy": [p.value for p in IntrabarPolicy],
+        "MarginPriceBasis": [b.value for b in MarginPriceBasis],
+        "TimeInForce": [t.value for t in TimeInForce],
+        "SpreadUnit": [u.value for u in SpreadUnit],
+        "DistanceUnit": [u.value for u in DistanceUnit],
+        "CommissionMode": [m.value for m in CommissionMode],
+        "RoundTurnTiming": [r.value for r in RoundTurnTiming],
+        "SwapUnit": [u.value for u in SwapUnit],
+        "StopOutOrder": [o.value for o in StopOutOrder],
+        "ChallengeStatus": [c.value for c in ChallengeStatus],
+        "DailyLossBasis": [d.value for d in DailyLossBasis],
+        "DrawdownMode": [d.value for d in DrawdownMode],
+        "BreachResponse": [b.value for b in BreachResponse],
+        "ChallengeLockAction": [a.value for a in ChallengeLockAction],
+        "EngineErrorCode": [e.value for e in EngineErrorCode],
+        "RuntimeStatus": [r.value for r in RuntimeStatus],
         "AlertConditionType": [c.value for c in AlertConditionType],
     }
     for enum_name, values in enum_types.items():

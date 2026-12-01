@@ -45,11 +45,17 @@ WS_CHANNEL_DATA_IMPORT = "data.import"
 WS_CHANNEL_REPLAY_STATE = "replay.state"
 WS_CHANNEL_REPLAY_TICK = "replay.tick"
 WS_CHANNEL_REPLAY_EVENT = "replay.event"
+WS_CHANNEL_TRADING_STATE = "trading.state"
+WS_CHANNEL_TRADING_UPDATE = "trading.update"
+WS_CHANNEL_TRADING_EVENT = "trading.event"
+WS_CHANNEL_TRADING_REWOUND = "trading.rewound"
+WS_CHANNEL_TRADING_PROGRESS = "trading.progress"
 
-# Reserved WebSocket channel namespaces for future phases (do not implement yet)
+# Reserved WebSocket channel namespaces for active and future phases
 RESERVED_WS_CHANNEL_PREFIXES: tuple[str, ...] = (
     "replay.",       # Phase 3: bar replay clock & frame events
-    "trade.",        # Phase 4/6: order, fill, position, account updates
+    "trading.",      # Phase 4C+: trading runtime state, updates, fills, rewind & progress
+    "trade.",        # Reserved legacy/alias prefix
     "alert.",        # Phase 9: triggered alert notifications
     "market.live.",  # Phase 13: live broker quote/bar stream
 )
