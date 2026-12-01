@@ -475,8 +475,9 @@ describe('Phase 2.1 bug reproductions: 2021 Go-to-date banner, Switch button & v
     render(<App bridge={createBridge()} initialPage="chart" />);
     await screen.findByText('1902.00');
 
-    // Switch to 1m, then enter unambiguous DD-MM-YYYY date 01-06-2021 and click Go
+    // Switch to 1m, then open Go to Date popover and enter unambiguous DD-MM-YYYY date 01-06-2021
     fireEvent.click(screen.getByRole('button', { name: '1m' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go to date' }));
     const dateInput = screen.getByLabelText(/DD-MM-YYYY/i);
     fireEvent.change(dateInput, { target: { value: '01-06-2021' } });
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
@@ -513,7 +514,8 @@ describe('Phase 2.1 bug reproductions: 2021 Go-to-date banner, Switch button & v
       expect(paneSpy.setVisibleLogicalRange).toHaveBeenCalled();
     });
 
-    // BUG 5 / Resolution Strip: Era strip built dynamically from /coverage is visible
+    // BUG 5 / Merged Coverage Popover: clicking legend Native badge opens merged coverage list without slivers
+    fireEvent.click(screen.getByTestId('legend-coverage-badge'));
     expect(screen.getByLabelText('Stored native resolution coverage')).toBeInTheDocument();
   });
 
@@ -674,6 +676,7 @@ describe('Phase 2.1 bug reproductions: 2021 Go-to-date banner, Switch button & v
     await screen.findByText('2652.50');
 
     const initialReqCount = candleRequests.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Go to date' }));
     const dateInput = screen.getByLabelText(/DD-MM-YYYY/i);
     fireEvent.change(dateInput, { target: { value: '31-02-2021' } });
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));

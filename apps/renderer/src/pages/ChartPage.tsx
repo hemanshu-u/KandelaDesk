@@ -17,20 +17,20 @@ import type { AstraApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
 import { ChartStore } from '../chart/chartStore';
 import {
-  buildCoverageEraChips,
   getTimeframeStatusInWindow,
   isoDateToDdMmYyyy,
   parseJumpDateInput,
 } from '../chart/coverageHonesty';
-import { ALL_TIMEFRAMES, type ChartBar, type ChartScaleMode } from '../chart/types';
-import { formatUtcInTimeZone } from '../utils/timezone';
-import { AnchorControl } from '../components/AnchorControl';
+import type { ChartBar, ChartScaleMode } from '../chart/types';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { BottomDock } from '../components/chart/BottomDock';
+import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
+import { ChartToolbar } from '../components/chart/ChartToolbar';
+import { LeftToolRail } from '../components/chart/LeftToolRail';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
 import { ReplayBanner } from '../components/replay/ReplayBanner';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
+import { parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
 import {
   DEFAULT_PINNED_TIMEFRAMES,
@@ -56,35 +56,6 @@ interface ChartPageProps {
   onToggleTheme: () => void;
 }
 
-function formatCoverageTooltip(
-  tf: Timeframe,
-  summary: TimeframeCoverageSummary | undefined,
-  windowStatus: 'available' | 'partial' | 'unavailable',
-  displayTimezone: string,
-): string {
-  if (!summary) return `${tf} coverage unknown`;
-  const dotPrefix =
-    windowStatus === 'partial' || windowStatus === 'unavailable'
-      ? 'Partial or unavailable in the visible range — '
-      : '';
-
-  if (summary.status === 'unavailable') {
-    const gap = (summary.unavailable_ranges ?? [])[0];
-    if (gap) {
-      return `${dotPrefix}${tf} unavailable across symbol: ${gap.reason}`;
-    }
-    return `${dotPrefix}${tf} is unavailable for this symbol because finer stored data does not exist.`;
-  }
-  const fromStr = summary.available_from_utc
-    ? formatUtcInTimeZone(summary.available_from_utc, displayTimezone, { includeSeconds: false })
-    : '—';
-  const toStr = summary.available_to_utc
-    ? formatUtcInTimeZone(summary.available_to_utc, displayTimezone, { includeSeconds: false })
-    : '—';
-  const sources = (summary.finest_native_resolutions ?? []).join(', ') || 'native';
-  return `${dotPrefix}${tf} stored range: ${fromStr} to ${toStr} (sources: ${sources}).`;
-}
-
 export function ChartPage({
   apiClient,
   displayTimezone,
@@ -103,10 +74,6 @@ export function ChartPage({
   onToggleUtc,
   onToggleTheme,
 }: ChartPageProps) {
-  void pinnedTimeframes;
-  void onTogglePinTimeframe;
-  void onChangeDisplayTimezone;
-  void onToggleUtc;
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const [replayStore] = useState(() => new ReplayStore(store));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -116,9 +83,9 @@ export function ChartPage({
     replayStore.getState,
   );
   const paneRef = useRef<ChartPaneHandle | null>(null);
-  const pickerRef = useRef<HTMLInputElement | null>(null);
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
+  const [jumpTimeInput, setJumpTimeInput] = useState('12:00');
   const [calendarIsoValue, setCalendarIsoValue] = useState('2021-06-01');
   const [dateError, setDateError] = useState<string | null>(null);
   const [savingAnchor, setSavingAnchor] = useState(false);
@@ -345,6 +312,29 @@ export function ChartPage({
       setDateError(parsed.error);
       return;
     }
+    const cleanTime = /^\d{2}:\d{2}$/.test(jumpTimeInput.trim())
+      ? jumpTimeInput.trim()
+      : '12:00';
+    const dtParsed = parseDisplayDateTimeToUtcIso(`${parsed.ddMmYyyy} ${cleanTime}`, displayTimezone);
+    if (!dtParsed.ok) {
+      setDateError(dtParsed.error);
+      return;
+    }
+    const targetSec = Math.floor(Date.parse(dtParsed.isoUtc) / 1000);
+    if (replay.active && replay.replayState) {
+      const cursorSec = Math.floor(Date.parse(replay.replayState.cursor_utc) / 1000);
+      if (targetSec > cursorSec) {
+        setDateError(
+          'Replay active: requested date/time is after the current cursor. Use Replay Jump to advance.',
+        );
+        return;
+      }
+      setDateError(null);
+      setJumpDateInput(parsed.ddMmYyyy);
+      setCalendarIsoValue(parsed.isoDate);
+      void replayStore.seek(dtParsed.isoUtc);
+      return;
+    }
     setDateError(null);
     setJumpDateInput(parsed.ddMmYyyy);
     setCalendarIsoValue(parsed.isoDate);
@@ -353,13 +343,17 @@ export function ChartPage({
       symbol: state.activeSymbol,
       timeframe: state.activeTimeframe,
       anchor: dailyCandleAnchor,
-      jumpCenterSec: parsed.epochMidSec,
+      jumpCenterSec: Number.isFinite(targetSec) ? targetSec : parsed.epochMidSec,
     });
   };
 
   const handleJumpFirst = () => {
     if (!apiClient || !state.activeSymbol || !state.symbolRange?.first_bar_utc) return;
     setDateError(null);
+    if (replay.active && replay.replayState) {
+      void replayStore.seek(replay.replayState.range_start_utc);
+      return;
+    }
     void store.loadSymbolAndTimeframe({
       apiClient,
       symbol: state.activeSymbol,
@@ -370,7 +364,7 @@ export function ChartPage({
   };
 
   const handleJumpLast = () => {
-    if (!apiClient || !state.activeSymbol) return;
+    if (!apiClient || !state.activeSymbol || replay.active) return;
     setDateError(null);
     void store.loadSymbolAndTimeframe({
       apiClient,
@@ -425,293 +419,78 @@ export function ChartPage({
     return map;
   }, [state.coverage]);
 
-  const eraChips = useMemo(
-    () => buildCoverageEraChips(state.coverage, displayTimezone),
-    [state.coverage, displayTimezone],
+  const getTimeframeWindowStatus = useCallback(
+    (tf: Timeframe) => {
+      const cov = coverageByTf.get(tf);
+      if (!state.coverage) {
+        return cov?.status ?? 'available';
+      }
+      return getTimeframeStatusInWindow(
+        state.coverage,
+        tf,
+        state.visibleRangeSec?.from ?? null,
+        state.visibleRangeSec?.to ?? null,
+      );
+    },
+    [coverageByTf, state.coverage, state.visibleRangeSec],
   );
 
   const displayBar = state.hoveredBar ?? state.bars[state.bars.length - 1] ?? null;
 
   return (
     <div className="chart-page">
-      <div className="chart-toolbar" role="toolbar" aria-label="Chart controls">
-        <div className="toolbar-group">
-          <select
-            aria-label="Chart symbol"
-            className="chart-select chart-symbol-select"
-            value={state.activeSymbol}
-            onChange={(e) => handleSelectSymbol(e.target.value)}
-          >
-            {state.symbols.map((inst) => (
-              <option key={inst.symbol} value={inst.symbol}>
-                {inst.symbol} — {inst.display_name}
-              </option>
-            ))}
-          </select>
-
-          <div className="tf-group" role="group" aria-label="Timeframes">
-            {ALL_TIMEFRAMES.map((tf) => {
-              const cov = coverageByTf.get(tf);
-              const isGloballyUnavailable = cov?.status === 'unavailable';
-              const isReplayFinerUnavailable =
-                replay.active &&
-                replay.availableTimeframes.length > 0 &&
-                !replay.availableTimeframes.includes(tf);
-              const isTfDisabled = isGloballyUnavailable || isReplayFinerUnavailable;
-              const windowStatus = state.coverage
-                ? getTimeframeStatusInWindow(
-                    state.coverage,
-                    tf,
-                    state.visibleRangeSec?.from ?? null,
-                    state.visibleRangeSec?.to ?? null,
-                  )
-                : (cov?.status ?? 'available');
-              const showOrangeDot =
-                windowStatus === 'partial' || windowStatus === 'unavailable';
-              const isActive = state.activeTimeframe === tf;
-              const tooltipText = isReplayFinerUnavailable
-                ? `Unavailable in replay at cursor: finest native resolution is ${replay.replayState?.native_resolution_at_cursor ?? 'coarser'}.`
-                : formatCoverageTooltip(tf, cov, windowStatus, displayTimezone);
-              return (
-                <button
-                  key={tf}
-                  type="button"
-                  disabled={isTfDisabled}
-                  className={`tf-btn ${isActive ? 'active' : ''} ${isTfDisabled ? 'unavailable' : ''}`}
-                  title={tooltipText}
-                  onClick={() => handleSelectTimeframe(tf)}
-                >
-                  {tf}
-                  {showOrangeDot && (
-                    <span
-                      className="tf-partial-dot"
-                      title="Partial or unavailable in the visible range"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="toolbar-group">
-          <AnchorControl
-            value={dailyCandleAnchor}
-            saving={savingAnchor}
-            compact
-            onChange={handleAnchorChange}
-          />
-
-          <div className="jump-date-group">
-            <label htmlFor="chart-goto-date" className="jump-date-label">
-              Date (DD-MM-YYYY)
-            </label>
-            <input
-              id="chart-goto-date"
-              type="text"
-              inputMode="numeric"
-              placeholder="DD-MM-YYYY"
-              aria-label="Go to date (DD-MM-YYYY)"
-              className="chart-input chart-date-text mono"
-              value={jumpDateInput}
-              onChange={(e) => handleDateTextChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleJumpToDate();
-                }
-              }}
-            />
-            <input
-              ref={pickerRef}
-              type="date"
-              aria-label="Calendar date picker"
-              className="chart-date-picker-native"
-              value={calendarIsoValue}
-              onChange={(e) => handleCalendarPick(e.target.value)}
-              title="Pick date from calendar (syncs as DD-MM-YYYY)"
-            />
-            <button type="button" className="btn btn-compact" onClick={handleJumpToDate}>
-              Go
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={handleJumpFirst}
-            disabled={!state.symbolRange?.first_bar_utc}
-            title="Jump to earliest stored candle"
-          >
-            First
-          </button>
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={handleJumpLast}
-            title="Jump to latest candle"
-          >
-            Latest
-          </button>
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={() => paneRef.current?.resetView()}
-            title="Reset zoom and auto-fit price scale"
-          >
-            Reset View
-          </button>
-
-          <div className="scale-group" role="group" aria-label="Price scale modes">
-            <button
-              type="button"
-              className={`btn btn-compact ${state.autoScale ? 'btn-active' : ''}`}
-              onClick={() => store.toggleAutoScale()}
-            >
-              Auto
-            </button>
-            <button
-              type="button"
-              className={`btn btn-compact ${state.scaleMode === 'normal' ? 'btn-active' : ''}`}
-              onClick={() => handleScaleModeChange('normal')}
-            >
-              Reg
-            </button>
-            <button
-              type="button"
-              className={`btn btn-compact ${state.scaleMode === 'log' ? 'btn-active' : ''}`}
-              onClick={() => handleScaleModeChange('log')}
-            >
-              Log
-            </button>
-            <button
-              type="button"
-              className={`btn btn-compact ${state.scaleMode === 'percent' ? 'btn-active' : ''}`}
-              onClick={() => handleScaleModeChange('percent')}
-            >
-              Pct
-            </button>
-            <button
-              type="button"
-              className={`btn btn-compact ${state.invertScale ? 'btn-active' : ''}`}
-              onClick={handleInvertToggle}
-            >
-              Invert
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className={`btn btn-compact ${replayPanelOpen || replay.active ? 'btn-active' : ''}`}
-            onClick={() => {
-              if (replay.active) {
-                setReplayPanelOpen(true);
-              } else {
-                setReplayPanelOpen((prev) => !prev);
-              }
-            }}
-            aria-pressed={replayPanelOpen || replay.active}
-            title="Bar-by-bar Replay Mode"
-          >
-            Replay
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={onToggleTheme}
-            title={`Switch to ${uiTheme === 'dark' ? 'Light' : 'Dark'} theme`}
-          >
-            {uiTheme === 'dark' ? 'Light' : 'Dark'}
-          </button>
-        </div>
-      </div>
-
-      {(replayPanelOpen || replay.active) && (
-        <ErrorBoundary>
-          <ReplayControlsBar
-            symbol={state.activeSymbol}
-            viewedTimeframe={state.activeTimeframe}
-            displayTimezone={displayTimezone}
-            replay={replay}
-            onEnterPickMode={() => replayStore.setPickStartMode(true)}
-            onCancelPickMode={() => replayStore.setPickStartMode(false)}
-            onResumeLast={() =>
-              void replayStore.startReplay({
-                symbol: state.activeSymbol,
-                resume: true,
-              })
-            }
-            onStartAtUtc={(utcIso) =>
-              void replayStore.startReplay({
-                symbol: state.activeSymbol,
-                startUtc: utcIso,
-                viewedTimeframe: state.activeTimeframe,
-              })
-            }
-            onPlayPause={() => void replayStore.togglePlayPause()}
-            onStepBack={() => void replayStore.stepBack(1)}
-            onStepForward={() => void replayStore.stepForward(1)}
-            onNextDay={() => void replayStore.nextDayOpen()}
-            onSeekUtc={(utcIso) => void replayStore.seek(utcIso)}
-            onChangeSpeed={(speed, mode) => void replayStore.setSpeed(speed, mode)}
-            onChangeStepUnit={(unit) => void replayStore.setStepUnit(unit)}
-            onToggleAutoFollow={() => replayStore.setAutoFollow(!replay.autoFollow)}
-            onToggleShortcuts={() => replayStore.setShortcutsOpen(!replay.shortcutsOpen)}
-            onExitReplay={() => {
-              setReplayPanelOpen(false);
-              void replayStore.exitReplay();
-            }}
-          />
-          <ReplayBanner notice={replay.notice} onDismiss={() => replayStore.dismissNotice()} />
-        </ErrorBoundary>
-      )}
-
-      {dateError && (
-        <div className="muted-note val-down" role="alert">
-          {dateError}
-        </div>
-      )}
-
-      {eraChips.length > 0 && (
-        <div className="resolution-strip" aria-label="Stored native resolution coverage">
-          <div className="strip-left">
-            <span className="strip-label">Native coverage:</span>
-            <div className="strip-chips">
-              {eraChips.map((chip) => (
-                <button
-                  key={`${chip.label}-${chip.startSec}`}
-                  type="button"
-                  className={`res-chip ${state.activeTimeframe === chip.resolution ? 'active' : ''}`}
-                  title={`${chip.tooltip} (click to switch & center)`}
-                  onClick={() => {
-                    const mid = Math.floor((chip.startSec + chip.endSec) / 2);
-                    handleSelectTimeframe(chip.resolution, mid);
-                  }}
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <span
-            className="strip-legend"
-            title="Timeframes with an orange dot are partial or unavailable in the visible range"
-          >
-            <span className="tf-partial-dot inline-dot" aria-hidden="true" />
-            partial or unavailable in visible range
-          </span>
-        </div>
-      )}
-
-      <OhlcLegend
-        symbol={state.activeSymbol}
-        timeframe={state.activeTimeframe}
-        digits={digits}
-        bar={displayBar}
+      <ChartToolbar
+        symbols={state.symbols}
+        activeSymbol={state.activeSymbol}
+        activeTimeframe={state.activeTimeframe}
+        pinnedTimeframes={pinnedTimeframes}
+        coverageByTf={coverageByTf}
+        visibleRangeSec={state.visibleRangeSec}
+        getTimeframeWindowStatus={getTimeframeWindowStatus}
+        dailyCandleAnchor={dailyCandleAnchor}
+        savingAnchor={savingAnchor}
         displayTimezone={displayTimezone}
-        anchor={state.anchor}
+        uiTheme={uiTheme}
+        scaleMode={state.scaleMode}
+        autoScale={state.autoScale}
+        invertScale={state.invertScale}
+        hasFirstBar={Boolean(state.symbolRange?.first_bar_utc)}
+        replayActive={replay.active}
+        replayPanelOpen={replayPanelOpen}
+        replayAvailableTimeframes={replay.availableTimeframes}
+        replayNativeRes={replay.replayState?.native_resolution_at_cursor}
+        replayCursorUtc={replay.replayState?.cursor_utc}
+        jumpDateInput={jumpDateInput}
+        jumpTimeInput={jumpTimeInput}
+        calendarIsoValue={calendarIsoValue}
+        dateError={dateError}
+        onSelectSymbol={handleSelectSymbol}
+        onSelectTimeframe={(tf) => handleSelectTimeframe(tf)}
+        onTogglePinTimeframe={(tf) => onTogglePinTimeframe?.(tf)}
+        onToggleReplay={() => {
+          if (replay.active) {
+            setReplayPanelOpen(true);
+          } else {
+            setReplayPanelOpen((prev) => !prev);
+          }
+        }}
+        onChangeJumpDateText={handleDateTextChange}
+        onChangeJumpTimeText={(val) => {
+          setJumpTimeInput(val);
+          setDateError(null);
+        }}
+        onCalendarPick={handleCalendarPick}
+        onSubmitJumpToDate={handleJumpToDate}
+        onJumpFirst={handleJumpFirst}
+        onJumpLast={handleJumpLast}
+        onResetView={() => paneRef.current?.resetView()}
+        onChangeAnchor={handleAnchorChange}
+        onToggleAutoScale={() => store.toggleAutoScale()}
+        onChangeScaleMode={handleScaleModeChange}
+        onToggleInvert={handleInvertToggle}
+        onToggleTheme={onToggleTheme}
+        onChangeDisplayTimezone={(tz) => onChangeDisplayTimezone?.(tz)}
+        onToggleUtc={() => onToggleUtc?.()}
       />
 
       {state.error && (
@@ -764,72 +543,108 @@ export function ChartPage({
         </div>
       )}
 
-      <div className="chart-stage">
-        <ErrorBoundary>
-          <ChartPane
-            ref={paneRef}
-            feed={state.feed}
-            bars={state.bars}
-            hasMoreLeft={state.hasMoreLeft}
-            loadingInitial={state.loadingInitial}
-            loadingMore={state.loadingMore}
-            viewportCommand={state.viewportCommand}
-            digits={digits}
-            displayTimezone={displayTimezone}
-            theme={uiTheme}
-            scaleMode={state.scaleMode}
-            autoScale={state.autoScale}
-            invertScale={state.invertScale}
-            onCrosshairBar={handleCrosshairBar}
-            onNeedOlderHistory={handleNeedOlder}
-            onLiveBar={handleLiveBar}
-            onVisibleTimeRangeChange={handleVisibleRangeChange}
-            replayActive={replay.active}
-            pickReplayStartMode={replay.pickStartMode}
-            autoFollow={replay.autoFollow}
-            onPickReplayStart={(epochSec) => {
-              if (!state.activeSymbol) return;
-              const startIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
-              void replayStore.startReplay({
-                symbol: state.activeSymbol,
-                startUtc: startIso,
-                viewedTimeframe: state.activeTimeframe,
-              });
-            }}
+      <div className="chart-workspace-body">
+        <LeftToolRail />
+
+        <div className="chart-main-column">
+          <div className="chart-stage">
+            <OhlcLegend
+              symbol={state.activeSymbol}
+              timeframe={state.activeTimeframe}
+              digits={digits}
+              bar={displayBar}
+              displayTimezone={displayTimezone}
+              anchor={state.anchor}
+              coverage={state.coverage}
+              symbolRange={state.symbolRange}
+              onJumpToResolution={(tf, centerSec) => handleSelectTimeframe(tf, centerSec)}
+            />
+
+            <div className="chart-buysell-slot" data-slot="buy-sell-overlay" aria-hidden="true" />
+
+            <ErrorBoundary>
+              <ChartPane
+                ref={paneRef}
+                feed={state.feed}
+                bars={state.bars}
+                hasMoreLeft={state.hasMoreLeft}
+                loadingInitial={state.loadingInitial}
+                loadingMore={state.loadingMore}
+                viewportCommand={state.viewportCommand}
+                digits={digits}
+                displayTimezone={displayTimezone}
+                theme={uiTheme}
+                scaleMode={state.scaleMode}
+                autoScale={state.autoScale}
+                invertScale={state.invertScale}
+                onCrosshairBar={handleCrosshairBar}
+                onNeedOlderHistory={handleNeedOlder}
+                onLiveBar={handleLiveBar}
+                onVisibleTimeRangeChange={handleVisibleRangeChange}
+                replayActive={replay.active}
+                pickReplayStartMode={replay.pickStartMode}
+                autoFollow={replay.autoFollow}
+                onPickReplayStart={(epochSec) => {
+                  if (!state.activeSymbol) return;
+                  const startIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
+                  void replayStore.startReplay({
+                    symbol: state.activeSymbol,
+                    startUtc: startIso,
+                    viewedTimeframe: state.activeTimeframe,
+                  });
+                }}
+              />
+            </ErrorBoundary>
+          </div>
+
+          {(replayPanelOpen || replay.active) && (
+            <ErrorBoundary>
+              <ReplayControlsBar
+                symbol={state.activeSymbol}
+                viewedTimeframe={state.activeTimeframe}
+                displayTimezone={displayTimezone}
+                replay={replay}
+                onEnterPickMode={() => replayStore.setPickStartMode(true)}
+                onCancelPickMode={() => replayStore.setPickStartMode(false)}
+                onResumeLast={() =>
+                  void replayStore.startReplay({
+                    symbol: state.activeSymbol,
+                    resume: true,
+                  })
+                }
+                onStartAtUtc={(utcIso) =>
+                  void replayStore.startReplay({
+                    symbol: state.activeSymbol,
+                    startUtc: utcIso,
+                    viewedTimeframe: state.activeTimeframe,
+                  })
+                }
+                onPlayPause={() => void replayStore.togglePlayPause()}
+                onStepBack={() => void replayStore.stepBack(1)}
+                onStepForward={() => void replayStore.stepForward(1)}
+                onNextDay={() => void replayStore.nextDayOpen()}
+                onSeekUtc={(utcIso) => void replayStore.seek(utcIso)}
+                onChangeSpeed={(speed, mode) => void replayStore.setSpeed(speed, mode)}
+                onChangeStepUnit={(unit) => void replayStore.setStepUnit(unit)}
+                onToggleAutoFollow={() => replayStore.setAutoFollow(!replay.autoFollow)}
+                onToggleShortcuts={() => replayStore.setShortcutsOpen(!replay.shortcutsOpen)}
+                onExitReplay={() => {
+                  setReplayPanelOpen(false);
+                  void replayStore.exitReplay();
+                }}
+              />
+              <ReplayBanner notice={replay.notice} onDismiss={() => replayStore.dismissNotice()} />
+            </ErrorBoundary>
+          )}
+
+          <BottomDock
+            open={bottomDockOpen}
+            activeTab={bottomDockTab}
+            onSelectTab={(tab) => onSelectDockTab?.(tab)}
+            onClose={() => onCloseDock?.()}
           />
-        </ErrorBoundary>
+        </div>
       </div>
-
-      <div className="chart-footnote">
-        <span>
-          Stored Range:{' '}
-          <strong className="mono">
-            {state.symbolRange?.first_bar_utc
-              ? formatUtcInTimeZone(state.symbolRange.first_bar_utc, displayTimezone, {
-                  includeSeconds: false,
-                })
-              : '—'}
-          </strong>{' '}
-          to{' '}
-          <strong className="mono">
-            {state.symbolRange?.last_bar_utc
-              ? formatUtcInTimeZone(state.symbolRange.last_bar_utc, displayTimezone, {
-                  includeSeconds: false,
-                })
-              : '—'}
-          </strong>
-        </span>
-        <span className="muted-note">
-          Charting powered by TradingView Lightweight Charts™ (Apache-2.0 License)
-        </span>
-      </div>
-
-      <BottomDock
-        open={bottomDockOpen}
-        activeTab={bottomDockTab}
-        onSelectTab={(tab) => onSelectDockTab?.(tab)}
-        onClose={() => onCloseDock?.()}
-      />
     </div>
   );
 }

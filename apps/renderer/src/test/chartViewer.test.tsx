@@ -357,10 +357,39 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
 
     render(<App bridge={createReadyBridge()} initialPage="chart" />);
 
-    // Saved timeframe '5m' (built from 1m) loads initial bars + resolution badge + volume sub-pane
-    expect(await screen.findByText('built from 1m')).toBeInTheDocument();
+    // Saved timeframe '5m' (built from 1m) loads initial bars + compact Native badge + volume sub-pane
+    const nativeBadge = await screen.findByTestId('legend-coverage-badge');
+    expect(nativeBadge).toHaveTextContent('Native 1m');
     expect(await screen.findByText('2047.90')).toBeInTheDocument();
     expect(chartMockState.volumeSeriesAdded).toBe(1);
+
+    // Clicking Native badge opens merged coverage list popover cleanly
+    fireEvent.click(nativeBadge);
+    expect(screen.getByLabelText('Stored native resolution coverage')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close coverage details' }));
+
+    // Left tool rail & toolbar placeholders are clearly disabled with Phase 7/8/9 tooltips
+    expect(screen.getByRole('button', { name: 'Indicators' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Alerts' })).toBeDisabled();
+    const trendlineTool = screen.getByRole('button', { name: 'Drawing tools (Trendline)' });
+    expect(trendlineTool).toBeDisabled();
+    expect(trendlineTool.getAttribute('title')).toContain('Phase 7');
+
+    // Bottom trading dock starts collapsed and toggles cleanly from status bar
+    expect(screen.queryByText('Trading panels arrive in Phase 6')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trading Panel' }));
+    expect(screen.getByText('Trading panels arrive in Phase 6')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
+    expect(screen.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse bottom dock' }));
+
+    // Pin/unpin extra timeframe (1W) via More timeframes popover
+    fireEvent.click(screen.getByRole('button', { name: 'More timeframes' }));
+    const pin1W = await screen.findByRole('button', { name: 'Pin 1W' });
+    fireEvent.click(pin1W);
+    expect(screen.getByRole('button', { name: 'Unpin 1W' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin 1W' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More timeframes' }));
 
     // 1m button is disabled with explanatory tooltip
     const m1Btn = screen.getByRole('button', { name: '1m' });
@@ -371,7 +400,7 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     const switchBtn = await screen.findByRole('button', { name: 'Switch to 15m' });
     fireEvent.click(switchBtn);
     await waitFor(() => {
-      expect(screen.getByText('native 15m')).toBeInTheDocument();
+      expect(screen.getByTestId('legend-coverage-badge')).toHaveTextContent('Native 15m');
     });
 
     // Crosshair hover updates OHLC legend to hovered bar (2041.25 open / 2044.10 close)
@@ -388,8 +417,9 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
       expect(candleRequests.some((r) => r.includes('before=1704236400'))).toBe(true);
     });
 
-    // Theme toggle persists light mode cleanly
-    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+    // Theme toggle inside Chart Settings persists light mode cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Chart settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch to Light theme' }));
     await waitFor(() => {
       expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     });
@@ -576,7 +606,7 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     expect(await screen.findByText('1.10388')).toBeInTheDocument();
     expect(chartMockState.volumeSeriesAdded).toBe(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(await screen.findByRole('button', { name: 'UTC 00:00' }));
     await waitFor(() => {
       expect(putAnchorCalled).toBe(true);

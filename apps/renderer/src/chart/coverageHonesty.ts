@@ -113,6 +113,108 @@ export function parseJumpDateInput(raw: string): JumpDateParseResult {
   };
 }
 
+export interface MergedCoverageSegment {
+  label: string;
+  resolution: Timeframe;
+  startSec: number;
+  endSec: number;
+  startDisplay: string;
+  endDisplay: string;
+  startUtc: string;
+  endUtc: string;
+}
+
+/**
+ * Merge adjacent identical-resolution coverage slices while absorbing sub-6h holiday/rollover slivers
+ * for display in the Chart Legend coverage popover.
+ */
+export function buildMergedCoverageSegments(
+  coverage: ChartCoverageResponse | null,
+  displayTimezone: string,
+  minSliverSec = 6 * 3600,
+): MergedCoverageSegment[] {
+  if (!coverage) return [];
+
+  let minSec = Infinity;
+  let maxSec = -Infinity;
+  for (const tfSummary of coverage.timeframes) {
+    for (const sp of tfSummary.spans ?? []) {
+      const s = parseIsoSec(sp.start_utc);
+      const e = parseIsoSec(sp.end_utc);
+      if (s < minSec) minSec = s;
+      if (e > maxSec) maxSec = e;
+    }
+    if ((tfSummary.spans ?? []).length === 0 && tfSummary.available_from_utc && tfSummary.available_to_utc) {
+      const s = parseIsoSec(tfSummary.available_from_utc);
+      const e = parseIsoSec(tfSummary.available_to_utc);
+      if (s < minSec) minSec = s;
+      if (e > maxSec) maxSec = e;
+    }
+  }
+  if (!Number.isFinite(minSec) || !Number.isFinite(maxSec) || maxSec <= minSec) {
+    return [];
+  }
+
+  const rawSlices = getFinestCoverageSlicesInWindow(coverage, minSec, maxSec);
+  if (rawSlices.length === 0) return [];
+
+  // Hide micro-slivers < minSliverSec unless they represent the only data slice in the entire coverage
+  const nonSlivers = rawSlices.filter((slc) => slc.endSec - slc.startSec >= minSliverSec);
+  const filtered = nonSlivers.length > 0 ? nonSlivers : rawSlices;
+
+  const merged: NativeSpanSlice[] = [];
+  for (const slc of filtered) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.resolution === slc.resolution) {
+      prev.endSec = Math.max(prev.endSec, slc.endSec);
+    } else {
+      merged.push({ ...slc });
+    }
+  }
+
+  return merged.map((slc) => {
+    const durationSec = slc.endSec - slc.startSec;
+    const ONE_DAY_SEC = 86_400;
+    const effStartSec = durationSec >= 7 * ONE_DAY_SEC ? slc.startSec + ONE_DAY_SEC : slc.startSec;
+    const effEndSec =
+      durationSec >= 7 * ONE_DAY_SEC
+        ? slc.endSec - ONE_DAY_SEC
+        : Math.max(slc.startSec, slc.endSec - 1);
+    const startYear = epochYearInTimezone(effStartSec, displayTimezone);
+    const endYear = epochYearInTimezone(effEndSec, displayTimezone);
+    const yearSpan = startYear === endYear ? `${startYear}` : `${startYear}-${endYear}`;
+    return {
+      label: `${yearSpan}: Native ${slc.resolution}`,
+      resolution: slc.resolution,
+      startSec: slc.startSec,
+      endSec: slc.endSec,
+      startDisplay: formatUtcInTimeZone(slc.startSec * 1000, displayTimezone, { includeSeconds: false }),
+      endDisplay: formatUtcInTimeZone(slc.endSec * 1000, displayTimezone, { includeSeconds: false }),
+      startUtc: formatUtcInTimeZone(slc.startSec * 1000, 'UTC', { includeSeconds: false }),
+      endUtc: formatUtcInTimeZone(slc.endSec * 1000, 'UTC', { includeSeconds: false }),
+    };
+  });
+}
+
+export function isMixedResolutionCoverage(coverage: ChartCoverageResponse | null): boolean {
+  if (!coverage) return false;
+  const resolutions = new Set<Timeframe>();
+  for (const tf of coverage.timeframes) {
+    for (const sp of tf.spans ?? []) {
+      if (sp.status === 'available' && sp.native_resolution) {
+        resolutions.add(sp.native_resolution);
+      }
+    }
+    if ((tf.spans ?? []).length === 0 && tf.status === 'unavailable') {
+      return true;
+    }
+    if ((tf.unavailable_ranges ?? []).length > 0) {
+      return true;
+    }
+  }
+  return resolutions.size > 1;
+}
+
 export function isoDateToDdMmYyyy(isoDate: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!m) return isoDate;
