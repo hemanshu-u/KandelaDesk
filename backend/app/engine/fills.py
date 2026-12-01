@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.engine.contracts import OrderSide, OrderType
-from app.engine.models import CloseReason, IntrabarPolicy, Order
+from app.engine.models import ZERO, CloseReason, IntrabarPolicy, Order
 
 
 @dataclass(frozen=True, slots=True)
 class BarQuotes:
-    """Pre-quantized bid/ask OHLC prices for one bar."""
+    """Pre-quantized bid/ask OHLC prices and spread width for one bar."""
 
     o_bid: Decimal
     o_ask: Decimal
@@ -22,6 +22,8 @@ class BarQuotes:
     c_bid: Decimal
     c_ask: Decimal
     low_before_high: bool  # True when O <= C (heuristic path O -> L -> H -> C)
+    spread: Decimal = ZERO
+    bar_range: Decimal = ZERO
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,7 @@ class PendingTriggerOutcome:
     intrabar: bool
     ambiguous: bool
     policy_used: IntrabarPolicy | None
+    is_limit_fill: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +114,7 @@ def evaluate_pending_order(
             intrabar=intra,
             ambiguous=False,
             policy_used=None,
+            is_limit_fill=True,
         )
 
     if order.type == OrderType.STOP:
@@ -126,6 +130,7 @@ def evaluate_pending_order(
             intrabar=intra,
             ambiguous=False,
             policy_used=None,
+            is_limit_fill=False,
         )
 
     # STOP_LIMIT
@@ -144,6 +149,7 @@ def evaluate_pending_order(
             intrabar=intra,
             ambiguous=False,
             policy_used=None,
+            is_limit_fill=True,
         )
 
     stop_hit, stop_exec_px, stop_gap, stop_intra = _eval_stop_fill(

@@ -356,9 +356,19 @@ def validate_new_order_inputs(
             ZERO,
         )
 
-    sl_tp_err = validate_sl_tp_for_price(side=side, entry_price=entry_ref, sl=sl, tp=tp)
-    if sl_tp_err is not None:
-        return sl_tp_err, volume, price, stop_price, limit_price, sl, tp, entry_ref
+    if order_type == OrderType.MARKET:
+        sl_ref = current_bid if side == OrderSide.BUY else current_ask
+        tp_ref = entry_ref
+        sl_err = validate_sl_tp_for_price(side=side, entry_price=sl_ref, sl=sl, tp=None)
+        if sl_err is not None:
+            return sl_err, volume, price, stop_price, limit_price, sl, tp, entry_ref
+        tp_err = validate_sl_tp_for_price(side=side, entry_price=tp_ref, sl=None, tp=tp)
+        if tp_err is not None:
+            return tp_err, volume, price, stop_price, limit_price, sl, tp, entry_ref
+    else:
+        sl_tp_err = validate_sl_tp_for_price(side=side, entry_price=entry_ref, sl=sl, tp=tp)
+        if sl_tp_err is not None:
+            return sl_tp_err, volume, price, stop_price, limit_price, sl, tp, entry_ref
 
     return None, volume, price, stop_price, limit_price, sl, tp, entry_ref
 

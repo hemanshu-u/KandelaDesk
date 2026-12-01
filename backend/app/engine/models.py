@@ -9,14 +9,22 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from app.core.anchors import DailyCandleAnchor
 from app.core.timeframes import ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine.contracts import OrderSide, OrderType
 from app.engine.errors import EngineConfigError, EngineError, EngineErrorCode
-from app.instruments.models import Instrument, MarginMode
+from app.instruments.models import AssetClass, Instrument, MarginMode
 from app.providers.models import Bar
 
 if TYPE_CHECKING:
     from app.engine.conversion import ConversionProvider
+    from app.engine.costs import (
+        CommissionModel,
+        MarginCallConfig,
+        SlippageModel,
+        StopOutConfig,
+        SwapConfig,
+    )
     from app.engine.margin import MarginModel
     from app.engine.pricing import SpreadModel
 
@@ -135,6 +143,9 @@ class CloseReason(StrEnum):
     REVERSE = "reverse"
     CLOSED_BY_NETTING = "closed_by_netting"
     END_OF_DATA = "end_of_data"
+    STOP_OUT = "stop_out"
+    RISK_RULE = "risk_rule"
+    CHALLENGE = "challenge"
 
 
 class EventType(StrEnum):
@@ -151,6 +162,190 @@ class EventType(StrEnum):
     POSITION_CLOSED = "position_closed"
     BALANCE_CHANGED = "balance_changed"
     ACCOUNT_SNAPSHOT = "account_snapshot"
+    COMMISSION_CHARGED = "commission_charged"
+    SWAP_CHARGED = "swap_charged"
+    MARGIN_CALL = "margin_call"
+    STOP_OUT = "stop_out"
+    ORDER_EXPIRED = "order_expired"
+    RISK_RULE_TRIGGERED = "risk_rule_triggered"
+    CHALLENGE_PASSED = "challenge_passed"
+    CHALLENGE_FAILED = "challenge_failed"
+    TRAILING_STOP_MOVED = "trailing_stop_moved"
+    BREAK_EVEN_SET = "break_even_set"
+    ORDERS_LINKED = "orders_linked"
+    ORDER_OCO_CANCELLED = "order_oco_cancelled"
+
+
+class SpreadUnit(StrEnum):
+    """Unit used when expressing fixed spread or slippage widths."""
+
+    PRICE = "price"
+    PIPS = "pips"
+    TICKS = "ticks"
+    POINTS = "points"
+
+
+class DistanceUnit(StrEnum):
+    """Unit used for trailing stop and break-even distances/thresholds."""
+
+    PRICE = "price"
+    PIPS = "pips"
+    TICKS = "ticks"
+    POINTS = "points"
+    MONEY = "money"
+
+
+class TimeInForce(StrEnum):
+    """Pending order expiration lifetime rules."""
+
+    GTC = "gtc"
+    DAY = "day"
+    GTD = "gtd"
+
+
+class MarginPriceBasis(StrEnum):
+    """Price used to mark position notional margin."""
+
+    CURRENT_PRICE = "current_price"
+    OPEN_PRICE = "open_price"
+
+
+class StopOutOrder(StrEnum):
+    """Selection order when liquidating positions upon stop-out."""
+
+    LARGEST_LOSS_FIRST = "largest_loss_first"
+    MOST_RECENT_FIRST = "most_recent_first"
+
+
+class ChallengeStatus(StrEnum):
+    """Prop-firm evaluation challenge lifecycle status."""
+
+    DISABLED = "disabled"
+    ACTIVE = "active"
+    PASSED = "passed"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class TrailingStopConfig:
+    """Automatic per-position trailing stop configuration."""
+
+    distance: Decimal
+    unit: DistanceUnit = DistanceUnit.PRICE
+    activation: Decimal | None = None
+    activation_unit: DistanceUnit | None = None
+    step: Decimal = ZERO
+
+    def __post_init__(self) -> None:
+        dist = coerce_decimal(self.distance, field_name="trailing.distance")
+        if dist <= ZERO:
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                f"Trailing stop distance must be positive, got {dist}.",
+            )
+        object.__setattr__(self, "distance", dist)
+        object.__setattr__(self, "unit", DistanceUnit(self.unit))
+        if self.activation is not None:
+            act = coerce_decimal(self.activation, field_name="trailing.activation")
+            if act < ZERO:
+                raise EngineConfigError(
+                    EngineErrorCode.INVALID_CONFIG,
+                    f"Trailing activation threshold must be >= 0, got {act}.",
+                )
+            object.__setattr__(self, "activation", act)
+        if self.activation_unit is not None:
+            object.__setattr__(self, "activation_unit", DistanceUnit(self.activation_unit))
+        stp = coerce_decimal(self.step, field_name="trailing.step")
+        if stp < ZERO:
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                f"Trailing stop step must be >= 0, got {stp}.",
+            )
+        object.__setattr__(self, "step", stp)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize trailing stop configuration."""
+        return {
+            "distance": decimal_to_str(self.distance),
+            "unit": self.unit.value,
+            "activation": decimal_to_str(self.activation),
+            "activation_unit": self.activation_unit.value if self.activation_unit else None,
+            "step": decimal_to_str(self.step),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> TrailingStopConfig:
+        """Reconstruct TrailingStopConfig from dict."""
+        return cls(
+            distance=coerce_decimal(payload["distance"], field_name="trailing.distance"),
+            unit=DistanceUnit(str(payload.get("unit", DistanceUnit.PRICE.value))),
+            activation=optional_decimal_from_dict(
+                payload.get("activation"), field_name="trailing.activation"
+            ),
+            activation_unit=(
+                DistanceUnit(str(payload["activation_unit"]))
+                if payload.get("activation_unit")
+                else None
+            ),
+            step=coerce_decimal(payload.get("step", "0"), field_name="trailing.step"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BreakEvenRule:
+    """One-shot automatic break-even SL rule."""
+
+    trigger: Decimal
+    trigger_unit: DistanceUnit = DistanceUnit.PRICE
+    offset: Decimal = ZERO
+    offset_unit: DistanceUnit = DistanceUnit.PRICE
+    account_for_costs: bool = False
+
+    def __post_init__(self) -> None:
+        trig = coerce_decimal(self.trigger, field_name="break_even.trigger")
+        if trig <= ZERO:
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                f"Break-even trigger must be positive, got {trig}.",
+            )
+        off = coerce_decimal(self.offset, field_name="break_even.offset")
+        if off < ZERO:
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                f"Break-even offset must be >= 0, got {off}.",
+            )
+        trig_u = DistanceUnit(self.trigger_unit)
+        off_u = DistanceUnit(self.offset_unit)
+        if off_u == DistanceUnit.MONEY:
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                "Break-even offset_unit must be price, pips, ticks, or points.",
+            )
+        object.__setattr__(self, "trigger", trig)
+        object.__setattr__(self, "trigger_unit", trig_u)
+        object.__setattr__(self, "offset", off)
+        object.__setattr__(self, "offset_unit", off_u)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize break-even rule."""
+        return {
+            "trigger": decimal_to_str(self.trigger),
+            "trigger_unit": self.trigger_unit.value,
+            "offset": decimal_to_str(self.offset),
+            "offset_unit": self.offset_unit.value,
+            "account_for_costs": self.account_for_costs,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> BreakEvenRule:
+        """Reconstruct BreakEvenRule from dict."""
+        return cls(
+            trigger=coerce_decimal(payload["trigger"], field_name="break_even.trigger"),
+            trigger_unit=DistanceUnit(str(payload.get("trigger_unit", DistanceUnit.PRICE.value))),
+            offset=coerce_decimal(payload.get("offset", "0"), field_name="break_even.offset"),
+            offset_unit=DistanceUnit(str(payload.get("offset_unit", DistanceUnit.PRICE.value))),
+            account_for_costs=bool(payload.get("account_for_costs", False)),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +354,7 @@ class InstrumentSpec:
 
     symbol: str
     display_name: str
+    asset_class: AssetClass
     digits: int
     price_quant: Decimal
     pip_size: Decimal
@@ -181,6 +377,7 @@ class InstrumentSpec:
         return cls(
             symbol=instrument.symbol,
             display_name=instrument.display_name,
+            asset_class=instrument.asset_class,
             digits=digits,
             price_quant=price_quant,
             pip_size=coerce_decimal(instrument.pip_size, field_name="pip_size"),
@@ -198,12 +395,10 @@ class InstrumentSpec:
 
     def to_instrument(self) -> Instrument:
         """Convert back to Pydantic Instrument model for serialization."""
-        from app.instruments.models import AssetClass
-
         return Instrument(
             symbol=self.symbol,
             display_name=self.display_name,
-            asset_class=AssetClass.OTHER,
+            asset_class=self.asset_class,
             digits=self.digits,
             pip_size=float(self.pip_size),
             tick_size=float(self.tick_size),
@@ -221,7 +416,7 @@ class InstrumentSpec:
 
 @dataclass(frozen=True, slots=True)
 class EngineBar:
-    """Normalized immutable OHLC bar consumed by TradingEngineCore.process_bar."""
+    """Normalized immutable OHLC(+spread) bar consumed by TradingEngineCore.process_bar."""
 
     symbol: str
     time_utc: datetime
@@ -229,6 +424,7 @@ class EngineBar:
     high: Decimal
     low: Decimal
     close: Decimal
+    spread: Decimal | None = None
 
     @classmethod
     def create(
@@ -240,9 +436,13 @@ class EngineBar:
         high: DecimalLike,
         low: DecimalLike,
         close: DecimalLike,
+        spread: DecimalLike | None = None,
     ) -> EngineBar:
         """Construct an EngineBar from flexible inputs and normalize timestamp to UTC."""
         dt = parse_iso_utc(time_utc) if isinstance(time_utc, str) else ensure_utc(time_utc)
+        spread_dec = (
+            coerce_decimal(spread, field_name="spread") if spread is not None else None
+        )
         return cls(
             symbol=symbol.strip(),
             time_utc=dt,
@@ -250,11 +450,17 @@ class EngineBar:
             high=coerce_decimal(high, field_name="high"),
             low=coerce_decimal(low, field_name="low"),
             close=coerce_decimal(close, field_name="close"),
+            spread=spread_dec,
         )
 
     @classmethod
     def from_bar(cls, symbol: str, bar: Bar) -> EngineBar:
         """Adapt a provider Bar model into an EngineBar."""
+        spread_dec = (
+            coerce_decimal(bar.spread, field_name="spread")
+            if bar.spread is not None
+            else None
+        )
         return cls(
             symbol=symbol.strip(),
             time_utc=ensure_utc(bar.time_utc),
@@ -262,6 +468,7 @@ class EngineBar:
             high=coerce_decimal(bar.high, field_name="high"),
             low=coerce_decimal(bar.low, field_name="low"),
             close=coerce_decimal(bar.close, field_name="close"),
+            spread=spread_dec,
         )
 
 
@@ -278,6 +485,15 @@ class AccountConfig:
     conversion_provider: ConversionProvider | None = None
     spread_model: SpreadModel | None = None
     margin_model: MarginModel | None = None
+    commission_model: CommissionModel | None = None
+    slippage_model: SlippageModel | None = None
+    swap_config: SwapConfig | None = None
+    margin_price_basis: MarginPriceBasis = MarginPriceBasis.CURRENT_PRICE
+    margin_call: MarginCallConfig | None = None
+    stop_out: StopOutConfig | None = None
+    daily_anchor: DailyCandleAnchor | None = None
+    default_break_even: BreakEvenRule | None = None
+    default_trailing_stop: TrailingStopConfig | None = None
     label: str = ""
     equity_sample_interval_seconds: int = 3600
     money_decimals: int = 2
@@ -308,6 +524,7 @@ class AccountConfig:
         self.leverage = int(self.leverage)
         self.mode = AccountMode(self.mode)
         self.intrabar_policy = IntrabarPolicy(self.intrabar_policy)
+        self.margin_price_basis = MarginPriceBasis(self.margin_price_basis)
         normalized_rates: dict[str, Decimal] = {}
         for pair, raw_rate in self.conversion_rates.items():
             rate = coerce_decimal(raw_rate, field_name=f"conversion_rates[{pair}]")
@@ -361,6 +578,17 @@ class AccountState:
     label: str
     ambiguous_fills: int
     updated_at_utc: datetime
+    commission_total: Decimal = ZERO_MONEY
+    swap_total: Decimal = ZERO_MONEY
+    spread_cost_total: Decimal = ZERO_MONEY
+    slippage_cost_total: Decimal = ZERO_MONEY
+    gross_realized_pnl: Decimal = ZERO_MONEY
+    net_realized_pnl: Decimal = ZERO_MONEY
+    margin_call_active: bool = False
+    risk_locked: bool = False
+    risk_lock_reason: str | None = None
+    challenge_status: ChallengeStatus = ChallengeStatus.DISABLED
+    challenge_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize snapshot to JSON-safe primitives."""
@@ -378,6 +606,17 @@ class AccountState:
             "label": self.label,
             "ambiguous_fills": self.ambiguous_fills,
             "updated_at_utc": format_iso_utc(self.updated_at_utc),
+            "commission_total": decimal_to_str(self.commission_total),
+            "swap_total": decimal_to_str(self.swap_total),
+            "spread_cost_total": decimal_to_str(self.spread_cost_total),
+            "slippage_cost_total": decimal_to_str(self.slippage_cost_total),
+            "gross_realized_pnl": decimal_to_str(self.gross_realized_pnl),
+            "net_realized_pnl": decimal_to_str(self.net_realized_pnl),
+            "margin_call_active": self.margin_call_active,
+            "risk_locked": self.risk_locked,
+            "risk_lock_reason": self.risk_lock_reason,
+            "challenge_status": self.challenge_status.value,
+            "challenge_reason": self.challenge_reason,
         }
 
     @classmethod
@@ -399,6 +638,31 @@ class AccountState:
             label=str(payload.get("label", "")),
             ambiguous_fills=int(payload.get("ambiguous_fills", 0)),
             updated_at_utc=parse_iso_utc(str(payload["updated_at_utc"])),
+            commission_total=coerce_decimal(
+                payload.get("commission_total", "0.00"), field_name="commission_total"
+            ),
+            swap_total=coerce_decimal(payload.get("swap_total", "0.00"), field_name="swap_total"),
+            spread_cost_total=coerce_decimal(
+                payload.get("spread_cost_total", "0.00"), field_name="spread_cost_total"
+            ),
+            slippage_cost_total=coerce_decimal(
+                payload.get("slippage_cost_total", "0.00"), field_name="slippage_cost_total"
+            ),
+            gross_realized_pnl=coerce_decimal(
+                payload.get("gross_realized_pnl", payload["realized_pnl"]),
+                field_name="gross_realized_pnl",
+            ),
+            net_realized_pnl=coerce_decimal(
+                payload.get("net_realized_pnl", payload["realized_pnl"]),
+                field_name="net_realized_pnl",
+            ),
+            margin_call_active=bool(payload.get("margin_call_active", False)),
+            risk_locked=bool(payload.get("risk_locked", False)),
+            risk_lock_reason=payload.get("risk_lock_reason"),
+            challenge_status=ChallengeStatus(
+                str(payload.get("challenge_status", ChallengeStatus.DISABLED.value))
+            ),
+            challenge_reason=payload.get("challenge_reason"),
         )
 
 
@@ -433,6 +697,15 @@ class Order:
     ambiguous: bool = False
     policy_used: IntrabarPolicy | None = None
     position_id: str | None = None
+    slippage: Decimal = ZERO
+    slippage_cost: Decimal = ZERO_MONEY
+    time_in_force: TimeInForce = TimeInForce.GTC
+    expire_time: datetime | None = None
+    oco_group_id: str | None = None
+    oco_cancel_on_manual_cancel: bool = False
+    cancel_reason: str | None = None
+    trailing_stop: TrailingStopConfig | None = None
+    break_even: BreakEvenRule | None = None
 
     @property
     def is_rejected(self) -> bool:
@@ -469,6 +742,15 @@ class Order:
             ambiguous=self.ambiguous,
             policy_used=self.policy_used,
             position_id=self.position_id,
+            slippage=self.slippage,
+            slippage_cost=self.slippage_cost,
+            time_in_force=self.time_in_force,
+            expire_time=self.expire_time,
+            oco_group_id=self.oco_group_id,
+            oco_cancel_on_manual_cancel=self.oco_cancel_on_manual_cancel,
+            cancel_reason=self.cancel_reason,
+            trailing_stop=self.trailing_stop,
+            break_even=self.break_even,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -503,6 +785,15 @@ class Order:
             "ambiguous": self.ambiguous,
             "policy_used": self.policy_used.value if self.policy_used else None,
             "position_id": self.position_id,
+            "slippage": decimal_to_str(self.slippage),
+            "slippage_cost": decimal_to_str(self.slippage_cost),
+            "time_in_force": self.time_in_force.value,
+            "expire_time": format_iso_utc(self.expire_time) if self.expire_time else None,
+            "oco_group_id": self.oco_group_id,
+            "oco_cancel_on_manual_cancel": self.oco_cancel_on_manual_cancel,
+            "cancel_reason": self.cancel_reason,
+            "trailing_stop": self.trailing_stop.to_dict() if self.trailing_stop else None,
+            "break_even": self.break_even.to_dict() if self.break_even else None,
         }
 
     @classmethod
@@ -562,6 +853,31 @@ class Order:
                 else None
             ),
             position_id=payload.get("position_id"),
+            slippage=coerce_decimal(payload.get("slippage", "0"), field_name="slippage"),
+            slippage_cost=coerce_decimal(
+                payload.get("slippage_cost", "0.00"), field_name="slippage_cost"
+            ),
+            time_in_force=TimeInForce(
+                str(payload.get("time_in_force", TimeInForce.GTC.value))
+            ),
+            expire_time=(
+                parse_iso_utc(str(payload["expire_time"])) if payload.get("expire_time") else None
+            ),
+            oco_group_id=payload.get("oco_group_id"),
+            oco_cancel_on_manual_cancel=bool(
+                payload.get("oco_cancel_on_manual_cancel", False)
+            ),
+            cancel_reason=payload.get("cancel_reason"),
+            trailing_stop=(
+                TrailingStopConfig.from_dict(payload["trailing_stop"])
+                if payload.get("trailing_stop")
+                else None
+            ),
+            break_even=(
+                BreakEvenRule.from_dict(payload["break_even"])
+                if payload.get("break_even")
+                else None
+            ),
         )
 
 
@@ -588,6 +904,17 @@ class Position:
     commission: Decimal = ZERO_MONEY
     swap: Decimal = ZERO_MONEY
     spread_cost: Decimal = ZERO_MONEY
+    slippage_cost: Decimal = ZERO_MONEY
+    gross_realized_pnl: Decimal = ZERO_MONEY
+    net_realized_pnl: Decimal = ZERO_MONEY
+    closed_spread_cost: Decimal = ZERO_MONEY
+    closed_slippage_cost: Decimal = ZERO_MONEY
+    last_swap_check_time: datetime | None = None
+    swap_days_charged: int = 0
+    trailing_stop: TrailingStopConfig | None = None
+    trailing_activated: bool = False
+    break_even: BreakEvenRule | None = None
+    break_even_applied: bool = False
     gap_fill: bool = False
     intrabar: bool = False
     ambiguous: bool = False
@@ -618,6 +945,17 @@ class Position:
             commission=self.commission,
             swap=self.swap,
             spread_cost=self.spread_cost,
+            slippage_cost=self.slippage_cost,
+            gross_realized_pnl=self.gross_realized_pnl,
+            net_realized_pnl=self.net_realized_pnl,
+            closed_spread_cost=self.closed_spread_cost,
+            closed_slippage_cost=self.closed_slippage_cost,
+            last_swap_check_time=self.last_swap_check_time,
+            swap_days_charged=self.swap_days_charged,
+            trailing_stop=self.trailing_stop,
+            trailing_activated=self.trailing_activated,
+            break_even=self.break_even,
+            break_even_applied=self.break_even_applied,
             gap_fill=self.gap_fill,
             intrabar=self.intrabar,
             ambiguous=self.ambiguous,
@@ -649,6 +987,19 @@ class Position:
             "commission": decimal_to_str(self.commission),
             "swap": decimal_to_str(self.swap),
             "spread_cost": decimal_to_str(self.spread_cost),
+            "slippage_cost": decimal_to_str(self.slippage_cost),
+            "gross_realized_pnl": decimal_to_str(self.gross_realized_pnl),
+            "net_realized_pnl": decimal_to_str(self.net_realized_pnl),
+            "closed_spread_cost": decimal_to_str(self.closed_spread_cost),
+            "closed_slippage_cost": decimal_to_str(self.closed_slippage_cost),
+            "last_swap_check_time": (
+                format_iso_utc(self.last_swap_check_time) if self.last_swap_check_time else None
+            ),
+            "swap_days_charged": self.swap_days_charged,
+            "trailing_stop": self.trailing_stop.to_dict() if self.trailing_stop else None,
+            "trailing_activated": self.trailing_activated,
+            "break_even": self.break_even.to_dict() if self.break_even else None,
+            "break_even_applied": self.break_even_applied,
             "gap_fill": self.gap_fill,
             "intrabar": self.intrabar,
             "ambiguous": self.ambiguous,
@@ -695,6 +1046,41 @@ class Position:
             spread_cost=coerce_decimal(
                 payload.get("spread_cost", "0.00"), field_name="spread_cost"
             ),
+            slippage_cost=coerce_decimal(
+                payload.get("slippage_cost", "0.00"), field_name="slippage_cost"
+            ),
+            gross_realized_pnl=coerce_decimal(
+                payload.get("gross_realized_pnl", payload.get("realized_pnl", "0.00")),
+                field_name="gross_realized_pnl",
+            ),
+            net_realized_pnl=coerce_decimal(
+                payload.get("net_realized_pnl", payload.get("realized_pnl", "0.00")),
+                field_name="net_realized_pnl",
+            ),
+            closed_spread_cost=coerce_decimal(
+                payload.get("closed_spread_cost", "0.00"), field_name="closed_spread_cost"
+            ),
+            closed_slippage_cost=coerce_decimal(
+                payload.get("closed_slippage_cost", "0.00"), field_name="closed_slippage_cost"
+            ),
+            last_swap_check_time=(
+                parse_iso_utc(str(payload["last_swap_check_time"]))
+                if payload.get("last_swap_check_time")
+                else None
+            ),
+            swap_days_charged=int(payload.get("swap_days_charged", 0)),
+            trailing_stop=(
+                TrailingStopConfig.from_dict(payload["trailing_stop"])
+                if payload.get("trailing_stop")
+                else None
+            ),
+            trailing_activated=bool(payload.get("trailing_activated", False)),
+            break_even=(
+                BreakEvenRule.from_dict(payload["break_even"])
+                if payload.get("break_even")
+                else None
+            ),
+            break_even_applied=bool(payload.get("break_even_applied", False)),
             gap_fill=bool(payload.get("gap_fill", False)),
             intrabar=bool(payload.get("intrabar", False)),
             ambiguous=bool(payload.get("ambiguous", False)),

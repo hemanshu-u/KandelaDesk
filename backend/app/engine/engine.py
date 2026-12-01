@@ -12,6 +12,15 @@ from app.core.timeframes import ensure_utc, format_iso_utc, parse_iso_utc
 from app.engine.account import AccountLedger
 from app.engine.contracts import OrderSide, OrderType
 from app.engine.conversion import ConversionProvider, FixedRateProvider
+from app.engine.costs import (
+    CommissionModel,
+    SlippageModel,
+    ZeroCommission,
+    ZeroSlippage,
+    commission_model_from_dict,
+    compute_adverse_slippage_price,
+    slippage_model_from_dict,
+)
 from app.engine.errors import (
     EngineConfigError,
     EngineError,
@@ -42,6 +51,7 @@ from app.engine.models import (
     EventType,
     InstrumentSpec,
     IntrabarPolicy,
+    MarginPriceBasis,
     Order,
     OrderStatus,
     Position,
@@ -56,10 +66,14 @@ from app.engine.orders import (
     validate_new_order_inputs,
 )
 from app.engine.pricing import (
+    DataSpread,
+    FixedSpread,
+    SessionSpread,
     SpreadModel,
     ZeroSpread,
     calculate_raw_pnl_quote,
     quantize_price,
+    spread_model_from_dict,
 )
 from app.instruments.models import Instrument
 from app.providers.models import Bar
@@ -100,6 +114,18 @@ class TradingEngineCore:
             config.spread_model if config.spread_model is not None else ZeroSpread()
         )
         self._is_zero_spread: bool = isinstance(self._spread_model, ZeroSpread)
+        self._is_fast_bar_spread: bool = isinstance(
+            self._spread_model, (ZeroSpread, FixedSpread, SessionSpread, DataSpread)
+        )
+        self._commission_model: CommissionModel = (
+            config.commission_model if config.commission_model is not None else ZeroCommission()
+        )
+        self._is_zero_commission: bool = isinstance(self._commission_model, ZeroCommission)
+        self._slippage_model: SlippageModel = (
+            config.slippage_model if config.slippage_model is not None else ZeroSlippage()
+        )
+        self._is_zero_slippage: bool = isinstance(self._slippage_model, ZeroSlippage)
+        self._is_open_price_margin: bool = config.margin_price_basis == MarginPriceBasis.OPEN_PRICE
         self._custom_margin_model: MarginModel | None = config.margin_model
 
         init_time = config.initial_time_utc if config.initial_time_utc is not None else _EPOCH_UTC
@@ -325,6 +351,7 @@ class TradingEngineCore:
                 m_quant = self._money_quant
                 c_size = spec.contract_size
                 lev_dec = self._leverage_dec
+                update_margin = not self._is_open_price_margin
                 for pos in open_list:
                     vol = pos.volume
                     diff = (
@@ -335,9 +362,10 @@ class TradingEngineCore:
                     pos.floating_pnl = (diff * vol * c_size).quantize(
                         m_quant, rounding=ROUND_HALF_UP
                     )
-                    pos.margin = ((vol * c_size * close_px) / lev_dec).quantize(
-                        m_quant, rounding=ROUND_HALF_UP
-                    )
+                    if update_margin:
+                        pos.margin = ((vol * c_size * close_px) / lev_dec).quantize(
+                            m_quant, rounding=ROUND_HALF_UP
+                        )
             else:
                 for pos in open_list:
                     self._mark_position_price(spec, pos, close_px)
@@ -380,6 +408,7 @@ class TradingEngineCore:
                         close_price=exit_res.close_price,
                         close_volume=pos.volume,
                         close_time=event_time,
+                        quotes=quotes,
                         reason=exit_res.close_reason,
                         gap_fill=exit_res.gap_fill,
                         intrabar=exit_res.intrabar,
@@ -453,6 +482,7 @@ class TradingEngineCore:
                                 close_price=same_bar_exit.close_price,
                                 close_volume=opened_pos.volume,
                                 close_time=event_time,
+                                quotes=quotes,
                                 reason=same_bar_exit.close_reason,
                                 gap_fill=same_bar_exit.gap_fill,
                                 intrabar=same_bar_exit.intrabar,
@@ -513,11 +543,29 @@ class TradingEngineCore:
 
         if err is None:
             assert spec is not None and quotes is not None
+            if not self._commission_model.check_currency_available(
+                spec=spec, account_currency=self._acct_ccy, converter=self._converter
+            ):
+                err = (
+                    EngineErrorCode.MISSING_CONVERSION_RATE,
+                    f"Missing conversion rate for commission currency on {spec.symbol}.",
+                )
+
+        if err is None:
+            assert spec is not None and quotes is not None
+            projected_px = entry_ref
+            if parsed_type == OrderType.MARKET and not self._is_zero_slippage:
+                projected_px, _ = self._apply_slippage(
+                    spec=spec,
+                    action_side=parsed_side,
+                    raw_price=entry_ref,
+                    bar_range=quotes.bar_range,
+                )
             margin_err = self._check_order_margin(
                 spec=spec,
                 side=parsed_side,
                 volume=norm_vol,
-                exec_price=entry_ref,
+                exec_price=projected_px,
                 quotes=quotes,
             )
             if margin_err is not None:
@@ -886,6 +934,7 @@ class TradingEngineCore:
             close_price=exit_px,
             close_volume=close_vol,
             close_time=now,
+            quotes=quotes,
             reason=reason,
             gap_fill=False,
             intrabar=False,
@@ -925,6 +974,7 @@ class TradingEngineCore:
                 close_price=exit_px,
                 close_volume=pos.volume,
                 close_time=now,
+                quotes=quotes,
                 reason=reason,
                 gap_fill=False,
                 intrabar=False,
@@ -990,19 +1040,34 @@ class TradingEngineCore:
                 ok=False, error_code=sl_tp_err[0], error_message=sl_tp_err[1]
             )
 
-        # Atomic pre-check: free margin after closing existing pos vs margin for opposite leg.
+        # Compute slipped prices & commissions for atomic reverse free-margin pre-check.
+        eff_close_px = close_px
+        eff_open_px = open_px
+        if not self._is_zero_slippage:
+            close_act = OrderSide.SELL if pos.side == OrderSide.BUY else OrderSide.BUY
+            eff_close_px, _ = self._apply_slippage(
+                spec=spec, action_side=close_act, raw_price=close_px, bar_range=quotes.bar_range
+            )
+            eff_open_px, _ = self._apply_slippage(
+                spec=spec, action_side=new_side, raw_price=open_px, bar_range=quotes.bar_range
+            )
+
         raw_quote = calculate_raw_pnl_quote(
             side=pos.side,
             open_price=pos.open_price,
-            exit_price=close_px,
+            exit_price=eff_close_px,
             volume=pos.volume,
             contract_size=spec.contract_size,
         )
         projected_realized = self._convert_quote_money(raw_quote, spec.quote_currency)
+        close_comm = self._calc_close_commission(spec, pos.side, pos.volume, eff_close_px)
+        open_comm = self._calc_open_commission(spec, new_side, pos.volume, eff_open_px)
         other_float = self._ledger.floating_pnl - pos.floating_pnl
         other_margin = self._ledger.used_margin - pos.margin
-        projected_equity = (self._ledger.balance + projected_realized) + other_float
-        rev_margin = self._calc_margin(spec, new_side, pos.volume, open_px)
+        projected_equity = (
+            self._ledger.balance + projected_realized - close_comm - open_comm
+        ) + other_float
+        rev_margin = self._calc_margin(spec, new_side, pos.volume, eff_open_px)
         if projected_equity - other_margin < rev_margin:
             return ActionResult(
                 ok=False,
@@ -1020,6 +1085,7 @@ class TradingEngineCore:
             close_price=close_px,
             close_volume=pos.volume,
             close_time=now,
+            quotes=quotes,
             reason=CloseReason.REVERSE,
             gap_fill=False,
             intrabar=False,
@@ -1027,12 +1093,32 @@ class TradingEngineCore:
             policy_used=None,
         )
 
+        rev_slip_delta = abs(eff_open_px - open_px)
+        rev_slip_cost = (
+            self._convert_quote_money(
+                rev_slip_delta * pos.volume * spec.contract_size, spec.quote_currency
+            )
+            if rev_slip_delta > ZERO
+            else self._ledger._zero_money
+        )
+        rev_spread_cost = (
+            self._convert_quote_money(
+                quotes.spread * pos.volume * spec.contract_size, spec.quote_currency
+            )
+            if quotes.spread > ZERO
+            else self._ledger._zero_money
+        )
+        if rev_slip_cost > ZERO_MONEY:
+            self._ledger.record_slippage_cost(rev_slip_cost)
+        if rev_spread_cost > ZERO_MONEY:
+            self._ledger.record_spread_cost(rev_spread_cost)
+
         # Netting mode: check if another same-symbol open position can't exist; hedging creates new.
         rev_pos = self._open_new_position(
             spec=spec,
             side=new_side,
             volume=pos.volume,
-            open_price=open_px,
+            open_price=eff_open_px,
             open_time=now,
             sl=new_sl,
             tp=new_tp,
@@ -1044,6 +1130,9 @@ class TradingEngineCore:
             tag=pos.tag,
             comment=f"reverse:{pos.id}",
             entry_order_id=None,
+            entry_spread_cost=rev_spread_cost,
+            entry_slippage_cost=rev_slip_cost,
+            entry_commission=open_comm,
         )
         self._ledger.recompute_totals(self._open_positions, at_utc=now)
         self._record_snapshot_point(now, force=True, emit_event=True)
@@ -1068,6 +1157,10 @@ class TradingEngineCore:
                 "mode": self._config.mode.value,
                 "intrabar_policy": self._config.intrabar_policy.value,
                 "conversion_rates": self._converter.to_dict(),
+                "spread_model": self._spread_model.to_dict(),
+                "commission_model": self._commission_model.to_dict(),
+                "slippage_model": self._slippage_model.to_dict(),
+                "margin_price_basis": self._config.margin_price_basis.value,
                 "label": self._config.label,
                 "equity_sample_interval_seconds": self._config.equity_sample_interval_seconds,
                 "money_decimals": self._config.money_decimals,
@@ -1087,6 +1180,7 @@ class TradingEngineCore:
                     "high": decimal_to_str(slot.last_bar.high),
                     "low": decimal_to_str(slot.last_bar.low),
                     "close": decimal_to_str(slot.last_bar.close),
+                    "spread": decimal_to_str(slot.last_bar.spread),
                 }
                 for sym, slot in self._sym_slots.items()
                 if slot.last_bar is not None
@@ -1105,9 +1199,38 @@ class TradingEngineCore:
         spread_model: SpreadModel | None = None,
         conversion_provider: ConversionProvider | None = None,
         margin_model: MarginModel | None = None,
+        commission_model: CommissionModel | None = None,
+        slippage_model: SlippageModel | None = None,
     ) -> TradingEngineCore:
         """Reconstruct a TradingEngineCore with identical state from a serialized dict."""
         cfg_data = payload["config"]
+        resolved_spread = (
+            spread_model
+            if spread_model is not None
+            else (
+                spread_model_from_dict(cfg_data["spread_model"])
+                if cfg_data.get("spread_model")
+                else None
+            )
+        )
+        resolved_comm = (
+            commission_model
+            if commission_model is not None
+            else (
+                commission_model_from_dict(cfg_data["commission_model"])
+                if cfg_data.get("commission_model")
+                else None
+            )
+        )
+        resolved_slip = (
+            slippage_model
+            if slippage_model is not None
+            else (
+                slippage_model_from_dict(cfg_data["slippage_model"])
+                if cfg_data.get("slippage_model")
+                else None
+            )
+        )
         config = AccountConfig(
             starting_balance=coerce_decimal(
                 cfg_data["starting_balance"], field_name="starting_balance"
@@ -1121,8 +1244,13 @@ class TradingEngineCore:
                 for k, v in cfg_data.get("conversion_rates", {}).items()
             },
             conversion_provider=conversion_provider,
-            spread_model=spread_model,
+            spread_model=resolved_spread,
             margin_model=margin_model,
+            commission_model=resolved_comm,
+            slippage_model=resolved_slip,
+            margin_price_basis=MarginPriceBasis(
+                str(cfg_data.get("margin_price_basis", MarginPriceBasis.CURRENT_PRICE.value))
+            ),
             label=str(cfg_data.get("label", "")),
             equity_sample_interval_seconds=int(
                 cfg_data.get("equity_sample_interval_seconds", 3600)
@@ -1145,6 +1273,7 @@ class TradingEngineCore:
                 high=bar_data["high"],
                 low=bar_data["low"],
                 close=bar_data["close"],
+                spread=bar_data.get("spread"),
             )
             slot = engine._sym_slots[sym]
             slot.last_bar = bar
@@ -1220,12 +1349,44 @@ class TradingEngineCore:
                 c_bid=q_c,
                 c_ask=q_c,
                 low_before_high=q_o <= q_c,
+                spread=ZERO,
+                bar_range=max(ZERO, q_h - q_l),
             )
 
-        o_b, o_a = self._spread_model.get_bid_ask(spec, bar.open)
-        h_b, h_a = self._spread_model.get_bid_ask(spec, bar.high)
-        l_b, l_a = self._spread_model.get_bid_ask(spec, bar.low)
-        c_b, c_a = self._spread_model.get_bid_ask(spec, bar.close)
+        if self._is_fast_bar_spread:
+            spread_w = self._spread_model.get_spread(
+                spec, bar.close, time_utc=bar.time_utc, bar_spread=bar.spread
+            )
+            o_b = quantize_price(bar.open, spec)
+            h_b = quantize_price(bar.high, spec)
+            l_b = quantize_price(bar.low, spec)
+            c_b = quantize_price(bar.close, spec)
+            return BarQuotes(
+                o_bid=o_b,
+                o_ask=quantize_price(o_b + spread_w, spec),
+                h_bid=h_b,
+                h_ask=quantize_price(h_b + spread_w, spec),
+                l_bid=l_b,
+                l_ask=quantize_price(l_b + spread_w, spec),
+                c_bid=c_b,
+                c_ask=quantize_price(c_b + spread_w, spec),
+                low_before_high=o_b <= c_b,
+                spread=spread_w,
+                bar_range=max(ZERO, h_b - l_b),
+            )
+
+        o_b, o_a = self._spread_model.get_bid_ask(
+            spec, bar.open, time_utc=bar.time_utc, bar_spread=bar.spread
+        )
+        h_b, h_a = self._spread_model.get_bid_ask(
+            spec, bar.high, time_utc=bar.time_utc, bar_spread=bar.spread
+        )
+        l_b, l_a = self._spread_model.get_bid_ask(
+            spec, bar.low, time_utc=bar.time_utc, bar_spread=bar.spread
+        )
+        c_b, c_a = self._spread_model.get_bid_ask(
+            spec, bar.close, time_utc=bar.time_utc, bar_spread=bar.spread
+        )
         return BarQuotes(
             o_bid=o_b,
             o_ask=o_a,
@@ -1236,6 +1397,61 @@ class TradingEngineCore:
             c_bid=c_b,
             c_ask=c_a,
             low_before_high=bar.open <= bar.close,
+            spread=max(ZERO, c_a - c_b),
+            bar_range=max(ZERO, h_b - l_b),
+        )
+
+    def _apply_slippage(
+        self,
+        *,
+        spec: InstrumentSpec,
+        action_side: OrderSide,
+        raw_price: Decimal,
+        bar_range: Decimal,
+    ) -> tuple[Decimal, Decimal]:
+        if self._is_zero_slippage:
+            return raw_price, ZERO
+        slip_w = self._slippage_model.get_slippage(spec=spec, bar_range=bar_range)
+        if slip_w <= ZERO:
+            return raw_price, ZERO
+        slipped = compute_adverse_slippage_price(
+            action_side=action_side,
+            trigger_price=raw_price,
+            slippage_price=slip_w,
+            spec=spec,
+        )
+        return slipped, abs(slipped - raw_price)
+
+    def _calc_open_commission(
+        self, spec: InstrumentSpec, side: OrderSide, volume: Decimal, price: Decimal
+    ) -> Decimal:
+        if self._is_zero_commission or volume <= ZERO:
+            return self._ledger._zero_money
+        return self._config.quantize_money(
+            self._commission_model.open_commission(
+                spec=spec,
+                side=side,
+                volume=volume,
+                price=price,
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+            )
+        )
+
+    def _calc_close_commission(
+        self, spec: InstrumentSpec, side: OrderSide, volume: Decimal, price: Decimal
+    ) -> Decimal:
+        if self._is_zero_commission or volume <= ZERO:
+            return self._ledger._zero_money
+        return self._config.quantize_money(
+            self._commission_model.close_commission(
+                spec=spec,
+                side=side,
+                volume=volume,
+                price=price,
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+            )
         )
 
     def _convert_quote_money(self, quote_amount: Decimal, quote_currency: str) -> Decimal:
@@ -1285,7 +1501,8 @@ class TradingEngineCore:
         pos.floating_pnl = self._calc_floating_pnl(
             spec, pos.side, pos.open_price, mark_px, pos.volume
         )
-        pos.margin = self._calc_margin(spec, pos.side, pos.volume, mark_px)
+        if not self._is_open_price_margin:
+            pos.margin = self._calc_margin(spec, pos.side, pos.volume, mark_px)
 
     def _mark_position(self, spec: InstrumentSpec, pos: Position, quotes: BarQuotes) -> None:
         mark_px = quotes.c_bid if pos.side == OrderSide.BUY else quotes.c_ask
@@ -1319,9 +1536,15 @@ class TradingEngineCore:
                     contract_size=spec.contract_size,
                 )
                 proj_realized = self._convert_quote_money(raw_close, spec.quote_currency)
+                close_comm = self._calc_close_commission(
+                    spec, existing.side, existing.volume, exec_price
+                )
+                open_comm = self._calc_open_commission(spec, side, residual_vol, exec_price)
                 other_float = self._ledger.floating_pnl - existing.floating_pnl
                 other_margin = self._ledger.used_margin - existing.margin
-                proj_free = (self._ledger.balance + proj_realized + other_float) - other_margin
+                proj_free = (
+                    self._ledger.balance + proj_realized - close_comm - open_comm + other_float
+                ) - other_margin
                 if proj_free < residual_margin:
                     return (
                         EngineErrorCode.INSUFFICIENT_MARGIN,
@@ -1333,11 +1556,12 @@ class TradingEngineCore:
                 return None
 
         req_margin = self._calc_margin(spec, side, volume, exec_price)
+        open_comm = self._calc_open_commission(spec, side, volume, exec_price)
         avail = self._ledger.free_margin
-        if avail < req_margin:
+        if avail < req_margin + open_comm:
             return (
                 EngineErrorCode.INSUFFICIENT_MARGIN,
-                f"Insufficient free margin: required {req_margin}, available {avail}.",
+                f"Insufficient free margin: required {req_margin + open_comm}, available {avail}.",
             )
         return None
 
@@ -1357,6 +1581,15 @@ class TradingEngineCore:
         outcome: PendingTriggerOutcome,
     ) -> tuple[Position | None, bool]:
         """Fill a pending or market order cleanly; return (target_pos, balance_changed)."""
+        slip_delta = ZERO
+        if not outcome.is_limit_fill and not self._is_zero_slippage:
+            exec_price, slip_delta = self._apply_slippage(
+                spec=spec,
+                action_side=order.side,
+                raw_price=exec_price,
+                bar_range=quotes.bar_range,
+            )
+
         margin_err = self._check_order_margin(
             spec=spec,
             side=order.side,
@@ -1383,6 +1616,21 @@ class TradingEngineCore:
             return None, False
 
         self._remove_pending(order)
+        slip_cost_total = (
+            self._convert_quote_money(
+                slip_delta * order.volume * spec.contract_size, spec.quote_currency
+            )
+            if slip_delta > ZERO
+            else self._ledger._zero_money
+        )
+        spread_cost_total = (
+            self._convert_quote_money(
+                quotes.spread * order.volume * spec.contract_size, spec.quote_currency
+            )
+            if quotes.spread > ZERO
+            else self._ledger._zero_money
+        )
+
         order.status = OrderStatus.FILLED
         order.filled_volume = order.volume
         order.filled_price = exec_price
@@ -1391,27 +1639,41 @@ class TradingEngineCore:
         order.intrabar = outcome.intrabar
         order.ambiguous = outcome.ambiguous
         order.policy_used = outcome.policy_used
+        order.slippage = slip_delta
+        order.slippage_cost = slip_cost_total
         if outcome.ambiguous:
             self._ledger.ambiguous_fills += 1
+
+        fill_payload: dict[str, Any] = {
+            "order_id": order.id,
+            "symbol": order.symbol,
+            "side": order.side.value,
+            "type": order.type.value,
+            "volume": decimal_to_str(order.volume),
+            "filled_price": decimal_to_str(exec_price),
+            "gap_fill": outcome.gap_fill,
+            "intrabar": outcome.intrabar,
+            "ambiguous": outcome.ambiguous,
+            "policy_used": outcome.policy_used.value if outcome.policy_used else None,
+        }
+        if slip_delta > ZERO:
+            fill_payload["slippage"] = decimal_to_str(slip_delta)
+            fill_payload["slippage_cost"] = decimal_to_str(slip_cost_total)
+        if spread_cost_total > ZERO_MONEY:
+            fill_payload["spread_cost"] = decimal_to_str(spread_cost_total)
 
         self._events.append(
             time_utc=exec_time,
             event_type=EventType.ORDER_FILLED,
-            payload={
-                "order_id": order.id,
-                "symbol": order.symbol,
-                "side": order.side.value,
-                "type": order.type.value,
-                "volume": decimal_to_str(order.volume),
-                "filled_price": decimal_to_str(exec_price),
-                "gap_fill": outcome.gap_fill,
-                "intrabar": outcome.intrabar,
-                "ambiguous": outcome.ambiguous,
-                "policy_used": outcome.policy_used.value if outcome.policy_used else None,
-            },
+            payload=fill_payload,
         )
 
         if self._config.mode == AccountMode.HEDGING:
+            open_comm = self._calc_open_commission(spec, order.side, order.volume, exec_price)
+            if spread_cost_total > ZERO_MONEY:
+                self._ledger.record_spread_cost(spread_cost_total)
+            if slip_cost_total > ZERO_MONEY:
+                self._ledger.record_slippage_cost(slip_cost_total)
             pos = self._open_new_position(
                 spec=spec,
                 side=order.side,
@@ -1428,13 +1690,21 @@ class TradingEngineCore:
                 tag=order.tag,
                 comment=order.comment,
                 entry_order_id=order.id,
+                entry_spread_cost=spread_cost_total,
+                entry_slippage_cost=slip_cost_total,
+                entry_commission=open_comm,
             )
             order.position_id = pos.id
-            return pos, False
+            return pos, open_comm > ZERO_MONEY
 
         # NETTING MODE
         existing = self._find_netting_position(order.symbol)
         if existing is None:
+            open_comm = self._calc_open_commission(spec, order.side, order.volume, exec_price)
+            if spread_cost_total > ZERO_MONEY:
+                self._ledger.record_spread_cost(spread_cost_total)
+            if slip_cost_total > ZERO_MONEY:
+                self._ledger.record_slippage_cost(slip_cost_total)
             pos = self._open_new_position(
                 spec=spec,
                 side=order.side,
@@ -1451,9 +1721,12 @@ class TradingEngineCore:
                 tag=order.tag,
                 comment=order.comment,
                 entry_order_id=order.id,
+                entry_spread_cost=spread_cost_total,
+                entry_slippage_cost=slip_cost_total,
+                entry_commission=open_comm,
             )
             order.position_id = pos.id
-            return pos, False
+            return pos, open_comm > ZERO_MONEY
 
         if existing.side == order.side:
             combined_vol = existing.volume + order.volume
@@ -1463,6 +1736,24 @@ class TradingEngineCore:
             existing.open_price = quantize_price(raw_avg, spec)
             existing.volume = combined_vol
             existing.initial_volume += order.volume
+            if spread_cost_total > ZERO_MONEY:
+                existing.spread_cost += self._ledger.record_spread_cost(spread_cost_total)
+            if slip_cost_total > ZERO_MONEY:
+                existing.slippage_cost += self._ledger.record_slippage_cost(slip_cost_total)
+            open_comm = self._calc_open_commission(spec, order.side, order.volume, exec_price)
+            if open_comm > ZERO_MONEY:
+                charged_comm = self._ledger.apply_commission(open_comm, at_utc=exec_time)
+                existing.commission += charged_comm
+                existing.net_realized_pnl -= charged_comm
+                self._emit_commission_event(
+                    time_utc=exec_time,
+                    order_id=order.id,
+                    position_id=existing.id,
+                    symbol=existing.symbol,
+                    stage="open",
+                    volume=order.volume,
+                    amount=charged_comm,
+                )
             sl_or_tp_added = False
             if order.sl is not None:
                 existing.sl = order.sl
@@ -1470,6 +1761,10 @@ class TradingEngineCore:
             if order.tp is not None:
                 existing.tp = order.tp
                 sl_or_tp_added = True
+            if self._is_open_price_margin:
+                existing.margin = self._calc_margin(
+                    spec, existing.side, existing.volume, existing.open_price
+                )
             self._mark_position(spec, existing, quotes)
             order.position_id = existing.id
             self._events.append(
@@ -1487,7 +1782,7 @@ class TradingEngineCore:
                     "tp": decimal_to_str(existing.tp),
                 },
             )
-            return (existing if sl_or_tp_added else None), False
+            return (existing if sl_or_tp_added else None), open_comm > ZERO_MONEY
 
         # Opposite side in NETTING mode
         if order.volume < existing.volume:
@@ -1497,12 +1792,18 @@ class TradingEngineCore:
                 close_price=exec_price,
                 close_volume=order.volume,
                 close_time=exec_time,
+                quotes=quotes,
                 reason=CloseReason.CLOSED_BY_NETTING,
                 gap_fill=outcome.gap_fill,
                 intrabar=outcome.intrabar,
                 ambiguous=outcome.ambiguous,
                 policy_used=outcome.policy_used,
+                override_exit_slip_cost=slip_cost_total,
             )
+            if self._is_open_price_margin:
+                existing.margin = self._calc_margin(
+                    spec, existing.side, existing.volume, existing.open_price
+                )
             self._mark_position(spec, existing, quotes)
             order.position_id = existing.id
             return None, True
@@ -1514,29 +1815,55 @@ class TradingEngineCore:
                 close_price=exec_price,
                 close_volume=existing.volume,
                 close_time=exec_time,
+                quotes=quotes,
                 reason=CloseReason.CLOSED_BY_NETTING,
                 gap_fill=outcome.gap_fill,
                 intrabar=outcome.intrabar,
                 ambiguous=outcome.ambiguous,
                 policy_used=outcome.policy_used,
+                override_exit_slip_cost=slip_cost_total,
             )
             order.position_id = existing.id
             return None, True
 
         # Reversal: order.volume > existing.volume
-        residual_vol = order.volume - existing.volume
+        closed_vol = existing.volume
+        residual_vol = order.volume - closed_vol
+        close_slip = (
+            self._convert_quote_money(
+                slip_delta * closed_vol * spec.contract_size, spec.quote_currency
+            )
+            if slip_delta > ZERO
+            else self._ledger._zero_money
+        )
+        open_slip = self._config.quantize_money(max(ZERO_MONEY, slip_cost_total - close_slip))
+        open_spread = (
+            self._convert_quote_money(
+                quotes.spread * residual_vol * spec.contract_size, spec.quote_currency
+            )
+            if quotes.spread > ZERO
+            else self._ledger._zero_money
+        )
+        open_comm = self._calc_open_commission(spec, order.side, residual_vol, exec_price)
+
         self._close_open_position(
             pos=existing,
             spec=spec,
             close_price=exec_price,
-            close_volume=existing.volume,
+            close_volume=closed_vol,
             close_time=exec_time,
+            quotes=quotes,
             reason=CloseReason.CLOSED_BY_NETTING,
             gap_fill=outcome.gap_fill,
             intrabar=outcome.intrabar,
             ambiguous=outcome.ambiguous,
             policy_used=outcome.policy_used,
+            override_exit_slip_cost=close_slip,
         )
+        if open_spread > ZERO_MONEY:
+            self._ledger.record_spread_cost(open_spread)
+        if open_slip > ZERO_MONEY:
+            self._ledger.record_slippage_cost(open_slip)
         rev_pos = self._open_new_position(
             spec=spec,
             side=order.side,
@@ -1553,9 +1880,48 @@ class TradingEngineCore:
             tag=order.tag,
             comment=order.comment,
             entry_order_id=order.id,
+            entry_spread_cost=open_spread,
+            entry_slippage_cost=open_slip,
+            entry_commission=open_comm,
         )
         order.position_id = rev_pos.id
         return rev_pos, True
+
+    def _emit_commission_event(
+        self,
+        *,
+        time_utc: datetime,
+        order_id: str | None,
+        position_id: str,
+        symbol: str,
+        stage: str,
+        volume: Decimal,
+        amount: Decimal,
+    ) -> None:
+        self._events.append(
+            time_utc=time_utc,
+            event_type=EventType.COMMISSION_CHARGED,
+            payload={
+                "order_id": order_id,
+                "position_id": position_id,
+                "symbol": symbol,
+                "stage": stage,
+                "volume": decimal_to_str(volume),
+                "amount": decimal_to_str(amount),
+                "balance": decimal_to_str(self._ledger.balance),
+            },
+        )
+        self._events.append(
+            time_utc=time_utc,
+            event_type=EventType.BALANCE_CHANGED,
+            payload={
+                "position_id": position_id,
+                "symbol": symbol,
+                "delta": decimal_to_str(-amount),
+                "balance": decimal_to_str(self._ledger.balance),
+                "reason": "commission",
+            },
+        )
 
     def _open_new_position(
         self,
@@ -1575,12 +1941,23 @@ class TradingEngineCore:
         tag: str,
         comment: str,
         entry_order_id: str | None,
+        entry_spread_cost: Decimal = ZERO_MONEY,
+        entry_slippage_cost: Decimal = ZERO_MONEY,
+        entry_commission: Decimal = ZERO_MONEY,
     ) -> Position:
         pid = self._allocate_position_id()
         mark_px = quotes.c_bid if side == OrderSide.BUY else quotes.c_ask
+        margin_px = open_price if self._is_open_price_margin else mark_px
         floating = self._calc_floating_pnl(spec, side, open_price, mark_px, volume)
-        margin = self._calc_margin(spec, side, volume, mark_px)
-        zero_m = self._config.quantize_money(ZERO)
+        margin = self._calc_margin(spec, side, volume, margin_px)
+        zero_m = self._ledger._zero_money
+        q_spread = self._config.quantize_money(entry_spread_cost)
+        q_slip = self._config.quantize_money(entry_slippage_cost)
+        charged_comm = (
+            self._ledger.apply_commission(entry_commission, at_utc=open_time)
+            if entry_commission > ZERO_MONEY
+            else zero_m
+        )
         pos = Position(
             id=pid,
             symbol=spec.symbol,
@@ -1595,9 +1972,15 @@ class TradingEngineCore:
             realized_pnl=zero_m,
             floating_pnl=floating,
             margin=margin,
-            commission=zero_m,
+            commission=charged_comm,
             swap=zero_m,
-            spread_cost=zero_m,
+            spread_cost=q_spread,
+            slippage_cost=q_slip,
+            gross_realized_pnl=zero_m,
+            net_realized_pnl=-charged_comm,
+            closed_spread_cost=zero_m,
+            closed_slippage_cost=zero_m,
+            last_swap_check_time=open_time,
             gap_fill=gap_fill,
             intrabar=intrabar,
             ambiguous=ambiguous,
@@ -1611,21 +1994,34 @@ class TradingEngineCore:
         self._open_positions.append(pos)
         self._open_by_symbol.setdefault(spec.symbol, []).append(pos)
 
+        open_payload: dict[str, Any] = {
+            "position_id": pos.id,
+            "order_id": entry_order_id,
+            "symbol": pos.symbol,
+            "side": pos.side.value,
+            "volume": decimal_to_str(pos.volume),
+            "open_price": decimal_to_str(pos.open_price),
+            "sl": decimal_to_str(pos.sl),
+            "tp": decimal_to_str(pos.tp),
+            "margin": decimal_to_str(pos.margin),
+        }
+        if q_spread > ZERO_MONEY:
+            open_payload["spread_cost"] = decimal_to_str(q_spread)
         self._events.append(
             time_utc=open_time,
             event_type=EventType.POSITION_OPENED,
-            payload={
-                "position_id": pos.id,
-                "order_id": entry_order_id,
-                "symbol": pos.symbol,
-                "side": pos.side.value,
-                "volume": decimal_to_str(pos.volume),
-                "open_price": decimal_to_str(pos.open_price),
-                "sl": decimal_to_str(pos.sl),
-                "tp": decimal_to_str(pos.tp),
-                "margin": decimal_to_str(pos.margin),
-            },
+            payload=open_payload,
         )
+        if charged_comm > ZERO_MONEY:
+            self._emit_commission_event(
+                time_utc=open_time,
+                order_id=entry_order_id,
+                position_id=pos.id,
+                symbol=pos.symbol,
+                stage="open",
+                volume=volume,
+                amount=charged_comm,
+            )
         return pos
 
     def _close_open_position(
@@ -1636,12 +2032,50 @@ class TradingEngineCore:
         close_price: Decimal,
         close_volume: Decimal,
         close_time: datetime,
+        quotes: BarQuotes,
         reason: CloseReason,
         gap_fill: bool,
         intrabar: bool,
         ambiguous: bool,
         policy_used: IntrabarPolicy | None,
+        override_exit_slip_cost: Decimal | None = None,
     ) -> Decimal:
+        slip_delta = ZERO
+        exit_slip_cost = self._ledger._zero_money
+        if reason == CloseReason.CLOSED_BY_NETTING:
+            if override_exit_slip_cost is not None and override_exit_slip_cost > ZERO_MONEY:
+                exit_slip_cost = self._ledger.record_slippage_cost(override_exit_slip_cost)
+        elif reason != CloseReason.TP and not self._is_zero_slippage:
+            close_action_side = OrderSide.SELL if pos.side == OrderSide.BUY else OrderSide.BUY
+            close_price, slip_delta = self._apply_slippage(
+                spec=spec,
+                action_side=close_action_side,
+                raw_price=close_price,
+                bar_range=quotes.bar_range,
+            )
+            if slip_delta > ZERO:
+                exit_slip_cost = self._ledger.record_slippage_cost(
+                    self._convert_quote_money(
+                        slip_delta * close_volume * spec.contract_size, spec.quote_currency
+                    )
+                )
+
+        rem_spread = pos.spread_cost - pos.closed_spread_cost
+        rem_entry_slip = pos.slippage_cost - pos.closed_slippage_cost
+        if close_volume < pos.volume:
+            frac = close_volume / pos.volume
+            slice_spread = self._config.quantize_money(rem_spread * frac)
+            slice_entry_slip = self._config.quantize_money(rem_entry_slip * frac)
+        else:
+            slice_spread = rem_spread
+            slice_entry_slip = rem_entry_slip
+
+        if exit_slip_cost > ZERO_MONEY:
+            pos.slippage_cost = pos.slippage_cost + exit_slip_cost
+        slice_slip_total = slice_entry_slip + exit_slip_cost
+        pos.closed_spread_cost = pos.closed_spread_cost + slice_spread
+        pos.closed_slippage_cost = pos.closed_slippage_cost + slice_slip_total
+
         raw_quote = calculate_raw_pnl_quote(
             side=pos.side,
             open_price=pos.open_price,
@@ -1652,31 +2086,40 @@ class TradingEngineCore:
         realized = self._ledger.apply_realized_pnl(
             self._converter.convert(raw_quote, spec.quote_currency, self._acct_ccy),
             at_utc=close_time,
+            closed_spread_cost=slice_spread,
+            closed_slippage_cost=slice_slip_total,
         )
         pos.realized_pnl = pos.realized_pnl + realized
+        pos.gross_realized_pnl = pos.gross_realized_pnl + realized + slice_spread + slice_slip_total
+        pos.net_realized_pnl = pos.net_realized_pnl + realized
 
         if close_volume < pos.volume:
             pos.volume = pos.volume - close_volume
+            if self._is_open_price_margin:
+                pos.margin = self._calc_margin(spec, pos.side, pos.volume, pos.open_price)
+            part_payload: dict[str, Any] = {
+                "position_id": pos.id,
+                "symbol": pos.symbol,
+                "closed_volume": decimal_to_str(close_volume),
+                "remaining_volume": decimal_to_str(pos.volume),
+                "close_price": decimal_to_str(close_price),
+                "close_reason": reason.value,
+                "realized_pnl": decimal_to_str(realized),
+            }
+            if exit_slip_cost > ZERO_MONEY:
+                part_payload["slippage_cost"] = decimal_to_str(exit_slip_cost)
             self._events.append(
                 time_utc=close_time,
                 event_type=EventType.POSITION_PARTIALLY_CLOSED,
-                payload={
-                    "position_id": pos.id,
-                    "symbol": pos.symbol,
-                    "closed_volume": decimal_to_str(close_volume),
-                    "remaining_volume": decimal_to_str(pos.volume),
-                    "close_price": decimal_to_str(close_price),
-                    "close_reason": reason.value,
-                    "realized_pnl": decimal_to_str(realized),
-                },
+                payload=part_payload,
             )
         else:
             pos.status = PositionStatus.CLOSED
             pos.close_price = close_price
             pos.close_time = close_time
             pos.close_reason = reason
-            pos.floating_pnl = self._config.quantize_money(ZERO)
-            pos.margin = self._config.quantize_money(ZERO)
+            pos.floating_pnl = self._ledger._zero_money
+            pos.margin = self._ledger._zero_money
             if gap_fill:
                 pos.gap_fill = True
             if intrabar:
@@ -1692,21 +2135,26 @@ class TradingEngineCore:
             if sym_open is not None and pos in sym_open:
                 sym_open.remove(pos)
 
+            close_payload: dict[str, Any] = {
+                "position_id": pos.id,
+                "symbol": pos.symbol,
+                "closed_volume": decimal_to_str(close_volume),
+                "close_price": decimal_to_str(close_price),
+                "close_reason": reason.value,
+                "realized_pnl": decimal_to_str(pos.realized_pnl),
+                "gap_fill": gap_fill,
+                "intrabar": intrabar,
+                "ambiguous": ambiguous,
+                "policy_used": policy_used.value if policy_used else None,
+            }
+            if pos.spread_cost > ZERO_MONEY:
+                close_payload["spread_cost"] = decimal_to_str(pos.spread_cost)
+            if pos.slippage_cost > ZERO_MONEY:
+                close_payload["slippage_cost"] = decimal_to_str(pos.slippage_cost)
             self._events.append(
                 time_utc=close_time,
                 event_type=EventType.POSITION_CLOSED,
-                payload={
-                    "position_id": pos.id,
-                    "symbol": pos.symbol,
-                    "closed_volume": decimal_to_str(close_volume),
-                    "close_price": decimal_to_str(close_price),
-                    "close_reason": reason.value,
-                    "realized_pnl": decimal_to_str(pos.realized_pnl),
-                    "gap_fill": gap_fill,
-                    "intrabar": intrabar,
-                    "ambiguous": ambiguous,
-                    "policy_used": policy_used.value if policy_used else None,
-                },
+                payload=close_payload,
             )
 
         self._events.append(
@@ -1720,6 +2168,21 @@ class TradingEngineCore:
                 "reason": reason.value,
             },
         )
+
+        close_comm = self._calc_close_commission(spec, pos.side, close_volume, close_price)
+        if close_comm > ZERO_MONEY:
+            charged_close_comm = self._ledger.apply_commission(close_comm, at_utc=close_time)
+            pos.commission = pos.commission + charged_close_comm
+            pos.net_realized_pnl = pos.net_realized_pnl - charged_close_comm
+            self._emit_commission_event(
+                time_utc=close_time,
+                order_id=None,
+                position_id=pos.id,
+                symbol=pos.symbol,
+                stage="close",
+                volume=close_volume,
+                amount=charged_close_comm,
+            )
         return realized
 
     def _record_snapshot_point(
