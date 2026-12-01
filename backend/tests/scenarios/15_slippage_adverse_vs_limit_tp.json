@@ -1,0 +1,76 @@
+{
+  "name": "slippage_adverse_vs_limit_tp",
+  "description": "Fixed slippage hurts market & SL fills adversely, while Limit and TP have zero slippage.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "mode": "hedging",
+    "slippage_model": {
+      "type": "fixed",
+      "amount": "0.50",
+      "unit": "price"
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "mkt",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "sl": "1995.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "place_order",
+      "ref": "lim",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "1.00",
+      "price": "1998.00",
+      "tp": "2005.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:01:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "1994.00",
+      "close": "1999.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:02:00Z",
+      "open": "1999.00",
+      "high": "2006.00",
+      "low": "1999.00",
+      "close": "2006.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 2,
+    "account": {
+      "balance": "10100.00",
+      "realized_pnl": "100.00",
+      "gross_realized_pnl": "200.00",
+      "slippage_cost_total": "100.00"
+    }
+  }
+}

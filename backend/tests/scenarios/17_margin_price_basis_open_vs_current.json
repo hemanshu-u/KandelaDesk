@@ -1,0 +1,54 @@
+{
+  "name": "margin_price_basis_open_vs_current",
+  "description": "DataSpread fallback & OPEN_PRICE margin basis keeping used_margin fixed at entry price.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "margin_price_basis": "open_price",
+    "spread_model": {
+      "type": "data",
+      "fallback_amount": "0.20"
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "p1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:01:00Z",
+      "open": "2000.00",
+      "high": "2015.00",
+      "low": "2000.00",
+      "close": "2015.00",
+      "spread": "0.50"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 1,
+    "account": {
+      "used_margin": "2000.20",
+      "floating_pnl": "1480.00",
+      "equity": "11480.00",
+      "spread_cost_total": "20.00"
+    }
+  }
+}

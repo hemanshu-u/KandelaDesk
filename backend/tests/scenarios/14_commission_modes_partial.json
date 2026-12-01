@@ -1,0 +1,87 @@
+{
+  "name": "commission_modes_partial",
+  "description": "Round-turn commission (half open, half close) prorated across partial closes.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "mode": "hedging",
+    "commission_model": {
+      "type": "fixed_per_lot",
+      "amount": "10.00",
+      "mode": "per_lot_round_turn",
+      "round_turn_timing": "half_open_half_close"
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "p1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "balance": "9995.00",
+        "commission_total": "5.00",
+        "net_realized_pnl": "-5.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:01:00Z",
+      "open": "2010.00",
+      "high": "2010.00",
+      "low": "2010.00",
+      "close": "2010.00"
+    },
+    {
+      "op": "close_position",
+      "order_ref": "p1",
+      "volume": "0.40",
+      "expect_ok": true
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "balance": "10393.00",
+        "commission_total": "7.00",
+        "realized_pnl": "400.00",
+        "net_realized_pnl": "393.00"
+      }
+    },
+    {
+      "op": "close_position",
+      "order_ref": "p1",
+      "volume": "0.60",
+      "expect_ok": true
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 1,
+    "account": {
+      "balance": "10990.00",
+      "equity": "10990.00",
+      "commission_total": "10.00",
+      "realized_pnl": "1000.00",
+      "net_realized_pnl": "990.00"
+    },
+    "required_event_types": ["commission_charged", "balance_changed"]
+  }
+}

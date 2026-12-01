@@ -34,9 +34,9 @@ TradingAstra/
 │   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
 │   │   ├── instruments/          Instrument model (`margin_mode`), presets.json, SqliteInstrumentRegistry (with delete guard)
-│   │   ├── engine/               Headless Phase 4A TradingEngineCore (models, pricing, conversion, margin, orders, fills, account, events, scenarios)
+│   │   ├── engine/               Headless Phase 4A/4B TradingEngineCore (models, pricing, costs, risk, conversion, margin, orders, fills, account, events, scenarios)
 │   │   └── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, CheckpointProvider stub, SQLite repo
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A engine + benchmark + scenarios/*.json, REST/WS API)
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay engine, Phase 4A/4B engine + benchmarks + scenarios 01..22, REST/WS API)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/

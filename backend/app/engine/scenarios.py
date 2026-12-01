@@ -8,20 +8,36 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from app.core.anchors import parse_daily_candle_anchor
+from app.core.timeframes import parse_iso_utc
 from app.engine.contracts import OrderSide, OrderType
+from app.engine.costs import (
+    MarginCallConfig,
+    StopOutConfig,
+    SwapConfig,
+    commission_model_from_dict,
+    slippage_model_from_dict,
+)
 from app.engine.engine import TradingEngineCore
 from app.engine.errors import EngineError, EngineErrorCode
 from app.engine.models import (
     AccountConfig,
     AccountMode,
     ActionResult,
+    BreakEvenRule,
     CloseReason,
+    DistanceUnit,
     EngineBar,
     IntrabarPolicy,
+    MarginPriceBasis,
     Order,
     Position,
+    TimeInForce,
+    TrailingStopConfig,
     coerce_decimal,
 )
+from app.engine.pricing import spread_model_from_dict
+from app.engine.risk import ChallengeConfig, RiskConfig
 from app.instruments import Instrument, load_instrument_presets
 
 
@@ -43,6 +59,12 @@ _DECIMAL_ACCOUNT_KEYS = {
     "margin_level",
     "floating_pnl",
     "realized_pnl",
+    "commission_total",
+    "swap_total",
+    "spread_cost_total",
+    "slippage_cost_total",
+    "gross_realized_pnl",
+    "net_realized_pnl",
 }
 _DECIMAL_RECORD_KEYS = {
     "volume",
@@ -62,6 +84,12 @@ _DECIMAL_RECORD_KEYS = {
     "commission",
     "swap",
     "spread_cost",
+    "slippage",
+    "slippage_cost",
+    "gross_realized_pnl",
+    "net_realized_pnl",
+    "closed_spread_cost",
+    "closed_slippage_cost",
 }
 
 
@@ -203,11 +231,23 @@ def _execute_step(
                 high=step["high"],
                 low=step["low"],
                 close=step["close"],
+                spread=step.get("spread"),
             )
         )
         return
 
     if op == "place_order":
+        raw_exp = step.get("expire_time")
+        ts_cfg = (
+            TrailingStopConfig.from_dict(step["trailing_stop"])
+            if step.get("trailing_stop")
+            else None
+        )
+        be_rule = (
+            BreakEvenRule.from_dict(step["break_even"])
+            if step.get("break_even")
+            else None
+        )
         order = engine.place_order(
             symbol=str(step["symbol"]),
             side=OrderSide(str(step["side"])),
@@ -218,6 +258,10 @@ def _execute_step(
             limit_price=step.get("limit_price"),
             sl=step.get("sl"),
             tp=step.get("tp"),
+            time_in_force=TimeInForce(str(step.get("time_in_force", TimeInForce.GTC.value))),
+            expire_time=parse_iso_utc(str(raw_exp)) if raw_exp else None,
+            trailing_stop=ts_cfg,
+            break_even=be_rule,
             tag=str(step.get("tag", "")),
             comment=str(step.get("comment", "")),
         )
@@ -237,8 +281,54 @@ def _execute_step(
             )
         return
 
+    if op == "place_bracket":
+        raw_exp = step.get("expire_time")
+        order = engine.place_bracket(
+            symbol=str(step["symbol"]),
+            side=OrderSide(str(step["side"])),
+            order_type=OrderType(str(step["order_type"])),
+            volume=step["volume"],
+            price=step.get("price"),
+            stop_price=step.get("stop_price"),
+            limit_price=step.get("limit_price"),
+            sl=step["sl"],
+            tp=step["tp"],
+            time_in_force=TimeInForce(str(step.get("time_in_force", TimeInForce.GTC.value))),
+            expire_time=parse_iso_utc(str(raw_exp)) if raw_exp else None,
+            trailing_stop=(
+                TrailingStopConfig.from_dict(step["trailing_stop"])
+                if step.get("trailing_stop")
+                else None
+            ),
+            break_even=(
+                BreakEvenRule.from_dict(step["break_even"])
+                if step.get("break_even")
+                else None
+            ),
+            tag=str(step.get("tag", "")),
+            comment=str(step.get("comment", "")),
+        )
+        if "ref" in step:
+            order_refs[str(step["ref"])] = order.id
+            if order.position_id is not None:
+                pos_refs[str(step["ref"])] = order.position_id
+        return
+
     res: ActionResult
-    if op == "modify_order":
+    if op == "link_orders":
+        oids = [_resolve_order_id({"order_ref": r}, order_refs) for r in step["order_refs"]]
+        res = engine.link_orders(
+            oids, cancel_on_manual_cancel=bool(step.get("cancel_on_manual_cancel", False))
+        )
+    elif op == "move_to_break_even":
+        pid = _resolve_position_id(step, engine, order_refs, pos_refs)
+        res = engine.move_to_break_even(
+            pid,
+            offset=step.get("offset", "0"),
+            offset_unit=DistanceUnit(str(step.get("offset_unit", DistanceUnit.PRICE.value))),
+            account_for_costs=bool(step.get("account_for_costs", False)),
+        )
+    elif op == "modify_order":
         oid = _resolve_order_id(step, order_refs)
         res = engine.modify_order(
             oid,
@@ -261,6 +351,18 @@ def _execute_step(
             tp=step.get("tp"),
             clear_sl=bool(step.get("clear_sl", False)),
             clear_tp=bool(step.get("clear_tp", False)),
+            trailing_stop=(
+                TrailingStopConfig.from_dict(step["trailing_stop"])
+                if step.get("trailing_stop")
+                else None
+            ),
+            clear_trailing_stop=bool(step.get("clear_trailing_stop", False)),
+            break_even=(
+                BreakEvenRule.from_dict(step["break_even"])
+                if step.get("break_even")
+                else None
+            ),
+            clear_break_even=bool(step.get("clear_break_even", False)),
         )
     elif op == "close_position":
         pid = _resolve_position_id(step, engine, order_refs, pos_refs)
@@ -295,7 +397,7 @@ def _execute_step(
                 f"{ctx}: expected pending_orders_count={step['pending_orders_count']}, "
                 f"got {actual_pend}"
             )
-        if "order_ref" in step:
+        if "order_ref" in step and "order_fields" in step:
             oid = _resolve_order_id(step, order_refs)
             loaded = engine.get_order(oid)
             assert loaded is not None
@@ -303,6 +405,18 @@ def _execute_step(
                 _assert_field_matches(
                     label=f"{ctx}.order",
                     actual_value=getattr(loaded, k),
+                    expected_value=v,
+                    decimal_keys=_DECIMAL_RECORD_KEYS,
+                    field_key=k,
+                )
+        if "position_fields" in step:
+            pid = _resolve_position_id(step, engine, order_refs, pos_refs)
+            loaded_p = engine.get_position(pid)
+            assert loaded_p is not None
+            for k, v in step.get("position_fields", {}).items():
+                _assert_field_matches(
+                    label=f"{ctx}.position",
+                    actual_value=getattr(loaded_p, k),
                     expected_value=v,
                     decimal_keys=_DECIMAL_RECORD_KEYS,
                     field_key=k,
@@ -340,6 +454,64 @@ def run_scenario(spec: dict[str, Any]) -> ScenarioResult:
             str(k): coerce_decimal(v, field_name=f"conversion_rates[{k}]")
             for k, v in acct_cfg.get("conversion_rates", {}).items()
         },
+        spread_model=(
+            spread_model_from_dict(acct_cfg["spread_model"])
+            if acct_cfg.get("spread_model") is not None
+            else None
+        ),
+        commission_model=(
+            commission_model_from_dict(acct_cfg["commission_model"])
+            if acct_cfg.get("commission_model") is not None
+            else None
+        ),
+        slippage_model=(
+            slippage_model_from_dict(acct_cfg["slippage_model"])
+            if acct_cfg.get("slippage_model") is not None
+            else None
+        ),
+        swap_config=(
+            SwapConfig.from_dict(acct_cfg["swap_config"])
+            if acct_cfg.get("swap_config") is not None
+            else None
+        ),
+        margin_price_basis=MarginPriceBasis(
+            str(acct_cfg.get("margin_price_basis", MarginPriceBasis.CURRENT_PRICE.value))
+        ),
+        margin_call=(
+            MarginCallConfig.from_dict(acct_cfg["margin_call"])
+            if acct_cfg.get("margin_call") is not None
+            else None
+        ),
+        stop_out=(
+            StopOutConfig.from_dict(acct_cfg["stop_out"])
+            if acct_cfg.get("stop_out") is not None
+            else None
+        ),
+        risk=(
+            RiskConfig.from_dict(acct_cfg["risk"])
+            if acct_cfg.get("risk") is not None
+            else None
+        ),
+        challenge=(
+            ChallengeConfig.from_dict(acct_cfg["challenge"])
+            if acct_cfg.get("challenge") is not None
+            else None
+        ),
+        daily_anchor=(
+            parse_daily_candle_anchor(acct_cfg["daily_anchor"])
+            if acct_cfg.get("daily_anchor") is not None
+            else None
+        ),
+        default_trailing_stop=(
+            TrailingStopConfig.from_dict(acct_cfg["default_trailing_stop"])
+            if acct_cfg.get("default_trailing_stop") is not None
+            else None
+        ),
+        default_break_even=(
+            BreakEvenRule.from_dict(acct_cfg["default_break_even"])
+            if acct_cfg.get("default_break_even") is not None
+            else None
+        ),
         label=str(acct_cfg.get("label", spec.get("name", ""))),
         equity_sample_interval_seconds=int(
             acct_cfg.get("equity_sample_interval_seconds", 3600)

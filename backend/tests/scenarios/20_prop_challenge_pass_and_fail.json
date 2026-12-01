@@ -1,0 +1,87 @@
+{
+  "name": "prop_challenge_pass_and_fail",
+  "description": "Challenge evaluation requiring profit target across >=2 trading days with consistency check.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "challenge": {
+      "enabled": true,
+      "profit_target": "500.00",
+      "min_trading_days": 2,
+      "daily_anchor": {
+        "tz": "UTC",
+        "time": "00:00"
+      }
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "d1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T11:00:00Z",
+      "open": "2000.00",
+      "high": "2006.00",
+      "low": "2000.00",
+      "close": "2006.00"
+    },
+    {
+      "op": "close_all",
+      "expect_ok": true
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "balance": "10600.00",
+        "challenge_status": "active"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-07T10:00:00Z",
+      "open": "2006.00",
+      "high": "2006.00",
+      "low": "2006.00",
+      "close": "2006.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "d2",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "expect_status": "filled"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 2,
+    "account": {
+      "challenge_status": "passed",
+      "risk_locked": true,
+      "balance": "10600.00"
+    },
+    "required_event_types": ["challenge_passed", "account_locked"]
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "name": "oco_and_order_expiry",
+  "description": "Same-bar OCO straddle disambiguated by OHLC_PATH alongside DAY and GTD order expiration.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "intrabar_policy": "ohlc_path"
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T15:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "gtd1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "0.10",
+      "price": "1985.00",
+      "time_in_force": "gtd",
+      "expire_time": "2025-01-06T18:00:00Z",
+      "expect_status": "pending"
+    },
+    {
+      "op": "place_order",
+      "ref": "day1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "0.10",
+      "price": "1995.00",
+      "time_in_force": "day",
+      "expect_status": "pending"
+    },
+    {
+      "op": "place_order",
+      "ref": "oco_b",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "stop",
+      "volume": "0.10",
+      "price": "2010.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "place_order",
+      "ref": "oco_s",
+      "symbol": "XAUUSD",
+      "side": "sell",
+      "order_type": "stop",
+      "volume": "0.10",
+      "price": "1990.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "link_orders",
+      "order_refs": ["oco_b", "oco_s"],
+      "cancel_on_manual_cancel": true,
+      "expect_ok": true
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T18:00:00Z",
+      "open": "2000.00",
+      "high": "2002.00",
+      "low": "1998.00",
+      "close": "2001.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T22:00:00Z",
+      "open": "2001.00",
+      "high": "2015.00",
+      "low": "1985.00",
+      "close": "2012.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 1,
+    "pending_orders_count": 0,
+    "account": {
+      "ambiguous_fills": 1
+    },
+    "open_positions": [
+      {
+        "side": "sell",
+        "open_price": "1990.00",
+        "ambiguous": true
+      }
+    ],
+    "required_event_types": ["orders_linked", "order_oco_cancelled", "order_expired"]
+  }
+}

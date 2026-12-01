@@ -1,0 +1,87 @@
+{
+  "name": "risk_rules_daily_and_trailing_dd",
+  "description": "max_lot_per_order rejection and trailing HWM drawdown breach closing all & locking account.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "risk": {
+      "max_lot_per_order": "0.50",
+      "max_total_drawdown": "300.00",
+      "drawdown_mode": "trailing",
+      "breach_response": "close_all_and_lock"
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.60",
+      "expect_status": "rejected",
+      "expect_reject_code": "RISK_RULE_REJECTED"
+    },
+    {
+      "op": "place_order",
+      "ref": "ok1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.50",
+      "expect_status": "filled"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:01:00Z",
+      "open": "2000.00",
+      "high": "2004.00",
+      "low": "2000.00",
+      "close": "2004.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:02:00Z",
+      "open": "2004.00",
+      "high": "2004.00",
+      "low": "1997.00",
+      "close": "1998.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "expect_status": "rejected",
+      "expect_reject_code": "ACCOUNT_LOCKED"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 1,
+    "account": {
+      "risk_locked": true,
+      "balance": "9850.00"
+    },
+    "closed_positions": [
+      {
+        "close_reason": "risk_rule",
+        "close_price": "1997.00"
+      }
+    ],
+    "required_event_types": ["risk_rule_triggered", "account_locked"]
+  }
+}

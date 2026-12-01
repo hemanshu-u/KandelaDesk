@@ -1,0 +1,79 @@
+{
+  "name": "overnight_swap_triple_and_dst",
+  "description": "Wednesday triple swap (3x) and weekend skip (Fri->Mon = 1x) at NY 17:00 rollover.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "swap_config": {
+      "enabled": true,
+      "anchor": {
+        "tz": "America/New_York",
+        "time": "17:00"
+      },
+      "per_symbol": {
+        "XAUUSD": {
+          "long_rate": "-10.00",
+          "short_rate": "2.00",
+          "unit": "money_per_lot"
+        }
+      },
+      "triple_swap_weekday": 2
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-08T15:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "hold",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-08T22:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "swap_total": "-30.00",
+        "balance": "9970.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-13T15:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 1,
+    "account": {
+      "swap_total": "-50.00",
+      "balance": "9950.00",
+      "net_realized_pnl": "-50.00"
+    },
+    "required_event_types": ["swap_charged", "balance_changed"]
+  }
+}

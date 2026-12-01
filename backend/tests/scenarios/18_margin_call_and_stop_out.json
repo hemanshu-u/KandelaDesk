@@ -1,0 +1,93 @@
+{
+  "name": "margin_call_and_stop_out",
+  "description": "Margin Call alert at <=100% followed by Stop-Out liquidation at <=50% cancelling pending orders.",
+  "account": {
+    "starting_balance": "2200.00",
+    "currency": "USD",
+    "leverage": 100,
+    "margin_call": {
+      "enabled": true,
+      "level": "1.00"
+    },
+    "stop_out": {
+      "enabled": true,
+      "level": "0.50",
+      "order": "largest_loss_first",
+      "cancel_pending_orders": true
+    }
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "p1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "place_order",
+      "ref": "lim1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "0.05",
+      "price": "1950.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:01:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "1988.00",
+      "close": "1988.00"
+    },
+    {
+      "op": "assert_step",
+      "open_positions_count": 1,
+      "account": {
+        "margin_call_active": true,
+        "equity": "1000.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2025-01-06T10:02:00Z",
+      "open": "1988.00",
+      "high": "1988.00",
+      "low": "1987.00",
+      "close": "1987.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 1,
+    "pending_orders_count": 0,
+    "account": {
+      "balance": "900.00",
+      "equity": "900.00",
+      "margin_call_active": false
+    },
+    "closed_positions": [
+      {
+        "close_reason": "stop_out",
+        "close_price": "1987.00"
+      }
+    ],
+    "required_event_types": ["margin_call", "stop_out", "order_cancelled"]
+  }
+}

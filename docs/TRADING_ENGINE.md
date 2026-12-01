@@ -1,76 +1,88 @@
-# Trading Astra — Headless Trading Engine Reference (Phase 4A)
+# Trading Astra — Headless Trading Engine Reference (Phase 4A + 4B)
 
 ## Overview
 `TradingEngineCore` (`backend/app/engine/`) is the deterministic, symbol-agnostic, headless execution and portfolio accounting engine used identically by future manual replay trading (4C), automated strategy backtests (Phase 14), and live/paper adapters (Phase 13).
 
 Core invariants:
-- **Zero symbol hardcoding:** All tick/pip/contract/lot/currency/margin parameters come strictly from registered `Instrument` entries (`InstrumentSpec`).
-- **Decimal precision everywhere:** Money (`balance`, `equity`, `used_margin`, `free_margin`, `realized_pnl`, `floating_pnl`), prices (quantized to `instrument.digits`), and volumes (`lot_min <= volume <= lot_max`, aligned to `lot_step`) use `decimal.Decimal` (`ROUND_HALF_UP`).
+- **Zero symbol hardcoding:** All tick/pip/contract/lot/currency/margin parameters come strictly from registered `Instrument` entries (`InstrumentSpec`). Crypto vs non-crypto swap calendar rules derive solely from `Instrument.asset_class`.
+- **Decimal precision everywhere:** Money (`balance`, `equity`, `used_margin`, `free_margin`, `realized_pnl`, `floating_pnl`, `commission_total`, `swap_total`, `spread_cost_total`, `slippage_cost_total`, `gross_realized_pnl`, `net_realized_pnl`), prices (quantized to `instrument.digits`), and volumes (`lot_min <= volume <= lot_max`, aligned to `lot_step`) use `decimal.Decimal` (`ROUND_HALF_UP`).
 - **UTC internally:** Every timestamp is normalized to timezone-aware `UTC`. Per-symbol bars must arrive strictly monotonically (`bar.time_utc > last_bar_time[symbol]`).
 - **Zero I/O & 100% deterministic:** No filesystem access, database queries, wall clock (`datetime.now`), or PRNG inside the engine. Serialization (`to_dict()` / `TradingEngineCore.from_dict()`) preserves exact mid-run state.
+- **Zero-cost / Off-by-default Realism:** Every Phase 4B feature defaults to `Zero*` or disabled so default `AccountConfig` reproduces Phase 4A behavior identically.
 
 ## Package Layout (`backend/app/engine/`)
-- [models.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/models.py) — `AccountConfig`, `AccountState`, `Order`, `Position`, `EngineEvent`, `EquityPoint`, `EngineBar`, `InstrumentSpec`, `ActionResult`, enums (`AccountMode`, `IntrabarPolicy`, `OrderStatus`, `PositionStatus`, `CloseReason`, `EventType`).
+- [models.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/models.py) — `AccountConfig`, `AccountState`, `Order`, `Position`, `EngineEvent`, `EquityPoint`, `EngineBar`, `InstrumentSpec`, `ActionResult`, `TrailingStopConfig`, `BreakEvenRule`, and enums (`AccountMode`, `IntrabarPolicy`, `OrderStatus`, `PositionStatus`, `CloseReason`, `EventType`, `SpreadUnit`, `DistanceUnit`, `TimeInForce`, `MarginPriceBasis`, `StopOutOrder`, `ChallengeStatus`).
 - [contracts.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/contracts.py) — Shared API contracts (`OrderSide`, `OrderType` including `stop_limit`, `OrderRequest`, `PositionSnapshot`, `AccountSnapshot`).
 - [errors.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/errors.py) — `EngineErrorCode`, `EngineError`, `EngineConfigError`, `NonMonotonicBarError`.
-- [pricing.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/pricing.py) — `SpreadModel` Protocol (`ZeroSpread` default in 4A), price/lot quantization, raw quote P&L, pip/tick helpers.
+- [pricing.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/pricing.py) — `SpreadModel` Protocol (`ZeroSpread` default, `FixedSpread`, `SessionSpread`, `DataSpread`), price/spread/distance quantization helpers, raw quote P&L, pip/tick helpers.
+- [costs.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/costs.py) — `CommissionModel` (`ZeroCommission` default, `FixedPerLotCommission`, `PercentNotionalCommission`), `SlippageModel` (`ZeroSlippage` default, `FixedSlippage`, `RangeProportionalSlippage`), `SwapConfig`/`SwapRate`, `MarginCallConfig`, `StopOutConfig`.
+- [risk.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/risk.py) — `RiskConfig` (`DailyLossBasis`, `DrawdownMode`, `BreachResponse`), `ChallengeConfig` (`ChallengeLockAction`, `ConsistencyRuleHook`, `MaxSingleDayProfitShareHook`).
 - [conversion.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/conversion.py) — `ConversionProvider` Protocol and `FixedRateProvider` (identity, direct, exact rational inverse, USD-preferred multi-hop triangulation across user-entered pairs, loud `MISSING_CONVERSION_RATE` error).
-- [margin.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/margin.py) — `MarginModel` Protocol and `StandardMarginModel`: `(volume * contract_size * mark_price) / leverage` converted to account currency.
-- [orders.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/orders.py) — Order/SL/TP/limit/stop validation and modification checks.
+- [margin.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/margin.py) — `MarginModel` Protocol and `StandardMarginModel`: `(volume * contract_size * mark_price) / leverage` converted to account currency (`MarginPriceBasis.CURRENT_PRICE` or `MarginPriceBasis.OPEN_PRICE`).
+- [orders.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/orders.py) — Order/SL/TP/limit/stop validation and modification checks across bid/ask series.
 - [fills.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/fills.py) — Pure bar-by-bar trigger evaluation, gap open detection, SL/TP triggers, and intrabar ambiguity resolution.
-- [account.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/account.py) — `AccountLedger` maintaining exact derived equity, free margin, and `margin_level = equity / used_margin` (`None` when `used_margin == 0`).
+- [account.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/account.py) — `AccountLedger` maintaining exact derived equity, free margin, cost totals, margin/risk/challenge statuses, and `margin_level = equity / used_margin` (`None` when `used_margin == 0`).
 - [events.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/events.py) — Monotonic `EventLog` (`1..N`) and interval-sampled `EquityRecorder`.
-- [engine.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/engine.py) — `TradingEngineCore` orchestration, `_SymbolSlot` fast path, hedging/netting ledger ops, serialization.
+- [engine.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/engine.py) — `TradingEngineCore` orchestration, cached fast paths, swap rollovers, margin/risk/challenge stages, trailing/break-even, OCO/expiry, serialization.
 - [scenarios.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/scenarios.py) — JSON scenario runner used by `backend/tests/scenarios/*.json`.
 
-## Order Lifecycle & Complete Fill-Rule Matrix
+## Bar Bid/Ask Quotes & Asymmetric Execution Series
 
-| Case / Order Type | Trigger Condition on Bar `B` | Fill Price | Flags Set |
+All historical bar OHLC prices represent **BID** prices; the engine derives **ASK** on each bar via the configured `SpreadModel`:
+`ask = quantize_price(bid + spread, spec)`
+
+| Side | Execution / Entry Price | Valuation (Mark) Price | Exit / SL / TP Trigger Series |
 |---|---|---|---|
-| **Same-Bar Rule** | Pending placed while at bar `B` | Never evaluates on `B` | Evaluates starting `B+1` |
-| **Market BUY / SELL** | Submitted in `place_order` | Current close `ask` (BUY) / `bid` (SELL) | Immediate `FILLED` |
-| **Buy Limit (`L_p`) — Gap** | `bar.open_ask <= L_p` | `bar.open_ask` | `gap_fill=True` |
-| **Buy Limit (`L_p`) — Intrabar** | `bar.open_ask > L_p` and `bar.low_ask <= L_p` | `L_p` | `intrabar=True` |
-| **Sell Limit (`L_p`) — Gap** | `bar.open_bid >= L_p` | `bar.open_bid` | `gap_fill=True` |
-| **Sell Limit (`L_p`) — Intrabar** | `bar.open_bid < L_p` and `bar.high_bid >= L_p` | `L_p` | `intrabar=True` |
-| **Buy Stop (`S_p`) — Gap** | `bar.open_ask >= S_p` | `bar.open_ask` (adverse slippage) | `gap_fill=True` |
-| **Buy Stop (`S_p`) — Intrabar** | `bar.open_ask < S_p` and `bar.high_ask >= S_p` | `S_p` | `intrabar=True` |
-| **Sell Stop (`S_p`) — Gap** | `bar.open_bid <= S_p` | `bar.open_bid` (adverse slippage) | `gap_fill=True` |
-| **Sell Stop (`S_p`) — Intrabar** | `bar.open_bid > S_p` and `bar.low_bid <= S_p` | `S_p` | `intrabar=True` |
-| **Stop-Limit (`S_p`, `L_p`) — Untriggered** | First checks `S_p` trigger -> sets `stop_triggered=True` + `ORDER_MODIFIED`. If trigger price satisfies limit ceiling/floor -> fills immediately at trigger. If gapped past limit -> stays `PENDING` (unless opposite excursion pulls back to `L_p`). Pullback ambiguity follows `IntrabarPolicy`. | Trigger px or `L_p` | `stop_triggered=True`, `ambiguous` if intrabar pullback unknown |
-| **Stop-Limit (`stop_triggered=True`)** | On later bars, behaves identically to a `LIMIT` order at `L_p` across full OHLC | `open` (gap) or `L_p` | `gap_fill` or `intrabar` |
+| **LONG (`BUY`)** | `ask` (`o_ask`, `limit_px`, `stop_px`, `c_ask`) | `bid` (`c_bid`) | **BID** series (`bar.low_bid`, `bar.high_bid`) |
+| **SHORT (`SELL`)** | `bid` (`o_bid`, `limit_px`, `stop_px`, `c_bid`) | `ask` (`c_ask`) | **ASK** series (`bar.high_ask`, `bar.low_ask`) |
 
-## Exit & Same-Bar SL/TP Rules
+- **Slippage asymmetry:** Applied adversely (`+slip` on BUY fill/close-short, `-slip` on SELL fill/close-long) to **Market**, **Stop**, **Stop-Limit initial trigger**, **SL**, **Stop-Out**, **Risk-Rule**, **Manual close**, and **Reverse** executions — **never** to **Limit** fills or **TP** exits.
 
-1. **Order of operations inside `process_bar(bar)`:**
-   - First evaluate **already-open** positions on `bar.symbol` for SL/TP exits (gap at open `O` takes priority over intrabar extremes `H`/`L`).
-   - Next evaluate resting **pending** orders on `bar.symbol` in FIFO creation order.
-   - Finally, if a newly filled/opened position has `SL` or `TP`, check same-bar post-entry exits (`resolve_same_bar_entry_exit`).
-2. **Intrabar Ambiguity (`IntrabarPolicy`):**
-   When both `SL` and `TP` (or an entry trigger whose timing relative to `SL`/`TP` cannot be established solely from OHLC) collide on one bar, `ambiguous=True`, `policy_used`, and `AccountState.ambiguous_fills` increment:
-   - `pessimistic` *(default)*: adverse outcome wins (`SL` beats `TP`; uncertain stop-entry SL triggers; uncertain limit-entry TP stays open unless bar close confirms it).
-   - `optimistic`: favorable outcome wins (`TP` beats `SL`; uncertain stop-entry survives bar unless bar close violates SL).
-   - `ohlc_path`: assumes `O <= C => O -> L -> H -> C` (low visited before high) and `O > C => O -> H -> L -> C` (high visited before low). Close-level violations remain strictly unavoidable regardless of policy.
+## Exact Pipeline Inside `process_bar(bar)`
 
-## Hedging vs Netting Rules
+To guarantee strict causality (zero look-ahead) and `1m` vs `1D` timeframe parity:
+1. **Risk Day Boundary Rollover:** Advance cached trading-day start balance/equity & HWM when crossing `daily_anchor` (`O(1)` compare on intra-day bars).
+2. **`0a.` Order Expiration:** Cancel pending `DAY` / `GTD` orders globally when `bar_time >= order.expire_time` (`OrderStatus.EXPIRED`, `EventType.ORDER_EXPIRED`) *before* any fills occur.
+3. **`0b.` Overnight Swap Rollovers:** For pre-existing open positions whose `(last_swap_check_time, bar_time]` crossed anchor rollover(s) (default `America/New_York 17:00`), apply signed swap credit/debit (`1x`, `triple_swap_weekday`, skipping Sat/Sun for non-crypto, 7 days/week `1x` for `AssetClass.CRYPTO`). Newly opened same-bar positions pay `$0` at entry.
+4. **`1.` Existing Open Position SL/TP Exits:** Evaluated using the **previous bar's** SL/TP before any trailing/break-even update.
+5. **`2.` Pending Order Evaluation (+ OCO Disambiguation) & Same-Bar Exits:** Evaluates resting orders FIFO; if 2+ siblings in an `oco_group_id` trigger on the same bar, resolves one winner per `IntrabarPolicy` (`ambiguous=True`, incrementing `ambiguous_fills`) and OCO-cancels the siblings (`ORDER_OCO_CANCELLED`).
+6. **`3.` Break-Even & Trailing Stop Update (No Look-Ahead):** Evaluates one-shot `BreakEvenRule` (`manual` or automatic) and ratchets active `TrailingStopConfig` from favorable extreme (`H_bid` for LONG, `L_ask` for SHORT; close price for intrabar new entries), taking effect starting **bar `N+1`**.
+7. **`4.` Unified Intrabar Safety, Risk & Prop Challenge Scan:** Marks `[open, extreme_1, extreme_2, close]` in policy order without double-penalizing hedged legs:
+   - Updates `MarginCallConfig` (hysteresis: arms at `<= level`, re-arms strictly `> level` or when flat).
+   - Executes iterative `StopOutConfig` liquidation (`largest_loss_first` or `most_recent_first`) until `margin_level > stop_out.level` or flat (optionally cancelling resting pending orders).
+   - Evaluates `RiskConfig` (`max_daily_loss`, static/trailing `max_total_drawdown`) and `ChallengeConfig` (loss breaches checked *before* profit target + `min_trading_days` + `ConsistencyRuleHook`, then `time_limit_days`).
+8. **`5.` Account Snapshot & Equity Recording.**
 
-- **`AccountMode.HEDGING` *(default)*:** Every fill opens a distinct `Position` (`pos-000001`, ...). Opposite sides coexist cleanly with independent margin and independent SL/TP.
-- **`AccountMode.NETTING`:** One net open `Position` max per symbol:
-  - **Same side fill:** Combines volume and recalculates `open_price = quantize_price((V1*P1 + V2*P2) / (V1+V2), digits)`. Updates SL/TP if supplied on new order; emits `POSITION_MODIFIED`.
-  - **Opposite smaller fill (`V_new < V_old`):** Partially closes `V_new` lots at fill price (`CloseReason.CLOSED_BY_NETTING`), realizing P&L on balance and emitting `POSITION_PARTIALLY_CLOSED` + `BALANCE_CHANGED`.
-  - **Opposite equal fill (`V_new == V_old`):** Closes the position cleanly (`CloseReason.CLOSED_BY_NETTING`).
-  - **Opposite larger fill (`V_new > V_old`):** Closes the existing position (`CLOSED_BY_NETTING`) and immediately opens a new opposite `Position` for `V_new - V_old` lots at `fill_price`. Free-margin pre-checks evaluate projected net equity minus residual margin atomically.
+## Cost Accounting Identities
 
-## Worked Numerical Examples
+- `spread_cost` and `slippage_cost` are embedded in actual fill prices; prorated slices accumulate in `closed_spread_cost` and `closed_slippage_cost`.
+- `pos.realized_pnl`: execution cash P&L from actual fill prices.
+- `pos.gross_realized_pnl == pos.realized_pnl + pos.closed_spread_cost + pos.closed_slippage_cost` (cost-free execution P&L).
+- `pos.net_realized_pnl == pos.realized_pnl - pos.commission + pos.swap`.
+- Global ledger invariants on every step:
+  - `equity == balance + floating_pnl`
+  - `free_margin == equity - used_margin`
+  - `balance - starting_balance == net_realized_pnl == realized_pnl - commission_total + swap_total`
+  - On closed portfolios: `net_realized_pnl == gross_realized_pnl - spread_cost_total - slippage_cost_total - commission_total + swap_total`
 
-1. **XAUUSD Long (`USD` account, leverage `100`):**
-   - Spec (`presets.json`): `contract_size=100`, `digits=2`, `pip_size=0.1`.
-   - `1.00` lot BUY @ `2000.00` -> `2010.00`: `(2010 - 2000) * 1.00 * 100 = +$1,000.00`. Margin at `2000.00`: `(1.00 * 100 * 2000) / 100 = $2,000.00`.
-   - `0.01` lot BUY @ `2000.00` -> `2010.00`: `(2010 - 2000) * 0.01 * 100 = +$10.00`. Margin at `2000.00`: `$20.00`.
-2. **EURUSD Long (`USD` account, leverage `100`):**
-   - Spec (`presets.json`): `contract_size=100000`, `digits=5`, `pip_size=0.0001`.
-   - `1.00` lot `+10 pips` (`1.10000` -> `1.10100`): `+0.00100 * 1.00 * 100000 = +$100.00`. Margin at `1.10000`: `$1,100.00`.
-3. **USDJPY Long (`EUR` account, leverage `100`, fixed rates `USDJPY=150`, `EUR/USD=1.10`):**
-   - `1.00` lot BUY `150.000` -> `151.000`: `+100,000 JPY` -> `100000 / 150 / 1.10 = 606.06 EUR`.
-   - Margin at `150.000`: `150,000 JPY / 150 / 1.10 = 909.09 EUR`.
-   - Trading an instrument in `CHF` without an entered `CHF` rate immediately rejects with `EngineErrorCode.MISSING_CONVERSION_RATE`.
+## Order Automation & Lifecycle Rules
+- **Order Expiry:** `GTC` (never expires), `DAY` (expires at next `daily_anchor` close), `GTD` (expires at explicit `expire_time` UTC across all symbols).
+- **OCO (`link_orders`, `place_oco_orders`, `place_bracket`):** Filling any member cancels remaining pending siblings (`ORDER_OCO_CANCELLED`); optional `cancel_on_manual_cancel=True` propagates manual cancels.
+- **Hedging vs Netting (`AccountMode`):** Hedging isolates positions independently; Netting merges same-side volume at quantized weighted-average `open_price` and closes/reduces/reverses atomically on opposite fills.
+
+## Worked Numerical Examples (Phase 4A + 4B)
+
+1. **Bid/Ask FixedSpread (`XAUUSD`, `spread = 0.50`, `1.00` lot, `100` contract size):**
+   - Bar BID close = `2000.00`, ASK = `2000.50`. Market BUY fills @ `2000.50`, `spread_cost = 0.50 * 1.00 * 100 = $50.00`, opening `floating_pnl = -$50.00`.
+   - Price moves up +`5.00` (`bid = 2005.00`). Manual close sells @ BID `2005.00`: `realized_pnl = $450.00`, `gross_realized_pnl = $500.00`, `net_realized_pnl = $450.00`.
+2. **Round-Turn Commission & Partial Close (`FixedPerLotCommission = $10.00`, `half_open_half_close`):**
+   - BUY `1.00` @ `2000.00` charges `$5.00` on open (`balance = $9,995.00`).
+   - Close `0.40` @ `2010.00` realizes `+$400.00` and charges `0.40 * $5.00 = $2.00` (`balance = $10,393.00`, `commission_total = $7.00`).
+   - Close remaining `0.60` @ `2010.00` realizes `+$600.00` and charges `$3.00` (`balance = $10,990.00`, `net_realized_pnl = +$990.00`).
+3. **Break-Even With Cost Recovery (`commission=$5/side`, `swap=-$10.00`, `1.00` lot XAUUSD):**
+   - Total costs = `$5 open + $5 close + $10 swap = $20.00` (`0.20` price move on `100` contract size).
+   - `move_to_break_even(..., account_for_costs=True)` sets SL to `2000.00 + 0.20 = 2000.20`. Hitting SL yields `realized_pnl = +$20.00`, minus `$10` comm and `$10` swap -> **`net_realized_pnl = $0.00`**.
+4. **Overnight Swap & Wednesday Triple Swap (`NY 17:00` Anchor, `long_rate = -$10.00`):**
+   - Mon `15:00 UTC` entry -> crosses Mon close (`1x`), Tue close (`1x`), Wed close (`3x` = `-$30`), Thu (`1x`), Fri (`1x`), skips Sat/Sun (`0x`) = `7` nights (`-$70.00`) upon Monday bar arrival (`21:00 UTC` EDT vs `22:00 UTC` EST). `BTCUSD` (`AssetClass.CRYPTO`) charges `1x` every calendar night including Saturday & Sunday (`7` nights/week).
+5. **Cross-Currency Conversion (`USDJPY` on `EUR` account, `USDJPY=150`, `EURUSD=1.10`):**
+   - `1.00` lot BUY `150.000 -> 151.000`: `+100,000 JPY / 150 / 1.10 = 606.06 EUR`. Missing rates reject immediately with `EngineErrorCode.MISSING_CONVERSION_RATE`.
