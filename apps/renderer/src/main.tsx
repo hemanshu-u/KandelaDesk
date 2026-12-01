@@ -13,7 +13,7 @@ if (!rootEl) {
 createRoot(rootEl).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <App initialPage="dashboard" />
     </ErrorBoundary>
   </StrictMode>
 );

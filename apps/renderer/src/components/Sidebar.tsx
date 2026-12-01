@@ -30,7 +30,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: 'data', label: 'Data', icon: Database },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
   { id: 'system', label: 'System', icon: Activity },
-  { id: 'dashboard', label: 'Dashboard', tag: 'Phase 5', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
 export function Sidebar({

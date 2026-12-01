@@ -29,12 +29,36 @@ import type {
   ReplayStepUnitRequest,
   RevalidateSymbolResponse,
   ScanFolderResponse,
+  SessionActiveResponse,
+  SessionChartStateUpdateRequest,
+  SessionCreateRequest,
+  SessionCreateResponse,
+  SessionDeleteResponse,
+  SessionDetailResponse,
+  SessionDuplicateRequest,
+  SessionEndRequest,
+  SessionEndResponse,
+  SessionListResponse,
+  SessionOpenResponse,
+  SessionRangeCheckRequest,
+  SessionRangeCheckResponse,
+  SessionRecord,
+  SessionSaveResponse,
+  SessionSortField,
+  SessionStatus,
+  SessionTemplateCreateRequest,
+  SessionTemplateDeleteResponse,
+  SessionTemplateListResponse,
+  SessionTemplateRecord,
+  SessionTemplateUpdateRequest,
+  SessionUpdateRequest,
   StartImportResponse,
   SymbolLibraryDetailResponse,
   SymbolRangeInfo,
   SystemInfoResponse,
   Timeframe,
   TimezoneVerificationReport,
+  TradingStateResponse,
   UpdateChartSymbolPrefsRequest,
   UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
@@ -373,6 +397,202 @@ export class AstraApiClient {
         body: JSON.stringify({ priority }),
       },
     );
+  }
+
+  // ------------------------------------------------------------------
+  // Phase 5: Backtest Sessions, Templates & Runtime State
+  // ------------------------------------------------------------------
+  async listSessions(params?: {
+    status?: SessionStatus;
+    strategy?: string;
+    symbol?: string;
+    search?: string;
+    includeArchived?: boolean;
+    sortBy?: SessionSortField;
+    sortDesc?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Promise<SessionListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.strategy) qs.set('strategy', params.strategy);
+    if (params?.symbol) qs.set('symbol', params.symbol);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.includeArchived !== undefined) {
+      qs.set('include_archived', String(params.includeArchived));
+    }
+    if (params?.sortBy) qs.set('sort_by', params.sortBy);
+    if (params?.sortDesc !== undefined) qs.set('sort_desc', String(params.sortDesc));
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params?.offset !== undefined) qs.set('offset', String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<SessionListResponse>(`/api/v1/sessions${suffix}`);
+  }
+
+  async getActiveSession(): Promise<SessionActiveResponse> {
+    return this.requestJson<SessionActiveResponse>('/api/v1/sessions/active');
+  }
+
+  async checkSessionRange(payload: SessionRangeCheckRequest): Promise<SessionRangeCheckResponse> {
+    return this.requestJson<SessionRangeCheckResponse>('/api/v1/sessions/range-check', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async createSession(payload: SessionCreateRequest): Promise<SessionCreateResponse> {
+    return this.requestJson<SessionCreateResponse>('/api/v1/sessions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getSessionDetail(sessionId: string): Promise<SessionDetailResponse> {
+    return this.requestJson<SessionDetailResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
+    );
+  }
+
+  async updateSession(sessionId: string, payload: SessionUpdateRequest): Promise<SessionRecord> {
+    return this.requestJson<SessionRecord>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async updateSessionChartState(
+    sessionId: string,
+    payload: SessionChartStateUpdateRequest,
+  ): Promise<{ session_id: string; chart_state: Record<string, unknown> }> {
+    return this.requestJson<{ session_id: string; chart_state: Record<string, unknown> }>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/chart-state`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async openSession(sessionId: string): Promise<SessionOpenResponse> {
+    return this.requestJson<SessionOpenResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/open`,
+      { method: 'POST' },
+    );
+  }
+
+  async saveSession(sessionId: string): Promise<SessionSaveResponse> {
+    return this.requestJson<SessionSaveResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/save`,
+      { method: 'POST' },
+    );
+  }
+
+  async pauseSession(sessionId: string): Promise<SessionRecord> {
+    return this.requestJson<SessionRecord>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/pause`,
+      { method: 'POST' },
+    );
+  }
+
+  async closeActiveSession(): Promise<SessionActiveResponse> {
+    return this.requestJson<SessionActiveResponse>('/api/v1/sessions/close-active', {
+      method: 'POST',
+    });
+  }
+
+  async endSession(
+    sessionId: string,
+    payload?: SessionEndRequest,
+  ): Promise<SessionEndResponse> {
+    return this.requestJson<SessionEndResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/end`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload ?? { close_open_positions: true }),
+      },
+    );
+  }
+
+  async duplicateSession(
+    sessionId: string,
+    payload?: SessionDuplicateRequest,
+  ): Promise<SessionCreateResponse> {
+    return this.requestJson<SessionCreateResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/duplicate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload ?? { copy_period: true }),
+      },
+    );
+  }
+
+  async archiveSession(sessionId: string): Promise<SessionRecord> {
+    return this.requestJson<SessionRecord>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/archive`,
+      { method: 'POST' },
+    );
+  }
+
+  async unarchiveSession(sessionId: string): Promise<SessionRecord> {
+    return this.requestJson<SessionRecord>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/unarchive`,
+      { method: 'POST' },
+    );
+  }
+
+  async deleteSession(sessionId: string): Promise<SessionDeleteResponse> {
+    return this.requestJson<SessionDeleteResponse>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async listSessionTemplates(): Promise<SessionTemplateListResponse> {
+    return this.requestJson<SessionTemplateListResponse>('/api/v1/session-templates');
+  }
+
+  async createSessionTemplate(
+    payload: SessionTemplateCreateRequest,
+  ): Promise<SessionTemplateRecord> {
+    return this.requestJson<SessionTemplateRecord>('/api/v1/session-templates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateSessionTemplate(
+    templateId: string,
+    payload: SessionTemplateUpdateRequest,
+  ): Promise<SessionTemplateRecord> {
+    return this.requestJson<SessionTemplateRecord>(
+      `/api/v1/session-templates/${encodeURIComponent(templateId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async setDefaultSessionTemplate(templateId: string): Promise<SessionTemplateRecord> {
+    return this.requestJson<SessionTemplateRecord>(
+      `/api/v1/session-templates/${encodeURIComponent(templateId)}/set-default`,
+      { method: 'POST' },
+    );
+  }
+
+  async deleteSessionTemplate(templateId: string): Promise<SessionTemplateDeleteResponse> {
+    return this.requestJson<SessionTemplateDeleteResponse>(
+      `/api/v1/session-templates/${encodeURIComponent(templateId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async getTradingState(replayId?: string): Promise<TradingStateResponse> {
+    const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
+    return this.requestJson<TradingStateResponse>(`/api/v1/trading/state${qs}`);
   }
 
   async requestText(path: string, init?: RequestInit): Promise<string> {

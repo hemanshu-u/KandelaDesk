@@ -3,8 +3,11 @@ import type {
   AstraDesktopBridge,
   DailyCandleAnchor,
   HealthResponse,
+  SessionOpenResponse,
+  SessionValidationWarningSchema,
   SidecarStatusSnapshot,
   SystemInfoResponse,
+  Timeframe,
   UpdateDailyCandleAnchorRequest,
   WsDataImportProgressPayload,
   WsEnvelope,
@@ -12,16 +15,17 @@ import type {
 } from '@trading-astra/shared-types';
 import { AstraApiClient } from './api/client';
 import { AstraWebSocketClient, type WsConnectionState } from './api/wsClient';
+import { ToastContainer } from './components/common/ToastContainer';
+import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
 import { StatusBar } from './components/StatusBar';
 import { ChartPage } from './pages/ChartPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { DataPage } from './pages/DataPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
-import type { Timeframe } from '@trading-astra/shared-types';
 import {
   loadLayoutPrefs,
   saveLayoutPrefs,
@@ -89,6 +93,57 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [uiTheme, setUiTheme] = useState<'dark' | 'light'>('dark');
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
   const [layoutPrefs, setLayoutPrefs] = useState<UiLayoutPrefs>(() => loadLayoutPrefs());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionOpenData, setActiveSessionOpenData] = useState<SessionOpenResponse | null>(
+    null,
+  );
+  const [appToasts, setAppToasts] = useState<ToastItem[]>([]);
+
+  const pushAppToast = useCallback(
+    (variant: 'info' | 'warning' | 'error', title: string, detail = '') => {
+      const id = `app-toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const severity = variant === 'warning' ? 'warn' : variant;
+      setAppToasts((prev) => [
+        ...prev,
+        {
+          id,
+          dedupeKey: `${severity}:${title}:${detail}`,
+          severity,
+          title,
+          detail,
+          onDismiss: () => {
+            setAppToasts((curr) => curr.filter((t) => t.id !== id));
+          },
+        },
+      ]);
+    },
+    [],
+  );
+
+  const handleSessionOpened = useCallback(
+    (openRes: SessionOpenResponse, warnings: SessionValidationWarningSchema[]) => {
+      setActiveSessionOpenData(openRes);
+      setActiveSessionId(openRes.session.id);
+      setActivePage('chart');
+      if (openRes.read_only) {
+        pushAppToast(
+          'info',
+          'Read-Only Session Opened',
+          `"${openRes.session.name}" is ended — scrubbing chart enabled, new trades disabled.`,
+        );
+      } else {
+        pushAppToast(
+          'info',
+          'Session started',
+          `"${openRes.session.name}" (${openRes.session.symbol}) ready on Chart.`,
+        );
+      }
+      for (const w of [...warnings, ...(openRes.warnings ?? [])]) {
+        pushAppToast('warning', w.code, w.message);
+      }
+    },
+    [pushAppToast],
+  );
 
   const updateLayoutPrefs = useCallback(
     (updater: (prev: UiLayoutPrefs) => UiLayoutPrefs) => {
@@ -213,6 +268,15 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         }
         if (settingsRes?.ui_theme === 'light' || settingsRes?.ui_theme === 'dark') {
           setUiTheme(settingsRes.ui_theme);
+        }
+        return apiClient.getActiveSession().catch(() => null);
+      })
+      .then((activeRes) => {
+        if (!active || !activeRes) return;
+        if (activeRes.active && activeRes.session) {
+          setActiveSessionId(activeRes.session.id);
+        } else {
+          setActiveSessionId(null);
         }
       })
       .catch((err: unknown) => {
@@ -446,10 +510,28 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           )}
 
           {activePage === 'dashboard' && (
-            <PlaceholderPage
-              title="Dashboard"
-              phaseLabel="Phase 5"
-              summary="Replay sessions, watchlists, and recent simulation performance will live here."
+            <DashboardPage
+              apiClient={apiClient}
+              displayTimezone={displayTimezone}
+              activeSessionId={activeSessionId}
+              onSessionOpened={handleSessionOpened}
+              onResumeActiveChart={() => {
+                if (!apiClient || !activeSessionId) {
+                  setActivePage('chart');
+                  return;
+                }
+                if (activeSessionOpenData?.session.id === activeSessionId) {
+                  setActivePage('chart');
+                  return;
+                }
+                void apiClient
+                  .openSession(activeSessionId)
+                  .then((res) => handleSessionOpened(res, res.warnings ?? []))
+                  .catch(() => setActivePage('chart'));
+              }}
+              onGoToData={() => setActivePage('data')}
+              onSubscribeWs={subscribeWsMessage}
+              onNotify={pushAppToast}
             />
           )}
 
@@ -487,6 +569,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         onChangeDisplayTimezone={handleChangeDisplayTimezone}
         onToggleUtc={handleToggleUtc}
       />
+
+      {activePage !== 'chart' && <ToastContainer toasts={appToasts} />}
     </div>
   );
 }
