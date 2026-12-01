@@ -85,8 +85,8 @@ function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
-    minHeight: 620,
+    minWidth: 1100,
+    minHeight: 650,
     show: !hiddenTest,
     title: 'Trading Astra',
     backgroundColor: '#0d1117',

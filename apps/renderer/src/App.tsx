@@ -21,6 +21,14 @@ import { DataPage } from './pages/DataPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
+import type { Timeframe } from '@trading-astra/shared-types';
+import {
+  loadLayoutPrefs,
+  saveLayoutPrefs,
+  togglePinnedTimeframe,
+  type BottomDockTab,
+  type UiLayoutPrefs,
+} from './utils/layoutPrefs';
 import { DEFAULT_DISPLAY_TIMEZONE } from './utils/timezone';
 
 const DEFAULT_DAILY_ANCHOR: DailyCandleAnchor = { tz: 'America/New_York', time: '17:00' };
@@ -80,6 +88,47 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     useState<DailyCandleAnchor>(DEFAULT_DAILY_ANCHOR);
   const [uiTheme, setUiTheme] = useState<'dark' | 'light'>('dark');
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
+  const [layoutPrefs, setLayoutPrefs] = useState<UiLayoutPrefs>(() => loadLayoutPrefs());
+
+  const updateLayoutPrefs = useCallback(
+    (updater: (prev: UiLayoutPrefs) => UiLayoutPrefs) => {
+      setLayoutPrefs((prev) => {
+        const next = updater(prev);
+        saveLayoutPrefs(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleToggleRail = useCallback(() => {
+    updateLayoutPrefs((prev) => ({ ...prev, railExpanded: !prev.railExpanded }));
+  }, [updateLayoutPrefs]);
+
+  const handleToggleBottomDock = useCallback(() => {
+    updateLayoutPrefs((prev) => ({ ...prev, bottomDockOpen: !prev.bottomDockOpen }));
+  }, [updateLayoutPrefs]);
+
+  const handleSelectBottomDockTab = useCallback(
+    (tab: BottomDockTab) => {
+      updateLayoutPrefs((prev) => ({ ...prev, bottomDockTab: tab, bottomDockOpen: true }));
+    },
+    [updateLayoutPrefs],
+  );
+
+  const handleCloseBottomDock = useCallback(() => {
+    updateLayoutPrefs((prev) => ({ ...prev, bottomDockOpen: false }));
+  }, [updateLayoutPrefs]);
+
+  const handleTogglePinTimeframe = useCallback(
+    (tf: Timeframe) => {
+      updateLayoutPrefs((prev) => ({
+        ...prev,
+        pinnedTimeframes: togglePinnedTimeframe(prev.pinnedTimeframes, tf),
+      }));
+    },
+    [updateLayoutPrefs],
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', uiTheme);
@@ -348,6 +397,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
       <div className="app-body">
         <Sidebar
           activePage={activePage}
+          expanded={layoutPrefs.railExpanded}
+          onToggleExpand={handleToggleRail}
           onSelectPage={setActivePage}
           onOpenLogs={handleOpenLogs}
         />
@@ -360,8 +411,16 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               dailyCandleAnchor={dailyCandleAnchor}
               uiTheme={uiTheme}
               wsState={wsState}
+              pinnedTimeframes={layoutPrefs.pinnedTimeframes}
+              bottomDockOpen={layoutPrefs.bottomDockOpen}
+              bottomDockTab={layoutPrefs.bottomDockTab}
+              onTogglePinTimeframe={handleTogglePinTimeframe}
+              onSelectDockTab={handleSelectBottomDockTab}
+              onCloseDock={handleCloseBottomDock}
               onSubscribeWs={subscribeWsMessage}
               onChangeAnchor={handleChangeDailyAnchor}
+              onChangeDisplayTimezone={handleChangeDisplayTimezone}
+              onToggleUtc={handleToggleUtc}
               onToggleTheme={handleToggleTheme}
             />
           )}
@@ -423,10 +482,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         appVersion={appVersion}
         displayTimezone={displayTimezone}
         dailyCandleAnchor={dailyCandleAnchor}
-        uiTheme={uiTheme}
+        bottomDockOpen={layoutPrefs.bottomDockOpen}
+        onToggleBottomDock={handleToggleBottomDock}
         onChangeDisplayTimezone={handleChangeDisplayTimezone}
         onToggleUtc={handleToggleUtc}
-        onToggleTheme={handleToggleTheme}
       />
     </div>
   );

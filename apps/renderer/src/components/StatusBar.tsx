@@ -1,3 +1,4 @@
+import { Anchor, PanelBottom } from 'lucide-react';
 import type { DailyCandleAnchor, SidecarLifecycleState } from '@trading-astra/shared-types';
 import type { WsConnectionState } from '../api/wsClient';
 import { formatAnchorLabel } from '../chart/anchors';
@@ -12,22 +13,22 @@ interface StatusBarProps {
   appVersion: string;
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
-  uiTheme: 'dark' | 'light';
+  bottomDockOpen: boolean;
+  onToggleBottomDock: () => void;
   onChangeDisplayTimezone: (tz: string) => void;
   onToggleUtc: () => void;
-  onToggleTheme: () => void;
 }
 
 function backendBadgeClass(state: SidecarLifecycleState): string {
-  if (state === 'ready') return 'badge badge-ok';
-  if (state === 'error' || state === 'stopped') return 'badge badge-error';
-  return 'badge badge-warn';
+  if (state === 'ready') return 'status-pill status-ok';
+  if (state === 'error' || state === 'stopped') return 'status-pill status-error';
+  return 'status-pill status-warn';
 }
 
 function wsBadgeClass(state: WsConnectionState): string {
-  if (state === 'connected') return 'badge badge-ok';
-  if (state === 'disconnected') return 'badge badge-error';
-  return 'badge badge-warn';
+  if (state === 'connected') return 'status-pill status-ok';
+  if (state === 'disconnected') return 'status-pill status-error';
+  return 'status-pill status-warn';
 }
 
 export function StatusBar({
@@ -36,10 +37,10 @@ export function StatusBar({
   appVersion,
   displayTimezone,
   dailyCandleAnchor,
-  uiTheme,
+  bottomDockOpen,
+  onToggleBottomDock,
   onChangeDisplayTimezone,
   onToggleUtc,
-  onToggleTheme,
 }: StatusBarProps) {
   const backendLabel =
     sidecarState === 'ready'
@@ -70,13 +71,24 @@ export function StatusBar({
   return (
     <footer className="status-bar" aria-label="Application status">
       <div className="status-group">
+        <button
+          type="button"
+          className={`status-dock-btn ${bottomDockOpen ? 'active' : ''}`}
+          onClick={onToggleBottomDock}
+          aria-pressed={bottomDockOpen}
+          title="Toggle bottom trading panels dock (Phase 6)"
+        >
+          <PanelBottom size={13} strokeWidth={1.75} aria-hidden="true" />
+          <span>Trading Panel</span>
+        </button>
+
         <span className={backendBadgeClass(sidecarState)}>
           <span className="dot" />
-          {backendLabel}
+          <span>{backendLabel}</span>
         </span>
         <span className={wsBadgeClass(wsState)}>
           <span className="dot" />
-          {wsLabel}
+          <span>{wsLabel}</span>
         </span>
       </div>
 
@@ -107,21 +119,16 @@ export function StatusBar({
             ))}
           </select>
         </div>
+
         <span
-          className="badge"
+          className="status-item"
           title={`Daily/Weekly/Monthly candle boundary: ${dailyCandleAnchor.tz} ${dailyCandleAnchor.time}`}
         >
-          Anchor: {formatAnchorLabel(dailyCandleAnchor)}
+          <Anchor size={12} strokeWidth={1.75} aria-hidden="true" />
+          <span>Anchor: {formatAnchorLabel(dailyCandleAnchor)}</span>
         </span>
-        <button
-          type="button"
-          className="tz-pill"
-          onClick={onToggleTheme}
-          title="Toggle Dark / Light theme"
-        >
-          Theme: {uiTheme === 'dark' ? 'Dark' : 'Light'}
-        </button>
-        <span className="status-item mono">v{appVersion}</span>
+
+        <span className="status-item mono muted-note">v{appVersion}</span>
       </div>
     </footer>
   );

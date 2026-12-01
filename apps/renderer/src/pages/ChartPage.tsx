@@ -27,10 +27,15 @@ import { formatUtcInTimeZone } from '../utils/timezone';
 import { AnchorControl } from '../components/AnchorControl';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
+import { BottomDock } from '../components/chart/BottomDock';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
 import { ReplayBanner } from '../components/replay/ReplayBanner';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
 import { ReplayStore } from '../replay/replayStore';
+import {
+  DEFAULT_PINNED_TIMEFRAMES,
+  type BottomDockTab,
+} from '../utils/layoutPrefs';
 
 interface ChartPageProps {
   apiClient: AstraApiClient | null;
@@ -38,8 +43,16 @@ interface ChartPageProps {
   dailyCandleAnchor: DailyCandleAnchor;
   uiTheme: 'dark' | 'light';
   wsState?: WsConnectionState;
+  pinnedTimeframes?: readonly Timeframe[];
+  bottomDockOpen?: boolean;
+  bottomDockTab?: BottomDockTab;
+  onTogglePinTimeframe?: (tf: Timeframe) => void;
+  onSelectDockTab?: (tab: BottomDockTab) => void;
+  onCloseDock?: () => void;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
   onChangeAnchor: (payload: UpdateDailyCandleAnchorRequest) => Promise<void>;
+  onChangeDisplayTimezone?: (tz: string) => void;
+  onToggleUtc?: () => void;
   onToggleTheme: () => void;
 }
 
@@ -78,10 +91,22 @@ export function ChartPage({
   dailyCandleAnchor,
   uiTheme,
   wsState = 'disconnected',
+  pinnedTimeframes = DEFAULT_PINNED_TIMEFRAMES,
+  bottomDockOpen = false,
+  bottomDockTab = 'positions',
+  onTogglePinTimeframe,
+  onSelectDockTab,
+  onCloseDock,
   onSubscribeWs,
   onChangeAnchor,
+  onChangeDisplayTimezone,
+  onToggleUtc,
   onToggleTheme,
 }: ChartPageProps) {
+  void pinnedTimeframes;
+  void onTogglePinTimeframe;
+  void onChangeDisplayTimezone;
+  void onToggleUtc;
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const [replayStore] = useState(() => new ReplayStore(store));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -798,6 +823,13 @@ export function ChartPage({
           Charting powered by TradingView Lightweight Charts™ (Apache-2.0 License)
         </span>
       </div>
+
+      <BottomDock
+        open={bottomDockOpen}
+        activeTab={bottomDockTab}
+        onSelectTab={(tab) => onSelectDockTab?.(tab)}
+        onClose={() => onCloseDock?.()}
+      />
     </div>
   );
 }
