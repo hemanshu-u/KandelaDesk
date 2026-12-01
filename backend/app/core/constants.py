@@ -32,6 +32,7 @@ DATA_SUBDIRS: tuple[str, ...] = (
     "backups",
     "exports",
     "cache",
+    "sessions",
 )
 
 SQLITE_DB_FILENAME = "trading_astra.db"
@@ -50,11 +51,16 @@ WS_CHANNEL_TRADING_UPDATE = "trading.update"
 WS_CHANNEL_TRADING_EVENT = "trading.event"
 WS_CHANNEL_TRADING_REWOUND = "trading.rewound"
 WS_CHANNEL_TRADING_PROGRESS = "trading.progress"
+WS_CHANNEL_SESSION_STATE = "session.state"
+WS_CHANNEL_SESSION_SAVED = "session.saved"
+WS_CHANNEL_SESSION_END_OF_RANGE = "session.end_of_range"
+WS_CHANNEL_SESSION_FINISHED = "session.finished"
 
 # Reserved WebSocket channel namespaces for active and future phases
 RESERVED_WS_CHANNEL_PREFIXES: tuple[str, ...] = (
     "replay.",       # Phase 3: bar replay clock & frame events
     "trading.",      # Phase 4C+: trading runtime state, updates, fills, rewind & progress
+    "session.",      # Phase 5+: session lifecycle, autosave & end-of-range events
     "trade.",        # Reserved legacy/alias prefix
     "alert.",        # Phase 9: triggered alert notifications
     "market.live.",  # Phase 13: live broker quote/bar stream

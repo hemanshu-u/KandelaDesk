@@ -159,3 +159,48 @@ class EngineDomainError(AstraError):
             status_code=status_code,
             details=merged,
         )
+
+
+class FieldValidationError(AstraError):
+    """Raised when session or form inputs fail domain validation with field-level details."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        field_errors: dict[str, dict[str, str]] | None = None,
+        api_code: str = "VALIDATION_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        merged = dict(details or {})
+        if field_errors:
+            merged["field_errors"] = field_errors
+        super().__init__(
+            message,
+            code=ErrorCode.VALIDATION_ERROR,
+            api_code=api_code,
+            status_code=422,
+            details=merged,
+        )
+
+
+class SessionReadOnlyError(AstraError):
+    """Raised when a state-mutating call targets an ended read-only backtest session."""
+
+    def __init__(
+        self,
+        message: str = "Session is ended and open read-only; no changes are allowed.",
+        *,
+        session_id: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        merged = dict(details or {})
+        if session_id is not None:
+            merged["session_id"] = session_id
+        super().__init__(
+            message,
+            code=ErrorCode.CONFLICT,
+            api_code="session_read_only",
+            status_code=409,
+            details=merged,
+        )

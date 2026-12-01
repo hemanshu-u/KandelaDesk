@@ -13,16 +13,16 @@ def test_migrations_create_expected_tables_and_are_idempotent(tmp_path: Path) ->
     mgr = SQLiteConnectionManager(db_path)
 
     version_first = run_migrations(mgr)
-    assert version_first == 6
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6]
+    assert version_first == 7
+    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7]
 
     version_second = run_migrations(mgr)
-    assert version_second == 6
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6]
+    assert version_second == 7
+    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7]
 
     healthy, schema_version = mgr.health_check()
     assert healthy is True
-    assert schema_version == 6
+    assert schema_version == 7
 
     with mgr.connect() as conn:
         tables = {
@@ -46,6 +46,11 @@ def test_migrations_create_expected_tables_and_are_idempotent(tmp_path: Path) ->
             "symbol_data_versions",
             "chart_symbol_prefs",
             "replay_last_positions",
+            "sessions",
+            "session_state",
+            "session_trades",
+            "session_equity",
+            "session_templates",
         }
         assert expected_tables <= tables
 
@@ -63,9 +68,8 @@ def test_migrations_create_expected_tables_and_are_idempotent(tmp_path: Path) ->
         ).fetchone()
         assert theme_row is not None and str(theme_row["value"]) == "dark"
 
-        # Verify Phase 1 still has no session or trade tables yet
-        assert "sessions" not in tables
-        assert "trades" not in tables
+        assert "sessions" in tables
+        assert "session_trades" in tables
 
         jm = conn.execute("PRAGMA journal_mode;").fetchone()
         fk = conn.execute("PRAGMA foreign_keys;").fetchone()
@@ -106,7 +110,7 @@ def test_migration_0004_preserves_customized_legacy_anchor(tmp_path: Path) -> No
             "WHERE key = 'daily_candle_anchor';"
         )
 
-    assert run_migrations(mgr) == 6
+    assert run_migrations(mgr) == 7
     with mgr.connect() as conn:
         row = conn.execute(
             "SELECT value FROM settings WHERE key = 'daily_candle_anchor';"

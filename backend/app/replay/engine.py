@@ -1058,7 +1058,7 @@ def _validate_speed(speed: float, speed_mode: SpeedMode) -> None:
 
 
 class ReplayManager:
-    """Orchestrates active replay sessions, SQLite position memory, and data-version guards."""
+    """Orchestrates active replay sessions, debounced SQLite writes, and data guards."""
 
     def __init__(
         self,
@@ -1072,6 +1072,7 @@ class ReplayManager:
         on_state: StateCallback | None = None,
         on_tick: TickCallback | None = None,
         on_event: EventCallback | None = None,
+        position_persist_debounce_seconds: float = 2.0,
     ) -> None:
         self._provider = provider
         self._position_repo = position_repo
@@ -1082,8 +1083,13 @@ class ReplayManager:
         self._on_state = on_state
         self._on_tick = on_tick
         self._on_event = on_event
+        self._persist_debounce_seconds = max(0.0, float(position_persist_debounce_seconds))
         self._sessions: dict[str, ReplayEngine] = {}
         self._by_symbol: dict[str, str] = {}
+        self._persist_enabled: dict[str, bool] = {}
+        self._pending_persist: dict[str, ReplayState] = {}
+        self._persist_tasks: dict[str, asyncio.Task[None]] = {}
+        self._position_write_count = 0
 
     async def start_session(
         self,
@@ -1126,10 +1132,39 @@ class ReplayManager:
         snap = engine.snapshot()
         self._sessions[snap.replay_id] = engine
         self._by_symbol[sym] = snap.replay_id
+        self._persist_enabled[snap.replay_id] = True
         self._persist_position(snap)
         if self._on_state is not None:
             await _maybe_await(self._on_state(snap))
         return engine
+
+    async def attach_session_engine(
+        self,
+        engine: ReplayEngine,
+        *,
+        persist_explorer_position: bool = False,
+    ) -> ReplayEngine:
+        """Mount a pre-created/restored ReplayEngine (used by formal trading sessions)."""
+        snap = engine.snapshot()
+        existing_id = self._by_symbol.get(snap.symbol)
+        if existing_id is not None and existing_id != snap.replay_id:
+            await self.stop_session(existing_id)
+        engine._on_state = self._handle_engine_state
+        engine._on_tick = self._handle_engine_tick
+        engine._on_event = self._on_event
+        self._sessions[snap.replay_id] = engine
+        self._by_symbol[snap.symbol] = snap.replay_id
+        self._persist_enabled[snap.replay_id] = persist_explorer_position
+        if persist_explorer_position:
+            self._persist_position(snap)
+        if self._on_state is not None:
+            await _maybe_await(self._on_state(snap))
+        return engine
+
+    @property
+    def position_write_count(self) -> int:
+        """Diagnostic counter of actual SQLite `replay_last_positions` upserts."""
+        return self._position_write_count
 
     def get_session(self, replay_id: str) -> ReplayEngine:
         """Return active `ReplayEngine` by `replay_id` or raise `NotFoundError`."""
@@ -1161,13 +1196,17 @@ class ReplayManager:
         engine = self._sessions.pop(replay_id, None)
         if engine is None:
             return None
+        persist_explorer = self._persist_enabled.pop(replay_id, True)
+        self._cancel_persist_timer(replay_id)
         hook = engine.runtime_hook
         snap = await engine.stop()
         if hook is not None:
             await hook.on_replay_stopped(replay_id)
         if self._by_symbol.get(snap.symbol) == replay_id:
             del self._by_symbol[snap.symbol]
-        self._persist_position(snap)
+        if persist_explorer:
+            self._pending_persist.pop(replay_id, None)
+            await asyncio.to_thread(self._persist_position, snap)
         return snap
 
     async def notify_anchor_changed(self, anchor: DailyCandleAnchor) -> None:
@@ -1185,18 +1224,74 @@ class ReplayManager:
         """Stop and clean up every active replay session during backend shutdown."""
         for replay_id in list(self._sessions.keys()):
             await self.stop_session(replay_id)
+        for task in list(self._persist_tasks.values()):
+            task.cancel()
+        self._persist_tasks.clear()
+        self._pending_persist.clear()
+
+    def _cancel_persist_timer(self, replay_id: str) -> None:
+        task = self._persist_tasks.pop(replay_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _schedule_position_persist(self, state: ReplayState) -> None:
+        rid = state.replay_id
+        if not self._persist_enabled.get(rid, True):
+            return
+        self._pending_persist[rid] = state
+        if self._persist_debounce_seconds <= 0:
+            self._persist_position(state)
+            self._pending_persist.pop(rid, None)
+            return
+        existing = self._persist_tasks.get(rid)
+        if existing is not None and not existing.done():
+            existing.cancel()
+
+        async def _debounced_flush() -> None:
+            try:
+                await asyncio.sleep(self._persist_debounce_seconds)
+                latest = self._pending_persist.pop(rid, None)
+                if (
+                    latest is not None
+                    and rid in self._sessions
+                    and self._persist_enabled.get(rid, True)
+                ):
+                    await asyncio.to_thread(self._persist_position, latest)
+            except asyncio.CancelledError:
+                return
+            finally:
+                if self._persist_tasks.get(rid) is asyncio.current_task():
+                    self._persist_tasks.pop(rid, None)
+
+        self._persist_tasks[rid] = asyncio.create_task(_debounced_flush())
+
+    async def flush_position_persist(self, replay_id: str) -> None:
+        """Flush any pending debounced replay position write immediately."""
+        if not self._persist_enabled.get(replay_id, True):
+            return
+        self._cancel_persist_timer(replay_id)
+        pending = self._pending_persist.pop(replay_id, None)
+        if pending is None:
+            engine = self._sessions.get(replay_id)
+            if engine is None:
+                return
+            pending = engine.snapshot()
+        await asyncio.to_thread(self._persist_position, pending)
 
     async def _handle_engine_state(self, state: ReplayState) -> None:
-        self._persist_position(state)
+        if self._persist_enabled.get(state.replay_id, True):
+            self._schedule_position_persist(state)
         if self._on_state is not None:
             await _maybe_await(self._on_state(state))
 
     async def _handle_engine_tick(self, result: ReplayStepResult) -> None:
-        self._persist_position(result.state)
+        if self._persist_enabled.get(result.state.replay_id, True):
+            self._schedule_position_persist(result.state)
         if self._on_tick is not None:
             await _maybe_await(self._on_tick(result))
 
     def _persist_position(self, state: ReplayState) -> None:
+        self._position_write_count += 1
         self._position_repo.upsert(
             ReplayLastPosition(
                 symbol=state.symbol,
