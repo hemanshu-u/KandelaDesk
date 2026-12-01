@@ -28,6 +28,8 @@ interface ReplayControlsBarProps {
   viewedTimeframe: Timeframe;
   displayTimezone: string;
   replay: ReplayStoreState;
+  sessionActive?: boolean;
+  sessionReadOnly?: boolean;
   onEnterPickMode: () => void;
   onCancelPickMode: () => void;
   onResumeLast: () => void;
@@ -51,6 +53,8 @@ export function ReplayControlsBar({
   viewedTimeframe,
   displayTimezone,
   replay,
+  sessionActive = false,
+  sessionReadOnly = false,
   onEnterPickMode,
   onCancelPickMode,
   onResumeLast,
@@ -100,10 +104,14 @@ export function ReplayControlsBar({
   const isEnded = rs?.status === 'ended';
   const isPausedByDataChange = Boolean(replay.pausedByDataChange);
   const transportDisabled = !rs || replay.busy;
+  const mutatingDisabled = transportDisabled || sessionReadOnly;
 
   const statusPill = (() => {
     if (replay.pickStartMode) {
       return { text: 'Click a candle', cls: 'status-picking' };
+    }
+    if (sessionReadOnly) {
+      return { text: 'Read-Only', cls: 'status-ended' };
     }
     if (isPausedByDataChange) {
       return { text: 'Data changed — paused', cls: 'status-paused' };
@@ -172,7 +180,7 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-btn rb-btn-select ${replay.pickStartMode ? 'active' : ''}`}
-            disabled={!symbol || replay.busy}
+            disabled={!symbol || replay.busy || sessionActive}
             onClick={() => {
               setOpenPopover(null);
               if (replay.pickStartMode) {
@@ -182,9 +190,11 @@ export function ReplayControlsBar({
               }
             }}
             title={
-              replay.pickStartMode
-                ? 'Cancel bar selection (Esc)'
-                : 'Pick replay start candle on chart'
+              sessionActive
+                ? 'Replay start is controlled by the active session'
+                : replay.pickStartMode
+                  ? 'Cancel bar selection (Esc)'
+                  : 'Pick replay start candle on chart'
             }
           >
             <Scissors size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -193,7 +203,7 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-btn rb-btn-chevron ${openPopover === 'select_menu' ? 'active' : ''}`}
-            disabled={!symbol || replay.busy}
+            disabled={!symbol || replay.busy || sessionActive}
             aria-label="Select bar options"
             aria-expanded={openPopover === 'select_menu' || openPopover === 'date_start'}
             onClick={() => {
@@ -312,10 +322,10 @@ export function ReplayControlsBar({
         <button
           type="button"
           className="rb-btn rb-btn-icon"
-          disabled={transportDisabled}
+          disabled={mutatingDisabled}
           onClick={onStepBack}
           aria-label="Step back 1"
-          title="Step back (Left arrow)"
+          title={sessionReadOnly ? 'Ended session is read-only' : 'Step back (Left arrow)'}
         >
           <SkipBack size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -323,10 +333,16 @@ export function ReplayControlsBar({
         <button
           type="button"
           className={`rb-btn rb-btn-play ${isPlaying ? 'active' : ''}`}
-          disabled={!rs}
+          disabled={!rs || sessionReadOnly}
           onClick={onPlayPause}
           aria-label={isPlaying ? 'Pause replay' : 'Play replay'}
-          title={isEnded ? 'Replay reached latest stored candle' : 'Play / Pause (Space)'}
+          title={
+            sessionReadOnly
+              ? 'Ended session is read-only'
+              : isEnded
+                ? 'Replay reached latest stored candle'
+                : 'Play / Pause (Space)'
+          }
         >
           {isPlaying ? (
             <Pause size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -338,10 +354,10 @@ export function ReplayControlsBar({
         <button
           type="button"
           className="rb-btn rb-btn-icon"
-          disabled={transportDisabled || isEnded}
+          disabled={mutatingDisabled || isEnded}
           onClick={onStepForward}
           aria-label="Step forward 1"
-          title="Step forward (Right arrow)"
+          title={sessionReadOnly ? 'Ended session is read-only' : 'Step forward (Right arrow)'}
         >
           <SkipForward size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -349,10 +365,10 @@ export function ReplayControlsBar({
         <button
           type="button"
           className="rb-btn rb-btn-icon"
-          disabled={transportDisabled || isEnded}
+          disabled={mutatingDisabled || isEnded}
           onClick={onNextDay}
           aria-label="Next day open"
-          title="Jump to next trading day open"
+          title={sessionReadOnly ? 'Ended session is read-only' : 'Jump to next trading day open'}
         >
           <FastForward size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -364,7 +380,7 @@ export function ReplayControlsBar({
         <select
           className="rb-select"
           aria-label="Replay speed"
-          disabled={!rs}
+          disabled={!rs || sessionReadOnly}
           value={speedSelectValue}
           onChange={(e) => {
             const val = Number(e.target.value);
@@ -390,7 +406,7 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-unit-btn ${(rs?.step_unit ?? 'native') === 'native' ? 'active' : ''}`}
-            disabled={!rs}
+            disabled={!rs || sessionReadOnly}
             onClick={() => onChangeStepUnit('native')}
             aria-pressed={(rs?.step_unit ?? 'native') === 'native'}
             title="Step 1 stored native bar (1m)"
@@ -400,7 +416,7 @@ export function ReplayControlsBar({
           <button
             type="button"
             className={`rb-unit-btn ${rs?.step_unit === 'timeframe' ? 'active' : ''}`}
-            disabled={!rs}
+            disabled={!rs || sessionReadOnly}
             onClick={() => onChangeStepUnit('timeframe')}
             aria-pressed={rs?.step_unit === 'timeframe'}
             title={`Step 1 displayed ${viewedTimeframe} candle`}
@@ -497,6 +513,7 @@ export function ReplayControlsBar({
                   <button
                     type="button"
                     className="btn btn-compact"
+                    disabled={mutatingDisabled}
                     onClick={() => {
                       setOpenPopover(null);
                       onNextDay();
@@ -543,9 +560,14 @@ export function ReplayControlsBar({
         <button
           type="button"
           className="rb-btn rb-btn-icon rb-btn-exit"
+          disabled={sessionActive}
           onClick={onExitReplay}
           aria-label="Exit replay"
-          title="Exit replay and return to live chart history (Esc)"
+          title={
+            sessionActive
+              ? 'Use Session -> Back to Dashboard to close a session'
+              : 'Exit replay and return to live chart history (Esc)'
+          }
         >
           <X size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>

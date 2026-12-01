@@ -108,6 +108,27 @@ export class ChartStore {
     this.setState({ invertScale: !this.state.invertScale });
   }
 
+  applySessionChartState(chartState: Record<string, unknown> | null | undefined): void {
+    if (!chartState) return;
+    const partial: Partial<{
+      scaleMode: ChartScaleMode;
+      autoScale: boolean;
+      invertScale: boolean;
+    }> = {};
+    if (chartState.scale_mode === 'normal' || chartState.scale_mode === 'log') {
+      partial.scaleMode = chartState.scale_mode;
+    }
+    if (typeof chartState.auto_scale === 'boolean') {
+      partial.autoScale = chartState.auto_scale;
+    }
+    if (typeof chartState.invert_scale === 'boolean') {
+      partial.invertScale = chartState.invert_scale;
+    }
+    if (Object.keys(partial).length > 0) {
+      this.setState(partial);
+    }
+  }
+
   applyLiveBar(bar: ChartBar): void {
     const existing = this.state.bars;
     const last = existing[existing.length - 1];
@@ -172,9 +193,10 @@ export class ChartStore {
     apiClient: AstraApiClient,
     anchor: DailyCandleAnchor,
     preferredSymbol?: string,
+    options?: { skipInitialLoad?: boolean },
   ): Promise<void> {
     const initGen = ++this.initGeneration;
-    this.setState({ loadingInitial: true, error: null, anchor });
+    this.setState({ loadingInitial: !options?.skipInitialLoad, error: null, anchor });
     try {
       const [instRes, libRes] = await Promise.all([
         apiClient.listInstruments(),
@@ -198,14 +220,14 @@ export class ChartStore {
         '';
 
       this.setState({ symbols: sortedSymbols, activeSymbol: chosenSymbol });
-      if (chosenSymbol) {
+      if (chosenSymbol && !options?.skipInitialLoad) {
         await this.loadSymbolAndTimeframe({
           apiClient,
           symbol: chosenSymbol,
           loadSavedPrefs: true,
           anchor,
         });
-      } else {
+      } else if (!chosenSymbol) {
         this.setState({ loadingInitial: false });
       }
     } catch (err) {

@@ -47,6 +47,7 @@ interface ChartToolbarProps {
   autoScale: boolean;
   invertScale: boolean;
   hasFirstBar: boolean;
+  symbolLocked?: boolean;
   replayActive: boolean;
   replayPanelOpen: boolean;
   replayAvailableTimeframes: readonly Timeframe[];
@@ -117,6 +118,7 @@ export function ChartToolbar({
   autoScale,
   invertScale,
   hasFirstBar,
+  symbolLocked = false,
   replayActive,
   replayPanelOpen,
   replayAvailableTimeframes,
@@ -275,6 +277,8 @@ export function ChartToolbar({
           aria-label="Chart symbol"
           className="toolbar-select chart-symbol-select"
           value={activeSymbol}
+          disabled={symbolLocked}
+          title={symbolLocked ? 'Symbol is locked while a backtest session is open' : undefined}
           onChange={(e) => onSelectSymbol(e.target.value)}
         >
           {symbols.map((inst) => (

@@ -1,0 +1,434 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type {
+  SessionEndResponse,
+  SessionOpenResponse,
+  SessionRecord,
+  SessionSummary,
+  WsEnvelope,
+} from '@trading-astra/shared-types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('lightweight-charts', async () => {
+  const actual = await vi.importActual<typeof import('lightweight-charts')>('lightweight-charts');
+  return {
+    ...actual,
+    createChart: () => ({
+      applyOptions: vi.fn(),
+      addSeries: () => ({ setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() }),
+      removeSeries: vi.fn(),
+      panes: () => [{ setHeight: vi.fn() }, { setHeight: vi.fn() }],
+      priceScale: () => ({ applyOptions: vi.fn() }),
+      timeScale: () => ({
+        fitContent: vi.fn(),
+        setVisibleLogicalRange: vi.fn(),
+        getVisibleLogicalRange: () => ({ from: 0, to: 100 }),
+        getVisibleRange: () => null,
+        subscribeVisibleLogicalRangeChange: vi.fn(),
+        unsubscribeVisibleLogicalRangeChange: vi.fn(),
+      }),
+      subscribeCrosshairMove: vi.fn(),
+      unsubscribeCrosshairMove: vi.fn(),
+      subscribeClick: vi.fn(),
+      unsubscribeClick: vi.fn(),
+      remove: vi.fn(),
+    }),
+  };
+});
+
+import { AstraApiClient } from '../api/client';
+import { ChartPage } from '../pages/ChartPage';
+
+function makeSession(overrides: Partial<SessionRecord> = {}): SessionRecord {
+  return {
+    id: overrides.id ?? 'sess-chart-1',
+    name: overrides.name ?? 'NY Session - XAUUSD',
+    strategy_name: overrides.strategy_name ?? 'ORB Strategy',
+    notes: '',
+    tags: [],
+    symbol: overrides.symbol ?? 'XAUUSD',
+    timeframe_last_used: '1H',
+    date_range_start_utc: '2026-06-01T00:00:00Z',
+    date_range_end_utc: '2026-07-01T00:00:00Z',
+    replay_start_utc: '2026-06-01T00:00:00Z',
+    status: overrides.status ?? 'active',
+    pre_archive_status: null,
+    end_reason: overrides.end_reason ?? null,
+    account_config: { starting_balance: '10000.00', currency: 'USD', leverage: 100, mode: 'hedging' },
+    cost_config: {},
+    risk_config: {},
+    challenge_config: {},
+    conversion_rates: {},
+    schema_version: 1,
+    data_version: 1,
+    created_at_utc: '2026-12-01T08:00:00Z',
+    updated_at_utc: '2026-12-01T09:00:00Z',
+    last_opened_at_utc: '2026-12-01T09:00:00Z',
+    ended_at_utc: overrides.ended_at_utc ?? null,
+    summary: overrides.summary,
+  };
+}
+
+function makeSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
+  return {
+    net_pnl: '250.00',
+    return_percent: '2.50',
+    gross_pnl: '250.00',
+    total_trades: 3,
+    winning_trades: 2,
+    losing_trades: 1,
+    win_rate_percent: '66.67',
+    profit_factor: '2.00',
+    max_drawdown_money: '50.00',
+    max_drawdown_percent: '0.50',
+    total_commission: '0.00',
+    total_swap: '0.00',
+    total_spread_cost: '0.00',
+    total_slippage_cost: '0.00',
+    total_costs: '0.00',
+    days_simulated: 10,
+    open_trades_count: 0,
+    closed_at_end_count: 0,
+    final_balance: '10250.00',
+    final_equity: '10250.00',
+    progress_percent: 100,
+    cursor_utc: '2026-07-01T00:00:00Z',
+    equity_sparkline: [],
+    ...overrides,
+  };
+}
+
+function makeOpenData(readOnly = false): SessionOpenResponse {
+  return {
+    session: makeSession({
+      status: readOnly ? 'ended' : 'active',
+      end_reason: readOnly ? 'manual' : null,
+      summary: makeSummary(),
+    }),
+    read_only: readOnly,
+    warnings: [],
+    replay_state: {
+      state: {
+        replay_id: 'rep-s1',
+        symbol: 'XAUUSD',
+        cursor_utc: '2026-06-15T12:00:00Z',
+        replay_time_utc: '2026-06-15T12:01:00Z',
+        native_resolution_at_cursor: '1m',
+        status: 'paused',
+        speed: 1,
+        speed_mode: 'bars_per_sec',
+        step_unit: 'native',
+        viewed_timeframe: '1H',
+        data_version: 1,
+        seq: 1,
+        range_start_utc: '2026-06-01T00:00:00Z',
+        range_end_utc: '2026-07-01T00:00:00Z',
+        range_end_close_utc: '2026-07-01T00:01:00Z',
+        last_bar: null,
+      },
+      tail_candle: null,
+      available_timeframes: ['1m', '5m', '15m', '30m', '1H', '4H', '1D'],
+    },
+    trading_state: {
+      runtime_id: 'rt-s1',
+      replay_id: 'rep-s1',
+      symbol: 'XAUUSD',
+      symbols: ['XAUUSD'],
+      status: readOnly ? 'finished' : 'active',
+      bound_data_version: 1,
+      runtime_seq: 1,
+      replay_seq: 1,
+      cursor_utc: '2026-06-15T12:00:00Z',
+      replay_time_utc: '2026-06-15T12:01:00Z',
+      account: {
+        currency: 'USD',
+        balance: '10000.00',
+        equity: '10000.00',
+        floating_pnl: '0.00',
+        used_margin: '0.00',
+        free_margin: '10000.00',
+        margin_level: null,
+        leverage: 100,
+        mode: 'hedging',
+        label: '',
+        ambiguous_fills: 0,
+        updated_at_utc: '2026-06-15T12:00:00Z',
+        commission_total: '0.00',
+        swap_total: '0.00',
+        spread_cost_total: '0.00',
+        slippage_cost_total: '0.00',
+        gross_realized_pnl: '0.00',
+        net_realized_pnl: '0.00',
+        realized_pnl: '0.00',
+        margin_call_active: false,
+        risk_locked: false,
+        challenge_status: 'disabled',
+      },
+      open_positions: [],
+      pending_orders: [],
+      checkpoint_count: 1,
+      journal_count: 0,
+    },
+    chart_state: { timeframe: '1H', scale_mode: 'normal' },
+    saved_at_utc: '2026-12-01T09:00:00Z',
+    state_version: 1,
+  };
+}
+
+function makeMockFetch() {
+  return vi.fn<typeof fetch>().mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith('/api/v1/instruments')) {
+      return new Response(
+        JSON.stringify({
+          instruments: [
+            {
+              instrument: {
+                symbol: 'XAUUSD',
+                display_name: 'Gold Spot',
+                asset_class: 'commodities',
+                digits: 2,
+                pip_size: 0.01,
+                tick_size: 0.01,
+                tick_value: 1,
+                contract_size: 100,
+                lot_min: 0.01,
+                lot_max: 100,
+                lot_step: 0.01,
+                base_currency: 'XAU',
+                quote_currency: 'USD',
+              },
+              has_data: true,
+            },
+          ],
+          presets: [],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith('/api/v1/data/library')) {
+      return new Response(JSON.stringify({ symbols: [{ symbol: 'XAUUSD', total_rows: 1000 }] }), {
+        status: 200,
+      });
+    }
+    if (url.includes('/api/v1/chart/range')) {
+      return new Response(
+        JSON.stringify({
+          symbol: 'XAUUSD',
+          first_bar_utc: '2026-06-01T00:00:00Z',
+          last_bar_utc: '2026-07-01T00:00:00Z',
+          available_resolutions: ['1m'],
+          data_version: 1,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/api/v1/chart/coverage')) {
+      return new Response(
+        JSON.stringify({
+          symbol: 'XAUUSD',
+          data_version: 1,
+          anchor: { tz: 'America/New_York', time: '17:00' },
+          timeframes: [
+            { timeframe: '1H', status: 'available', finest_native_resolutions: ['1m'], spans: [], unavailable_ranges: [] },
+            { timeframe: '4H', status: 'available', finest_native_resolutions: ['1m'], spans: [], unavailable_ranges: [] },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/api/v1/chart/candles')) {
+      return new Response(
+        JSON.stringify({
+          symbol: 'XAUUSD',
+          timeframe: '1H',
+          anchor: { tz: 'America/New_York', time: '17:00' },
+          data_version: 1,
+          count: 1,
+          has_more_left: false,
+          time: [1781524800],
+          open: [2650],
+          high: [2660],
+          low: [2645],
+          close: [2655],
+          volume: [100],
+          spread: [null],
+          spread_max: [null],
+          partial: [false],
+          anchor_mismatch: [false],
+          native_resolution: ['1m'],
+          native_resolution_by_range: [],
+          unavailable_ranges: [],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith('/api/v1/replay/seek')) {
+      return new Response(
+        JSON.stringify({
+          state: { ...makeOpenData().replay_state.state, seq: 2, cursor_utc: '2026-06-10T00:00:00Z' },
+          revealed_bars: [],
+          events: [],
+          tail_candle: null,
+          available_timeframes: ['1m', '5m', '15m', '30m', '1H', '4H', '1D'],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith('/api/v1/replay/step')) {
+      return new Response(
+        JSON.stringify({
+          state: { ...makeOpenData().replay_state.state, seq: 2, status: 'paused' },
+          revealed_bars: [],
+          events: [],
+          tail_candle: null,
+          available_timeframes: ['1m', '5m', '15m', '30m', '1H', '4H', '1D'],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/api/v1/sessions/') && url.endsWith('/end')) {
+      const endRes: SessionEndResponse = {
+        session: makeSession({ status: 'ended', end_reason: 'end_of_data', summary: makeSummary() }),
+        summary: makeSummary(),
+        trades: [],
+        equity_curve: [],
+      };
+      return new Response(JSON.stringify(endRes), { status: 200 });
+    }
+    if (url.endsWith('/api/v1/sessions/active/close')) {
+      return new Response(JSON.stringify({ active: false }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  });
+}
+
+describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('displays SessionHeader, locks symbol selector, updates live balance via WS, handles End-of-Range & Back to Dashboard', async () => {
+    const fetchMock = makeMockFetch();
+    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const listeners = new Set<(env: WsEnvelope) => void>();
+    const onReturn = vi.fn();
+
+    render(
+      <ChartPage
+        apiClient={client}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+        uiTheme="dark"
+        wsState="connected"
+        initialSessionOpenData={makeOpenData(false)}
+        onSubscribeWs={(fn) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        }}
+        onReturnToDashboard={onReturn}
+        onChangeAnchor={vi.fn().mockResolvedValue(undefined)}
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    // Session header displays strategy, name, Balance, Equity, and locks symbol selector
+    expect(await screen.findByText('ORB Strategy')).toBeInTheDocument();
+    expect(screen.getByText('NY Session - XAUUSD')).toBeInTheDocument();
+    expect(screen.getByLabelText('Chart symbol')).toBeDisabled();
+
+    // trading.update WS live updates Balance & Equity
+    act(() => {
+      for (const fn of listeners) {
+        fn({
+          type: 'trading.update',
+          channel: 'trading.update',
+          ts: Date.now(),
+          payload: {
+            runtime_id: 'rt-s1',
+            replay_id: 'rep-s1',
+            symbol: 'XAUUSD',
+            seq: 2,
+            runtime_seq: 2,
+            status: 'active',
+            cursor_utc: '2026-06-15T12:05:00Z',
+            bar_close_utc: '2026-06-15T12:06:00Z',
+            account: {
+              ...makeOpenData().trading_state.account,
+              balance: '10120.50',
+              equity: '10240.00',
+            },
+          },
+        });
+      }
+    });
+
+    expect(screen.getByText('10120.50')).toBeInTheDocument();
+    expect(screen.getByText('10240.00')).toBeInTheDocument();
+
+    // End of range WS opens EndOfRangeDialog -> Finish Session transitions to Results + Read-Only
+    act(() => {
+      for (const fn of listeners) {
+        fn({
+          type: 'session.end_of_range',
+          channel: 'session.end_of_range',
+          ts: Date.now(),
+          payload: {
+            session_id: 'sess-chart-1',
+            replay_id: 'rep-s1',
+            cursor_utc: '2026-07-01T00:00:00Z',
+            open_trades_count: 1,
+          },
+        });
+      }
+    });
+
+    expect(await screen.findByText('Reached End of Range')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish Session' }));
+
+    const resultsDialog = await screen.findByRole('dialog', { name: 'Session Results' });
+    fireEvent.click(within(resultsDialog).getByRole('button', { name: 'Back to Dashboard' }));
+    await waitFor(() => {
+      expect(onReturn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('enforces read-only replay controls on ended session while still allowing Jump scrubbing', async () => {
+    const fetchMock = makeMockFetch();
+    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+
+    render(
+      <ChartPage
+        apiClient={client}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+        uiTheme="light"
+        wsState="connected"
+        initialSessionOpenData={makeOpenData(true)}
+        onChangeAnchor={vi.fn().mockResolvedValue(undefined)}
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText(/Ended · Read-Only/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play replay' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Step forward 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Step back 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next day open' })).toBeDisabled();
+
+    // Jump scrubbing stays enabled on ended sessions!
+    const jumpBtn = screen.getByRole('button', { name: 'Jump replay cursor' });
+    expect(jumpBtn).not.toBeDisabled();
+
+    fireEvent.click(jumpBtn);
+    const jumpInput = screen.getByPlaceholderText('DD-MM-YYYY HH:MM');
+    fireEvent.change(jumpInput, { target: { value: '10-06-2026 12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Jump' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/replay/seek'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+  });
+});

@@ -120,6 +120,16 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     [],
   );
 
+  const handleDismissAppToast = useCallback((toastId: string) => {
+    setAppToasts((curr) => curr.filter((t) => t.id !== toastId));
+  }, []);
+
+  const handleReturnToDashboard = useCallback(() => {
+    setActiveSessionOpenData(null);
+    setActiveSessionId(null);
+    setActivePage('dashboard');
+  }, []);
+
   const handleSessionOpened = useCallback(
     (openRes: SessionOpenResponse, warnings: SessionValidationWarningSchema[]) => {
       setActiveSessionOpenData(openRes);
@@ -232,6 +242,25 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     if (!activeConfig) return null;
     return new AstraApiClient(activeConfig);
   }, [activeConfig]);
+
+  const handleSelectPage = useCallback(
+    (page: NavPage) => {
+      if (page === 'chart' && activeSessionId && !activeSessionOpenData && apiClient) {
+        setActivePage('chart');
+        void apiClient
+          .openSession(activeSessionId)
+          .then((res) => {
+            setActiveSessionOpenData(res);
+          })
+          .catch(() => {
+            // Keep existing chart page if openSession unavailable
+          });
+        return;
+      }
+      setActivePage(page);
+    },
+    [activeSessionId, activeSessionOpenData, apiClient],
+  );
 
   const refreshSystemData = useCallback(async () => {
     if (!apiClient) return;
@@ -463,13 +492,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           activePage={activePage}
           expanded={layoutPrefs.railExpanded}
           onToggleExpand={handleToggleRail}
-          onSelectPage={setActivePage}
+          onSelectPage={handleSelectPage}
           onOpenLogs={handleOpenLogs}
         />
 
         <main className={`main-content ${activePage === 'chart' ? 'main-content-chart' : ''}`}>
           {activePage === 'chart' && (
             <ChartPage
+              key={activeSessionOpenData ? `session-${activeSessionOpenData.session.id}` : 'explorer'}
               apiClient={apiClient}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
@@ -478,6 +508,11 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               pinnedTimeframes={layoutPrefs.pinnedTimeframes}
               bottomDockOpen={layoutPrefs.bottomDockOpen}
               bottomDockTab={layoutPrefs.bottomDockTab}
+              initialSessionOpenData={activeSessionOpenData}
+              pendingSessionToasts={appToasts}
+              onDismissPendingToast={handleDismissAppToast}
+              onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
+              onReturnToDashboard={handleReturnToDashboard}
               onTogglePinTimeframe={handleTogglePinTimeframe}
               onSelectDockTab={handleSelectBottomDockTab}
               onCloseDock={handleCloseBottomDock}

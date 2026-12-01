@@ -7,11 +7,20 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type {
+  AccountStateSchema,
   DailyCandleAnchor,
+  SessionOpenResponse,
+  SessionRecord,
+  SessionSummary,
   Timeframe,
   TimeframeCoverageSummary,
   UpdateDailyCandleAnchorRequest,
   WsEnvelope,
+  WsSessionEndOfRangePayload,
+  WsSessionFinishedPayload,
+  WsSessionStatePayload,
+  WsTradingStatePayload,
+  WsTradingUpdatePayload,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
@@ -31,12 +40,26 @@ import { OhlcLegend } from '../components/chart/OhlcLegend';
 import { ToastContainer } from '../components/common/ToastContainer';
 import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
+import {
+  DuplicateSessionModal,
+  EndOfRangeDialog,
+  EndSessionConfirmModal,
+  SessionResultsModal,
+} from '../components/sessions/SessionDialogs';
+import { SessionHeader } from '../components/sessions/SessionHeader';
 import { parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
 import {
   DEFAULT_PINNED_TIMEFRAMES,
   type BottomDockTab,
 } from '../utils/layoutPrefs';
+
+export interface ChartToastNotice {
+  id: string;
+  severity: 'info' | 'warn' | 'error';
+  title: string;
+  detail: string;
+}
 
 interface ChartPageProps {
   apiClient: AstraApiClient | null;
@@ -47,6 +70,11 @@ interface ChartPageProps {
   pinnedTimeframes?: readonly Timeframe[];
   bottomDockOpen?: boolean;
   bottomDockTab?: BottomDockTab;
+  initialSessionOpenData?: SessionOpenResponse | null;
+  pendingSessionToasts?: readonly ChartToastNotice[];
+  onDismissPendingToast?: (id: string) => void;
+  onSessionUpdated?: (session: SessionRecord) => void;
+  onReturnToDashboard?: () => void;
   onTogglePinTimeframe?: (tf: Timeframe) => void;
   onSelectDockTab?: (tab: BottomDockTab) => void;
   onCloseDock?: () => void;
@@ -66,6 +94,11 @@ export function ChartPage({
   pinnedTimeframes = DEFAULT_PINNED_TIMEFRAMES,
   bottomDockOpen = false,
   bottomDockTab = 'positions',
+  initialSessionOpenData = null,
+  pendingSessionToasts = [],
+  onDismissPendingToast,
+  onSessionUpdated,
+  onReturnToDashboard,
   onTogglePinTimeframe,
   onSelectDockTab,
   onCloseDock,
@@ -90,7 +123,37 @@ export function ChartPage({
   const [calendarIsoValue, setCalendarIsoValue] = useState('2021-06-01');
   const [dateError, setDateError] = useState<string | null>(null);
   const [savingAnchor, setSavingAnchor] = useState(false);
-  const [replayPanelOpen, setReplayPanelOpen] = useState(false);
+  const [replayPanelOpen, setReplayPanelOpen] = useState(() => Boolean(initialSessionOpenData));
+
+  // Phase 5 active session workspace state
+  const [activeSession, setActiveSession] = useState<SessionRecord | null>(
+    () => initialSessionOpenData?.session ?? null,
+  );
+  const [sessionReadOnly, setSessionReadOnly] = useState<boolean>(() =>
+    Boolean(initialSessionOpenData?.read_only),
+  );
+  const [sessionAccount, setSessionAccount] = useState<AccountStateSchema | null>(
+    () => initialSessionOpenData?.trading_state?.account ?? null,
+  );
+  const [openPositionsCount, setOpenPositionsCount] = useState<number>(
+    () => initialSessionOpenData?.trading_state?.open_positions?.length ?? 0,
+  );
+  const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(
+    () => initialSessionOpenData?.trading_state?.pending_orders?.length ?? 0,
+  );
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('saved');
+  const [savedAtUtc, setSavedAtUtc] = useState<string | null>(
+    () => initialSessionOpenData?.saved_at_utc ?? null,
+  );
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [endOfRangeOpenCount, setEndOfRangeOpenCount] = useState<number | null>(null);
+  const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+  const [sessionResults, setSessionResults] = useState<{
+    session: SessionRecord;
+    summary: SessionSummary;
+  } | null>(null);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
 
   const activeInstrument = useMemo(
     () => state.symbols.find((s) => s.symbol === state.activeSymbol),
@@ -106,8 +169,50 @@ export function ChartPage({
     if (!onSubscribeWs) return undefined;
     return onSubscribeWs((envelope) => {
       replayStore.handleWsMessage(envelope);
+
+      if (!activeSession) return;
+      if (envelope.channel === 'trading.update') {
+        const p = envelope.payload as unknown as WsTradingUpdatePayload;
+        if (p.replay_id === replay.replayState?.replay_id) {
+          setSessionAccount(p.account);
+          setOpenPositionsCount((p.open_positions ?? []).length);
+          setPendingOrdersCount((p.pending_orders ?? []).length);
+        }
+      } else if (envelope.channel === 'trading.state' || envelope.channel === 'trading.rewind') {
+        const p = envelope.payload as unknown as WsTradingStatePayload;
+        if (p.state?.replay_id === replay.replayState?.replay_id) {
+          setSessionAccount(p.state.account);
+          setOpenPositionsCount((p.state.open_positions ?? []).length);
+          setPendingOrdersCount((p.state.pending_orders ?? []).length);
+        }
+      } else if (envelope.channel === 'session.state') {
+        const p = envelope.payload as unknown as WsSessionStatePayload;
+        if (p.session.id === activeSession.id) {
+          setActiveSession(p.session);
+          setSessionReadOnly(p.read_only);
+          replayStore.setSessionReadOnly(p.read_only);
+          setSaveStatus('saved');
+          setSavedAtUtc(p.saved_at_utc ?? null);
+          onSessionUpdated?.(p.session);
+        }
+      } else if (envelope.channel === 'session.end_of_range') {
+        const p = envelope.payload as unknown as WsSessionEndOfRangePayload;
+        if (p.session_id === activeSession.id) {
+          setEndOfRangeOpenCount(p.open_trades_count);
+        }
+      } else if (envelope.channel === 'session.finished') {
+        const p = envelope.payload as unknown as WsSessionFinishedPayload;
+        if (p.session.id === activeSession.id) {
+          setActiveSession(p.session);
+          setSessionReadOnly(true);
+          replayStore.setSessionReadOnly(true);
+          setEndOfRangeOpenCount(null);
+          setSessionResults({ session: p.session, summary: p.summary });
+          onSessionUpdated?.(p.session);
+        }
+      }
     });
-  }, [onSubscribeWs, replayStore]);
+  }, [activeSession, onSessionUpdated, onSubscribeWs, replay.replayState?.replay_id, replayStore]);
 
   useEffect(() => {
     replayStore.handleWsStateChange(wsState);
@@ -115,10 +220,10 @@ export function ChartPage({
 
   useEffect(() => {
     if (!apiClient || !state.activeSymbol) return;
-    if (!replay.active) {
+    if (!replay.active && !initialSessionOpenData) {
       void replayStore.syncForSymbol(state.activeSymbol);
     }
-  }, [apiClient, state.activeSymbol, replayStore, replay.active]);
+  }, [apiClient, state.activeSymbol, replayStore, replay.active, initialSessionOpenData]);
 
   useEffect(() => {
     if (!replay.active && !replay.pickStartMode) return undefined;
@@ -180,10 +285,50 @@ export function ChartPage({
 
   useEffect(() => {
     if (!apiClient) return;
+    if (initialSessionOpenData) {
+      void store.initializeSymbols(
+        apiClient,
+        dailyCandleAnchor,
+        initialSessionOpenData.session.symbol,
+        { skipInitialLoad: true },
+      );
+      void replayStore.hydrateFromSessionOpen(initialSessionOpenData, apiClient);
+      return;
+    }
     void store.initializeSymbols(apiClient, dailyCandleAnchor);
     // Initialize symbols once when backend API becomes ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiClient]);
+  }, [apiClient, initialSessionOpenData?.session.id]);
+
+  const syncSessionChartPrefs = useCallback(
+    (next: {
+      timeframe?: Timeframe;
+      scaleMode?: ChartScaleMode;
+      autoScale?: boolean;
+      invertScale?: boolean;
+    }) => {
+      if (!apiClient || !activeSession || sessionReadOnly) return;
+      void apiClient
+        .updateSessionChartState(activeSession.id, {
+          timeframe: next.timeframe ?? state.activeTimeframe,
+          scale_mode: next.scaleMode ?? state.scaleMode,
+          auto_scale: next.autoScale ?? state.autoScale,
+          invert_scale: next.invertScale ?? state.invertScale,
+        })
+        .catch(() => {
+          // Non-fatal session chart state sync
+        });
+    },
+    [
+      activeSession,
+      apiClient,
+      sessionReadOnly,
+      state.activeTimeframe,
+      state.autoScale,
+      state.invertScale,
+      state.scaleMode,
+    ],
+  );
 
   const persistPrefs = useCallback(
     (next: {
@@ -192,6 +337,14 @@ export function ChartPage({
       invertScale?: boolean;
     }) => {
       if (!apiClient || !state.activeSymbol) return;
+      if (activeSession) {
+        syncSessionChartPrefs({
+          timeframe: next.timeframe,
+          scaleMode: next.scaleMode,
+          invertScale: next.invertScale,
+        });
+        return;
+      }
       const firstBar = state.bars[0];
       const lastBar = state.bars[state.bars.length - 1];
       void apiClient
@@ -207,17 +360,19 @@ export function ChartPage({
         });
     },
     [
+      activeSession,
       apiClient,
       state.activeSymbol,
       state.activeTimeframe,
       state.scaleMode,
       state.invertScale,
       state.bars,
+      syncSessionChartPrefs,
     ],
   );
 
   const handleSelectSymbol = (symbol: string) => {
-    if (!apiClient || !symbol || symbol === state.activeSymbol) return;
+    if (!apiClient || !symbol || symbol === state.activeSymbol || activeSession) return;
     setDateError(null);
     if (replay.active) {
       setReplayPanelOpen(false);
@@ -252,6 +407,9 @@ export function ChartPage({
   const handleSelectTimeframe = (tf: Timeframe, preserveCenterSec?: number | null) => {
     if (!apiClient || !state.activeSymbol) return;
     if (replay.active) {
+      if (activeSession) {
+        syncSessionChartPrefs({ timeframe: tf });
+      }
       void replayStore.setViewedTimeframe(tf);
       return;
     }
@@ -323,6 +481,15 @@ export function ChartPage({
     }
     const targetSec = Math.floor(Date.parse(dtParsed.isoUtc) / 1000);
     if (replay.active && replay.replayState) {
+      if (activeSession) {
+        const rangeStartSec = Math.floor(Date.parse(activeSession.date_range_start_utc) / 1000);
+        if (Number.isFinite(rangeStartSec) && targetSec < rangeStartSec) {
+          setDateError(
+            'Requested date/time is earlier than the active session start date.',
+          );
+          return;
+        }
+      }
       const cursorSec = Math.floor(Date.parse(replay.replayState.cursor_utc) / 1000);
       if (targetSec > cursorSec) {
         setDateError(
@@ -387,6 +554,90 @@ export function ChartPage({
     persistPrefs({ invertScale: next });
   };
 
+  const sessionProgressPercent = useMemo(() => {
+    if (!activeSession) return 0;
+    const startMs = Date.parse(activeSession.date_range_start_utc);
+    const endMs = Date.parse(activeSession.date_range_end_utc);
+    const curIso = replay.replayState?.cursor_utc ?? activeSession.summary?.cursor_utc;
+    const curMs = curIso ? Date.parse(curIso) : startMs;
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      return activeSession.summary?.progress_percent ?? 0;
+    }
+    return Math.max(0, Math.min(100, ((curMs - startMs) / (endMs - startMs)) * 100));
+  }, [activeSession, replay.replayState?.cursor_utc]);
+
+  const handleSaveSessionNow = async () => {
+    if (!apiClient || !activeSession || sessionReadOnly) return;
+    setSaveStatus('saving');
+    try {
+      const res = await apiClient.saveSession(activeSession.id);
+      setActiveSession(res.session);
+      setSaveStatus('saved');
+      setSavedAtUtc(res.saved_at_utc);
+      onSessionUpdated?.(res.session);
+    } catch (err) {
+      setSaveStatus('idle');
+      replayStore.pushNotice(
+        'error',
+        'Save failed',
+        err instanceof Error ? err.message : 'Could not save session.',
+      );
+    }
+  };
+
+  const handleRenameSession = async (newName: string) => {
+    if (!apiClient || !activeSession) return;
+    const updated = await apiClient.updateSession(activeSession.id, { name: newName });
+    setActiveSession(updated);
+    onSessionUpdated?.(updated);
+  };
+
+  const handleBackToDashboard = async () => {
+    if (apiClient && activeSession) {
+      setSessionBusy(true);
+      try {
+        await apiClient.closeActiveSession();
+      } catch {
+        // Proceed cleanly even if already paused/closed
+      } finally {
+        setSessionBusy(false);
+      }
+    }
+    replayStore.resetToExplorer();
+    onReturnToDashboard?.();
+  };
+
+  const handleFinalizeSession = async (opts: {
+    closeOpenPositions: boolean;
+    cancelPendingOrders: boolean;
+    endReason: 'manual' | 'end_of_data';
+  }) => {
+    if (!apiClient || !activeSession) return;
+    setSessionBusy(true);
+    try {
+      const ended = await apiClient.endSession(activeSession.id, {
+        close_open_positions: opts.closeOpenPositions,
+        cancel_pending_orders: opts.cancelPendingOrders,
+        end_reason: opts.endReason,
+      });
+      setActiveSession(ended.session);
+      setSessionReadOnly(true);
+      replayStore.setSessionReadOnly(true);
+      setEndOfRangeOpenCount(null);
+      setEndConfirmOpen(false);
+      setSessionResults({ session: ended.session, summary: ended.summary });
+      onSessionUpdated?.(ended.session);
+    } catch (err) {
+      replayStore.pushNotice(
+        'error',
+        'Could not end session',
+        err instanceof Error ? err.message : String(err),
+      );
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
   const handleCrosshairBar = useCallback(
     (bar: ChartBar | null) => {
       store.setHoveredBar(bar);
@@ -436,10 +687,40 @@ export function ChartPage({
     [coverageByTf, state.coverage, state.visibleRangeSec],
   );
 
+  const showEndOfRangeDialog = Boolean(
+    activeSession &&
+      !sessionReadOnly &&
+      !sessionResults &&
+      (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended'),
+  );
+
   const displayBar = state.hoveredBar ?? state.bars[state.bars.length - 1] ?? null;
 
   return (
     <div className="chart-page">
+      {activeSession && (
+        <SessionHeader
+          session={activeSession}
+          account={sessionAccount}
+          readOnly={sessionReadOnly}
+          progressPercent={sessionProgressPercent}
+          saveStatus={saveStatus}
+          savedAtUtc={savedAtUtc}
+          displayTimezone={displayTimezone}
+          busyAction={sessionBusy}
+          onSaveNow={handleSaveSessionNow}
+          onRename={handleRenameSession}
+          onEndSessionClick={() => setEndConfirmOpen(true)}
+          onViewResultsClick={(() => {
+            const activeSummary = activeSession.summary;
+            return activeSummary
+              ? () => setSessionResults({ session: activeSession, summary: activeSummary })
+              : undefined;
+          })()}
+          onBackToDashboard={handleBackToDashboard}
+        />
+      )}
+
       <ChartToolbar
         symbols={state.symbols}
         activeSymbol={state.activeSymbol}
@@ -456,6 +737,7 @@ export function ChartPage({
         autoScale={state.autoScale}
         invertScale={state.invertScale}
         hasFirstBar={Boolean(state.symbolRange?.first_bar_utc)}
+        symbolLocked={Boolean(activeSession)}
         replayActive={replay.active}
         replayPanelOpen={replayPanelOpen}
         replayAvailableTimeframes={replay.availableTimeframes}
@@ -610,6 +892,17 @@ export function ChartPage({
                     autoDismissMs: 4500,
                   });
                 }
+                for (const sToast of pendingSessionToasts) {
+                  items.push({
+                    id: sToast.id,
+                    dedupeKey: `sess::${sToast.severity}::${sToast.title}::${sToast.detail}`,
+                    severity: sToast.severity,
+                    title: sToast.title,
+                    detail: sToast.detail,
+                    onDismiss: () => onDismissPendingToast?.(sToast.id),
+                    autoDismissMs: 5000,
+                  });
+                }
                 return items;
               })()}
             />
@@ -622,6 +915,8 @@ export function ChartPage({
                 viewedTimeframe={state.activeTimeframe}
                 displayTimezone={displayTimezone}
                 replay={replay}
+                sessionActive={Boolean(activeSession)}
+                sessionReadOnly={sessionReadOnly}
                 onEnterPickMode={() => replayStore.setPickStartMode(true)}
                 onCancelPickMode={() => replayStore.setPickStartMode(false)}
                 onResumeLast={() =>
@@ -662,6 +957,86 @@ export function ChartPage({
           />
         </div>
       </div>
+
+      {showEndOfRangeDialog && activeSession && (
+        <EndOfRangeDialog
+          sessionName={activeSession.name}
+          openTradesCount={endOfRangeOpenCount ?? openPositionsCount}
+          busy={sessionBusy}
+          onStepBack={() => {
+            setEndOfRangeOpenCount(null);
+            void replayStore.stepBack(1);
+          }}
+          onFinishSession={async (closeOpenPositions) => {
+            await handleFinalizeSession({
+              closeOpenPositions,
+              cancelPendingOrders: true,
+              endReason: 'end_of_data',
+            });
+          }}
+        />
+      )}
+
+      {endConfirmOpen && activeSession && (
+        <EndSessionConfirmModal
+          sessionName={activeSession.name}
+          openPositionsCount={openPositionsCount}
+          pendingOrdersCount={pendingOrdersCount}
+          busy={sessionBusy}
+          onClose={() => setEndConfirmOpen(false)}
+          onConfirm={async ({ closeOpenPositions, cancelPendingOrders }) => {
+            await handleFinalizeSession({
+              closeOpenPositions,
+              cancelPendingOrders,
+              endReason: 'manual',
+            });
+          }}
+        />
+      )}
+
+      {sessionResults && (
+        <SessionResultsModal
+          session={sessionResults.session}
+          summary={sessionResults.summary}
+          onClose={() => setSessionResults(null)}
+          onViewReadOnly={() => setSessionResults(null)}
+          onDuplicate={() => {
+            setDuplicateError(null);
+            setDuplicateOpen(true);
+          }}
+          onBackToDashboard={() => {
+            setSessionResults(null);
+            void handleBackToDashboard();
+          }}
+        />
+      )}
+
+      {duplicateOpen && activeSession && apiClient && (
+        <DuplicateSessionModal
+          session={activeSession}
+          displayTimezone={displayTimezone}
+          busy={sessionBusy}
+          error={duplicateError}
+          onClose={() => setDuplicateOpen(false)}
+          onConfirm={async (payload) => {
+            setSessionBusy(true);
+            setDuplicateError(null);
+            try {
+              const dup = await apiClient.duplicateSession(activeSession.id, payload);
+              setDuplicateOpen(false);
+              replayStore.pushNotice(
+                'info',
+                'Session duplicated',
+                `Created "${dup.session.name}" on Dashboard.`,
+              );
+            } catch (err) {
+              setDuplicateError(err instanceof Error ? err.message : 'Failed to duplicate.');
+            } finally {
+              setSessionBusy(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

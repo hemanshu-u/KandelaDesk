@@ -398,3 +398,94 @@ export function EndOfRangeDialog({
     </div>
   );
 }
+
+interface EndSessionConfirmModalProps {
+  sessionName: string;
+  openPositionsCount: number;
+  pendingOrdersCount: number;
+  busy: boolean;
+  onConfirm: (opts: { closeOpenPositions: boolean; cancelPendingOrders: boolean }) => Promise<void>;
+  onClose: () => void;
+}
+
+export function EndSessionConfirmModal({
+  sessionName,
+  openPositionsCount,
+  pendingOrdersCount,
+  busy,
+  onConfirm,
+  onClose,
+}: EndSessionConfirmModalProps) {
+  const [closeOpen, setCloseOpen] = useState(true);
+  const [cancelPending, setCancelPending] = useState(true);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="End Backtest Session"
+    >
+      <div className="modal-card modal-card-sm">
+        <div className="modal-header">
+          <div className="modal-title-row">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <h2>End Session</h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="modal-body form-stack">
+          <p className="muted-copy">
+            Ending <strong>{sessionName}</strong> finalizes its summary and locks it in
+            Read-Only mode (you can still open and scrub its chart anytime, or duplicate its setup).
+          </p>
+          {openPositionsCount > 0 && (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={closeOpen}
+                onChange={(e) => setCloseOpen(e.target.checked)}
+              />
+              <span>
+                Close {openPositionsCount} open position{openPositionsCount === 1 ? '' : 's'} at
+                current bar price
+              </span>
+            </label>
+          )}
+          {pendingOrdersCount > 0 && (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={cancelPending}
+                onChange={(e) => setCancelPending(e.target.checked)}
+              />
+              <span>
+                Cancel {pendingOrdersCount} pending order{pendingOrdersCount === 1 ? '' : 's'}
+              </span>
+            </label>
+          )}
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onClose} disabled={busy}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() =>
+                void onConfirm({
+                  closeOpenPositions: closeOpen,
+                  cancelPendingOrders: cancelPending,
+                })
+              }
+            >
+              {busy ? 'Finalizing...' : 'End Session & View Results'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

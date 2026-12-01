@@ -5,6 +5,7 @@ import type {
   ReplayLastPosition,
   ReplayState,
   RevealedBar,
+  SessionOpenResponse,
   SpeedMode,
   StepUnit,
   Timeframe,
@@ -39,6 +40,8 @@ export interface ReplayStoreState {
   autoFollow: boolean;
   shortcutsOpen: boolean;
   pausedByDataChange: boolean;
+  sessionReadOnly: boolean;
+  sessionRangeBounds: { startUtc: string; endUtc: string } | null;
   notice: ReplayUiNotice | null;
 }
 
@@ -73,6 +76,8 @@ export class ReplayStore {
     autoFollow: true,
     shortcutsOpen: false,
     pausedByDataChange: false,
+    sessionReadOnly: false,
+    sessionRangeBounds: null,
     notice: null,
   };
 
@@ -109,7 +114,7 @@ export class ReplayStore {
     }
   }
 
-  private pushNotice(
+  pushNotice(
     severity: 'info' | 'warn' | 'error',
     title: string,
     detail: string,
@@ -161,6 +166,65 @@ export class ReplayStore {
 
   setShortcutsOpen(open: boolean): void {
     this.setState({ shortcutsOpen: open });
+  }
+
+  setSessionReadOnly(readOnly: boolean): void {
+    this.setState({ sessionReadOnly: readOnly });
+  }
+
+  async hydrateFromSessionOpen(
+    openRes: SessionOpenResponse,
+    explicitClient?: AstraApiClient | null,
+  ): Promise<void> {
+    const client = explicitClient ?? this.apiClient;
+    if (explicitClient) {
+      this.apiClient = explicitClient;
+    }
+    if (!client) return;
+    const rs = openRes.replay_state.state;
+    const anchor = this.chartStore.getState().anchor;
+    this.chartStore.applySessionChartState(openRes.chart_state);
+    const feed = this.buildFeed(rs, anchor);
+    this.activeFeed = feed;
+    this.setState({
+      active: true,
+      busy: false,
+      pausedByDataChange: false,
+      pickStartMode: false,
+      replayState: rs,
+      tailCandle: openRes.replay_state.tail_candle ?? null,
+      availableTimeframes: openRes.replay_state.available_timeframes ?? [],
+      sessionReadOnly: openRes.read_only,
+      sessionRangeBounds: {
+        startUtc: openRes.session.date_range_start_utc,
+        endUtc: openRes.session.date_range_end_utc,
+      },
+    });
+    await this.chartStore.loadSymbolAndTimeframe({
+      apiClient: client,
+      symbol: rs.symbol,
+      timeframe: rs.viewed_timeframe,
+      anchor,
+      replayId: rs.replay_id,
+      externalFeed: feed ?? undefined,
+    });
+  }
+
+  resetToExplorer(): void {
+    this.activeFeed = null;
+    this.setState({
+      active: false,
+      busy: false,
+      replayState: null,
+      tailCandle: null,
+      availableTimeframes: [],
+      pickStartMode: false,
+      shortcutsOpen: false,
+      pausedByDataChange: false,
+      sessionReadOnly: false,
+      sessionRangeBounds: null,
+      notice: null,
+    });
   }
 
   private buildFeed(state: ReplayState, anchor: DailyCandleAnchor): ReplayCandleFeed | null {
@@ -280,6 +344,12 @@ export class ReplayStore {
 
   async play(): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionReadOnly) {
+      this.pushNotice('warn', 'Session is read-only', 'Ended sessions only support visual Jump scrubbing.', {
+        dedupeKey: 'session_read_only',
+      });
+      return;
+    }
     try {
       const res = await this.apiClient.playReplay(this.state.replayState.replay_id);
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
@@ -290,6 +360,7 @@ export class ReplayStore {
 
   async pause(): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionReadOnly) return;
     try {
       const res = await this.apiClient.pauseReplay(this.state.replayState.replay_id);
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
@@ -299,6 +370,12 @@ export class ReplayStore {
   }
 
   async togglePlayPause(): Promise<void> {
+    if (this.state.sessionReadOnly) {
+      this.pushNotice('warn', 'Session is read-only', 'Ended sessions cannot resume playback.', {
+        dedupeKey: 'session_read_only',
+      });
+      return;
+    }
     const status = this.state.replayState?.status;
     if (status === 'playing') {
       await this.pause();
@@ -309,6 +386,12 @@ export class ReplayStore {
 
   async stepForward(steps = 1): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionReadOnly) {
+      this.pushNotice('warn', 'Session is read-only', 'Stepping is disabled on ended sessions.', {
+        dedupeKey: 'session_read_only',
+      });
+      return;
+    }
     try {
       const res = await this.apiClient.stepReplay({
         replay_id: this.state.replayState.replay_id,
@@ -324,6 +407,12 @@ export class ReplayStore {
 
   async stepBack(steps = 1): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionReadOnly) {
+      this.pushNotice('warn', 'Session is read-only', 'Use Jump to visually scrub ended sessions.', {
+        dedupeKey: 'session_read_only',
+      });
+      return;
+    }
     try {
       const res = await this.apiClient.stepReplay({
         replay_id: this.state.replayState.replay_id,
@@ -339,6 +428,12 @@ export class ReplayStore {
 
   async nextDayOpen(): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionReadOnly) {
+      this.pushNotice('warn', 'Session is read-only', 'Stepping is disabled on ended sessions.', {
+        dedupeKey: 'session_read_only',
+      });
+      return;
+    }
     try {
       const res = await this.apiClient.stepReplay({
         replay_id: this.state.replayState.replay_id,
@@ -361,6 +456,25 @@ export class ReplayStore {
 
   async seek(targetUtc: string): Promise<void> {
     if (!this.apiClient || !this.state.replayState) return;
+    if (this.state.sessionRangeBounds) {
+      const targetMs = Date.parse(targetUtc);
+      const startMs = Date.parse(this.state.sessionRangeBounds.startUtc);
+      const endMs = Date.parse(this.state.sessionRangeBounds.endUtc);
+      if (
+        Number.isFinite(targetMs) &&
+        Number.isFinite(startMs) &&
+        Number.isFinite(endMs) &&
+        (targetMs < startMs || targetMs > endMs)
+      ) {
+        this.pushNotice(
+          'warn',
+          'Outside session date range',
+          'Requested timestamp falls outside the active session bounds.',
+          { dedupeKey: 'session_range_bounded' },
+        );
+        return;
+      }
+    }
     this.setState({ busy: true });
     try {
       const res = await this.apiClient.seekReplay({
@@ -392,7 +506,7 @@ export class ReplayStore {
   }
 
   async setSpeed(speed: number, speedMode?: SpeedMode): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    if (!this.apiClient || !this.state.replayState || this.state.sessionReadOnly) return;
     try {
       const res = await this.apiClient.setReplaySpeed({
         replay_id: this.state.replayState.replay_id,
@@ -407,7 +521,7 @@ export class ReplayStore {
 
   async adjustSpeedStep(delta: 1 | -1): Promise<void> {
     const cur = this.state.replayState;
-    if (!cur) return;
+    if (!cur || this.state.sessionReadOnly) return;
     if (cur.speed_mode === 'timeframe_per_sec') {
       if (delta > 0) {
         await this.setSpeed(1, 'bars_per_sec');
