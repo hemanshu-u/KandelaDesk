@@ -41,7 +41,7 @@ function isPidAlive(pid) {
   }
 }
 
-function listAstraPythonPids(dataDirMarker) {
+function listAstraPythonPids(dataDirMarker, excludePids = new Set()) {
   if (process.platform !== 'win32') return [];
   const escaped = dataDirMarker.replace(/'/g, "''");
   const ps = `Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -like '*run_sidecar*' -or $_.CommandLine -like '*${escaped}*' } | Select-Object -ExpandProperty ProcessId`;
@@ -52,7 +52,7 @@ function listAstraPythonPids(dataDirMarker) {
   return (res.stdout || '')
     .split(/\r?\n/)
     .map((line) => Number(line.trim()))
-    .filter((n) => Number.isInteger(n) && n > 0);
+    .filter((n) => Number.isInteger(n) && n > 0 && !excludePids.has(n));
 }
 
 function verifyLoopbackOnly(pid, expectedPort) {
@@ -129,8 +129,8 @@ function forceKillPid(pid) {
   }
 }
 
-async function runGracefulQuitTest(tmpBase) {
-  console.log('[integration] 1/4 Graceful quit lifecycle...');
+async function runGracefulQuitTest(tmpBase, baselinePids) {
+  console.log('[integration] 1/6 Graceful quit lifecycle...');
   const dataDir = join(tmpBase, 'graceful');
   const readyFile = join(tmpBase, 'ready-graceful.json');
 
@@ -159,15 +159,15 @@ async function runGracefulQuitTest(tmpBase) {
   });
 
   await waitForPidGone(info.backendPid);
-  const leftovers = listAstraPythonPids(dataDir);
+  const leftovers = listAstraPythonPids(dataDir, baselinePids);
   if (leftovers.length > 0) {
     throw new Error(`Orphan python processes after graceful quit: ${leftovers.join(', ')}`);
   }
   console.log('[integration]   PASS (graceful quit left 0 python processes)');
 }
 
-async function runForcedKillTest(tmpBase) {
-  console.log('[integration] 2/4 Forced close (taskkill /F on Electron)...');
+async function runForcedKillTest(tmpBase, baselinePids) {
+  console.log('[integration] 2/6 Forced close (taskkill /F on Electron)...');
   const dataDir = join(tmpBase, 'forced');
   const readyFile = join(tmpBase, 'ready-forced.json');
 
@@ -190,7 +190,7 @@ async function runForcedKillTest(tmpBase) {
   await waitForPidGone(info.electronPid);
   await waitForPidGone(info.backendPid);
 
-  const leftovers = listAstraPythonPids(dataDir);
+  const leftovers = listAstraPythonPids(dataDir, baselinePids);
   if (leftovers.length > 0) {
     throw new Error(`Orphan python processes after forced kill: ${leftovers.join(', ')}`);
   }
@@ -198,7 +198,7 @@ async function runForcedKillTest(tmpBase) {
 }
 
 async function runBackendRecoveryTest(tmpBase) {
-  console.log('[integration] 3/4 Backend crash -> reconnect & recovery...');
+  console.log('[integration] 3/6 Backend crash -> reconnect & recovery...');
   const dataDir = join(tmpBase, 'recovery');
   const readyFile = join(tmpBase, 'ready-recovery.json');
 
@@ -242,7 +242,7 @@ async function runPackagedAppTest(tmpBase) {
   if (!existsSync(packagedExe)) {
     throw new Error(`Packaged executable not found at ${packagedExe}. Run npm run build:app first.`);
   }
-  console.log('[integration] 4/4 Packaged Windows executable launch...');
+  console.log('[integration] 4/6 Packaged Windows executable launch...');
   const dataDir = join(tmpBase, 'packaged');
   const readyFile = join(tmpBase, 'ready-packaged.json');
 
@@ -360,8 +360,8 @@ async function seedTempReplayXauusd(baseUrl, headers, tmpBase) {
   throw new Error('Timed out importing synthetic XAUUSD CSV for Replay E2E');
 }
 
-async function runReplayE2ETest(tmpBase) {
-  console.log('[integration] 5/5 Phase 3 End-to-End Replay Flow (XAUUSD)...');
+async function runReplayE2ETest(tmpBase, baselinePids) {
+  console.log('[integration] 5/6 Phase 3 End-to-End Replay Flow (XAUUSD)...');
   const pythonBin = join(rootDir, 'backend', '.venv', 'Scripts', 'python.exe');
   const port = await getFreeLoopbackPort();
   const token = randomBytes(16).toString('hex');
@@ -478,7 +478,7 @@ async function runReplayE2ETest(tmpBase) {
 
     await fetch(`${baseUrl}/api/v1/system/shutdown`, { method: 'POST', headers });
     await waitForPidGone(proc.pid);
-    const leftovers = listAstraPythonPids(logsDir);
+    const leftovers = listAstraPythonPids(logsDir, baselinePids);
     if (leftovers.length > 0) {
       throw new Error(`Orphan python processes after Replay E2E test: ${leftovers.join(', ')}`);
     }
@@ -494,7 +494,7 @@ async function runReplayE2ETest(tmpBase) {
   }
 }
 
-async function runPhase5SessionE2ETest(tmpBase) {
+async function runPhase5SessionE2ETest(tmpBase, baselinePids) {
   console.log('[integration] 6/6 Phase 5 End-to-End Session Lifecycle & Persistence...');
   const pythonBin = join(rootDir, 'backend', '.venv', 'Scripts', 'python.exe');
   const dataDir = join(tmpBase, 'phase5-session-data');
@@ -675,7 +675,7 @@ async function runPhase5SessionE2ETest(tmpBase) {
 
     await fetch(`${s2.baseUrl}/api/v1/system/shutdown`, { method: 'POST', headers: s2.headers });
     await waitForPidGone(s2.proc.pid);
-    const leftovers = listAstraPythonPids(logsDir);
+    const leftovers = listAstraPythonPids(logsDir, baselinePids);
     if (leftovers.length > 0) {
       throw new Error(`Orphan python processes after Phase 5 E2E: ${leftovers.join(', ')}`);
     }
@@ -693,13 +693,14 @@ async function runPhase5SessionE2ETest(tmpBase) {
 
 async function main() {
   const tmpBase = mkdtempSync(join(tmpdir(), 'astra-integ-'));
+  const baselinePids = new Set(listAstraPythonPids('__none__'));
   try {
-    await runGracefulQuitTest(tmpBase);
-    await runForcedKillTest(tmpBase);
+    await runGracefulQuitTest(tmpBase, baselinePids);
+    await runForcedKillTest(tmpBase, baselinePids);
     await runBackendRecoveryTest(tmpBase);
     await runPackagedAppTest(tmpBase);
-    await runReplayE2ETest(tmpBase);
-    await runPhase5SessionE2ETest(tmpBase);
+    await runReplayE2ETest(tmpBase, baselinePids);
+    await runPhase5SessionE2ETest(tmpBase, baselinePids);
     console.log('\nALL WINDOWS INTEGRATION TESTS PASSED.');
   } finally {
     await sleep(400);
