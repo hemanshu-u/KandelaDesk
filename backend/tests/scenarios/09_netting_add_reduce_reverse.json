@@ -1,0 +1,100 @@
+{
+  "name": "netting_add_reduce_reverse",
+  "description": "Netting account averages weighted additions, partially reduces, and reverses on overfill.",
+  "account": {
+    "starting_balance": "20000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "mode": "netting"
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T07:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T07:01:00Z",
+      "open": "2000.00",
+      "high": "2010.00",
+      "low": "2000.00",
+      "close": "2010.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T07:02:00Z",
+      "open": "2010.00",
+      "high": "2015.00",
+      "low": "2010.00",
+      "close": "2015.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "sell",
+      "order_type": "market",
+      "volume": "0.50"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T07:03:00Z",
+      "open": "2015.00",
+      "high": "2025.00",
+      "low": "2015.00",
+      "close": "2025.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "sell",
+      "order_type": "market",
+      "volume": "2.50"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 1,
+    "closed_positions_count": 1,
+    "account": {
+      "balance": "23500.00",
+      "realized_pnl": "3500.00",
+      "floating_pnl": "0.00",
+      "used_margin": "2025.00"
+    },
+    "open_positions": [
+      {
+        "side": "sell",
+        "volume": "1.00",
+        "open_price": "2025.00"
+      }
+    ],
+    "closed_positions": [
+      {
+        "close_reason": "closed_by_netting",
+        "realized_pnl": "3500.00"
+      }
+    ]
+  }
+}

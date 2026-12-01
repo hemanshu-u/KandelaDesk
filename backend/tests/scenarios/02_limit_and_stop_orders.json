@@ -1,0 +1,89 @@
+{
+  "name": "limit_and_stop_orders",
+  "description": "Same-bar pending non-execution plus EURUSD limit and stop intrabar fills.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100
+  },
+  "instruments": ["EURUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "EURUSD",
+      "time_utc": "2026-01-02T01:00:00Z",
+      "open": "1.10000",
+      "high": "1.10200",
+      "low": "1.09800",
+      "close": "1.10000"
+    },
+    {
+      "op": "place_order",
+      "ref": "lim1",
+      "symbol": "EURUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "1.00",
+      "price": "1.09900",
+      "tp": "1.10150",
+      "expect_status": "pending"
+    },
+    {
+      "op": "place_order",
+      "ref": "stp1",
+      "symbol": "EURUSD",
+      "side": "buy",
+      "order_type": "stop",
+      "volume": "0.50",
+      "price": "1.10250",
+      "expect_status": "pending"
+    },
+    {
+      "op": "assert_step",
+      "pending_orders_count": 2,
+      "open_positions_count": 0
+    },
+    {
+      "op": "bar",
+      "symbol": "EURUSD",
+      "time_utc": "2026-01-02T01:01:00Z",
+      "open": "1.10000",
+      "high": "1.10120",
+      "low": "1.09880",
+      "close": "1.10020"
+    },
+    {
+      "op": "assert_step",
+      "pending_orders_count": 1,
+      "open_positions_count": 1,
+      "order_ref": "lim1",
+      "order_fields": {
+        "status": "filled",
+        "filled_price": "1.09900",
+        "intrabar": true,
+        "gap_fill": false
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "EURUSD",
+      "time_utc": "2026-01-02T01:02:00Z",
+      "open": "1.10020",
+      "high": "1.10300",
+      "low": "1.10000",
+      "close": "1.10280"
+    }
+  ],
+  "expect": {
+    "pending_orders_count": 0,
+    "open_positions_count": 1,
+    "closed_positions_count": 1,
+    "account": {
+      "balance": "10250.00",
+      "realized_pnl": "250.00",
+      "floating_pnl": "15.00",
+      "equity": "10265.00",
+      "used_margin": "551.40"
+    }
+  }
+}

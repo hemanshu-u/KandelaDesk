@@ -1,0 +1,55 @@
+{
+  "name": "hedging_multi_positions",
+  "description": "Hedging account maintains simultaneous opposing positions with independent margin.",
+  "account": {
+    "starting_balance": "20000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "mode": "hedging"
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T06:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "sell",
+      "order_type": "market",
+      "volume": "0.40"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T06:01:00Z",
+      "open": "2000.00",
+      "high": "2010.00",
+      "low": "2000.00",
+      "close": "2010.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 2,
+    "account": {
+      "balance": "20000.00",
+      "floating_pnl": "600.00",
+      "equity": "20600.00",
+      "used_margin": "2814.00",
+      "free_margin": "17786.00"
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "name": "gap_open_fills_and_slippage",
+  "description": "Gap down triggers adverse SL slippage on long and favorable gap entry on buy limit.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T03:00:00Z",
+      "open": "2000.00",
+      "high": "2001.00",
+      "low": "1999.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "long1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "sl": "1995.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "lim1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "1.00",
+      "price": "1990.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T03:01:00Z",
+      "open": "1980.00",
+      "high": "1982.00",
+      "low": "1978.00",
+      "close": "1981.00"
+    }
+  ],
+  "expect": {
+    "closed_positions_count": 1,
+    "open_positions_count": 1,
+    "account": {
+      "balance": "8000.00",
+      "realized_pnl": "-2000.00",
+      "floating_pnl": "100.00",
+      "equity": "8100.00",
+      "used_margin": "1981.00"
+    },
+    "closed_positions": [
+      {
+        "close_price": "1980.00",
+        "close_reason": "sl",
+        "gap_fill": true
+      }
+    ],
+    "open_positions": [
+      {
+        "open_price": "1980.00",
+        "gap_fill": true
+      }
+    ]
+  }
+}

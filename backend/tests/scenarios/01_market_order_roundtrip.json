@@ -1,0 +1,110 @@
+{
+  "name": "market_order_roundtrip",
+  "description": "Market BUY entry, mark-to-market equity update, and TP exit on XAUUSD.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100,
+    "mode": "hedging"
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T00:00:00Z",
+      "open": "2000.00",
+      "high": "2002.00",
+      "low": "1998.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "mkt1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "sl": "1990.00",
+      "tp": "2020.00",
+      "tag": "breakout",
+      "expect_status": "filled"
+    },
+    {
+      "op": "assert_step",
+      "open_positions_count": 1,
+      "account": {
+        "balance": "10000.00",
+        "equity": "10000.00",
+        "used_margin": "2000.00",
+        "free_margin": "8000.00",
+        "margin_level": "5.0000",
+        "floating_pnl": "0.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T00:01:00Z",
+      "open": "2000.00",
+      "high": "2012.00",
+      "low": "2000.00",
+      "close": "2010.00"
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "balance": "10000.00",
+        "equity": "11000.00",
+        "used_margin": "2010.00",
+        "free_margin": "8990.00",
+        "floating_pnl": "1000.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T00:02:00Z",
+      "open": "2010.00",
+      "high": "2025.00",
+      "low": "2009.00",
+      "close": "2018.00"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 1,
+    "account": {
+      "balance": "12000.00",
+      "equity": "12000.00",
+      "used_margin": "0.00",
+      "free_margin": "12000.00",
+      "margin_level": null,
+      "floating_pnl": "0.00",
+      "realized_pnl": "2000.00"
+    },
+    "closed_positions": [
+      {
+        "symbol": "XAUUSD",
+        "side": "buy",
+        "volume": "1.00",
+        "open_price": "2000.00",
+        "close_price": "2020.00",
+        "close_reason": "tp",
+        "realized_pnl": "2000.00",
+        "commission": "0.00",
+        "swap": "0.00",
+        "spread_cost": "0.00",
+        "tag": "breakout"
+      }
+    ],
+    "required_event_types": [
+      "order_placed",
+      "order_filled",
+      "position_opened",
+      "position_closed",
+      "balance_changed",
+      "account_snapshot"
+    ]
+  }
+}

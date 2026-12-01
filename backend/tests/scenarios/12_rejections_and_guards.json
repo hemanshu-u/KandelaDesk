@@ -1,0 +1,96 @@
+{
+  "name": "rejections_and_guards",
+  "description": "Validates explicit error codes for bad symbols, lots, prices, SL/TP, and exhausted margin.",
+  "account": {
+    "starting_balance": "1000.00",
+    "currency": "USD",
+    "leverage": 100
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "expect_status": "rejected",
+      "expect_reject_code": "MISSING_MARKET_PRICE"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T10:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "symbol": "NOPE",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "expect_status": "rejected",
+      "expect_reject_code": "UNKNOWN_SYMBOL"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.001",
+      "expect_status": "rejected",
+      "expect_reject_code": "INVALID_VOLUME"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "0.10",
+      "price": "2005.00",
+      "expect_status": "rejected",
+      "expect_reject_code": "INVALID_PRICE"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "sl": "2005.00",
+      "expect_status": "rejected",
+      "expect_reject_code": "INVALID_STOP_LOSS"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "tp": "1995.00",
+      "expect_status": "rejected",
+      "expect_reject_code": "INVALID_TAKE_PROFIT"
+    },
+    {
+      "op": "place_order",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "rejected",
+      "expect_reject_code": "INSUFFICIENT_MARGIN"
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "pending_orders_count": 0,
+    "account": {
+      "balance": "1000.00",
+      "equity": "1000.00"
+    },
+    "required_event_types": ["order_rejected"]
+  }
+}

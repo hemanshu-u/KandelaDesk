@@ -35,6 +35,7 @@ from app.engine.models import (
     PositionStatus,
 )
 from app.engine.pricing import SpreadModel, ZeroSpread
+from app.engine.scenarios import ScenarioResult, run_scenario, run_scenario_file
 
 __all__ = [
     "AccountConfig",
@@ -64,10 +65,13 @@ __all__ = [
     "Position",
     "PositionSnapshot",
     "PositionStatus",
+    "ScenarioResult",
     "SpreadModel",
     "StandardMarginModel",
     "TradingEngine",
     "TradingEngineCore",
     "ZeroSpread",
     "get_margin_model",
+    "run_scenario",
+    "run_scenario_file",
 ]

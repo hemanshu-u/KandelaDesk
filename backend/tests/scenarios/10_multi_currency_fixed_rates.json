@@ -1,0 +1,99 @@
+{
+  "name": "multi_currency_fixed_rates",
+  "description": "EUR account converts JPY P&L/margin via entered fixed FX rates and rejects unlinked CHF.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "EUR",
+    "leverage": 100,
+    "conversion_rates": {
+      "USDJPY": "150",
+      "EUR/USD": "1.10"
+    }
+  },
+  "instruments": [
+    "USDJPY",
+    {
+      "symbol": "USDCHF_SIM",
+      "display_name": "US Dollar vs Swiss Franc",
+      "asset_class": "forex",
+      "digits": 5,
+      "pip_size": 0.0001,
+      "tick_size": 0.00001,
+      "tick_value": 1.0,
+      "contract_size": 100000.0,
+      "lot_min": 0.01,
+      "lot_max": 100.0,
+      "lot_step": 0.01,
+      "base_currency": "USD",
+      "quote_currency": "CHF",
+      "margin_currency": "USD"
+    }
+  ],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "USDJPY",
+      "time_utc": "2026-01-02T08:00:00Z",
+      "open": "150.000",
+      "high": "150.000",
+      "low": "150.000",
+      "close": "150.000"
+    },
+    {
+      "op": "bar",
+      "symbol": "USDCHF_SIM",
+      "time_utc": "2026-01-02T08:00:00Z",
+      "open": "0.90000",
+      "high": "0.90000",
+      "low": "0.90000",
+      "close": "0.90000"
+    },
+    {
+      "op": "place_order",
+      "symbol": "USDCHF_SIM",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "0.10",
+      "expect_status": "rejected",
+      "expect_reject_code": "MISSING_CONVERSION_RATE"
+    },
+    {
+      "op": "place_order",
+      "ref": "jpy_trade",
+      "symbol": "USDJPY",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00",
+      "expect_status": "filled"
+    },
+    {
+      "op": "assert_step",
+      "account": {
+        "used_margin": "909.09",
+        "currency": "EUR"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "USDJPY",
+      "time_utc": "2026-01-02T08:01:00Z",
+      "open": "150.000",
+      "high": "151.000",
+      "low": "150.000",
+      "close": "151.000"
+    },
+    {
+      "op": "close_all",
+      "expect_ok": true
+    }
+  ],
+  "expect": {
+    "open_positions_count": 0,
+    "closed_positions_count": 1,
+    "account": {
+      "balance": "10606.06",
+      "realized_pnl": "606.06",
+      "currency": "EUR"
+    }
+  }
+}

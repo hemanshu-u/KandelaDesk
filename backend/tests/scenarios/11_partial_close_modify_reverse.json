@@ -1,0 +1,113 @@
+{
+  "name": "partial_close_modify_reverse",
+  "description": "Exercises modify_order, cancel_order, modify_position, partial close, reverse, and close_all.",
+  "account": {
+    "starting_balance": "20000.00",
+    "currency": "USD",
+    "leverage": 100
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T09:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "pend1",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "limit",
+      "volume": "0.50",
+      "price": "1990.00",
+      "sl": "1980.00"
+    },
+    {
+      "op": "modify_order",
+      "order_ref": "pend1",
+      "price": "1992.00",
+      "tp": "2010.00",
+      "expect_ok": true
+    },
+    {
+      "op": "cancel_order",
+      "order_ref": "pend1",
+      "reason": "stale",
+      "expect_ok": true
+    },
+    {
+      "op": "place_order",
+      "ref": "core_pos",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "market",
+      "volume": "1.00"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T09:01:00Z",
+      "open": "2000.00",
+      "high": "2011.00",
+      "low": "2000.00",
+      "close": "2010.00"
+    },
+    {
+      "op": "modify_position",
+      "order_ref": "core_pos",
+      "sl": "2002.00",
+      "tp": "2030.00",
+      "expect_ok": true
+    },
+    {
+      "op": "close_position",
+      "order_ref": "core_pos",
+      "volume": "0.40",
+      "expect_ok": true
+    },
+    {
+      "op": "reverse_position",
+      "order_ref": "core_pos",
+      "new_ref": "rev_short",
+      "sl": "2025.00",
+      "tp": "1990.00",
+      "expect_ok": true
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T09:02:00Z",
+      "open": "2010.00",
+      "high": "2010.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "close_all",
+      "expect_ok": true
+    }
+  ],
+  "expect": {
+    "pending_orders_count": 0,
+    "open_positions_count": 0,
+    "closed_positions_count": 2,
+    "account": {
+      "balance": "21600.00",
+      "realized_pnl": "1600.00",
+      "used_margin": "0.00",
+      "margin_level": null
+    },
+    "required_event_types": [
+      "order_modified",
+      "order_cancelled",
+      "position_modified",
+      "position_partially_closed",
+      "position_closed"
+    ]
+  }
+}

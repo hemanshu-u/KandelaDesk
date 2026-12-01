@@ -1,0 +1,95 @@
+{
+  "name": "stop_limit_orders",
+  "description": "Stop-limit immediate fill vs cross-bar stop-triggered then pullback limit fill.",
+  "account": {
+    "starting_balance": "10000.00",
+    "currency": "USD",
+    "leverage": 100
+  },
+  "instruments": ["XAUUSD"],
+  "steps": [
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T02:00:00Z",
+      "open": "2000.00",
+      "high": "2000.00",
+      "low": "2000.00",
+      "close": "2000.00"
+    },
+    {
+      "op": "place_order",
+      "ref": "sl_cap",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "volume": "0.50",
+      "stop_price": "2005.00",
+      "limit_price": "2008.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "place_order",
+      "ref": "sl_gap",
+      "symbol": "XAUUSD",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "volume": "0.50",
+      "stop_price": "2010.00",
+      "limit_price": "2011.00",
+      "expect_status": "pending"
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T02:01:00Z",
+      "open": "2002.00",
+      "high": "2007.00",
+      "low": "2001.00",
+      "close": "2006.00"
+    },
+    {
+      "op": "assert_step",
+      "order_ref": "sl_cap",
+      "order_fields": {
+        "status": "filled",
+        "filled_price": "2005.00"
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T02:02:00Z",
+      "open": "2015.00",
+      "high": "2016.00",
+      "low": "2013.00",
+      "close": "2014.00"
+    },
+    {
+      "op": "assert_step",
+      "order_ref": "sl_gap",
+      "order_fields": {
+        "status": "pending",
+        "stop_triggered": true
+      }
+    },
+    {
+      "op": "bar",
+      "symbol": "XAUUSD",
+      "time_utc": "2026-01-02T02:03:00Z",
+      "open": "2013.00",
+      "high": "2013.00",
+      "low": "2010.00",
+      "close": "2012.00"
+    }
+  ],
+  "expect": {
+    "pending_orders_count": 0,
+    "open_positions_count": 2,
+    "account": {
+      "balance": "10000.00",
+      "floating_pnl": "400.00",
+      "equity": "10400.00"
+    }
+  }
+}
