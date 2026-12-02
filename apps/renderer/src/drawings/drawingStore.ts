@@ -80,15 +80,20 @@ function sortAndNormalizeZOrder(list: ChartDrawingSchema[]): ChartDrawingSchema[
     }));
 }
 
+interface UndoSnapshot {
+  drawings: ChartDrawingSchema[];
+  selectedIds: string[];
+}
+
 export class DrawingStore {
   private state: DrawingStoreState;
   private readonly listeners = new Set<() => void>();
   private apiClient: AstraApiClient | null;
-  private undoStack: ChartDrawingSchema[][] = [];
-  private redoStack: ChartDrawingSchema[][] = [];
+  private undoStack: UndoSnapshot[] = [];
+  private redoStack: UndoSnapshot[] = [];
   private clipboard: ChartDrawingSchema[] = [];
   private persistedMap = new Map<string, ChartDrawingSchema>();
-  private transientBeforeSnapshot: ChartDrawingSchema[] | null = null;
+  private transientBeforeSnapshot: UndoSnapshot | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private inflightFlush: Promise<void> | null = null;
   private loadSeq = 0;
@@ -209,7 +214,7 @@ export class DrawingStore {
     };
     this.emit();
 
-    if (!this.apiClient) {
+    if (!this.apiClient || typeof this.apiClient.listDrawings !== 'function') {
       this.state = { ...this.state, loading: false };
       this.emit();
       return;
@@ -265,6 +270,7 @@ export class DrawingStore {
       ...this.state,
       activeTool: tool,
       stickyTool: tool === 'cursor' || tool === 'measure' ? false : sticky,
+      selectedIds: tool === 'cursor' ? this.state.selectedIds : [],
       draft: null,
       measureResult: tool === 'measure' ? this.state.measureResult : null,
     };
@@ -359,8 +365,11 @@ export class DrawingStore {
     this.emit();
   }
 
-  private pushUndoSnapshot(before: ChartDrawingSchema[]): void {
-    this.undoStack.push(cloneDrawingsList(before));
+  private pushUndoSnapshot(before: UndoSnapshot): void {
+    this.undoStack.push({
+      drawings: cloneDrawingsList(before.drawings),
+      selectedIds: [...before.selectedIds],
+    });
     if (this.undoStack.length > MAX_UNDO_DEPTH) {
       this.undoStack.shift();
     }
@@ -412,7 +421,10 @@ export class DrawingStore {
       updated_at_utc: nowIso,
     };
 
-    const before = cloneDrawingsList(this.state.drawings);
+    const before: UndoSnapshot = {
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    };
     const updated = sortAndNormalizeZOrder([...this.state.drawings, nextDrawing]);
     this.pushUndoSnapshot(before);
 
@@ -429,7 +441,10 @@ export class DrawingStore {
 
   beginInteractiveEdit(): void {
     if (this.state.scope.readOnly || this.transientBeforeSnapshot) return;
-    this.transientBeforeSnapshot = cloneDrawingsList(this.state.drawings);
+    this.transientBeforeSnapshot = {
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    };
   }
 
   updateAnchorsTransient(drawingId: string, nextAnchors: DrawingAnchorSchema[]): void {
@@ -460,8 +475,8 @@ export class DrawingStore {
     if (!before) return;
 
     const changed =
-      before.length !== this.state.drawings.length ||
-      before.some((orig, idx) => {
+      before.drawings.length !== this.state.drawings.length ||
+      before.drawings.some((orig, idx) => {
         const curr = this.state.drawings[idx];
         return !curr || !drawingsEqualContent(orig, curr);
       });
@@ -476,18 +491,22 @@ export class DrawingStore {
     if (!before) return;
     this.state = {
       ...this.state,
-      drawings: before,
+      drawings: before.drawings,
+      selectedIds: before.selectedIds,
     };
     this.emit();
   }
 
   private mutateDrawings(mutator: (current: ChartDrawingSchema[]) => ChartDrawingSchema[]): void {
     if (this.state.scope.readOnly) return;
-    const before = cloneDrawingsList(this.state.drawings);
+    const before: UndoSnapshot = {
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    };
     const next = sortAndNormalizeZOrder(mutator(cloneDrawingsList(this.state.drawings)));
     const changed =
-      before.length !== next.length ||
-      before.some((orig, i) => !next[i] || !drawingsEqualContent(orig, next[i]));
+      before.drawings.length !== next.length ||
+      before.drawings.some((orig, i) => !next[i] || !drawingsEqualContent(orig, next[i]));
     if (!changed) return;
 
     this.pushUndoSnapshot(before);
@@ -713,7 +732,10 @@ export class DrawingStore {
       };
     });
 
-    const before = cloneDrawingsList(this.state.drawings);
+    const before: UndoSnapshot = {
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    };
     const updated = sortAndNormalizeZOrder([...this.state.drawings, ...copies]);
     this.pushUndoSnapshot(before);
     this.state = {
@@ -729,13 +751,16 @@ export class DrawingStore {
     if (this.state.scope.readOnly || this.undoStack.length === 0) return false;
     const prev = this.undoStack.pop();
     if (!prev) return false;
-    this.redoStack.push(cloneDrawingsList(this.state.drawings));
-    const surviving = new Set(prev.map((d) => d.id));
+    this.redoStack.push({
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    });
+    const surviving = new Set(prev.drawings.map((d) => d.id));
     this.saveGeneration += 1;
     this.state = {
       ...this.state,
-      drawings: prev,
-      selectedIds: this.state.selectedIds.filter((id) => surviving.has(id)),
+      drawings: prev.drawings,
+      selectedIds: prev.selectedIds.filter((id) => surviving.has(id)),
     };
     this.scheduleSave();
     this.emit();
@@ -746,13 +771,16 @@ export class DrawingStore {
     if (this.state.scope.readOnly || this.redoStack.length === 0) return false;
     const next = this.redoStack.pop();
     if (!next) return false;
-    this.undoStack.push(cloneDrawingsList(this.state.drawings));
-    const surviving = new Set(next.map((d) => d.id));
+    this.undoStack.push({
+      drawings: cloneDrawingsList(this.state.drawings),
+      selectedIds: [...this.state.selectedIds],
+    });
+    const surviving = new Set(next.drawings.map((d) => d.id));
     this.saveGeneration += 1;
     this.state = {
       ...this.state,
-      drawings: next,
-      selectedIds: this.state.selectedIds.filter((id) => surviving.has(id)),
+      drawings: next.drawings,
+      selectedIds: next.selectedIds.filter((id) => surviving.has(id)),
     };
     this.scheduleSave();
     this.emit();
@@ -769,7 +797,7 @@ export class DrawingStore {
     };
     this.emit();
 
-    if (!this.apiClient) return;
+    if (!this.apiClient || typeof this.apiClient.updateDrawingToolDefault !== 'function') return;
     await this.apiClient.updateDrawingToolDefault(toolType, props as Record<string, unknown>);
   }
 
@@ -778,7 +806,13 @@ export class DrawingStore {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    if (!this.apiClient || this.state.scope.readOnly) return;
+    if (
+      !this.apiClient ||
+      typeof this.apiClient.batchMutateDrawings !== 'function' ||
+      this.state.scope.readOnly
+    ) {
+      return;
+    }
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       void this.flush();
@@ -793,7 +827,13 @@ export class DrawingStore {
     if (this.inflightFlush) {
       await this.inflightFlush;
     }
-    if (!this.apiClient || this.state.scope.readOnly) return;
+    if (
+      !this.apiClient ||
+      typeof this.apiClient.batchMutateDrawings !== 'function' ||
+      this.state.scope.readOnly
+    ) {
+      return;
+    }
 
     const { scope, drawings } = this.state;
     if (!scope.symbol || (scope.scopeType === 'session' && !scope.sessionId)) return;

@@ -11,17 +11,19 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
-import type { ChartDrawingSchema, DrawingAnchorSchema } from '@trading-astra/shared-types';
+import type { ChartDrawingSchema, DrawingAnchorSchema, Timeframe } from '@trading-astra/shared-types';
 import type { ChartBar } from '../types';
 import {
+  anchorsEpochToScreenPoints,
   anchorsToScreenPoints,
   computeFibExtensionLevels,
   computeFibRetracementLevels,
   computeMeasureMetrics,
   hitTestDrawings,
-  isDrawingVisibleOnTimeframe,
+  isoUtcToEpochSec,
   normalizeDrawingProps,
   timeSecToX,
+  type ComputedFibLevel,
   type ScreenPoint,
 } from '../../drawings/drawingMath';
 import type {
@@ -163,6 +165,15 @@ class DrawingPaneView implements IPrimitivePaneView {
   }
 }
 
+interface PreparedDrawing {
+  drawing: ChartDrawingSchema;
+  props: DrawingProps;
+  epochs: number[];
+  prices: number[];
+  visibleTfSet: Set<Timeframe> | null;
+  fibLevels: ComputedFibLevel[] | null;
+}
+
 export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private chart: IChartApiBase<Time> | null = null;
   private series: ISeriesApi<SeriesType, Time> | null = null;
@@ -172,6 +183,16 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private liveTimeframeSec = 60;
   private lastPlotSize = { width: 800, height: 400 };
   private lastPerf: DrawingPerfStats = { durationMs: 0, drawnCount: 0 };
+  private cachedDrawingsRef: readonly ChartDrawingSchema[] | null = null;
+  private cachedDigits = -1;
+  private cachedTickSize = '';
+  private preparedDrawings: PreparedDrawing[] = [];
+  private readonly xCache = new Map<number, number | null>();
+  private readonly scratchPts: ScreenPoint[] = [
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ];
   private readonly view: DrawingPaneView;
   private readonly paneViewsArr: readonly IPrimitivePaneView[];
 
@@ -192,11 +213,67 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdateFn = null;
   }
 
+  private rebuildCacheIfNeeded(snap: DrawingOverlaySnapshot): void {
+    if (
+      this.cachedDrawingsRef === snap.drawings &&
+      this.cachedDigits === snap.digits &&
+      this.cachedTickSize === snap.tickSize
+    ) {
+      return;
+    }
+    this.cachedDrawingsRef = snap.drawings;
+    this.cachedDigits = snap.digits;
+    this.cachedTickSize = snap.tickSize;
+    this.preparedDrawings = snap.drawings.map((drawing) => {
+      const props = normalizeDrawingProps(drawing.tool_type, drawing.props);
+      const epochs = drawing.anchors.map((a) => isoUtcToEpochSec(a.time_utc));
+      const prices = drawing.anchors.map((a) => Number(a.price));
+      const tfs = drawing.visible_timeframes ?? [];
+      const visibleTfSet = tfs.length > 0 ? new Set(tfs) : null;
+      let fibLevels: ComputedFibLevel[] | null = null;
+      if (drawing.tool_type === 'fib_retracement' && drawing.anchors[0] && drawing.anchors[1]) {
+        fibLevels = computeFibRetracementLevels(
+          drawing.anchors[0].price,
+          drawing.anchors[1].price,
+          props.fibLevels,
+          snap.digits,
+          snap.tickSize,
+        );
+      } else if (
+        drawing.tool_type === 'fib_extension' &&
+        drawing.anchors[0] &&
+        drawing.anchors[1] &&
+        drawing.anchors[2]
+      ) {
+        fibLevels = computeFibExtensionLevels(
+          drawing.anchors[0].price,
+          drawing.anchors[1].price,
+          drawing.anchors[2].price,
+          props.fibLevels,
+          snap.digits,
+          snap.tickSize,
+        );
+      }
+      return {
+        drawing,
+        props,
+        epochs,
+        prices,
+        visibleTfSet,
+        fibLevels,
+      };
+    });
+  }
+
   setSnapshot(next: DrawingOverlaySnapshot | null): void {
     this.state = next;
     if (next) {
       this.liveBars = next.bars;
       this.liveTimeframeSec = next.timeframeSeconds;
+      this.rebuildCacheIfNeeded(next);
+    } else {
+      this.cachedDrawingsRef = null;
+      this.preparedDrawings = [];
     }
     this.requestUpdateFn?.();
   }
@@ -215,8 +292,11 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     const timeScale = chart.timeScale();
     const bars = this.liveBars.length > 0 ? this.liveBars : (this.state?.bars ?? []);
     const timeframeSeconds = this.liveTimeframeSec || this.state?.timeframeSeconds || 60;
-    const opts = timeScale.options() as { barSpacing?: number };
-    const barSpacing = typeof opts.barSpacing === 'number' && opts.barSpacing > 0 ? opts.barSpacing : 8;
+    const tsOptionsFn = (timeScale as unknown as { options?: () => { barSpacing?: number } })
+      .options;
+    const opts = typeof tsOptionsFn === 'function' ? tsOptionsFn.call(timeScale) : {};
+    const barSpacing =
+      typeof opts?.barSpacing === 'number' && opts.barSpacing > 0 ? opts.barSpacing : 8;
 
     const lastBar = bars[bars.length - 1] ?? null;
     const lastBarTimeSec = lastBar ? lastBar.time : null;
@@ -339,6 +419,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       const metrics = this.getTimeMetrics(width, height);
       if (!metrics) return;
 
+      this.xCache.clear();
       const tStart = performance.now();
       let drawnCount = 0;
 
@@ -349,18 +430,28 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       context.clip();
       context.textBaseline = 'middle';
 
-      // 1. Render all persisted visible drawings in Z-order
-      for (let i = 0; i < snap.drawings.length; i += 1) {
-        const d = snap.drawings[i];
-        if (!d || !isDrawingVisibleOnTimeframe(d, snap.currentTimeframe)) continue;
+      // 1. Render all persisted visible drawings in Z-order using pre-parsed cache
+      const currentTf = snap.currentTimeframe;
+      for (let i = 0; i < this.preparedDrawings.length; i += 1) {
+        const item = this.preparedDrawings[i];
+        if (!item) continue;
+        const d = item.drawing;
+        if (d.hidden) continue;
+        if (item.visibleTfSet !== null && !item.visibleTfSet.has(currentTf)) continue;
 
-        const props = normalizeDrawingProps(d.tool_type, d.props);
-        const pts = anchorsToScreenPoints(d.anchors, metrics);
-        if (!pts || pts.length === 0) continue;
+        const ptCount = anchorsEpochToScreenPoints(
+          item.epochs,
+          item.prices,
+          metrics,
+          this.scratchPts,
+          this.xCache,
+        );
+        if (ptCount <= 0) continue;
 
+        const props = item.props;
         // Fast viewport cull for strictly bounded non-extended 2-point shapes
         if (
-          pts.length >= 2 &&
+          ptCount >= 2 &&
           !props.extendLeft &&
           !props.extendRight &&
           d.tool_type !== 'ray' &&
@@ -369,9 +460,10 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         ) {
           let minX = Infinity;
           let maxX = -Infinity;
-          for (const pt of pts) {
-            if (pt.x < minX) minX = pt.x;
-            if (pt.x > maxX) maxX = pt.x;
+          for (let j = 0; j < ptCount; j += 1) {
+            const sx = this.scratchPts[j]?.x ?? 0;
+            if (sx < minX) minX = sx;
+            if (sx > maxX) maxX = sx;
           }
           if (maxX < -48 || minX > width + 48) {
             continue;
@@ -385,7 +477,9 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
           ctx: context,
           drawing: d,
           props,
-          pts,
+          pts: this.scratchPts,
+          ptCount,
+          precomputedFibLevels: item.fibLevels,
           metrics,
           digits: snap.digits,
           tickSize: snap.tickSize,
@@ -471,6 +565,8 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
                 drawing: synthetic,
                 props: previewProps,
                 pts,
+                ptCount: pts.length,
+                precomputedFibLevels: null,
                 metrics,
                 digits: snap.digits,
                 tickSize: snap.tickSize,
@@ -529,6 +625,8 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     drawing: ChartDrawingSchema;
     props: DrawingProps;
     pts: readonly ScreenPoint[];
+    ptCount: number;
+    precomputedFibLevels: readonly ComputedFibLevel[] | null;
     metrics: ChartTimeMetrics;
     digits: number;
     tickSize: string;
@@ -541,14 +639,14 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     readOnly: boolean;
     isPreview?: boolean;
   }): void {
-    const { ctx, drawing, props, pts, metrics, width, height, theme } = params;
-    const p1 = pts[0];
-    const p2 = pts[1];
-    const p3 = pts[2];
+    const { ctx, drawing, props, pts, ptCount, metrics, width, height, theme } = params;
+    const p1 = ptCount >= 1 ? pts[0] : undefined;
+    const p2 = ptCount >= 2 ? pts[1] : undefined;
+    const p3 = ptCount >= 3 ? pts[2] : undefined;
     if (!p1) return;
 
-    ctx.save();
-    ctx.globalAlpha = params.isPreview ? props.opacity * 0.85 : props.opacity;
+    const baseAlpha = params.isPreview ? props.opacity * 0.85 : props.opacity;
+    ctx.globalAlpha = baseAlpha;
     ctx.strokeStyle = props.color;
     ctx.lineWidth = params.isHovered && !params.isSelected ? props.width + 0.75 : props.width;
     applyDash(ctx, props.dash, props.width);
@@ -719,25 +817,26 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'fib_retracement': {
         if (!p2 || !drawing.anchors[0] || !drawing.anchors[1]) break;
-        const lvls = computeFibRetracementLevels(
-          drawing.anchors[0].price,
-          drawing.anchors[1].price,
-          props.fibLevels,
-          params.digits,
-          params.tickSize,
-        );
+        const lvls =
+          params.precomputedFibLevels ??
+          computeFibRetracementLevels(
+            drawing.anchors[0].price,
+            drawing.anchors[1].price,
+            props.fibLevels,
+            params.digits,
+            params.tickSize,
+          );
         const xLeft = Math.max(0, props.extendLeft ? 0 : Math.min(p1.x, p2.x));
         const xRight = Math.min(width, props.extendRight ? width : Math.max(p1.x, p2.x));
 
         // Base anchor diagonal
-        ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.globalAlpha *= 0.65;
+        ctx.globalAlpha = baseAlpha * 0.65;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
-        ctx.restore();
+        ctx.globalAlpha = baseAlpha;
 
         this.paintFibLevels({
           ctx,
@@ -755,26 +854,27 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         if (!p2 || !p3 || !drawing.anchors[0] || !drawing.anchors[1] || !drawing.anchors[2]) {
           break;
         }
-        const lvls = computeFibExtensionLevels(
-          drawing.anchors[0].price,
-          drawing.anchors[1].price,
-          drawing.anchors[2].price,
-          props.fibLevels,
-          params.digits,
-          params.tickSize,
-        );
+        const lvls =
+          params.precomputedFibLevels ??
+          computeFibExtensionLevels(
+            drawing.anchors[0].price,
+            drawing.anchors[1].price,
+            drawing.anchors[2].price,
+            props.fibLevels,
+            params.digits,
+            params.tickSize,
+          );
         const xLeft = Math.max(0, props.extendLeft ? 0 : Math.min(p1.x, p2.x, p3.x));
         const xRight = Math.min(width, props.extendRight ? width : Math.max(p1.x, p2.x, p3.x));
 
-        ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.globalAlpha *= 0.65;
+        ctx.globalAlpha = baseAlpha * 0.65;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.lineTo(p3.x, p3.y);
         ctx.stroke();
-        ctx.restore();
+        ctx.globalAlpha = baseAlpha;
 
         this.paintFibLevels({
           ctx,
@@ -828,7 +928,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     if (params.isSelected || params.isHovered) {
       ctx.setLineDash([]);
       const handleFill = theme === 'light' ? '#ffffff' : '#0b1220';
-      for (let idx = 0; idx < pts.length; idx += 1) {
+      for (let idx = 0; idx < ptCount; idx += 1) {
         const pt = pts[idx];
         if (!pt || pt.x < -16 || pt.x > width + 16 || pt.y < -16 || pt.y > height + 16) {
           continue;
@@ -844,13 +944,13 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         ctx.stroke();
       }
     }
-
-    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
   }
 
   private paintFibLevels(params: {
     ctx: CanvasRenderingContext2D;
-    levels: ReturnType<typeof computeFibRetracementLevels>;
+    levels: readonly ComputedFibLevel[];
     xLeft: number;
     xRight: number;
     metrics: ChartTimeMetrics;

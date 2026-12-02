@@ -48,28 +48,37 @@ export function epochSecToIsoUtc(epochSec: number): string {
   return new Date(safe * 1000).toISOString();
 }
 
+const EMPTY_FIB_LEVELS: FibLevelConfig[] = [];
+
 export function normalizeDrawingProps(
   toolType: DrawingToolType,
   raw: Record<string, unknown> | undefined,
   toolDefault?: Partial<DrawingProps>,
 ): DrawingProps {
+  const isFib = toolType === 'fib_retracement' || toolType === 'fib_extension';
   const fibDefault =
     toolType === 'fib_extension' ? DEFAULT_FIB_EXTENSION_LEVELS : DEFAULT_FIB_RETRACEMENT_LEVELS;
   const src: Record<string, unknown> = {
     ...DEFAULT_BASE_DRAWING_PROPS,
-    fibLevels: fibDefault.map((lvl) => ({ ...lvl })),
     ...(toolDefault ?? {}),
     ...(raw ?? {}),
   };
 
-  const fibRaw = Array.isArray(src.fibLevels) ? src.fibLevels : fibDefault;
-  const fibLevels: FibLevelConfig[] = fibRaw
-    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-    .map((item) => ({
-      ratio: typeof item.ratio === 'string' || typeof item.ratio === 'number' ? String(item.ratio) : '0',
-      color: typeof item.color === 'string' && item.color ? item.color : '#94a3b8',
-      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
-    }));
+  let fibLevels = EMPTY_FIB_LEVELS;
+  if (isFib) {
+    const fibRaw = Array.isArray(src.fibLevels) ? src.fibLevels : fibDefault;
+    const parsed = fibRaw
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => ({
+        ratio:
+          typeof item.ratio === 'string' || typeof item.ratio === 'number'
+            ? String(item.ratio)
+            : '0',
+        color: typeof item.color === 'string' && item.color ? item.color : '#94a3b8',
+        enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      }));
+    fibLevels = parsed.length > 0 ? parsed : fibDefault.map((lvl) => ({ ...lvl }));
+  }
 
   const widthNum = typeof src.width === 'number' && Number.isFinite(src.width) ? src.width : 2;
   const opacityNum =
@@ -100,7 +109,7 @@ export function normalizeDrawingProps(
     extendRight: Boolean(src.extendRight),
     showPriceLabels: src.showPriceLabels === undefined ? true : Boolean(src.showPriceLabels),
     showPercentLabels: src.showPercentLabels === undefined ? true : Boolean(src.showPercentLabels),
-    fibLevels: fibLevels.length > 0 ? fibLevels : fibDefault.map((lvl) => ({ ...lvl })),
+    fibLevels,
   };
 }
 
@@ -569,6 +578,48 @@ export function anchorsToScreenPoints(
     out.push({ x, y });
   }
   return out;
+}
+
+/**
+ * Zero-allocation screen point projector using pre-parsed epoch/price arrays
+ * and a per-frame X cache map (`0` Date.parse, `0` heap objects).
+ */
+export function anchorsEpochToScreenPoints(
+  epochs: readonly number[],
+  prices: readonly number[],
+  metrics: ChartTimeMetrics,
+  scratch: ScreenPoint[],
+  xCache?: Map<number, number | null>,
+): number {
+  const count = epochs.length;
+  for (let i = 0; i < count; i += 1) {
+    const tSec = epochs[i] ?? 0;
+    const pNum = prices[i] ?? Number.NaN;
+    let x: number | null;
+    if (xCache) {
+      const cached = xCache.get(tSec);
+      if (cached !== undefined) {
+        x = cached;
+      } else {
+        x = timeSecToX(tSec, metrics);
+        xCache.set(tSec, x);
+      }
+    } else {
+      x = timeSecToX(tSec, metrics);
+    }
+    const y = Number.isFinite(pNum) ? metrics.priceToCoordinate(pNum) : null;
+    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+      return -1;
+    }
+    const slot = scratch[i];
+    if (slot) {
+      slot.x = x;
+      slot.y = y;
+    } else {
+      scratch[i] = { x, y };
+    }
+  }
+  return count;
 }
 
 /** Distance from point `(px, py)` to segment `(x1, y1)-(x2, y2)`. */

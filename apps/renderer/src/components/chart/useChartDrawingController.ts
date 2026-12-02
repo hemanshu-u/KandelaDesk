@@ -80,11 +80,17 @@ export function useChartDrawingController({
   const dragRef = useRef<ActiveDrawingDrag | null>(null);
   const pressOriginRef = useRef<{ x: number; y: number; timeMs: number } | null>(null);
   const lastMovePerfRef = useRef<number>(0);
+  const barsRef = useRef<readonly ChartBar[]>(bars);
+
+  useEffect(() => {
+    barsRef.current = bars;
+  }, [bars]);
 
   const selectedSet = useMemo(() => new Set(drawing.selectedIds), [drawing.selectedIds]);
   const tfSeconds = useMemo(() => timeframeToSeconds(timeframe), [timeframe]);
+  const hasBars = bars.length > 0;
 
-  // Synchronize canvas primitive snapshot whenever store state, bars, or visual props update
+  // Synchronize canvas primitive snapshot when drawing state or UI config changes (bars flow via ChartPane setBarsMeta)
   useEffect(() => {
     const pane = paneRef.current;
     if (!pane) return;
@@ -97,7 +103,7 @@ export function useChartDrawingController({
       activeMeasureResult: drawing.measureResult,
       magnetPreviewPoint,
       currentTimeframe: timeframe,
-      bars,
+      bars: barsRef.current,
       timeframeSeconds: tfSeconds,
       digits,
       pipSize,
@@ -116,7 +122,7 @@ export function useChartDrawingController({
     hoveredHandleIndex,
     magnetPreviewPoint,
     timeframe,
-    bars,
+    hasBars,
     tfSeconds,
     digits,
     pipSize,
@@ -141,7 +147,8 @@ export function useChartDrawingController({
         return null;
       }
 
-      const magnetActive = drawing.magnetEnabled !== modifierInvertMagnet;
+      const liveMagnet = drawingStore.getSnapshot().magnetEnabled;
+      const magnetActive = liveMagnet !== modifierInvertMagnet;
       const snapped = applyMagnetSnap({
         pointerX: lx,
         pointerY: ly,
@@ -163,7 +170,7 @@ export function useChartDrawingController({
         priceNum: snapped.priceNum,
       };
     },
-    [paneRef, drawing.magnetEnabled, tickSize, digits],
+    [paneRef, drawingStore, tickSize, digits],
   );
 
   const completeCreation = useCallback(
@@ -328,9 +335,10 @@ export function useChartDrawingController({
       const pane = paneRef.current;
       const rect = pane?.getPlotRect();
       if (!pane || !rect) return false;
+      const liveState = drawingStore.getSnapshot();
 
       if (e.button === 2) {
-        if (drawing.draft) {
+        if (liveState.draft) {
           e.preventDefault();
           e.stopPropagation();
           drawingStore.cancelDraftOrTool();
@@ -347,11 +355,11 @@ export function useChartDrawingController({
         return false;
       }
 
-      const activeTool = drawing.activeTool;
+      const activeTool = liveState.activeTool;
 
       // Active Creation Tool or Measure Tool
       if (activeTool !== 'cursor') {
-        if (drawing.scope.readOnly && activeTool !== 'measure') {
+        if (liveState.scope.readOnly && activeTool !== 'measure') {
           return false;
         }
         onClearPlanningTool?.();
@@ -365,12 +373,12 @@ export function useChartDrawingController({
         const required =
           activeTool === 'measure' ? 2 : DRAWING_TOOL_META[activeTool].requiredAnchors;
 
+        const currentDraft = liveState.draft;
         if (required === 1) {
           completeCreation(activeTool, [resolved.anchor], e.clientX, e.clientY);
           return true;
         }
 
-        const currentDraft = drawing.draft;
         if (!currentDraft || currentDraft.toolType !== activeTool) {
           // 1st click: start draft (lock chart pan until pointerup decides click-click vs click-drag)
           if (activeTool === 'measure') {
@@ -406,17 +414,17 @@ export function useChartDrawingController({
       // Cursor selection / drag-move / handle-resize mode
       const hit = pane.hitTestDrawing(lx, ly);
       if (!hit) {
-        if (drawing.selectedIds.length > 0) {
+        if (liveState.selectedIds.length > 0) {
           drawingStore.clearSelection();
         }
         return false;
       }
 
       e.stopPropagation();
-      const targetDrawing = drawing.drawings.find((d) => d.id === hit.drawingId);
+      const targetDrawing = liveState.drawings.find((d) => d.id === hit.drawingId);
       if (!targetDrawing) return false;
 
-      if (hit.kind === 'handle' && !drawing.scope.readOnly && !targetDrawing.locked) {
+      if (hit.kind === 'handle' && !liveState.scope.readOnly && !targetDrawing.locked) {
         e.preventDefault();
         drawingStore.selectOnly(targetDrawing.id);
         drawingStore.beginInteractiveEdit();
@@ -437,11 +445,11 @@ export function useChartDrawingController({
         return true;
       }
 
-      if (!drawing.selectedIds.includes(targetDrawing.id)) {
+      if (!liveState.selectedIds.includes(targetDrawing.id)) {
         drawingStore.selectOnly(targetDrawing.id);
       }
 
-      if (hit.kind === 'body' && !hit.locked && !drawing.scope.readOnly) {
+      if (hit.kind === 'body' && !hit.locked && !liveState.scope.readOnly) {
         e.preventDefault();
         drawingStore.beginInteractiveEdit();
         pane.setInteractionLocked(true);
@@ -458,11 +466,6 @@ export function useChartDrawingController({
     },
     [
       paneRef,
-      drawing.activeTool,
-      drawing.draft,
-      drawing.scope.readOnly,
-      drawing.selectedIds,
-      drawing.drawings,
       drawingStore,
       onClearPlanningTool,
       resolveAnchorAtPointer,
@@ -478,16 +481,17 @@ export function useChartDrawingController({
       if (!pane || !rect) return;
       const lx = e.clientX - rect.left;
       const ly = e.clientY - rect.top;
+      const liveState = drawingStore.getSnapshot();
 
-      if (drawing.activeTool !== 'cursor') {
+      if (liveState.activeTool !== 'cursor') {
         const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey);
         if (resolved) {
           setMagnetPreviewPoint(
             resolved.snappedOhlc ? { timeSec: resolved.timeSec, price: resolved.priceNum } : null,
           );
-          if (drawing.draft) {
+          if (liveState.draft) {
             drawingStore.setDraft({
-              ...drawing.draft,
+              ...liveState.draft,
               previewAnchor: resolved.anchor,
             });
           }
@@ -514,8 +518,6 @@ export function useChartDrawingController({
     },
     [
       paneRef,
-      drawing.activeTool,
-      drawing.draft,
       drawingStore,
       resolveAnchorAtPointer,
       hoveredCursor,

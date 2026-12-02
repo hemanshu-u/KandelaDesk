@@ -10,7 +10,7 @@ import {
   Undo2,
   Unlock,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { memo, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   TradingSettingsSchema,
   UpdateTradingSettingsRequest,
@@ -38,7 +38,10 @@ interface ObjectsTabProps {
   onRequestDeleteAll: () => void;
 }
 
-export function ObjectsTab({
+const OBJECTS_VIRTUAL_THRESHOLD = 60;
+const OBJECTS_ROW_HEIGHT_PX = 31;
+
+function ObjectsTabInner({
   drawing,
   digits,
   displayTimezone,
@@ -58,11 +61,25 @@ export function ObjectsTab({
 }: ObjectsTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollHostRef = useRef<HTMLDivElement | null>(null);
 
   const readOnly = drawing.scope.readOnly;
-  const selectedSet = new Set(drawing.selectedIds);
+  const selectedSet = useMemo(() => new Set(drawing.selectedIds), [drawing.selectedIds]);
   // Display highest z_order at top (frontmost layer first, matching TradingView Object Tree)
-  const displayRows = [...drawing.drawings].sort((a, b) => b.z_order - a.z_order);
+  const displayRows = useMemo(
+    () => [...drawing.drawings].sort((a, b) => b.z_order - a.z_order),
+    [drawing.drawings],
+  );
+
+  const isVirtualized = displayRows.length > OBJECTS_VIRTUAL_THRESHOLD;
+  const startIdx = isVirtualized ? Math.max(0, Math.floor(scrollTop / OBJECTS_ROW_HEIGHT_PX) - 6) : 0;
+  const endIdx = isVirtualized
+    ? Math.min(displayRows.length, startIdx + 28)
+    : displayRows.length;
+  const visibleRows = isVirtualized ? displayRows.slice(startIdx, endIdx) : displayRows;
+  const topSpacerHeight = startIdx * OBJECTS_ROW_HEIGHT_PX;
+  const bottomSpacerHeight = Math.max(0, displayRows.length - endIdx) * OBJECTS_ROW_HEIGHT_PX;
 
   const moveDisplayRow = (displayIdx: number, delta: -1 | 1) => {
     const targetIdx = displayIdx + delta;
@@ -172,8 +189,23 @@ export function ObjectsTab({
           <span>No chart drawings yet. Select a tool from the left rail to annotate the chart.</span>
         </div>
       ) : (
-        <div className="dock-table-scroll">
+        <div
+          ref={scrollHostRef}
+          className="dock-table-scroll"
+          onScroll={
+            isVirtualized
+              ? (e) => setScrollTop(e.currentTarget.scrollTop)
+              : undefined
+          }
+        >
           <table className="dock-table objects-table">
+            <colgroup>
+              <col style={{ width: '24%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '35%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '22%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Name</th>
@@ -184,7 +216,13 @@ export function ObjectsTab({
               </tr>
             </thead>
             <tbody>
-              {displayRows.map((d, idx) => {
+              {isVirtualized && topSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={5} style={{ height: `${topSpacerHeight}px`, padding: 0, border: 'none' }} />
+                </tr>
+              )}
+              {visibleRows.map((d, relIdx) => {
+                const idx = startIdx + relIdx;
                 const meta = DRAWING_TOOL_META[d.tool_type];
                 const selected = selectedSet.has(d.id);
                 const firstAnchor = d.anchors[0];
@@ -305,6 +343,11 @@ export function ObjectsTab({
                   </tr>
                 );
               })}
+              {isVirtualized && bottomSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={5} style={{ height: `${bottomSpacerHeight}px`, padding: 0, border: 'none' }} />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -312,3 +355,13 @@ export function ObjectsTab({
     </div>
   );
 }
+
+export const ObjectsTab = memo(
+  ObjectsTabInner,
+  (prev, next) =>
+    prev.drawing === next.drawing &&
+    prev.digits === next.digits &&
+    prev.displayTimezone === next.displayTimezone &&
+    prev.tradingSettings === next.tradingSettings &&
+    prev.onUpdateTradingSettings === next.onUpdateTradingSettings,
+);
