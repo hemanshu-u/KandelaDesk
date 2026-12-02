@@ -224,3 +224,28 @@
 - **Context:** Starting directly in Explorer forced users to hunt for sessions, while cluttered setup screens overwhelm new users with spread/risk/FX fields when most setups are USD-quoted with default costs.
 - **Decision:** Launch the desktop app on **Dashboard** ([main.tsx](file:///c:/Users/hp/Desktop/TradingAstra/apps/renderer/src/main.tsx)), keeping `App` default `initialPage="system"` for test compatibility; require **Strategy Name** upfront in Step 1 of [NewSessionWizard.tsx](file:///c:/Users/hp/Desktop/TradingAstra/apps/renderer/src/components/sessions/NewSessionWizard.tsx); show fixed conversion rate inputs ONLY when `account_currency !== instrument.quote_currency`; keep Step 4 Advanced collapsed by default (`0` costs / off); store last-used non-symbol/non-date preferences in `localStorage` and named templates in SQLite (`session_templates`).
 - **Consequences:** Clean 5-step creation flows redirect directly to the paused Chart workspace at `replay_start_utc` (`Select bar` bypassed) with live margin/pip callouts ready before launch.
+
+## ADR-049: Arbitrary-Precision `decimal.js` in Renderer Instead of IEEE-754 Floats (Phase 6A)
+- **Context:** Prices (`2650.25`), JPY pips (`0.01`), lot steps (`0.01`), and multi-thousand monetary ledgers suffer binary floating-point rounding drift (`0.1 + 0.2 !== 0.3`) in standard JS `number` math.
+- **Decision:** Adopt `decimal.js` (`v10.6.0`, MIT License, recorded in Settings attribution and architecture docs) for every renderer price, lot, margin ratio, sorting comparison, CSV total, and step increment/decrement via [decimalMath.ts](file:///c:/Users/hp/Desktop/TradingAstra/apps/renderer/src/trading/decimalMath.ts), sending every API field as a Decimal string.
+- **Consequences:** Zero float drift between Python backend `Decimal` values and displayed UI figures across all instruments and currencies.
+
+## ADR-050: One-Click Trading OFF by Default & Mandatory Confirmation on Bulk Actions (Phase 6A)
+- **Context:** Accidental clicks or hotkeys during replay must not enter unintended risk or wipe open positions without explicit confirmation.
+- **Decision:** Persist `one_click_trading = false` and `confirm_order_ticket = true` by default in SQLite `TradingSettings`. Order Buy/Sell clicks and hotkeys open `OrderConfirmModal` showing side, order type, lot, entry, SL, TP, margin, and risk (`Enter` confirms, `Esc` cancels, `"Don't ask again"` updates Settings cleanly). Bulk destructive actions (`Close All`, `Close Winners`, `Close Losers`, `Cancel All Orders`) ALWAYS require explicit modal confirmation regardless of the One-Click setting.
+- **Consequences:** Safer manual execution flow by default while power users can opt into instant single-ticket clicks in Settings.
+
+## ADR-051: Backend Pre-Trade Helpers as the Sole Source of Truth (Phase 6A)
+- **Context:** Duplicating margin, FX conversion, commission, spread, risk sizing, or SL/TP-to-price/money math inside TypeScript components creates divergence risk against the Python engine.
+- **Decision:** Keep zero trading math in `apps/renderer/`. Add `POST /api/v1/trading/sl-tp-convert` beside `/preview`, `/risk-calc`, `/quote`, and `/state` so debounced (`150 ms`) ticket updates, SL/TP unit conversions (`price`, `pips`, `ticks`, `points`, `money`, `percent_balance`, `rr`), risk-based lot clamping notes, and rejection reasons (`rejection_code` + `rejection_reason`) come verbatim from the Python engine.
+- **Consequences:** Complete parity between Order Ticket estimates and actual fill/ledger accounting on the backend.
+
+## ADR-052: Non-Colliding Configurable Trading Hotkeys & Conflict Validation (Phase 6A)
+- **Context:** Chart Replay already reserves `Space`, `ArrowLeft`, `ArrowRight`, `Shift+ArrowRight`, `ArrowUp`, `ArrowDown`, and `Escape`.
+- **Decision:** Default trading hotkeys use explicit non-colliding Shift/Ctrl combos (`Shift+B`, `Shift+S`, `Shift+L`, `Shift+T`, `Shift+D`, `Shift+X`, `Ctrl+Shift+X`), ignore events whenever focus is in editable elements or modal dialogs, respect One-Click / Bulk confirmation settings, and validate user edits in Settings (`findHotkeyConflict`) against both sibling actions and `RESERVED_REPLAY_HOTKEYS`.
+- **Consequences:** Zero hotkey contention between replay transport and fast keyboard execution.
+
+## ADR-053: `~15 fps` Row-Reconciled `TradingStore` & Virtualized Server-Paged History (Phase 6A)
+- **Context:** High-speed playback (`60 bars/s` with multiple open positions) and sessions with thousands of closed trades can saturate React DOM reconciliation if unconstrained.
+- **Decision:** Decouple `TradingStore` from `ChartStore`/`ReplayStore`, coalesce store emissions at `~15 fps` (`66 ms`), preserve object identity for unchanged position/order rows paired with `React.memo` row components, and virtualize `HistoryTab` (`30px` rows with server-side filtering, sorting, paging, and server-computed totals).
+- **Consequences:** Step-to-paint latency under `60 bars/s` playback with 5 open positions remains cleanly below `50 ms` and 5,000-row History views scroll cleanly without DOM bloat.

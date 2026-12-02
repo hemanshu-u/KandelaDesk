@@ -222,3 +222,14 @@ All dependencies are open-source (no proprietary or TradingView code/assets):
 - **Session REST, WebSocket & Dashboard UI:**
   - Endpoints `/api/v1/sessions/*` and `/api/v1/session-templates/*` plus WS channels `session.state`, `session.saved`, `session.end_of_range`, `session.finished` ([sessions.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/api/sessions.py)).
   - Dashboard (`DashboardPage`, `SessionCard`, `EquitySparkline`), 5-step `NewSessionWizard` (strategy templates, `DD-MM-YYYY` display TZ + presets, conditional FX conversion rate, collapsed Step 4 Advanced, live quote margin/pip preview), `SessionHeader`, `EndOfRangeDialog`, and `SessionResultsModal` without premature Phase 6 order-entry panels.
+
+## Phase 6A Additions (Trading Panel UI & TradingStore)
+
+- **Decoupled Trading Store (`apps/renderer/src/trading/tradingStore.ts`):**
+  - Strictly separate from `ChartStore` and `ReplayStore`. On session open (`attachSession`), loads `GET /api/v1/trading/{state,quote,events,history}` and subscribes to `trading.{state,update,event,rewound,progress}` WebSocket envelopes.
+  - **Seq-Aligned Incremental Sync & Throttling:** Applies `trading.update` incrementally with `runtime_seq` monotonicity checks; reconciles `openPositions` and `pendingOrders` rows by equality so memoized table rows only re-render when changed; caps React snapshot emissions at `~15 fps` (`66 ms` cadence) during `60 bars/s` playback so UI step-to-paint latency stays well below `50 ms`. Automatically triggers a full `GET /api/v1/trading/{state,quote,events,history}` resync on `runtime_seq` gap, WebSocket reconnect, or `trading.state`.
+  - **Option A Rewind Consistency:** On `trading.rewound`, truncates in-memory open/pending/history/event rows past the rewound cursor immediately, emits `"Rewound to <time>, later trades undone."`, clears stale challenge/error state, and re-fetches authoritative backend state/history/events so zero ghost rows remain.
+  - **Explicit Panel State Machine:** Maps status cleanly across `no_session` (Explorer callout), `active`, `read_only`, `stale`, `faulted`, `locked` (risk/challenge), and `finished`.
+- **UI Decimal Safety & Zero Trading Math (`decimalMath.ts`):**
+  - Uses `decimal.js` (`v10.6.0`, MIT License) for all price/lot/money parsing, fixed-digit formatting, step snapping, sorting, and display totals; all pre-trade margin/commission/risk/SL/TP/P&L numbers originate strictly from `/api/v1/trading/{preview,risk-calc,sl-tp-convert,quote,state}` and send Decimal strings over HTTP.
+- **UI Persistence:** Global execution defaults, audio preferences (OFF by default), and custom hotkey mappings persist in SQLite (`/api/v1/settings/trading`); per-session ticket values (`last_lot`, SL/TP units, risk mode, order type, TIF) persist in `session_state.chart_state.ticket_prefs`; panel/dock geometry and table column widths/visibility persist in `localStorage` (`astra.ui.layout.v1`).

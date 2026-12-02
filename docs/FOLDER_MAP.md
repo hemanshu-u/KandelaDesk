@@ -15,8 +15,9 @@ TradingAstra/
 │       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
 │       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets
 │       ├── src/replay/           ReplayStore state machine & display-TZ DD-MM-YYYY HH:MM <-> UTC helpers
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/ (ToastContainer, toastUtils), chart/ (ChartToolbar, LeftToolRail, OhlcLegend, ChartPane, BottomDock), data/, replay/ (ReplayControlsBar, ReplayShortcutsPopover)
-│       ├── src/pages/            ChartPage, DataPage, SettingsPage, SystemPage + Dashboard placeholder
+│       ├── src/trading/          TradingStore (~15fps throttled row reconciliation), decimal.js helpers, Web Audio chimes, hotkey matcher
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, chart/ (ChartToolbar, LeftToolRail, OhlcLegend, ChartPane, BottomDock), data/, replay/, sessions/, trading/ (TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/)
+│       ├── src/pages/            ChartPage, DashboardPage, DataPage, SettingsPage, SystemPage
 │       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, layoutPrefs persistence, export helpers
 │       ├── src/styles/           Dark + Light CSS tokens (tokens.css) + layout (global.css)
 │       └── src/test/             Vitest unit/component tests

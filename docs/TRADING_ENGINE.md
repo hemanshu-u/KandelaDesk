@@ -126,3 +126,12 @@ All Phase 4B features on `AccountConfig` preserve exact Phase 4A zero-cost / off
 - Shared config builders live in [config_builder.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/trading/config_builder.py), powering both `/api/v1/trading/attach` and Phase 5 `SessionManager.create_session` / `open_session` (`margin_price_basis="open_price"` default, `intrabar_policy="pessimistic"` default).
 - `TradingRuntime` supports read-only freezing (`read_only` property + `set_read_only()` persisted across checkpoints), blocking commands while still attaching via `TradingManager.attach_restored(...)` so ended sessions preserve complete ledger/trade telemetry on read-only chart inspection.
 - Exact `Decimal` session summaries (`net_pnl`, `return_percent`, `win_rate_percent`, `profit_factor`, `max_drawdown_money/percent`, costs breakdown, and `<= 500`-point downsampled equity curves) are computed in [summary.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/sessions/summary.py) with money crossed over HTTP/JSON strictly as strings.
+
+## Phase 6A UI & Trading API Extensions
+- **Pre-Trade & Bulk Endpoints ([trading.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/api/trading.py)):**
+  - `POST /api/v1/trading/sl-tp-convert`: pure backend converter translating SL/TP inputs (`price`, `pips`, `ticks`, `points`, `money`, `percent_balance`, `rr`) against the current entry price, instrument limits (`digits`, `tick_size`, `pip_size`, `pip_value_per_lot`), and account balance so the UI computes zero P&L or pip conversion math locally.
+  - `POST /api/v1/trading/orders/cancel-all`: atomic pending-order clear journaled alongside existing `close_all(filter="all"|"winners"|"losers")` bulk actions.
+  - Extended `GET /api/v1/trading/history` with `symbol`, `outcome`, `side`, `close_reason`, `sort_by`, `sort_desc`, `limit`, `offset`, plus server-computed `totals` over the entire matching set for virtualized paging.
+- **Additive Quote Stream & Per-Session Ticket Prefs:**
+  - `WsTradingUpdatePayload` includes optional `quote_bid`, `quote_ask`, `quote_spread_price`, `quote_spread_pips` synchronized on every tick `seq`.
+  - `PUT /api/v1/settings/trading` persists global execution prefs (`one_click_trading=False`, `confirm_order_ticket=True`, `default_lot="0.01"`, panel/dock defaults, audio alerts OFF by default, and custom non-colliding hotkey map); session `chart_state.ticket_prefs` restores per-session last lot, SL/TP unit selectors, and risk mode across close & reopen.

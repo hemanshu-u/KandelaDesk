@@ -954,14 +954,19 @@ export class TradingStore {
         } else {
           const side = String(payload.side ?? '').toUpperCase();
           const vol = String(payload.volume ?? '');
-          const px = String(payload.fill_price ?? payload.price ?? '');
+          const px = String(payload.filled_price ?? payload.fill_price ?? payload.price ?? '');
           const pid = payload.position_id ? ` · ${String(payload.position_id)}` : '';
-          this.pushNotice({
-            dedupeKey: `trd-fill-${ev.seq}`,
-            severity: 'info',
-            title: 'Order Filled',
-            detail: `${side} ${vol} ${String(payload.symbol ?? this.live.symbol)} @ ${px} at ${tClock}${pid}`,
-          });
+          const fillDedupe = payload.order_id
+            ? `trd-fill-${String(payload.order_id)}`
+            : `trd-fill-${ev.seq}`;
+          if (!this.live.notices.some((n) => n.dedupeKey === fillDedupe)) {
+            this.pushNotice({
+              dedupeKey: fillDedupe,
+              severity: 'info',
+              title: 'Order Filled',
+              detail: `${side} ${vol} ${String(payload.symbol ?? this.live.symbol)}${px ? ` @ ${px}` : ''} at ${tClock}${pid}`,
+            });
+          }
         }
         playTradingSound('fill', this.settings);
       } else if (ev.type === 'order_placed') {
@@ -969,7 +974,9 @@ export class TradingStore {
         const oType = String(payload.type ?? '');
         if (oType !== 'market') {
           this.pushNotice({
-            dedupeKey: `trd-placed-${ev.seq}`,
+            dedupeKey: payload.order_id
+              ? `trd-placed-ord-${String(payload.order_id)}`
+              : `trd-placed-${ev.seq}`,
             severity: 'info',
             title: 'Pending Order Placed',
             detail: `${String(payload.side ?? '').toUpperCase()} ${oType.replace('_', '-')} ${String(payload.volume ?? '')} ${String(payload.symbol ?? this.live.symbol)} at ${tClock}`,

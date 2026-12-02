@@ -715,14 +715,14 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
           );
           const posId = res.state.open_positions?.[res.state.open_positions.length - 1]?.id;
           onMutationState(res.state, {
-            dedupeKey: `ord-submit-${res.order.id}`,
+            dedupeKey: `trd-fill-${res.order.id}`,
             severity: 'info',
             title: `Order Filled (${side.toUpperCase()})`,
             detail: `${formatLots(res.order.volume, lotStep)} ${symbol} @ ${fillPx} at ${appliedClock}${posId ? ` · ${posId}` : ''}`,
           });
         } else {
           onMutationState(res.state, {
-            dedupeKey: `ord-submit-${res.order.id}`,
+            dedupeKey: `trd-placed-ord-${res.order.id}`,
             severity: 'info',
             title: `Pending ${res.order.type.replace('_', '-')} placed`,
             detail: `${side.toUpperCase()} ${formatLots(res.order.volume, lotStep)} ${symbol} (applies at ${appliedClock})`,
