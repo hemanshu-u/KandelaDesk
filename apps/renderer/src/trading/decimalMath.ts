@@ -127,6 +127,24 @@ export function formatRMultiple(raw: string | null | undefined): string {
   return `${dec.isNegative() ? '-' : '+'}${fixed}R`;
 }
 
+/** Snap any price cleanly to the nearest instrument `tickSize` step and format with `digits`. */
+export function snapPriceToTick(
+  raw: string | number | Decimal | null | undefined,
+  tickSizeRaw: string | null | undefined,
+  digits = 2,
+): string | null {
+  const val = parseDecimal(raw);
+  if (!val) return null;
+  const safeDigits = Math.max(0, Math.min(10, Math.trunc(digits)));
+  const tickParsed = parseDecimal(tickSizeRaw);
+  const tick =
+    tickParsed && tickParsed.gt(0) ? tickParsed : new Decimal(10).pow(-safeDigits);
+  const steps = val.div(tick).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  let snapped = steps.times(tick);
+  if (snapped.lt(0)) snapped = new Decimal(0);
+  return snapped.toFixed(safeDigits, Decimal.ROUND_HALF_UP);
+}
+
 /** Step an order/SL/TP price cleanly up or down by one instrument `tickSize`. */
 export function stepPrice(
   currentRaw: string | null | undefined,

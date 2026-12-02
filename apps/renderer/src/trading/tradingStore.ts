@@ -112,6 +112,9 @@ export interface TradingStoreState {
   pendingOrders: OrderSchema[];
   closedPositions: PositionSchema[];
   orderHistory: OrderSchema[];
+  chartMarkerClosed: PositionSchema[];
+  chartMarkerOrders: OrderSchema[];
+  chartMarkerRevision: number;
   historyTotals: TradingHistoryTotalsSchema | null;
   totalClosedCount: number;
   totalOrderHistoryCount: number;
@@ -148,10 +151,16 @@ export const DEFAULT_TRADING_SETTINGS: TradingSettingsSchema = {
     close_selected: 'Shift+X',
     close_all: 'Ctrl+Shift+X',
   },
+  chart_show_trade_lines: true,
+  chart_trade_label_mode: 'both',
+  chart_show_trade_markers: true,
+  chart_show_pending_markers: false,
+  chart_show_total_pnl_chip: false,
 };
 
 const RENDER_THROTTLE_MS = 66; // ~15 fps cap during rapid 60 bars/s playback
 const HISTORY_REFRESH_COOLDOWN_MS = 320;
+const CHART_MARKER_FETCH_DEBOUNCE_MS = 120;
 const BURST_WINDOW_MS = 450;
 
 function createInitialHistoryQuery(): TradingHistoryQuery {
@@ -186,6 +195,9 @@ function createInitialState(): TradingStoreState {
     pendingOrders: [],
     closedPositions: [],
     orderHistory: [],
+    chartMarkerClosed: [],
+    chartMarkerOrders: [],
+    chartMarkerRevision: 0,
     historyTotals: null,
     totalClosedCount: 0,
     totalOrderHistoryCount: 0,
@@ -280,6 +292,17 @@ export class TradingStore {
   private historyRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private lastHistoryFetchMs = 0;
   private attachGeneration = 0;
+  private chartMarkerTimer: ReturnType<typeof setTimeout> | null = null;
+  private chartMarkerCacheRange: {
+    fromSec: number;
+    toSec: number;
+    includeOrders: boolean;
+  } | null = null;
+  private chartMarkerLastQuery: {
+    fromSec: number;
+    toSec: number;
+    includeOrders: boolean;
+  } | null = null;
 
   private noticeSeq = 0;
   private burstCloses: Array<{ ts: number; net: string; reason: string; ccy: string }> = [];
@@ -353,6 +376,17 @@ export class TradingStore {
       clearTimeout(this.historyRefreshTimer);
       this.historyRefreshTimer = null;
     }
+    if (this.chartMarkerTimer !== null) {
+      clearTimeout(this.chartMarkerTimer);
+      this.chartMarkerTimer = null;
+    }
+  }
+
+  private resetChartMarkerCache(): void {
+    this.chartMarkerCacheRange = null;
+    this.live.chartMarkerClosed = [];
+    this.live.chartMarkerOrders = [];
+    this.live.chartMarkerRevision += 1;
   }
 
   private reconcilePositions(nextList: PositionSchema[] | undefined): PositionSchema[] {
@@ -446,6 +480,8 @@ export class TradingStore {
   }): Promise<void> {
     const gen = ++this.attachGeneration;
     this.clearTimers();
+    this.chartMarkerCacheRange = null;
+    this.chartMarkerLastQuery = null;
     this.prevPositionById.clear();
     this.prevOrderById.clear();
     this.seenEventSeqs.clear();
@@ -531,6 +567,8 @@ export class TradingStore {
   detachSession(): void {
     this.attachGeneration += 1;
     this.clearTimers();
+    this.chartMarkerCacheRange = null;
+    this.chartMarkerLastQuery = null;
     this.prevPositionById.clear();
     this.prevOrderById.clear();
     this.seenEventSeqs.clear();
@@ -539,6 +577,77 @@ export class TradingStore {
     this.wasMarginCallActive = false;
     this.lastChallengeStatus = null;
     this.live = createInitialState();
+    this.emitNow();
+  }
+
+  /**
+   * Optimistically update SL/TP on an open position after chart drag release, returning
+   * the previous snapshot for instant rollback if the backend rejects `PATCH /positions/{id}`.
+   */
+  applyOptimisticPositionSlTp(
+    positionId: string,
+    sl: string | null,
+    tp: string | null,
+  ): PositionSchema | null {
+    const idx = this.live.openPositions.findIndex((p) => p.id === positionId);
+    if (idx < 0) return null;
+    const prev = this.live.openPositions[idx] ?? null;
+    if (!prev) return null;
+    const nextPos: PositionSchema = { ...prev, sl, tp };
+    const nextArr = [...this.live.openPositions];
+    nextArr[idx] = nextPos;
+    this.prevPositionById.set(positionId, nextPos);
+    this.live.openPositions = nextArr;
+    this.emitNow();
+    return prev;
+  }
+
+  rollbackOptimisticPosition(prev: PositionSchema | null): void {
+    if (!prev || !this.live.attached) return;
+    const idx = this.live.openPositions.findIndex((p) => p.id === prev.id);
+    if (idx < 0) return;
+    const nextArr = [...this.live.openPositions];
+    nextArr[idx] = prev;
+    this.prevPositionById.set(prev.id, prev);
+    this.live.openPositions = nextArr;
+    this.emitNow();
+  }
+
+  /**
+   * Optimistically update pending order trigger/limit/SL/TP after chart drag release,
+   * returning prior snapshot for instant rollback if `PATCH /orders/{id}` fails.
+   */
+  applyOptimisticOrderPatch(
+    orderId: string,
+    patch: {
+      price?: string | null;
+      stop_price?: string | null;
+      limit_price?: string | null;
+      sl?: string | null;
+      tp?: string | null;
+    },
+  ): OrderSchema | null {
+    const idx = this.live.pendingOrders.findIndex((o) => o.id === orderId);
+    if (idx < 0) return null;
+    const prev = this.live.pendingOrders[idx] ?? null;
+    if (!prev) return null;
+    const nextOrd: OrderSchema = { ...prev, ...patch };
+    const nextArr = [...this.live.pendingOrders];
+    nextArr[idx] = nextOrd;
+    this.prevOrderById.set(orderId, nextOrd);
+    this.live.pendingOrders = nextArr;
+    this.emitNow();
+    return prev;
+  }
+
+  rollbackOptimisticOrder(prev: OrderSchema | null): void {
+    if (!prev || !this.live.attached) return;
+    const idx = this.live.pendingOrders.findIndex((o) => o.id === prev.id);
+    if (idx < 0) return;
+    const nextArr = [...this.live.pendingOrders];
+    nextArr[idx] = prev;
+    this.prevOrderById.set(prev.id, prev);
+    this.live.pendingOrders = nextArr;
     this.emitNow();
   }
 
@@ -766,6 +875,7 @@ export class TradingStore {
     this.live.events = [];
     this.live.closedPositions = [];
     this.live.orderHistory = [];
+    this.resetChartMarkerCache();
     this.live.historyTotals = null;
     this.live.totalClosedCount = 0;
     this.live.totalOrderHistoryCount = 0;
@@ -925,6 +1035,120 @@ export class TradingStore {
     this.live.totalClosedCount = res.total_closed_positions ?? this.live.closedPositions.length;
     this.live.totalOrderHistoryCount = res.total_orders ?? this.live.orderHistory.length;
     this.live.historyTotals = res.totals ?? null;
+    // Invalidate marker window cache & refresh active viewport markers if one was queried.
+    this.chartMarkerCacheRange = null;
+    if (this.chartMarkerLastQuery) {
+      this.ensureChartMarkersForWindow(
+        this.chartMarkerLastQuery.fromSec,
+        this.chartMarkerLastQuery.toSec,
+        this.chartMarkerLastQuery.includeOrders,
+      );
+    }
+  }
+
+  /**
+   * Ensure closed-trade and optional pending-order chart markers covering `[fromSec, toSec]`
+   * are fetched and cached via `window_overlap=true`, strictly clamped to cursor time.
+   */
+  ensureChartMarkersForWindow(
+    fromSec: number,
+    toSec: number,
+    includeOrders = false,
+  ): void {
+    if (
+      !this.apiClient ||
+      !this.live.attached ||
+      !this.live.replayId ||
+      !Number.isFinite(fromSec) ||
+      !Number.isFinite(toSec) ||
+      toSec <= fromSec
+    ) {
+      return;
+    }
+    const cleanFrom = Math.floor(fromSec);
+    const cleanTo = Math.ceil(toSec);
+    this.chartMarkerLastQuery = {
+      fromSec: cleanFrom,
+      toSec: cleanTo,
+      includeOrders,
+    };
+
+    const cached = this.chartMarkerCacheRange;
+    if (
+      cached &&
+      (!includeOrders || cached.includeOrders) &&
+      cleanFrom >= cached.fromSec &&
+      cleanTo <= cached.toSec
+    ) {
+      return;
+    }
+
+    if (this.chartMarkerTimer !== null) {
+      clearTimeout(this.chartMarkerTimer);
+    }
+    this.chartMarkerTimer = setTimeout(() => {
+      this.chartMarkerTimer = null;
+      void this.fetchChartMarkersWindow(cleanFrom, cleanTo, includeOrders);
+    }, CHART_MARKER_FETCH_DEBOUNCE_MS);
+  }
+
+  private async fetchChartMarkersWindow(
+    fromSec: number,
+    toSec: number,
+    includeOrders: boolean,
+  ): Promise<void> {
+    if (!this.apiClient || !this.live.attached || !this.live.replayId) return;
+    const rid = this.live.replayId;
+    const gen = this.attachGeneration;
+    const span = Math.max(3600, toSec - fromSec);
+    const pad = Math.floor(span * 0.25);
+    const paddedFrom = Math.max(0, fromSec - pad);
+    const paddedTo = toSec + pad;
+    const startIso = new Date(paddedFrom * 1000).toISOString().replace('.000Z', 'Z');
+    const endIso = new Date(paddedTo * 1000).toISOString().replace('.000Z', 'Z');
+
+    try {
+      const res = await this.apiClient.getTradingHistory({
+        replayId: rid,
+        symbol: this.live.symbol || undefined,
+        startUtc: startIso,
+        endUtc: endIso,
+        windowOverlap: true,
+        sortBy: 'open_time',
+        sortDesc: false,
+        limit: 500,
+        offset: 0,
+        includeOrders,
+      });
+      if (gen !== this.attachGeneration || !this.live.attached || this.live.replayId !== rid) {
+        return;
+      }
+      const cursorMs = this.live.cursorUtc ? Date.parse(this.live.cursorUtc) : NaN;
+      const filterBeforeCursor = (iso: string | null | undefined): boolean => {
+        if (!iso || !Number.isFinite(cursorMs)) return true;
+        const t = Date.parse(iso);
+        return Number.isFinite(t) && t <= cursorMs;
+      };
+
+      const nextClosed = (res.closed_positions ?? []).filter(
+        (pos) => filterBeforeCursor(pos.open_time) && (!pos.close_time || filterBeforeCursor(pos.close_time)),
+      );
+      const nextOrders = includeOrders
+        ? (res.orders ?? []).filter((ord) => filterBeforeCursor(ord.created_time))
+        : [];
+
+      this.chartMarkerCacheRange = {
+        fromSec: paddedFrom,
+        toSec: paddedTo,
+        includeOrders,
+      };
+      this.live.chartMarkerClosed = nextClosed;
+      this.live.chartMarkerOrders = nextOrders;
+      this.live.chartMarkerRevision += 1;
+      this.emitNow();
+    } catch {
+      // Non-fatal marker cache miss; retry on next pan/zoom
+    }
   }
 
   private processIncomingEvents(events: TradingEventItem[]): void {
