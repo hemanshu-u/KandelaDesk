@@ -27,6 +27,8 @@ import type {
   MoveBreakEvenRequest,
   PlaceOrderRequest,
   PlaceOrderResponse,
+  PositionToolPreviewRequest,
+  PositionToolPreviewResponse,
   ReplayLastPositionResponse,
   ReplaySeekRequest,
   ReplaySessionSnapshotResponse,
@@ -642,6 +644,15 @@ export class AstraApiClient {
     });
   }
 
+  async previewPositionTool(
+    payload: PositionToolPreviewRequest,
+  ): Promise<PositionToolPreviewResponse> {
+    return this.requestJson<PositionToolPreviewResponse>('/api/v1/trading/position-tool-preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async calculateRiskSize(payload: RiskCalcRequest): Promise<RiskCalcResponse> {
     return this.requestJson<RiskCalcResponse>('/api/v1/trading/risk-calc', {
       method: 'POST',
@@ -766,6 +777,9 @@ export class AstraApiClient {
   async getTradingHistory(params?: {
     replayId?: string;
     symbol?: string;
+    startUtc?: string;
+    endUtc?: string;
+    windowOverlap?: boolean;
     outcome?: 'win' | 'loss' | 'breakeven';
     side?: 'buy' | 'sell';
     closeReason?: string;
@@ -778,6 +792,9 @@ export class AstraApiClient {
     const qs = new URLSearchParams();
     if (params?.replayId) qs.set('replay_id', params.replayId);
     if (params?.symbol) qs.set('symbol', params.symbol);
+    if (params?.startUtc) qs.set('start_utc', params.startUtc);
+    if (params?.endUtc) qs.set('end_utc', params.endUtc);
+    if (params?.windowOverlap !== undefined) qs.set('window_overlap', String(params.windowOverlap));
     if (params?.outcome) qs.set('outcome', params.outcome);
     if (params?.side) qs.set('side', params.side);
     if (params?.closeReason) qs.set('close_reason', params.closeReason);

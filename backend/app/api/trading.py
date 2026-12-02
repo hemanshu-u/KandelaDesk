@@ -53,6 +53,8 @@ from app.trading.schemas import (
     MoveBreakEvenRequest,
     PlaceOrderRequest,
     PlaceOrderResponse,
+    PositionToolPreviewRequest,
+    PositionToolPreviewResponse,
     ReversePositionRequest,
     RiskCalcRequest,
     RiskCalcResponse,
@@ -797,6 +799,7 @@ async def get_trading_history(
     symbol: Annotated[str | None, Query()] = None,
     start_utc: Annotated[datetime | None, Query()] = None,
     end_utc: Annotated[datetime | None, Query()] = None,
+    window_overlap: Annotated[bool, Query()] = False,
     outcome: Annotated[str | None, Query()] = None,
     side: Annotated[str | None, Query()] = None,
     close_reason: Annotated[str | None, Query()] = None,
@@ -816,6 +819,7 @@ async def get_trading_history(
         symbol=symbol,
         start_utc=norm_s,
         end_utc=norm_e,
+        window_overlap=window_overlap,
         outcome=outcome,
         side=side,
         close_reason=close_reason,
@@ -850,6 +854,17 @@ async def preview_order_or_edit(
         if payload.position_id is not None:
             res = rt.preview_position_modify(
                 payload.position_id,
+                sl=payload.sl,
+                tp=payload.tp,
+                clear_sl=payload.clear_sl,
+                clear_tp=payload.clear_tp,
+            )
+        elif payload.order_id is not None:
+            res = rt.preview_order_modify(
+                payload.order_id,
+                price=payload.price,
+                stop_price=payload.stop_price,
+                limit_price=payload.limit_price,
                 sl=payload.sl,
                 tp=payload.tp,
                 clear_sl=payload.clear_sl,
@@ -974,6 +989,33 @@ async def calculate_risk_sizing(
         clamped=res.clamped,
         clamp_note=res.clamp_note,
     )
+
+
+@router.post("/position-tool-preview", response_model=PositionToolPreviewResponse)
+async def preview_position_tool(
+    request: Request, payload: PositionToolPreviewRequest
+) -> PositionToolPreviewResponse:
+    """Compute Long/Short Position Planning Tool geometry, lot sizing, and P&L metrics."""
+    manager = _get_trading_manager(request)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
+    rt = manager.get_runtime(rid)
+    sym = payload.symbol.strip().upper() if payload.symbol else rt.symbol
+    try:
+        out = rt.preview_position_tool(
+            symbol=sym,
+            side=payload.side,
+            order_type=payload.order_type,
+            entry_price=payload.entry_price,
+            sl_price=payload.sl_price,
+            tp_price=payload.tp_price,
+            risk_percent=payload.risk_percent,
+            risk_amount=payload.risk_amount,
+            risk_basis=payload.risk_basis,
+            rr_ratio=payload.rr_ratio,
+        )
+    except EngineError as exc:
+        _raise_engine_error(exc.code, exc.message, details=exc.details)
+    return PositionToolPreviewResponse.model_validate(out)
 
 
 @router.get("/quote", response_model=TradingQuoteResponse)

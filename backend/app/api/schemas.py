@@ -60,7 +60,7 @@ class ShutdownResponse(BaseModel):
 
 
 class TradingSettingsSchema(BaseModel):
-    """Persisted Phase 6A trading UX, audio, confirmation, and hotkey preferences."""
+    """Persisted Phase 6A/6B trading UX, chart overlay, audio, confirmation, and hotkey prefs."""
 
     one_click_trading: bool = False
     confirm_order_ticket: bool = True
@@ -72,6 +72,11 @@ class TradingSettingsSchema(BaseModel):
     sound_on_stop_out: bool = False
     sound_volume: float = Field(default=0.6, ge=0.0, le=1.0)
     hotkeys: dict[str, str] = Field(default_factory=dict)
+    chart_show_trade_lines: bool = True
+    chart_trade_label_mode: Literal["money", "pips", "both"] = "both"
+    chart_show_trade_markers: bool = True
+    chart_show_pending_markers: bool = False
+    chart_show_total_pnl_chip: bool = False
 
 
 class UpdateTradingSettingsRequest(BaseModel):
@@ -87,6 +92,11 @@ class UpdateTradingSettingsRequest(BaseModel):
     sound_on_stop_out: bool | None = None
     sound_volume: float | None = Field(default=None, ge=0.0, le=1.0)
     hotkeys: dict[str, str] | None = None
+    chart_show_trade_lines: bool | None = None
+    chart_trade_label_mode: Literal["money", "pips", "both"] | None = None
+    chart_show_trade_markers: bool | None = None
+    chart_show_pending_markers: bool | None = None
+    chart_show_total_pnl_chip: bool | None = None
 
 
 class AppSettingsResponse(BaseModel):

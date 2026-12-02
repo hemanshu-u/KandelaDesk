@@ -1152,6 +1152,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trading/position-tool-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Position Tool
+         * @description Compute Long/Short Position Planning Tool geometry, lot sizing, and P&L metrics.
+         */
+        post: operations["preview_position_tool_api_v1_trading_position_tool_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trading/quote": {
         parameters: {
             query?: never;
@@ -3146,6 +3166,99 @@ export interface components {
          * @enum {string}
          */
         PositionStatus: "open" | "closed";
+        /**
+         * PositionToolPreviewRequest
+         * @description Phase 6B Long/Short Position Planning Tool sizing + preview request.
+         */
+        PositionToolPreviewRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** @default buy */
+            side: components["schemas"]["OrderSide"];
+            order_type?: components["schemas"]["OrderType"] | null;
+            /** Entry Price */
+            entry_price?: string | number | null;
+            /** Sl Price */
+            sl_price?: string | number | null;
+            /** Tp Price */
+            tp_price?: string | number | null;
+            /**
+             * Risk Percent
+             * @default 1
+             */
+            risk_percent: string | number | null;
+            /** Risk Amount */
+            risk_amount?: string | number | null;
+            /**
+             * Risk Basis
+             * @default balance
+             * @enum {string}
+             */
+            risk_basis: "balance" | "equity";
+            /**
+             * Rr Ratio
+             * @default 2
+             */
+            rr_ratio: string | number;
+        };
+        /**
+         * PositionToolPreviewResponse
+         * @description Phase 6B Long/Short Position Planning Tool backend-calculated box & metrics.
+         */
+        PositionToolPreviewResponse: {
+            /** Symbol */
+            symbol: string;
+            side: components["schemas"]["OrderSide"];
+            order_type: components["schemas"]["OrderType"];
+            /** Entry Price */
+            entry_price: string;
+            /** Sl Price */
+            sl_price: string;
+            /** Tp Price */
+            tp_price: string;
+            /** Suggested Volume */
+            suggested_volume: string;
+            /** Raw Volume */
+            raw_volume: string;
+            /** Clamped */
+            clamped: boolean;
+            /** Clamp Note */
+            clamp_note?: string | null;
+            /** Account Currency */
+            account_currency: string;
+            /** Risk Basis */
+            risk_basis: string;
+            /** Actual Risk Amount */
+            actual_risk_amount: string;
+            /** Actual Risk Percent */
+            actual_risk_percent: string;
+            /** Pnl At Sl */
+            pnl_at_sl?: string | null;
+            /** Pnl At Tp */
+            pnl_at_tp?: string | null;
+            /** Risk Reward Ratio */
+            risk_reward_ratio?: string | null;
+            /** Sl Pips */
+            sl_pips?: string | null;
+            /** Tp Pips */
+            tp_pips?: string | null;
+            /** Required Margin */
+            required_margin: string;
+            /** Free Margin After */
+            free_margin_after: string;
+            /** Valid */
+            valid: boolean;
+            /** Rejection Code */
+            rejection_code?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Digits */
+            digits: number;
+            /** Tick Size */
+            tick_size: string;
+        };
         /**
          * PreviewRow
          * @description Single raw vs parsed row shown in import preview before execution.
@@ -5239,13 +5352,15 @@ export interface components {
         };
         /**
          * TradingPreviewRequest
-         * @description What-if preview for new order or SL/TP edit (`POST /trading/preview`).
+         * @description What-if preview for new order, position SL/TP edit, or pending order edit.
          */
         TradingPreviewRequest: {
             /** Replay Id */
             replay_id?: string | null;
             /** Position Id */
             position_id?: string | null;
+            /** Order Id */
+            order_id?: string | null;
             /** Symbol */
             symbol?: string | null;
             /** @default buy */
@@ -5462,7 +5577,7 @@ export interface components {
         };
         /**
          * TradingSettingsSchema
-         * @description Persisted Phase 6A trading UX, audio, confirmation, and hotkey preferences.
+         * @description Persisted Phase 6A/6B trading UX, chart overlay, audio, confirmation, and hotkey prefs.
          */
         TradingSettingsSchema: {
             /**
@@ -5514,6 +5629,32 @@ export interface components {
             hotkeys?: {
                 [key: string]: string;
             };
+            /**
+             * Chart Show Trade Lines
+             * @default true
+             */
+            chart_show_trade_lines: boolean;
+            /**
+             * Chart Trade Label Mode
+             * @default both
+             * @enum {string}
+             */
+            chart_trade_label_mode: "money" | "pips" | "both";
+            /**
+             * Chart Show Trade Markers
+             * @default true
+             */
+            chart_show_trade_markers: boolean;
+            /**
+             * Chart Show Pending Markers
+             * @default false
+             */
+            chart_show_pending_markers: boolean;
+            /**
+             * Chart Show Total Pnl Chip
+             * @default false
+             */
+            chart_show_total_pnl_chip: boolean;
         };
         /**
          * TradingSlTpConvertRequest
@@ -5774,6 +5915,16 @@ export interface components {
             hotkeys?: {
                 [key: string]: string;
             } | null;
+            /** Chart Show Trade Lines */
+            chart_show_trade_lines?: boolean | null;
+            /** Chart Trade Label Mode */
+            chart_trade_label_mode?: ("money" | "pips" | "both") | null;
+            /** Chart Show Trade Markers */
+            chart_show_trade_markers?: boolean | null;
+            /** Chart Show Pending Markers */
+            chart_show_pending_markers?: boolean | null;
+            /** Chart Show Total Pnl Chip */
+            chart_show_total_pnl_chip?: boolean | null;
         };
         /**
          * UpdateUiThemeRequest
@@ -9822,6 +9973,7 @@ export interface operations {
                 symbol?: string | null;
                 start_utc?: string | null;
                 end_utc?: string | null;
+                window_overlap?: boolean;
                 outcome?: string | null;
                 side?: string | null;
                 close_reason?: string | null;
@@ -10024,6 +10176,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiskCalcResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_position_tool_api_v1_trading_position_tool_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionToolPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionToolPreviewResponse"];
                 };
             };
             /** @description Unauthorized */

@@ -797,6 +797,342 @@ class TradingEngineCore:
             tp_pips=tp_pips,
         )
 
+    def _parse_pending_order_edits(
+        self,
+        order: Order,
+        spec: InstrumentSpec,
+        *,
+        price: DecimalLike | None = None,
+        stop_price: DecimalLike | None = None,
+        limit_price: DecimalLike | None = None,
+        sl: DecimalLike | None = None,
+        tp: DecimalLike | None = None,
+        clear_sl: bool = False,
+        clear_tp: bool = False,
+    ) -> tuple[
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+        Decimal | None,
+        tuple[EngineErrorCode, str] | None,
+    ]:
+        new_price = order.price
+        if price is not None:
+            parsed, err = parse_and_quantize_optional_price(price, field_name="price", spec=spec)
+            if err is not None:
+                return new_price, order.stop_price, order.limit_price, order.sl, order.tp, err
+            new_price = parsed
+
+        new_stop = order.stop_price
+        if stop_price is not None:
+            parsed, err = parse_and_quantize_optional_price(
+                stop_price, field_name="stop_price", spec=spec
+            )
+            if err is not None:
+                return new_price, new_stop, order.limit_price, order.sl, order.tp, err
+            new_stop = parsed
+
+        new_limit = order.limit_price
+        if limit_price is not None:
+            parsed, err = parse_and_quantize_optional_price(
+                limit_price, field_name="limit_price", spec=spec
+            )
+            if err is not None:
+                return new_price, new_stop, new_limit, order.sl, order.tp, err
+            new_limit = parsed
+
+        new_sl: Decimal | None = None if clear_sl else order.sl
+        if sl is not None and not clear_sl:
+            parsed, err = parse_and_quantize_optional_price(sl, field_name="sl", spec=spec)
+            if err is not None:
+                return new_price, new_stop, new_limit, new_sl, order.tp, err
+            new_sl = parsed
+
+        new_tp: Decimal | None = None if clear_tp else order.tp
+        if tp is not None and not clear_tp:
+            parsed, err = parse_and_quantize_optional_price(tp, field_name="tp", spec=spec)
+            if err is not None:
+                return new_price, new_stop, new_limit, new_sl, new_tp, err
+            new_tp = parsed
+
+        return new_price, new_stop, new_limit, new_sl, new_tp, None
+
+    def preview_order_modify(
+        self,
+        order_id: str,
+        *,
+        price: DecimalLike | None = None,
+        stop_price: DecimalLike | None = None,
+        limit_price: DecimalLike | None = None,
+        sl: DecimalLike | None = None,
+        tp: DecimalLike | None = None,
+        clear_sl: bool = False,
+        clear_tp: bool = False,
+    ) -> OrderPreviewResult:
+        """Preview trigger price or SL/TP edit on a pending order without mutating state."""
+        order = self._orders.get(order_id)
+        if order is None:
+            raise EngineError(EngineErrorCode.ORDER_NOT_FOUND, f"Order {order_id!r} not found.")
+        if order.status != OrderStatus.PENDING:
+            raise EngineError(
+                EngineErrorCode.ORDER_NOT_PENDING,
+                f"Order {order_id!r} is {order.status.value}, not pending.",
+            )
+        spec = self._specs[order.symbol]
+        quotes = self._get_quotes(order.symbol)
+        assert quotes is not None
+        zero_m = self._ledger._zero_money
+
+        new_price, new_stop, new_limit, new_sl, new_tp, err = self._parse_pending_order_edits(
+            order,
+            spec,
+            price=price,
+            stop_price=stop_price,
+            limit_price=limit_price,
+            sl=sl,
+            tp=tp,
+            clear_sl=clear_sl,
+            clear_tp=clear_tp,
+        )
+        if err is None:
+            err = validate_modify_pending_order(
+                order=order,
+                spec=spec,
+                current_bid=quotes.c_bid,
+                current_ask=quotes.c_ask,
+                new_price=new_price,
+                new_stop_price=new_stop,
+                new_limit_price=new_limit,
+                new_sl=new_sl,
+                new_tp=new_tp,
+            )
+
+        entry_ref = (
+            new_limit
+            if order.type == OrderType.STOP_LIMIT
+            else (new_price if new_price is not None else new_stop)
+        )
+        has_rate = self._converter.has_rate(spec.quote_currency, self._acct_ccy)
+        pnl_sl, pnl_tp, sl_pips, tp_pips, rr_ratio = self._compute_sl_tp_preview_metrics(
+            spec=spec,
+            side=order.side,
+            volume=order.volume,
+            entry_px=entry_ref,
+            sl=new_sl,
+            tp=new_tp,
+            err=err,
+            has_rate=has_rate,
+        )
+        spread_px = quantize_price(quotes.c_ask - quotes.c_bid, spec)
+        pip_val_lot = (
+            compute_pip_value_account(
+                spec=spec,
+                volume=Decimal("1"),
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+                money_quant=self._money_quant,
+            )
+            if has_rate
+            else zero_m
+        )
+        pip_val = (
+            compute_pip_value_account(
+                spec=spec,
+                volume=order.volume,
+                account_currency=self._acct_ccy,
+                converter=self._converter,
+                money_quant=self._money_quant,
+            )
+            if has_rate
+            else zero_m
+        )
+        return OrderPreviewResult(
+            valid=err is None,
+            rejection_code=err[0] if err is not None else None,
+            rejection_reason=err[1] if err is not None else None,
+            symbol=order.symbol,
+            action="modify_order",
+            side=order.side,
+            order_type=order.type,
+            volume=order.volume,
+            entry_price=entry_ref,
+            sl=new_sl,
+            tp=new_tp,
+            current_bid=quotes.c_bid,
+            current_ask=quotes.c_ask,
+            spread_price=spread_px,
+            required_margin=zero_m,
+            projected_used_margin=self._ledger.used_margin,
+            free_margin_after=self._ledger.free_margin,
+            margin_level_after=self._ledger.margin_level,
+            estimated_open_commission=zero_m,
+            estimated_spread_cost=zero_m,
+            pnl_at_sl=pnl_sl,
+            pnl_at_tp=pnl_tp,
+            risk_reward_ratio=rr_ratio,
+            pip_value=pip_val,
+            pip_value_per_lot=pip_val_lot,
+            sl_pips=sl_pips,
+            tp_pips=tp_pips,
+        )
+
+    def preview_position_tool(
+        self,
+        *,
+        symbol: str,
+        side: OrderSide | str,
+        order_type: OrderType | str | None = None,
+        entry_price: DecimalLike | None = None,
+        sl_price: DecimalLike | None = None,
+        tp_price: DecimalLike | None = None,
+        risk_percent: DecimalLike | None = "1",
+        risk_amount: DecimalLike | None = None,
+        risk_basis: str = "balance",
+        rr_ratio: DecimalLike = "2",
+    ) -> dict[str, Any]:
+        """Compute default/edited Long/Short planning box via Decimal risk sizing + preview."""
+        norm_symbol = symbol.strip()
+        spec = self._specs.get(norm_symbol)
+        if spec is None:
+            raise EngineError(EngineErrorCode.UNKNOWN_SYMBOL, f"Unknown symbol {norm_symbol!r}.")
+        quotes = self._get_quotes(norm_symbol)
+        if quotes is None:
+            raise EngineError(
+                EngineErrorCode.INVALID_PRICE,
+                f"No quote available yet for {norm_symbol!r}.",
+            )
+        parsed_side = OrderSide(side)
+        market_ref = quotes.c_ask if parsed_side == OrderSide.BUY else quotes.c_bid
+
+        if entry_price is not None:
+            entry_px = quantize_price(
+                coerce_decimal(entry_price, field_name="entry_price"), spec
+            )
+        else:
+            entry_px = quantize_price(market_ref, spec)
+
+        if order_type is not None:
+            resolved_type = OrderType(order_type)
+            if resolved_type == OrderType.MARKET:
+                entry_px = quantize_price(market_ref, spec)
+        elif parsed_side == OrderSide.BUY:
+            if entry_px < quotes.c_ask:
+                resolved_type = OrderType.LIMIT
+            elif entry_px > quotes.c_ask:
+                resolved_type = OrderType.STOP
+            else:
+                resolved_type = OrderType.MARKET
+        else:
+            if entry_px > quotes.c_bid:
+                resolved_type = OrderType.LIMIT
+            elif entry_px < quotes.c_bid:
+                resolved_type = OrderType.STOP
+            else:
+                resolved_type = OrderType.MARKET
+
+        slot = self._sym_slots.get(norm_symbol)
+        bar_range = (
+            slot.last_bar.high - slot.last_bar.low
+            if (slot is not None and slot.last_bar is not None)
+            else ZERO
+        )
+        default_sl_dist = quantize_price(
+            max(bar_range, spec.pip_size * Decimal("50"), spec.tick_size * Decimal("10")),
+            spec,
+        )
+        if default_sl_dist <= ZERO:
+            default_sl_dist = spec.tick_size * Decimal("10")
+
+        if sl_price is not None:
+            resolved_sl = quantize_price(coerce_decimal(sl_price, field_name="sl_price"), spec)
+        else:
+            raw_sl = (
+                entry_px - default_sl_dist
+                if parsed_side == OrderSide.BUY
+                else entry_px + default_sl_dist
+            )
+            resolved_sl = quantize_price(raw_sl, spec)
+
+        parsed_rr = coerce_decimal(rr_ratio, field_name="rr_ratio")
+        if parsed_rr <= ZERO:
+            parsed_rr = Decimal("2")
+        sl_dist_abs = abs(entry_px - resolved_sl)
+        if sl_dist_abs <= ZERO:
+            sl_dist_abs = default_sl_dist
+        if tp_price is not None:
+            resolved_tp = quantize_price(coerce_decimal(tp_price, field_name="tp_price"), spec)
+        else:
+            resolved_tp = quantize_price(
+                entry_px + (sl_dist_abs * parsed_rr)
+                if parsed_side == OrderSide.BUY
+                else entry_px - (sl_dist_abs * parsed_rr),
+                spec,
+            )
+
+        risk_res: RiskCalculationResult | None = None
+        if abs(entry_px - resolved_sl) > ZERO:
+            try:
+                risk_res = self.calculate_risk_size(
+                    symbol=spec.symbol,
+                    risk_percent=risk_percent,
+                    risk_amount=risk_amount,
+                    risk_basis=risk_basis,
+                    entry_price=entry_px,
+                    sl_price=resolved_sl,
+                )
+            except EngineError:
+                risk_res = None
+
+        eff_vol = risk_res.suggested_volume if risk_res is not None else spec.lot_min
+        preview = self.preview_order(
+            symbol=spec.symbol,
+            side=parsed_side,
+            order_type=resolved_type,
+            volume=eff_vol,
+            price=entry_px if resolved_type in (OrderType.LIMIT, OrderType.STOP) else None,
+            stop_price=entry_px if resolved_type == OrderType.STOP_LIMIT else None,
+            limit_price=entry_px if resolved_type == OrderType.STOP_LIMIT else None,
+            sl=resolved_sl,
+            tp=resolved_tp,
+        )
+        return {
+            "symbol": spec.symbol,
+            "side": parsed_side.value,
+            "order_type": resolved_type.value,
+            "entry_price": decimal_to_str(entry_px) or "0",
+            "sl_price": decimal_to_str(resolved_sl) or "0",
+            "tp_price": decimal_to_str(resolved_tp) or "0",
+            "suggested_volume": decimal_to_str(eff_vol) or "0",
+            "raw_volume": (
+                decimal_to_str(risk_res.raw_volume)
+                if risk_res is not None
+                else (decimal_to_str(eff_vol) or "0")
+            ),
+            "clamped": risk_res.clamped if risk_res is not None else False,
+            "clamp_note": risk_res.clamp_note if risk_res is not None else None,
+            "account_currency": self._acct_ccy,
+            "risk_basis": risk_basis,
+            "actual_risk_amount": (
+                decimal_to_str(risk_res.actual_risk_amount) if risk_res is not None else "0.00"
+            ),
+            "actual_risk_percent": (
+                decimal_to_str(risk_res.actual_risk_percent) if risk_res is not None else "0.00"
+            ),
+            "pnl_at_sl": decimal_to_str(preview.pnl_at_sl),
+            "pnl_at_tp": decimal_to_str(preview.pnl_at_tp),
+            "risk_reward_ratio": decimal_to_str(preview.risk_reward_ratio),
+            "sl_pips": decimal_to_str(preview.sl_pips),
+            "tp_pips": decimal_to_str(preview.tp_pips),
+            "required_margin": decimal_to_str(preview.required_margin) or "0.00",
+            "free_margin_after": decimal_to_str(preview.free_margin_after) or "0.00",
+            "valid": preview.valid,
+            "rejection_code": preview.rejection_code.value if preview.rejection_code else None,
+            "rejection_reason": preview.rejection_reason,
+            "digits": spec.digits,
+            "tick_size": decimal_to_str(spec.tick_size) or "0.01",
+        }
+
     def _compute_sl_tp_preview_metrics(
         self,
         *,
@@ -1889,44 +2225,19 @@ class TradingEngineCore:
         quotes = self._get_quotes(order.symbol)
         assert quotes is not None
 
-        new_price = order.price
-        if price is not None:
-            parsed, err = parse_and_quantize_optional_price(price, field_name="price", spec=spec)
-            if err is not None:
-                return ActionResult(ok=False, error_code=err[0], error_message=err[1])
-            new_price = parsed
-
-        new_stop = order.stop_price
-        if stop_price is not None:
-            parsed, err = parse_and_quantize_optional_price(
-                stop_price, field_name="stop_price", spec=spec
-            )
-            if err is not None:
-                return ActionResult(ok=False, error_code=err[0], error_message=err[1])
-            new_stop = parsed
-
-        new_limit = order.limit_price
-        if limit_price is not None:
-            parsed, err = parse_and_quantize_optional_price(
-                limit_price, field_name="limit_price", spec=spec
-            )
-            if err is not None:
-                return ActionResult(ok=False, error_code=err[0], error_message=err[1])
-            new_limit = parsed
-
-        new_sl: Decimal | None = None if clear_sl else order.sl
-        if sl is not None and not clear_sl:
-            parsed, err = parse_and_quantize_optional_price(sl, field_name="sl", spec=spec)
-            if err is not None:
-                return ActionResult(ok=False, error_code=err[0], error_message=err[1])
-            new_sl = parsed
-
-        new_tp: Decimal | None = None if clear_tp else order.tp
-        if tp is not None and not clear_tp:
-            parsed, err = parse_and_quantize_optional_price(tp, field_name="tp", spec=spec)
-            if err is not None:
-                return ActionResult(ok=False, error_code=err[0], error_message=err[1])
-            new_tp = parsed
+        new_price, new_stop, new_limit, new_sl, new_tp, err = self._parse_pending_order_edits(
+            order,
+            spec,
+            price=price,
+            stop_price=stop_price,
+            limit_price=limit_price,
+            sl=sl,
+            tp=tp,
+            clear_sl=clear_sl,
+            clear_tp=clear_tp,
+        )
+        if err is not None:
+            return ActionResult(ok=False, error_code=err[0], error_message=err[1])
 
         err = validate_modify_pending_order(
             order=order,

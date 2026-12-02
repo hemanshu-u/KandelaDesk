@@ -120,6 +120,11 @@ class SettingsRepository:
             "sound_on_stop_out": False,
             "sound_volume": 0.6,
             "hotkeys": dict(DEFAULT_TRADING_HOTKEYS),
+            "chart_show_trade_lines": True,
+            "chart_trade_label_mode": "both",
+            "chart_show_trade_markers": True,
+            "chart_show_pending_markers": False,
+            "chart_show_total_pnl_chip": False,
         }
         raw = self.get(SETTING_TRADING_SETTINGS)
         if not raw:
@@ -147,6 +152,8 @@ class SettingsRepository:
                 lot_str = "0.01"
         except InvalidOperation:
             lot_str = "0.01"
+        label_mode_raw = str(parsed.get("chart_trade_label_mode", "both")).strip().lower()
+        label_mode = label_mode_raw if label_mode_raw in ("money", "pips", "both") else "both"
         return {
             "one_click_trading": bool(parsed.get("one_click_trading", False)),
             "confirm_order_ticket": bool(parsed.get("confirm_order_ticket", True)),
@@ -158,6 +165,11 @@ class SettingsRepository:
             "sound_on_stop_out": bool(parsed.get("sound_on_stop_out", False)),
             "sound_volume": vol,
             "hotkeys": hotkeys,
+            "chart_show_trade_lines": bool(parsed.get("chart_show_trade_lines", True)),
+            "chart_trade_label_mode": label_mode,
+            "chart_show_trade_markers": bool(parsed.get("chart_show_trade_markers", True)),
+            "chart_show_pending_markers": bool(parsed.get("chart_show_pending_markers", False)),
+            "chart_show_total_pnl_chip": bool(parsed.get("chart_show_total_pnl_chip", False)),
         }
 
     def set_trading_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
@@ -171,9 +183,25 @@ class SettingsRepository:
             "sound_on_fill",
             "sound_on_sl_tp",
             "sound_on_stop_out",
+            "chart_show_trade_lines",
+            "chart_show_trade_markers",
+            "chart_show_pending_markers",
+            "chart_show_total_pnl_chip",
         ):
             if key in updates and updates[key] is not None:
                 merged[key] = bool(updates[key])
+
+        if "chart_trade_label_mode" in updates and updates["chart_trade_label_mode"] is not None:
+            mode_val = str(updates["chart_trade_label_mode"]).strip().lower()
+            if mode_val not in ("money", "pips", "both"):
+                raise BadRequestError(
+                    (
+                        f"Invalid chart_trade_label_mode {mode_val!r}. "
+                        f"Expected 'money', 'pips', or 'both'."
+                    ),
+                    details={"chart_trade_label_mode": mode_val},
+                )
+            merged["chart_trade_label_mode"] = mode_val
 
         if "default_lot" in updates and updates["default_lot"] is not None:
             lot_raw = str(updates["default_lot"]).strip()

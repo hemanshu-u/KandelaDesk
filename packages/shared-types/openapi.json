@@ -4648,6 +4648,16 @@
             }
           },
           {
+            "name": "window_overlap",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Window Overlap"
+            }
+          },
+          {
             "name": "outcome",
             "in": "query",
             "required": false,
@@ -4984,6 +4994,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RiskCalcResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trading/position-tool-preview": {
+      "post": {
+        "tags": [
+          "trading"
+        ],
+        "summary": "Preview Position Tool",
+        "description": "Compute Long/Short Position Planning Tool geometry, lot sizing, and P&L metrics.",
+        "operationId": "preview_position_tool_api_v1_trading_position_tool_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionToolPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionToolPreviewResponse"
                 }
               }
             }
@@ -10733,6 +10815,344 @@
         "title": "PositionStatus",
         "description": "Lifecycle states for engine positions."
       },
+      "PositionToolPreviewRequest": {
+        "properties": {
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide",
+            "default": "buy"
+          },
+          "order_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Price"
+          },
+          "sl_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl Price"
+          },
+          "tp_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Price"
+          },
+          "risk_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Percent",
+            "default": "1"
+          },
+          "risk_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Amount"
+          },
+          "risk_basis": {
+            "type": "string",
+            "enum": [
+              "balance",
+              "equity"
+            ],
+            "title": "Risk Basis",
+            "default": "balance"
+          },
+          "rr_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Rr Ratio",
+            "default": "2"
+          }
+        },
+        "type": "object",
+        "title": "PositionToolPreviewRequest",
+        "description": "Phase 6B Long/Short Position Planning Tool sizing + preview request."
+      },
+      "PositionToolPreviewResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "order_type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "sl_price": {
+            "type": "string",
+            "title": "Sl Price"
+          },
+          "tp_price": {
+            "type": "string",
+            "title": "Tp Price"
+          },
+          "suggested_volume": {
+            "type": "string",
+            "title": "Suggested Volume"
+          },
+          "raw_volume": {
+            "type": "string",
+            "title": "Raw Volume"
+          },
+          "clamped": {
+            "type": "boolean",
+            "title": "Clamped"
+          },
+          "clamp_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clamp Note"
+          },
+          "account_currency": {
+            "type": "string",
+            "title": "Account Currency"
+          },
+          "risk_basis": {
+            "type": "string",
+            "title": "Risk Basis"
+          },
+          "actual_risk_amount": {
+            "type": "string",
+            "title": "Actual Risk Amount"
+          },
+          "actual_risk_percent": {
+            "type": "string",
+            "title": "Actual Risk Percent"
+          },
+          "pnl_at_sl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl At Sl"
+          },
+          "pnl_at_tp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl At Tp"
+          },
+          "risk_reward_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward Ratio"
+          },
+          "sl_pips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sl Pips"
+          },
+          "tp_pips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Pips"
+          },
+          "required_margin": {
+            "type": "string",
+            "title": "Required Margin"
+          },
+          "free_margin_after": {
+            "type": "string",
+            "title": "Free Margin After"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "rejection_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Code"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "digits": {
+            "type": "integer",
+            "title": "Digits"
+          },
+          "tick_size": {
+            "type": "string",
+            "title": "Tick Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "side",
+          "order_type",
+          "entry_price",
+          "sl_price",
+          "tp_price",
+          "suggested_volume",
+          "raw_volume",
+          "clamped",
+          "account_currency",
+          "risk_basis",
+          "actual_risk_amount",
+          "actual_risk_percent",
+          "required_margin",
+          "free_margin_after",
+          "valid",
+          "digits",
+          "tick_size"
+        ],
+        "title": "PositionToolPreviewResponse",
+        "description": "Phase 6B Long/Short Position Planning Tool backend-calculated box & metrics."
+      },
       "PreviewRow": {
         "properties": {
           "row_number": {
@@ -15620,6 +16040,17 @@
             ],
             "title": "Position Id"
           },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
           "symbol": {
             "anyOf": [
               {
@@ -15779,7 +16210,7 @@
         },
         "type": "object",
         "title": "TradingPreviewRequest",
-        "description": "What-if preview for new order or SL/TP edit (`POST /trading/preview`)."
+        "description": "What-if preview for new order, position SL/TP edit, or pending order edit."
       },
       "TradingPreviewResponse": {
         "properties": {
@@ -16499,11 +16930,41 @@
             },
             "type": "object",
             "title": "Hotkeys"
+          },
+          "chart_show_trade_lines": {
+            "type": "boolean",
+            "title": "Chart Show Trade Lines",
+            "default": true
+          },
+          "chart_trade_label_mode": {
+            "type": "string",
+            "enum": [
+              "money",
+              "pips",
+              "both"
+            ],
+            "title": "Chart Trade Label Mode",
+            "default": "both"
+          },
+          "chart_show_trade_markers": {
+            "type": "boolean",
+            "title": "Chart Show Trade Markers",
+            "default": true
+          },
+          "chart_show_pending_markers": {
+            "type": "boolean",
+            "title": "Chart Show Pending Markers",
+            "default": false
+          },
+          "chart_show_total_pnl_chip": {
+            "type": "boolean",
+            "title": "Chart Show Total Pnl Chip",
+            "default": false
           }
         },
         "type": "object",
         "title": "TradingSettingsSchema",
-        "description": "Persisted Phase 6A trading UX, audio, confirmation, and hotkey preferences."
+        "description": "Persisted Phase 6A/6B trading UX, chart overlay, audio, confirmation, and hotkey prefs."
       },
       "TradingSlTpConvertRequest": {
         "properties": {
@@ -17241,6 +17702,66 @@
               }
             ],
             "title": "Hotkeys"
+          },
+          "chart_show_trade_lines": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Show Trade Lines"
+          },
+          "chart_trade_label_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "money",
+                  "pips",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Trade Label Mode"
+          },
+          "chart_show_trade_markers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Show Trade Markers"
+          },
+          "chart_show_pending_markers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Show Pending Markers"
+          },
+          "chart_show_total_pnl_chip": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Show Total Pnl Chip"
           }
         },
         "type": "object",

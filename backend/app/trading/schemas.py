@@ -339,10 +339,11 @@ class MoveBreakEvenRequest(BaseModel):
 
 
 class TradingPreviewRequest(BaseModel):
-    """What-if preview for new order or SL/TP edit (`POST /trading/preview`)."""
+    """What-if preview for new order, position SL/TP edit, or pending order edit."""
 
     replay_id: str | None = None
     position_id: str | None = None
+    order_id: str | None = None
     symbol: str | None = None
     side: OrderSide = OrderSide.BUY
     order_type: OrderType = OrderType.MARKET
@@ -788,3 +789,50 @@ class TradingSlTpConvertResponse(BaseModel):
     abs_money: str
     percent_balance: str
     rr_multiple: str | None = None
+
+
+class PositionToolPreviewRequest(BaseModel):
+    """Phase 6B Long/Short Position Planning Tool sizing + preview request."""
+
+    replay_id: str | None = None
+    symbol: str | None = None
+    side: OrderSide = OrderSide.BUY
+    order_type: OrderType | None = None
+    entry_price: DecimalInput | None = None
+    sl_price: DecimalInput | None = None
+    tp_price: DecimalInput | None = None
+    risk_percent: DecimalInput | None = "1"
+    risk_amount: DecimalInput | None = None
+    risk_basis: Literal["balance", "equity"] = "balance"
+    rr_ratio: DecimalInput = "2"
+
+
+class PositionToolPreviewResponse(BaseModel):
+    """Phase 6B Long/Short Position Planning Tool backend-calculated box & metrics."""
+
+    symbol: str
+    side: OrderSide
+    order_type: OrderType
+    entry_price: str
+    sl_price: str
+    tp_price: str
+    suggested_volume: str
+    raw_volume: str
+    clamped: bool
+    clamp_note: str | None = None
+    account_currency: str
+    risk_basis: str
+    actual_risk_amount: str
+    actual_risk_percent: str
+    pnl_at_sl: str | None = None
+    pnl_at_tp: str | None = None
+    risk_reward_ratio: str | None = None
+    sl_pips: str | None = None
+    tp_pips: str | None = None
+    required_margin: str
+    free_margin_after: str
+    valid: bool
+    rejection_code: str | None = None
+    rejection_reason: str | None = None
+    digits: int
+    tick_size: str

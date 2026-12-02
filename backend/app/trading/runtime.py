@@ -454,6 +454,7 @@ class TradingRuntime:
         symbol: str | None = None,
         start_utc: datetime | None = None,
         end_utc: datetime | None = None,
+        window_overlap: bool = False,
         outcome: str | None = None,
         side: str | None = None,
         close_reason: str | None = None,
@@ -482,11 +483,17 @@ class TradingRuntime:
 
         closed_out: list[dict[str, Any]] = []
         for pos in self._engine.get_closed_positions(symbol=norm_sym):
-            cmp_time = pos.close_time or pos.open_time
-            if norm_start is not None and cmp_time < norm_start:
-                continue
-            if norm_end is not None and cmp_time > norm_end:
-                continue
+            end_t = pos.close_time or pos.open_time
+            if window_overlap:
+                if norm_start is not None and end_t < norm_start:
+                    continue
+                if norm_end is not None and pos.open_time > norm_end:
+                    continue
+            else:
+                if norm_start is not None and end_t < norm_start:
+                    continue
+                if norm_end is not None and end_t > norm_end:
+                    continue
             if norm_side is not None and pos.side.value != norm_side:
                 continue
             if norm_reason is not None and (
@@ -554,9 +561,18 @@ class TradingRuntime:
         orders_all = [
             ord_
             for ord_ in self._engine.get_orders(symbol=norm_sym)
-            if (norm_start is None or ord_.created_time >= norm_start)
-            and (norm_end is None or ord_.created_time <= norm_end)
-            and (norm_side is None or ord_.side.value == norm_side)
+            if (
+                (
+                    norm_start is None
+                    or (
+                        (ord_.filled_time or ord_.cancelled_time or ord_.created_time) >= norm_start
+                        if window_overlap
+                        else ord_.created_time >= norm_start
+                    )
+                )
+                and (norm_end is None or ord_.created_time <= norm_end)
+                and (norm_side is None or ord_.side.value == norm_side)
+            )
         ]
         total_orders = len(orders_all)
         orders_out: list[dict[str, Any]] = []
@@ -652,6 +668,16 @@ class TradingRuntime:
     def preview_position_modify(self, position_id: str, **kwargs: Any) -> OrderPreviewResult:
         """Delegate zero-side-effect SL/TP edit preview to the bound engine."""
         return self._engine.preview_position_modify(position_id, **kwargs)
+
+    def preview_order_modify(self, order_id: str, **kwargs: Any) -> OrderPreviewResult:
+        """Delegate zero-side-effect pending order edit preview to the bound engine."""
+        return self._engine.preview_order_modify(order_id, **kwargs)
+
+    def preview_position_tool(self, **kwargs: Any) -> dict[str, Any]:
+        """Delegate Phase 6B Long/Short planning tool preview to the bound engine."""
+        if not kwargs.get("symbol"):
+            kwargs["symbol"] = self._symbol
+        return self._engine.preview_position_tool(**kwargs)
 
     # ------------------------------------------------------------------
     # ReplayRuntimeHook Implementation (Atomic Tick & Option A Rewind)
