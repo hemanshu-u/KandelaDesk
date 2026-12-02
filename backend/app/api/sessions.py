@@ -289,6 +289,7 @@ async def update_session_chart_state(
         invert_scale=payload.invert_scale,
         visible_from_sec=payload.visible_from_sec,
         visible_to_sec=payload.visible_to_sec,
+        ticket_prefs=payload.ticket_prefs,
     )
     return {"session_id": session_id, "chart_state": state}
 

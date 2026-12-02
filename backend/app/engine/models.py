@@ -1169,5 +1169,6 @@ class ActionResult:
     error_code: EngineErrorCode | None = None
     error_message: str | None = None
     order_id: str | None = None
+    order_ids: tuple[str, ...] = ()
     position_ids: tuple[str, ...] = ()
     realized_pnl: Decimal = ZERO_MONEY

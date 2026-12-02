@@ -12,9 +12,11 @@ from app.api.schemas import (
     ChartSymbolPrefsResponse,
     DailyCandleAnchorPresetItem,
     DailyCandleAnchorSettingsResponse,
+    TradingSettingsSchema,
     UpdateChartSymbolPrefsRequest,
     UpdateDailyCandleAnchorRequest,
     UpdateDisplayTimezoneRequest,
+    UpdateTradingSettingsRequest,
     UpdateUiThemeRequest,
 )
 from app.candles import CandleService
@@ -33,6 +35,7 @@ def _build_settings_response(repo: SettingsRepository) -> AppSettingsResponse:
         daily_candle_anchor=anchor,
         daily_candle_anchor_label=anchor.display_label,
         ui_theme=repo.get_ui_theme(),
+        trading=TradingSettingsSchema.model_validate(repo.get_trading_settings()),
         values=repo.get_all(),
     )
 
@@ -111,6 +114,17 @@ async def update_ui_theme(
     """Validate and persist the global UI color theme (`dark` or `light`)."""
     repo = cast(SettingsRepository, request.app.state.settings_repo)
     repo.set_ui_theme(payload.ui_theme)
+    return _build_settings_response(repo)
+
+
+@router.put("/trading", response_model=AppSettingsResponse)
+async def update_trading_settings(
+    payload: UpdateTradingSettingsRequest,
+    request: Request,
+) -> AppSettingsResponse:
+    """Validate and persist trading UX, sound alert, and hotkey settings."""
+    repo = cast(SettingsRepository, request.app.state.settings_repo)
+    repo.set_trading_settings(payload.model_dump(exclude_none=True))
     return _build_settings_response(repo)
 
 

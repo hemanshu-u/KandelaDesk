@@ -59,6 +59,36 @@ class ShutdownResponse(BaseModel):
     status: str
 
 
+class TradingSettingsSchema(BaseModel):
+    """Persisted Phase 6A trading UX, audio, confirmation, and hotkey preferences."""
+
+    one_click_trading: bool = False
+    confirm_order_ticket: bool = True
+    default_lot: str = "0.01"
+    default_trade_panel_open: bool = True
+    default_bottom_dock_open: bool = False
+    sound_on_fill: bool = False
+    sound_on_sl_tp: bool = False
+    sound_on_stop_out: bool = False
+    sound_volume: float = Field(default=0.6, ge=0.0, le=1.0)
+    hotkeys: dict[str, str] = Field(default_factory=dict)
+
+
+class UpdateTradingSettingsRequest(BaseModel):
+    """Partial update payload for `/api/v1/settings/trading`."""
+
+    one_click_trading: bool | None = None
+    confirm_order_ticket: bool | None = None
+    default_lot: str | None = None
+    default_trade_panel_open: bool | None = None
+    default_bottom_dock_open: bool | None = None
+    sound_on_fill: bool | None = None
+    sound_on_sl_tp: bool | None = None
+    sound_on_stop_out: bool | None = None
+    sound_volume: float | None = Field(default=None, ge=0.0, le=1.0)
+    hotkeys: dict[str, str] | None = None
+
+
 class AppSettingsResponse(BaseModel):
     """Persisted display/application settings returned by `/api/v1/settings`."""
 
@@ -66,6 +96,7 @@ class AppSettingsResponse(BaseModel):
     daily_candle_anchor: DailyCandleAnchor
     daily_candle_anchor_label: str
     ui_theme: Literal["dark", "light"] = "dark"
+    trading: TradingSettingsSchema = Field(default_factory=TradingSettingsSchema)
     values: dict[str, str] = Field(default_factory=dict)
 
 

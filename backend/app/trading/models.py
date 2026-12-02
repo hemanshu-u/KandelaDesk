@@ -29,6 +29,7 @@ class TradingCommandType(StrEnum):
     PLACE_ORDER = "place_order"
     MODIFY_ORDER = "modify_order"
     CANCEL_ORDER = "cancel_order"
+    CANCEL_ALL = "cancel_all"
     LINK_ORDERS = "link_orders"
     CLOSE_POSITION = "close_position"
     CLOSE_ALL = "close_all"

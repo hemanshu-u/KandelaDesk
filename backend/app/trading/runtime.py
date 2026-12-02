@@ -320,8 +320,32 @@ class TradingRuntime:
         return raw
 
     def enrich_position(self, pos: Position) -> dict[str, Any]:
-        """Serialize Position with MAE/MFE and R-multiple telemetry attached."""
+        """Serialize Position with current quote, pips, MAE/MFE, and R-multiple telemetry."""
         data = pos.to_dict()
+        spec = self._engine.get_instrument(pos.symbol)
+        current_price_str: str | None = None
+        floating_pips_str: str | None = None
+        if spec is not None:
+            ref_px: Decimal | None = None
+            if pos.status == PositionStatus.OPEN:
+                quotes = self._engine._get_quotes(pos.symbol)
+                if quotes is not None:
+                    ref_px = quotes.c_bid if pos.side == OrderSide.BUY else quotes.c_ask
+            elif pos.close_price is not None:
+                ref_px = pos.close_price
+            if ref_px is not None:
+                current_price_str = decimal_to_str(ref_px)
+                diff = (
+                    (ref_px - pos.open_price)
+                    if pos.side == OrderSide.BUY
+                    else (pos.open_price - ref_px)
+                )
+                pips = (diff / spec.pip_size).quantize(_TWO_DP)
+                floating_pips_str = decimal_to_str(pips)
+
+        data["current_price"] = current_price_str
+        data["floating_pips"] = floating_pips_str
+
         exc = self._open_excursions.get(pos.id) or self._closed_excursions.get(pos.id)
         if exc is not None:
             r_mult = self._compute_r_multiple(pos, exc)
@@ -376,6 +400,7 @@ class TradingRuntime:
             "pending_orders": pending_orders,
             "checkpoint_count": len(self._checkpoints),
             "journal_count": len(self._journal),
+            "rules": self._engine.get_rules_summary(),
         }
 
     def build_tick_update_payload(
@@ -425,12 +450,30 @@ class TradingRuntime:
         start_utc: datetime | None = None,
         end_utc: datetime | None = None,
         outcome: str | None = None,
+        side: str | None = None,
+        close_reason: str | None = None,
+        sort_by: str | None = None,
+        sort_desc: bool = True,
+        limit: int | None = None,
+        offset: int = 0,
+        include_orders: bool = True,
     ) -> dict[str, Any]:
-        """Return filterable closed positions (with MAE/MFE/costs/R-multiple) & order history."""
+        """Return filterable, sortable, paged closed positions (with totals) & orders."""
         norm_sym = symbol.strip().upper() if symbol else None
         norm_start = ensure_utc(start_utc) if start_utc else None
         norm_end = ensure_utc(end_utc) if end_utc else None
         norm_out = outcome.strip().lower() if outcome else None
+        norm_side = side.strip().lower() if side else None
+        norm_reason = close_reason.strip().lower() if close_reason else None
+
+        tot_vol = ZERO
+        tot_gross = ZERO_MONEY
+        tot_comm = ZERO_MONEY
+        tot_swap = ZERO_MONEY
+        tot_spread = ZERO_MONEY
+        tot_slip = ZERO_MONEY
+        tot_net = ZERO_MONEY
+        tot_pips = Decimal("0.00")
 
         closed_out: list[dict[str, Any]] = []
         for pos in self._engine.get_closed_positions(symbol=norm_sym):
@@ -439,29 +482,103 @@ class TradingRuntime:
                 continue
             if norm_end is not None and cmp_time > norm_end:
                 continue
+            if norm_side is not None and pos.side.value != norm_side:
+                continue
+            if norm_reason is not None and (
+                pos.close_reason is None or pos.close_reason.value != norm_reason
+            ):
+                continue
             if norm_out == "win" and pos.net_realized_pnl <= ZERO:
                 continue
             if norm_out == "loss" and pos.net_realized_pnl >= ZERO:
                 continue
             if norm_out == "breakeven" and pos.net_realized_pnl != ZERO:
                 continue
-            closed_out.append(self.enrich_position(pos))
 
+            item = self.enrich_position(pos)
+            closed_out.append(item)
+            tot_vol += pos.initial_volume
+            tot_gross += pos.gross_realized_pnl
+            tot_comm += pos.commission
+            tot_swap += pos.swap
+            tot_spread += pos.closed_spread_cost
+            tot_slip += pos.closed_slippage_cost
+            tot_net += pos.net_realized_pnl
+            if item.get("floating_pips") is not None:
+                tot_pips += Decimal(str(item["floating_pips"]))
+
+        if sort_by:
+            norm_sort = sort_by.strip().lower()
+            numeric_fields = {
+                "net_realized_pnl",
+                "gross_realized_pnl",
+                "volume",
+                "initial_volume",
+                "commission",
+                "swap",
+                "closed_spread_cost",
+                "closed_slippage_cost",
+                "r_multiple",
+                "floating_pips",
+                "pips",
+            }
+            if norm_sort in numeric_fields:
+                key_name = "floating_pips" if norm_sort == "pips" else norm_sort
+                closed_out.sort(
+                    key=lambda row: (
+                        Decimal(str(row[key_name]))
+                        if row.get(key_name) is not None
+                        else Decimal("-999999999")
+                    ),
+                    reverse=sort_desc,
+                )
+            else:
+                closed_out.sort(
+                    key=lambda row: str(row.get(norm_sort) or ""),
+                    reverse=sort_desc,
+                )
+
+        total_closed = len(closed_out)
+        if limit is not None:
+            paged_closed = closed_out[offset : offset + limit]
+        elif offset > 0:
+            paged_closed = closed_out[offset:]
+        else:
+            paged_closed = closed_out
+
+        orders_all = [
+            ord_
+            for ord_ in self._engine.get_orders(symbol=norm_sym)
+            if (norm_start is None or ord_.created_time >= norm_start)
+            and (norm_end is None or ord_.created_time <= norm_end)
+            and (norm_side is None or ord_.side.value == norm_side)
+        ]
+        total_orders = len(orders_all)
         orders_out: list[dict[str, Any]] = []
-        for ord_ in self._engine.get_orders(symbol=norm_sym):
-            if norm_start is not None and ord_.created_time < norm_start:
-                continue
-            if norm_end is not None and ord_.created_time > norm_end:
-                continue
-            d = ord_.to_dict()
-            d["bar_close_utc"] = format_iso_utc(
-                self.resolve_bar_close_utc(ord_.created_time, ord_.symbol)
-            )
-            orders_out.append(d)
+        if include_orders:
+            for ord_ in orders_all:
+                d = ord_.to_dict()
+                d["bar_close_utc"] = format_iso_utc(
+                    self.resolve_bar_close_utc(ord_.created_time, ord_.symbol)
+                )
+                orders_out.append(d)
 
         return {
-            "closed_positions": closed_out,
+            "closed_positions": paged_closed,
             "orders": orders_out,
+            "total_closed_positions": total_closed,
+            "total_orders": total_orders,
+            "totals": {
+                "count": total_closed,
+                "volume": decimal_to_str(tot_vol) or "0.00",
+                "gross_realized_pnl": decimal_to_str(tot_gross) or "0.00",
+                "commission": decimal_to_str(tot_comm) or "0.00",
+                "swap": decimal_to_str(tot_swap) or "0.00",
+                "spread_cost": decimal_to_str(tot_spread) or "0.00",
+                "slippage_cost": decimal_to_str(tot_slip) or "0.00",
+                "net_realized_pnl": decimal_to_str(tot_net) or "0.00",
+                "pips": decimal_to_str(tot_pips.quantize(_TWO_DP)) or "0.00",
+            },
         }
 
     # ------------------------------------------------------------------
@@ -478,11 +595,54 @@ class TradingRuntime:
             kwargs["symbol"] = self._symbol
         return self._engine.calculate_risk_size(**kwargs)
 
+    def convert_sl_tp(self, **kwargs: Any) -> dict[str, Any]:
+        """Delegate two-way SL/TP conversion & R:R helper to the bound engine."""
+        if not kwargs.get("symbol"):
+            kwargs["symbol"] = self._symbol
+        return self._engine.convert_sl_tp_value(**kwargs)
+
     def preview_order(self, **kwargs: Any) -> OrderPreviewResult:
         """Delegate zero-side-effect order preview to the bound engine."""
         if not kwargs.get("symbol"):
             kwargs["symbol"] = self._symbol
-        return self._engine.preview_order(**kwargs)
+        oco_link_id = kwargs.pop("oco_link_order_id", None)
+        res = self._engine.preview_order(**kwargs)
+        if res.valid and oco_link_id:
+            oco_err = self._engine.validate_oco_link_candidate(
+                str(oco_link_id).strip(),
+                order_type=res.order_type or OrderType.MARKET,
+            )
+            if oco_err is not None:
+                return OrderPreviewResult(
+                    valid=False,
+                    rejection_code=oco_err[0],
+                    rejection_reason=oco_err[1],
+                    symbol=res.symbol,
+                    action=res.action,
+                    side=res.side,
+                    order_type=res.order_type,
+                    volume=res.volume,
+                    entry_price=res.entry_price,
+                    sl=res.sl,
+                    tp=res.tp,
+                    current_bid=res.current_bid,
+                    current_ask=res.current_ask,
+                    spread_price=res.spread_price,
+                    required_margin=res.required_margin,
+                    projected_used_margin=res.projected_used_margin,
+                    free_margin_after=res.free_margin_after,
+                    margin_level_after=res.margin_level_after,
+                    estimated_open_commission=res.estimated_open_commission,
+                    estimated_spread_cost=res.estimated_spread_cost,
+                    pnl_at_sl=res.pnl_at_sl,
+                    pnl_at_tp=res.pnl_at_tp,
+                    risk_reward_ratio=res.risk_reward_ratio,
+                    pip_value=res.pip_value,
+                    pip_value_per_lot=res.pip_value_per_lot,
+                    sl_pips=res.sl_pips,
+                    tp_pips=res.tp_pips,
+                )
+        return res
 
     def preview_position_modify(self, position_id: str, **kwargs: Any) -> OrderPreviewResult:
         """Delegate zero-side-effect SL/TP edit preview to the bound engine."""
@@ -1076,6 +1236,17 @@ class TradingRuntime:
             ts_cfg = TrailingStopConfig.from_dict(raw_ts) if raw_ts else None
             raw_be = params.get("break_even")
             be_cfg = BreakEvenRule.from_dict(raw_be) if raw_be else None
+            oco_link_id = (
+                str(params["oco_link_order_id"]).strip()
+                if params.get("oco_link_order_id")
+                else None
+            )
+            if oco_link_id is not None:
+                oco_err = self._engine.validate_oco_link_candidate(
+                    oco_link_id, order_type=str(params["order_type"])
+                )
+                if oco_err is not None:
+                    raise EngineError(oco_err[0], oco_err[1])
             ord_res = self._engine.place_order(
                 symbol=str(params.get("symbol", self._symbol)),
                 side=OrderSide(str(params["side"])),
@@ -1093,6 +1264,15 @@ class TradingRuntime:
                 tag=str(params.get("tag", "")),
                 comment=str(params.get("comment", "")),
             )
+            if oco_link_id is not None and ord_res.status == OrderStatus.PENDING:
+                link_res = self._engine.link_orders(
+                    [oco_link_id, ord_res.id],
+                    cancel_on_manual_cancel=bool(params.get("oco_cancel_on_manual_cancel", False)),
+                )
+                if link_res.ok:
+                    updated_ord = self._engine.get_order(ord_res.id)
+                    if updated_ord is not None:
+                        ord_res = updated_ord.clone()
             # Even REJECTED place_order increments order seq & emits ORDER_REJECTED event.
             return ord_res, True
 
@@ -1113,6 +1293,11 @@ class TradingRuntime:
             res = self._engine.cancel_order(str(params["order_id"]))
             return res, res.ok
 
+        if command_type == TradingCommandType.CANCEL_ALL:
+            sym = params.get("symbol")
+            res = self._engine.cancel_all_orders(symbol=str(sym) if sym else None)
+            return res, res.ok
+
         if command_type == TradingCommandType.LINK_ORDERS:
             res = self._engine.link_orders(
                 [str(x) for x in params["order_ids"]],
@@ -1129,7 +1314,11 @@ class TradingRuntime:
 
         if command_type == TradingCommandType.CLOSE_ALL:
             sym = params.get("symbol")
-            res = self._engine.close_all(symbol=str(sym) if sym else None)
+            flt = str(params.get("filter", "all"))
+            res = self._engine.close_all(
+                symbol=str(sym) if sym else None,
+                filter_mode=flt,
+            )
             return res, res.ok
 
         if command_type == TradingCommandType.REVERSE_POSITION:

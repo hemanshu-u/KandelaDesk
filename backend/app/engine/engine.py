@@ -854,6 +854,345 @@ class TradingEngineCore:
                 rr_ratio = (tp_dist / sl_dist).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
         return pnl_sl, pnl_tp, sl_pips, tp_pips, rr_ratio
 
+    def convert_sl_tp_value(
+        self,
+        *,
+        symbol: str,
+        side: OrderSide | str,
+        order_type: OrderType | str = OrderType.MARKET,
+        volume: DecimalLike = "0.01",
+        entry_price: DecimalLike | None = None,
+        stop_price: DecimalLike | None = None,
+        limit_price: DecimalLike | None = None,
+        target: str = "sl",
+        input_unit: str = "price",
+        input_value: DecimalLike = "0",
+        sl_price: DecimalLike | None = None,
+    ) -> dict[str, Any]:
+        """Convert SL/TP input across price/pips/ticks/points/money/%balance/R:R."""
+        norm_symbol = symbol.strip()
+        spec = self._specs.get(norm_symbol)
+        if spec is None:
+            raise EngineError(EngineErrorCode.UNKNOWN_SYMBOL, f"Unknown symbol {norm_symbol!r}.")
+        quotes = self._get_quotes(norm_symbol)
+        if quotes is None:
+            raise EngineError(
+                EngineErrorCode.INVALID_PRICE,
+                f"No quote available yet for {norm_symbol!r}.",
+            )
+        if not self._converter.has_rate(spec.quote_currency, self._acct_ccy):
+            raise EngineError(
+                EngineErrorCode.MISSING_CONVERSION_RATE,
+                f"Missing conversion rate {spec.quote_currency}->{self._acct_ccy}.",
+            )
+
+        parsed_side = OrderSide(side)
+        parsed_type = OrderType(order_type)
+        raw_vol = coerce_decimal(volume, field_name="volume")
+        eff_vol = raw_vol if raw_vol > ZERO else spec.lot_min
+
+        resolved_entry: Decimal | None = None
+        if parsed_type == OrderType.MARKET:
+            resolved_entry = quotes.c_ask if parsed_side == OrderSide.BUY else quotes.c_bid
+        elif parsed_type in (OrderType.LIMIT, OrderType.STOP) and entry_price is not None:
+            resolved_entry = quantize_price(
+                coerce_decimal(entry_price, field_name="entry_price"), spec
+            )
+        elif parsed_type == OrderType.STOP_LIMIT:
+            if limit_price is not None:
+                resolved_entry = quantize_price(
+                    coerce_decimal(limit_price, field_name="limit_price"), spec
+                )
+            elif stop_price is not None:
+                resolved_entry = quantize_price(
+                    coerce_decimal(stop_price, field_name="stop_price"), spec
+                )
+        elif entry_price is not None:
+            resolved_entry = quantize_price(
+                coerce_decimal(entry_price, field_name="entry_price"), spec
+            )
+
+        if resolved_entry is None:
+            resolved_entry = quotes.c_ask if parsed_side == OrderSide.BUY else quotes.c_bid
+
+        amt = coerce_decimal(input_value, field_name="input_value")
+        profit_sign = Decimal("1") if parsed_side == OrderSide.BUY else Decimal("-1")
+        norm_target = target.strip().lower()
+        if norm_target not in ("sl", "tp"):
+            raise EngineConfigError(
+                EngineErrorCode.INVALID_CONFIG,
+                f"target must be 'sl' or 'tp', got {target!r}.",
+            )
+
+        norm_unit = input_unit.strip().lower()
+        q_sl_ref: Decimal | None = (
+            quantize_price(coerce_decimal(sl_price, field_name="sl_price"), spec)
+            if sl_price is not None
+            else None
+        )
+
+        if norm_unit == "price":
+            target_px = quantize_price(amt, spec)
+        else:
+            sign = Decimal("-1") if amt < ZERO else Decimal("1")
+            abs_amt = abs(amt)
+            if abs_amt == ZERO:
+                dist_px = ZERO
+            elif norm_unit in ("pips", "ticks", "points"):
+                dist_px = distance_unit_to_price(
+                    amount=abs_amt,
+                    unit=DistanceUnit(norm_unit),
+                    spec=spec,
+                    volume=eff_vol,
+                    converter=self._converter,
+                    account_currency=self._acct_ccy,
+                )
+            elif norm_unit == "money":
+                dist_px = distance_unit_to_price(
+                    amount=abs_amt,
+                    unit=DistanceUnit.MONEY,
+                    spec=spec,
+                    volume=eff_vol,
+                    converter=self._converter,
+                    account_currency=self._acct_ccy,
+                )
+            elif norm_unit == "percent_balance":
+                bal = self._ledger.balance
+                money_val = (
+                    ((bal * abs_amt) / _HUNDRED).quantize(self._money_quant, rounding=ROUND_HALF_UP)
+                    if bal > ZERO
+                    else ZERO_MONEY
+                )
+                dist_px = (
+                    distance_unit_to_price(
+                        amount=money_val,
+                        unit=DistanceUnit.MONEY,
+                        spec=spec,
+                        volume=eff_vol,
+                        converter=self._converter,
+                        account_currency=self._acct_ccy,
+                    )
+                    if money_val > ZERO_MONEY
+                    else ZERO
+                )
+            elif norm_unit == "rr":
+                if q_sl_ref is None:
+                    raise EngineConfigError(
+                        EngineErrorCode.INVALID_STOP_LOSS,
+                        "SL price must be enabled before computing R:R take-profit target.",
+                    )
+                sl_dist = abs(resolved_entry - q_sl_ref)
+                if sl_dist <= ZERO:
+                    raise EngineConfigError(
+                        EngineErrorCode.INVALID_STOP_LOSS,
+                        "SL distance must be non-zero for R:R calculation.",
+                    )
+                dist_px = quantize_price(sl_dist * abs_amt, spec)
+            else:
+                raise EngineConfigError(
+                    EngineErrorCode.INVALID_CONFIG,
+                    f"Unsupported SL/TP conversion unit: {input_unit!r}.",
+                )
+            signed_dist = dist_px * sign
+            target_px = quantize_price(
+                resolved_entry - profit_sign * signed_dist
+                if norm_target == "sl"
+                else resolved_entry + profit_sign * signed_dist,
+                spec,
+            )
+
+        signed_dist_out = (
+            (resolved_entry - target_px) * profit_sign
+            if norm_target == "sl"
+            else (target_px - resolved_entry) * profit_sign
+        )
+        pips_out = (signed_dist_out / spec.pip_size).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+        ticks_out = (signed_dist_out / spec.tick_size).quantize(
+            Decimal("1"), rounding=ROUND_HALF_UP
+        )
+        points_out = (signed_dist_out / spec.price_quant).quantize(
+            Decimal("1"), rounding=ROUND_HALF_UP
+        )
+        raw_pnl_q = calculate_raw_pnl_quote(
+            side=parsed_side,
+            open_price=resolved_entry,
+            exit_price=target_px,
+            volume=eff_vol,
+            contract_size=spec.contract_size,
+        )
+        money_out = self._convert_quote_money(raw_pnl_q, spec.quote_currency)
+        bal_now = self._ledger.balance
+        pct_out = (
+            ((abs(money_out) / bal_now) * _HUNDRED).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+            if bal_now > ZERO
+            else ZERO_MONEY
+        )
+        rr_out: Decimal | None = None
+        if norm_target == "tp" and q_sl_ref is not None:
+            sl_dist = abs(resolved_entry - q_sl_ref)
+            if sl_dist > ZERO:
+                rr_out = (abs(target_px - resolved_entry) / sl_dist).quantize(
+                    _TWO_DP, rounding=ROUND_HALF_UP
+                )
+
+        return {
+            "symbol": spec.symbol,
+            "target": norm_target,
+            "entry_price": decimal_to_str(resolved_entry) or "0",
+            "price": decimal_to_str(target_px) or "0",
+            "pips": decimal_to_str(pips_out) or "0",
+            "ticks": decimal_to_str(ticks_out) or "0",
+            "points": decimal_to_str(points_out) or "0",
+            "money": decimal_to_str(money_out) or "0.00",
+            "abs_money": decimal_to_str(abs(money_out)) or "0.00",
+            "percent_balance": decimal_to_str(pct_out) or "0.00",
+            "rr_multiple": decimal_to_str(rr_out),
+        }
+
+    def validate_oco_link_candidate(
+        self, order_id: str | None, *, order_type: OrderType | str
+    ) -> tuple[EngineErrorCode, str] | None:
+        """Check if a new pending order may atomically join an OCO pair with `order_id`."""
+        if not order_id:
+            return None
+        parsed_type = OrderType(order_type)
+        if parsed_type == OrderType.MARKET:
+            return (
+                EngineErrorCode.OCO_CONFLICT,
+                "Market orders execute immediately and cannot be linked in an OCO pair.",
+            )
+        target = self._orders.get(order_id)
+        if target is None:
+            return (EngineErrorCode.ORDER_NOT_FOUND, f"OCO link order {order_id!r} not found.")
+        if target.status != OrderStatus.PENDING:
+            return (
+                EngineErrorCode.ORDER_NOT_PENDING,
+                f"OCO link order {order_id!r} is {target.status.value}, not pending.",
+            )
+        if target.oco_group_id is not None:
+            return (
+                EngineErrorCode.OCO_CONFLICT,
+                f"Order {order_id!r} already belongs to OCO group {target.oco_group_id!r}.",
+            )
+        return None
+
+    def get_rules_summary(self) -> dict[str, Any]:
+        """Return configured risk, margin safety, and challenge rules with live progress."""
+        start_bal = self._config.quantize_money(self._config.starting_balance)
+        mc = self._margin_call
+        so = self._stop_out
+        risk = self._risk
+        ch = self._challenge
+
+        risk_summary: dict[str, Any] | None = None
+        if risk is not None:
+            daily_used = (
+                self._compute_daily_loss_metric(risk.daily_loss_basis)
+                if risk.max_daily_loss is not None
+                else None
+            )
+            dd_used: Decimal | None = None
+            if risk.max_total_drawdown is not None:
+                dd_base = (
+                    start_bal
+                    if risk.drawdown_mode == DrawdownMode.STATIC
+                    else self._high_water_mark_equity
+                )
+                dd_amt = max(ZERO_MONEY, dd_base - self._ledger.equity)
+                dd_used = (
+                    ((dd_amt / dd_base) * _HUNDRED).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+                    if (risk.total_drawdown_is_percent and dd_base > ZERO)
+                    else dd_amt.quantize(self._money_quant, rounding=ROUND_HALF_UP)
+                )
+            total_open_lots = sum((p.volume for p in self._open_positions), ZERO)
+            risk_summary = {
+                "enabled": True,
+                "max_open_positions": risk.max_open_positions,
+                "open_positions_count": len(self._open_positions),
+                "max_lot_per_order": decimal_to_str(risk.max_lot_per_order),
+                "max_total_lots": decimal_to_str(risk.max_total_lots),
+                "total_open_lots": decimal_to_str(total_open_lots),
+                "max_daily_loss": decimal_to_str(risk.max_daily_loss),
+                "daily_loss_basis": risk.daily_loss_basis.value,
+                "daily_loss_used": (
+                    decimal_to_str(daily_used.quantize(self._money_quant, rounding=ROUND_HALF_UP))
+                    if daily_used is not None
+                    else None
+                ),
+                "max_total_drawdown": decimal_to_str(risk.max_total_drawdown),
+                "total_drawdown_is_percent": risk.total_drawdown_is_percent,
+                "drawdown_mode": risk.drawdown_mode.value,
+                "drawdown_used": decimal_to_str(dd_used),
+                "breach_response": risk.breach_response.value,
+            }
+
+        ch_summary: dict[str, Any] | None = None
+        if ch is not None:
+            gain = self._ledger.equity - start_bal
+            gain_metric = (
+                ((gain / start_bal) * _HUNDRED).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+                if (ch.profit_target_is_percent and start_bal > ZERO)
+                else gain.quantize(self._money_quant, rounding=ROUND_HALF_UP)
+            )
+            daily_used_c = (
+                self._compute_daily_loss_metric(ch.daily_loss_basis)
+                if ch.max_daily_loss is not None
+                else None
+            )
+            total_loss_c = max(ZERO_MONEY, start_bal - self._ledger.equity)
+            total_loss_metric_c = (
+                ((total_loss_c / start_bal) * _HUNDRED).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+                if (ch.total_loss_is_percent and start_bal > ZERO)
+                else total_loss_c.quantize(self._money_quant, rounding=ROUND_HALF_UP)
+            )
+            days_elapsed: int | None = None
+            if self._challenge_start_utc is not None:
+                days_elapsed = max(
+                    0, int((self._current_time_utc - self._challenge_start_utc).days)
+                )
+            ch_summary = {
+                "enabled": True,
+                "status": self._ledger.challenge_status.value,
+                "reason": self._ledger.challenge_reason,
+                "profit_target": decimal_to_str(ch.profit_target),
+                "profit_target_is_percent": ch.profit_target_is_percent,
+                "profit_achieved": decimal_to_str(gain_metric),
+                "max_daily_loss": decimal_to_str(ch.max_daily_loss),
+                "daily_loss_basis": ch.daily_loss_basis.value,
+                "daily_loss_used": (
+                    decimal_to_str(
+                        daily_used_c.quantize(self._money_quant, rounding=ROUND_HALF_UP)
+                    )
+                    if daily_used_c is not None
+                    else None
+                ),
+                "max_total_loss": decimal_to_str(ch.max_total_loss),
+                "total_loss_is_percent": ch.total_loss_is_percent,
+                "total_loss_used": (
+                    decimal_to_str(total_loss_metric_c) if ch.max_total_loss is not None else None
+                ),
+                "min_trading_days": ch.min_trading_days,
+                "trading_days_done": len(self._trading_days_done),
+                "time_limit_days": ch.time_limit_days,
+                "days_elapsed": days_elapsed,
+            }
+
+        return {
+            "account_mode": self._config.mode.value,
+            "currency": self._acct_ccy,
+            "leverage": self._config.leverage,
+            "starting_balance": decimal_to_str(start_bal) or "0.00",
+            "margin_call_enabled": self._margin_call_enabled,
+            "margin_call_level": (
+                decimal_to_str(mc.level) if mc and self._margin_call_enabled else None
+            ),
+            "stop_out_enabled": self._stop_out_enabled,
+            "stop_out_level": decimal_to_str(so.level) if so and self._stop_out_enabled else None,
+            "stop_out_order": so.order.value if so and self._stop_out_enabled else None,
+            "risk": risk_summary,
+            "challenge": ch_summary,
+        }
+
     # ------------------------------------------------------------------
     # Bar Progression
     # ------------------------------------------------------------------
@@ -1669,6 +2008,29 @@ class TradingEngineCore:
             self._recompute_next_order_expiry()
         return ActionResult(ok=True, order_id=order.id)
 
+    def cancel_all_orders(
+        self,
+        *,
+        symbol: str | None = None,
+        reason: str = "manual_cancel_all",
+    ) -> ActionResult:
+        """Cancel all resting pending orders (optionally scoped to one symbol)."""
+        pending = [
+            o.id
+            for o in sorted(
+                self.get_pending_orders(symbol=symbol), key=lambda item: item.id
+            )
+        ]
+        cancelled_ids: list[str] = []
+        for oid in pending:
+            ord_ = self._orders.get(oid)
+            if ord_ is None or ord_.status != OrderStatus.PENDING:
+                continue
+            res = self.cancel_order(oid, reason=reason)
+            if res.ok:
+                cancelled_ids.append(oid)
+        return ActionResult(ok=True, order_ids=tuple(cancelled_ids))
+
     # ------------------------------------------------------------------
     # Position Commands
     # ------------------------------------------------------------------
@@ -1915,13 +2277,27 @@ class TradingEngineCore:
         *,
         symbol: str | None = None,
         reason: CloseReason = CloseReason.MANUAL,
+        filter_mode: str = "all",
     ) -> ActionResult:
-        """Close all open positions (optionally for one symbol) at current market prices."""
-        targets = (
+        """Close open positions (all/winners/losers, optional symbol) at current prices."""
+        norm_filter = filter_mode.strip().lower()
+        if norm_filter not in ("all", "winners", "losers"):
+            return ActionResult(
+                ok=False,
+                error_code=EngineErrorCode.INVALID_CONFIG,
+                error_message=f"Unsupported close_all filter {filter_mode!r}.",
+            )
+        raw_targets = (
             list(self._open_by_symbol.get(symbol, ()))
             if symbol is not None
             else list(self._open_positions)
         )
+        if norm_filter == "winners":
+            targets = [pos for pos in raw_targets if pos.floating_pnl > ZERO_MONEY]
+        elif norm_filter == "losers":
+            targets = [pos for pos in raw_targets if pos.floating_pnl < ZERO_MONEY]
+        else:
+            targets = raw_targets
         closed_ids: list[str] = []
         total_realized = ZERO_MONEY
         now = self._current_time_utc

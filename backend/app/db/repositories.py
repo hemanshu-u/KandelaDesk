@@ -6,6 +6,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -17,9 +18,12 @@ from app.core.anchors import (
 from app.core.constants import (
     DEFAULT_DAILY_CANDLE_ANCHOR,
     DEFAULT_DISPLAY_TIMEZONE,
+    DEFAULT_TRADING_HOTKEYS,
     DEFAULT_UI_THEME,
+    RESERVED_REPLAY_HOTKEYS,
     SETTING_DAILY_CANDLE_ANCHOR,
     SETTING_DISPLAY_TIMEZONE,
+    SETTING_TRADING_SETTINGS,
     SETTING_UI_THEME,
 )
 from app.core.errors import BadRequestError, NotFoundError
@@ -103,6 +107,137 @@ class SettingsRepository:
             )
         self.set(SETTING_UI_THEME, normalized)
         return "light" if normalized == "light" else "dark"
+
+    def get_trading_settings(self) -> dict[str, Any]:
+        defaults: dict[str, Any] = {
+            "one_click_trading": False,
+            "confirm_order_ticket": True,
+            "default_lot": "0.01",
+            "default_trade_panel_open": True,
+            "default_bottom_dock_open": False,
+            "sound_on_fill": False,
+            "sound_on_sl_tp": False,
+            "sound_on_stop_out": False,
+            "sound_volume": 0.6,
+            "hotkeys": dict(DEFAULT_TRADING_HOTKEYS),
+        }
+        raw = self.get(SETTING_TRADING_SETTINGS)
+        if not raw:
+            return defaults
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return defaults
+        if not isinstance(parsed, dict):
+            return defaults
+        hotkeys = dict(DEFAULT_TRADING_HOTKEYS)
+        if isinstance(parsed.get("hotkeys"), dict):
+            for k in DEFAULT_TRADING_HOTKEYS:
+                val = parsed["hotkeys"].get(k)
+                if isinstance(val, str) and val.strip():
+                    hotkeys[k] = val.strip()
+        try:
+            vol = float(parsed.get("sound_volume", 0.6))
+        except (TypeError, ValueError):
+            vol = 0.6
+        vol = max(0.0, min(1.0, vol))
+        lot_str = str(parsed.get("default_lot", "0.01")).strip() or "0.01"
+        try:
+            if Decimal(lot_str) <= Decimal("0"):
+                lot_str = "0.01"
+        except InvalidOperation:
+            lot_str = "0.01"
+        return {
+            "one_click_trading": bool(parsed.get("one_click_trading", False)),
+            "confirm_order_ticket": bool(parsed.get("confirm_order_ticket", True)),
+            "default_lot": lot_str,
+            "default_trade_panel_open": bool(parsed.get("default_trade_panel_open", True)),
+            "default_bottom_dock_open": bool(parsed.get("default_bottom_dock_open", False)),
+            "sound_on_fill": bool(parsed.get("sound_on_fill", False)),
+            "sound_on_sl_tp": bool(parsed.get("sound_on_sl_tp", False)),
+            "sound_on_stop_out": bool(parsed.get("sound_on_stop_out", False)),
+            "sound_volume": vol,
+            "hotkeys": hotkeys,
+        }
+
+    def set_trading_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        current = self.get_trading_settings()
+        merged = dict(current)
+        for key in (
+            "one_click_trading",
+            "confirm_order_ticket",
+            "default_trade_panel_open",
+            "default_bottom_dock_open",
+            "sound_on_fill",
+            "sound_on_sl_tp",
+            "sound_on_stop_out",
+        ):
+            if key in updates and updates[key] is not None:
+                merged[key] = bool(updates[key])
+
+        if "default_lot" in updates and updates["default_lot"] is not None:
+            lot_raw = str(updates["default_lot"]).strip()
+            try:
+                lot_dec = Decimal(lot_raw)
+            except InvalidOperation as exc:
+                raise BadRequestError(
+                    f"Invalid default_lot {lot_raw!r}. Expected positive decimal.",
+                    details={"default_lot": lot_raw},
+                ) from exc
+            if lot_dec <= Decimal("0") or not lot_dec.is_finite():
+                raise BadRequestError(
+                    f"default_lot must be positive, got {lot_raw!r}.",
+                    details={"default_lot": lot_raw},
+                )
+            merged["default_lot"] = lot_raw
+
+        if "sound_volume" in updates and updates["sound_volume"] is not None:
+            try:
+                vol = float(updates["sound_volume"])
+            except (TypeError, ValueError) as exc:
+                raise BadRequestError("Invalid sound_volume.") from exc
+            if vol < 0.0 or vol > 1.0:
+                raise BadRequestError(
+                    f"sound_volume must be in [0.0, 1.0], got {vol}.",
+                    details={"sound_volume": vol},
+                )
+            merged["sound_volume"] = round(vol, 3)
+
+        if "hotkeys" in updates and updates["hotkeys"] is not None:
+            next_hotkeys = dict(current["hotkeys"])
+            incoming = updates["hotkeys"]
+            if not isinstance(incoming, dict):
+                raise BadRequestError("hotkeys must be an object.")
+            for action_name, combo in incoming.items():
+                if action_name not in DEFAULT_TRADING_HOTKEYS:
+                    raise BadRequestError(
+                        f"Unknown trading hotkey action: {action_name!r}.",
+                        details={"action": action_name},
+                    )
+                if not isinstance(combo, str):
+                    raise BadRequestError(f"Invalid hotkey for {action_name!r}.")
+                cleaned_combo = combo.strip()
+                if cleaned_combo in RESERVED_REPLAY_HOTKEYS:
+                    raise BadRequestError(
+                        f"Hotkey {cleaned_combo!r} conflicts with a reserved replay shortcut.",
+                        details={"action": action_name, "combo": cleaned_combo},
+                    )
+                next_hotkeys[action_name] = cleaned_combo
+            seen_combos: dict[str, str] = {}
+            for act, combo in next_hotkeys.items():
+                if not combo:
+                    continue
+                low = combo.lower()
+                if low in seen_combos:
+                    raise BadRequestError(
+                        f"Hotkey {combo!r} conflicts between {seen_combos[low]} and {act}.",
+                        details={"combo": combo, "actions": [seen_combos[low], act]},
+                    )
+                seen_combos[low] = act
+            merged["hotkeys"] = next_hotkeys
+
+        self.set(SETTING_TRADING_SETTINGS, json.dumps(merged, separators=(",", ":")))
+        return merged
 
     def get_chart_symbol_prefs(self, symbol: str) -> dict[str, Any] | None:
         cleaned = symbol.strip().upper()

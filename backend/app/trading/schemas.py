@@ -255,6 +255,8 @@ class PlaceOrderRequest(BaseModel):
     break_even: BreakEvenInput | None = None
     tag: str = ""
     comment: str = ""
+    oco_link_order_id: str | None = None
+    oco_cancel_on_manual_cancel: bool = False
 
     @field_validator("expire_time")
     @classmethod
@@ -291,7 +293,15 @@ class ClosePositionRequest(BaseModel):
 
 
 class CloseAllPositionsRequest(BaseModel):
-    """Flatten all open positions (`POST /trading/positions/close-all`)."""
+    """Flatten all matching open positions (`POST /trading/positions/close-all`)."""
+
+    replay_id: str | None = None
+    symbol: str | None = None
+    filter: Literal["all", "winners", "losers"] = "all"
+
+
+class CancelAllOrdersRequest(BaseModel):
+    """Cancel all resting pending orders (`POST /trading/orders/cancel-all`)."""
 
     replay_id: str | None = None
     symbol: str | None = None
@@ -346,6 +356,7 @@ class TradingPreviewRequest(BaseModel):
     clear_tp: bool = False
     time_in_force: TimeInForce = TimeInForce.GTC
     expire_time: datetime | None = None
+    oco_link_order_id: str | None = None
 
     @field_validator("expire_time")
     @classmethod
@@ -485,6 +496,8 @@ class PositionSchema(BaseModel):
     mfe_price: str | None = None
     mae_price: str | None = None
     r_multiple: str | None = None
+    current_price: str | None = None
+    floating_pips: str | None = None
 
 
 class TradingEventItem(BaseModel):
@@ -508,6 +521,62 @@ class EquityPointItem(BaseModel):
     used_margin: str
 
 
+class RiskRulesStateSchema(BaseModel):
+    """Active risk rule thresholds and live consumption."""
+
+    enabled: bool = True
+    max_open_positions: int | None = None
+    open_positions_count: int = 0
+    max_lot_per_order: str | None = None
+    max_total_lots: str | None = None
+    total_open_lots: str = "0"
+    max_daily_loss: str | None = None
+    daily_loss_basis: str = "equity"
+    daily_loss_used: str | None = None
+    max_total_drawdown: str | None = None
+    total_drawdown_is_percent: bool = False
+    drawdown_mode: str = "static"
+    drawdown_used: str | None = None
+    breach_response: str = "close_all_and_lock"
+
+
+class ChallengeRulesStateSchema(BaseModel):
+    """Active challenge targets, thresholds, and live progress."""
+
+    enabled: bool = True
+    status: str = "disabled"
+    reason: str | None = None
+    profit_target: str | None = None
+    profit_target_is_percent: bool = False
+    profit_achieved: str = "0.00"
+    max_daily_loss: str | None = None
+    daily_loss_basis: str = "equity"
+    daily_loss_used: str | None = None
+    max_total_loss: str | None = None
+    total_loss_is_percent: bool = False
+    total_loss_used: str | None = None
+    min_trading_days: int = 0
+    trading_days_done: int = 0
+    time_limit_days: int | None = None
+    days_elapsed: int | None = None
+
+
+class TradingRulesStateSchema(BaseModel):
+    """Account safety, risk, and challenge threshold summary."""
+
+    account_mode: str
+    currency: str
+    leverage: int
+    starting_balance: str
+    margin_call_enabled: bool = False
+    margin_call_level: str | None = None
+    stop_out_enabled: bool = False
+    stop_out_level: str | None = None
+    stop_out_order: str | None = None
+    risk: RiskRulesStateSchema | None = None
+    challenge: ChallengeRulesStateSchema | None = None
+
+
 class TradingStateResponse(BaseModel):
     """Complete live trading runtime state (`GET /trading/state`, `/attach`, `/reset`)."""
 
@@ -528,6 +597,7 @@ class TradingStateResponse(BaseModel):
     pending_orders: list[OrderSchema] = Field(default_factory=list)
     checkpoint_count: int = 0
     journal_count: int = 0
+    rules: TradingRulesStateSchema | None = None
 
 
 class TradingDetachResponse(BaseModel):
@@ -570,6 +640,20 @@ class TradingEquityResponse(BaseModel):
     points: list[EquityPointItem] = Field(default_factory=list)
 
 
+class TradingHistoryTotalsSchema(BaseModel):
+    """Backend Decimal totals across all closed trades matching history query."""
+
+    count: int = 0
+    volume: str = "0.00"
+    gross_realized_pnl: str = "0.00"
+    commission: str = "0.00"
+    swap: str = "0.00"
+    spread_cost: str = "0.00"
+    slippage_cost: str = "0.00"
+    net_realized_pnl: str = "0.00"
+    pips: str = "0.00"
+
+
 class TradingHistoryResponse(BaseModel):
     """Response for `GET /trading/history`."""
 
@@ -577,6 +661,9 @@ class TradingHistoryResponse(BaseModel):
     replay_id: str
     closed_positions: list[PositionSchema] = Field(default_factory=list)
     orders: list[OrderSchema] = Field(default_factory=list)
+    total_closed_positions: int = 0
+    total_orders: int = 0
+    totals: TradingHistoryTotalsSchema | None = None
 
 
 class TradingFinishResponse(BaseModel):
@@ -665,3 +752,39 @@ class TradingQuoteResponse(BaseModel):
     base_currency: str
     quote_currency: str
     margin_currency: str
+
+
+SlTpUnit = Literal["price", "pips", "ticks", "points", "money", "percent_balance", "rr"]
+
+
+class TradingSlTpConvertRequest(BaseModel):
+    """Two-way backend Decimal converter for SL/TP units & R:R targets."""
+
+    replay_id: str | None = None
+    symbol: str | None = None
+    side: OrderSide = OrderSide.BUY
+    order_type: OrderType = OrderType.MARKET
+    volume: DecimalInput = "0.01"
+    entry_price: DecimalInput | None = None
+    stop_price: DecimalInput | None = None
+    limit_price: DecimalInput | None = None
+    target: Literal["sl", "tp"] = "sl"
+    input_unit: SlTpUnit = "price"
+    input_value: DecimalInput = "0"
+    sl_price: DecimalInput | None = None
+
+
+class TradingSlTpConvertResponse(BaseModel):
+    """Equivalent price, pips, ticks, points, signed money, % balance, and R:R."""
+
+    symbol: str
+    target: Literal["sl", "tp"]
+    entry_price: str
+    price: str
+    pips: str
+    ticks: str
+    points: str
+    money: str
+    abs_money: str
+    percent_balance: str
+    rr_multiple: str | None = None

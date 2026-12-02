@@ -44,6 +44,7 @@ from app.trading.config_builder import (
 )
 from app.trading.models import TradingCommandType
 from app.trading.schemas import (
+    CancelAllOrdersRequest,
     CloseAllPositionsRequest,
     ClosePositionRequest,
     LinkOrdersRequest,
@@ -68,6 +69,8 @@ from app.trading.schemas import (
     TradingQuoteResponse,
     TradingResetRequest,
     TradingSessionRef,
+    TradingSlTpConvertRequest,
+    TradingSlTpConvertResponse,
     TradingStateResponse,
 )
 from app.ws.hub import WebSocketHub
@@ -483,6 +486,8 @@ async def place_order(
         ),
         "tag": payload.tag,
         "comment": payload.comment,
+        "oco_link_order_id": payload.oco_link_order_id,
+        "oco_cancel_on_manual_cancel": payload.oco_cancel_on_manual_cancel,
     }
     try:
         ord_res = cast(
@@ -532,8 +537,14 @@ async def _run_action_command(
             details=details,
         )
     await _notify_session_mutation(request, rid)
-    order_ids = list(extra_order_ids) if extra_order_ids else (
-        [res.order_id] if res.order_id is not None else []
+    order_ids = (
+        list(extra_order_ids)
+        if extra_order_ids
+        else (
+            list(res.order_ids)
+            if res.order_ids
+            else ([res.order_id] if res.order_id is not None else [])
+        )
     )
     return TradingActionResponse.model_validate(
         {
@@ -562,6 +573,22 @@ async def link_orders_oco(
         fallback_code=EngineErrorCode.OCO_CONFLICT,
         fallback_message="Failed to link OCO orders.",
         extra_order_ids=list(payload.order_ids),
+    )
+
+
+@router.post("/orders/cancel-all", response_model=TradingActionResponse)
+async def cancel_all_pending_orders(
+    request: Request, payload: CancelAllOrdersRequest | None = None
+) -> TradingActionResponse:
+    """Cancel all resting pending orders cleanly."""
+    sym = payload.symbol.strip().upper() if (payload and payload.symbol) else None
+    return await _run_action_command(
+        request=request,
+        replay_id=payload.replay_id if payload else None,
+        command_type=TradingCommandType.CANCEL_ALL,
+        params={"symbol": sym},
+        fallback_code=EngineErrorCode.ORDER_NOT_PENDING,
+        fallback_message="Failed to cancel all orders.",
     )
 
 
@@ -612,13 +639,14 @@ async def cancel_pending_order(
 async def close_all_positions(
     request: Request, payload: CloseAllPositionsRequest | None = None
 ) -> TradingActionResponse:
-    """Close all currently open positions atomically."""
+    """Close matching open positions (all, winners, or losers) atomically."""
     sym = payload.symbol.strip().upper() if (payload and payload.symbol) else None
+    flt = payload.filter if payload else "all"
     return await _run_action_command(
         request=request,
         replay_id=payload.replay_id if payload else None,
         command_type=TradingCommandType.CLOSE_ALL,
-        params={"symbol": sym},
+        params={"symbol": sym, "filter": flt},
         fallback_code=EngineErrorCode.ACCOUNT_LOCKED,
         fallback_message="Failed to close all positions.",
     )
@@ -770,20 +798,42 @@ async def get_trading_history(
     start_utc: Annotated[datetime | None, Query()] = None,
     end_utc: Annotated[datetime | None, Query()] = None,
     outcome: Annotated[str | None, Query()] = None,
+    side: Annotated[str | None, Query()] = None,
+    close_reason: Annotated[str | None, Query()] = None,
+    sort_by: Annotated[str | None, Query()] = None,
+    sort_desc: Annotated[bool, Query()] = True,
+    limit: Annotated[int | None, Query(ge=1, le=5000)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    include_orders: Annotated[bool, Query()] = True,
 ) -> TradingHistoryResponse:
-    """Return closed positions (with costs, MAE/MFE, R-multiple) and order history."""
+    """Return filterable, sortable, paged closed positions (with totals) & orders."""
     manager = _get_trading_manager(request)
     rid = _resolve_trading_replay_id(request, manager, replay_id)
     rt = manager.get_runtime(rid)
     norm_s = ensure_utc(start_utc, assume_utc_if_naive=False) if start_utc is not None else None
     norm_e = ensure_utc(end_utc, assume_utc_if_naive=False) if end_utc is not None else None
-    hist = rt.get_history(symbol=symbol, start_utc=norm_s, end_utc=norm_e, outcome=outcome)
+    hist = rt.get_history(
+        symbol=symbol,
+        start_utc=norm_s,
+        end_utc=norm_e,
+        outcome=outcome,
+        side=side,
+        close_reason=close_reason,
+        sort_by=sort_by,
+        sort_desc=sort_desc,
+        limit=limit,
+        offset=offset,
+        include_orders=include_orders,
+    )
     return TradingHistoryResponse.model_validate(
         {
             "runtime_id": rt.runtime_id,
             "replay_id": rt.replay_id,
             "closed_positions": hist["closed_positions"],
             "orders": hist["orders"],
+            "total_closed_positions": hist["total_closed_positions"],
+            "total_orders": hist["total_orders"],
+            "totals": hist["totals"],
         }
     )
 
@@ -819,6 +869,7 @@ async def preview_order_or_edit(
                 tp=payload.tp,
                 time_in_force=payload.time_in_force,
                 expire_time=payload.expire_time,
+                oco_link_order_id=payload.oco_link_order_id,
             )
     except EngineError as exc:
         _raise_engine_error(exc.code, exc.message, details=exc.details)
@@ -852,6 +903,34 @@ async def preview_order_or_edit(
         sl_pips=decimal_to_str(res.sl_pips),
         tp_pips=decimal_to_str(res.tp_pips),
     )
+
+
+@router.post("/sl-tp-convert", response_model=TradingSlTpConvertResponse)
+async def convert_sl_tp_units(
+    request: Request, payload: TradingSlTpConvertRequest
+) -> TradingSlTpConvertResponse:
+    """Two-way Decimal conversion between SL/TP price, pips, ticks, points, money, %, and R:R."""
+    manager = _get_trading_manager(request)
+    rid = _resolve_trading_replay_id(request, manager, payload.replay_id)
+    rt = manager.get_runtime(rid)
+    sym = payload.symbol.strip().upper() if payload.symbol else rt.symbol
+    try:
+        out = rt.convert_sl_tp(
+            symbol=sym,
+            side=payload.side,
+            order_type=payload.order_type,
+            volume=payload.volume,
+            entry_price=payload.entry_price,
+            stop_price=payload.stop_price,
+            limit_price=payload.limit_price,
+            target=payload.target,
+            input_unit=payload.input_unit,
+            input_value=payload.input_value,
+            sl_price=payload.sl_price,
+        )
+    except EngineError as exc:
+        _raise_engine_error(exc.code, exc.message, details=exc.details)
+    return TradingSlTpConvertResponse.model_validate(out)
 
 
 @router.post("/risk-calc", response_model=RiskCalcResponse)

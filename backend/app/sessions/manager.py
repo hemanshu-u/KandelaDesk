@@ -899,6 +899,7 @@ class SessionManager:
         invert_scale: bool | None = None,
         visible_from_sec: int | None = None,
         visible_to_sec: int | None = None,
+        ticket_prefs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Update and trigger autosave for chart state on the currently open session."""
         rec = self._repo.get_session_or_raise(session_id)
@@ -919,6 +920,10 @@ class SessionManager:
             state["visible_from_sec"] = visible_from_sec
         if visible_to_sec is not None:
             state["visible_to_sec"] = visible_to_sec
+        if ticket_prefs is not None:
+            merged_ticket = dict(state.get("ticket_prefs") or {})
+            merged_ticket.update(ticket_prefs)
+            state["ticket_prefs"] = merged_ticket
         self._active_chart_state = state
         await self.trigger_immediate_autosave()
         return dict(self._active_chart_state)

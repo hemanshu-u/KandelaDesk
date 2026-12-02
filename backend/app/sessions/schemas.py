@@ -124,7 +124,7 @@ class SessionUpdateRequest(BaseModel):
 
 
 class SessionChartStateUpdateRequest(BaseModel):
-    """Persist chart prefs & visible viewport inside an active session."""
+    """Persist chart & ticket prefs inside an active session."""
 
     timeframe: Timeframe | None = None
     scale_mode: str | None = None
@@ -132,6 +132,7 @@ class SessionChartStateUpdateRequest(BaseModel):
     invert_scale: bool | None = None
     visible_from_sec: int | None = None
     visible_to_sec: int | None = None
+    ticket_prefs: dict[str, Any] | None = None
 
 
 class SessionEndRequest(BaseModel):

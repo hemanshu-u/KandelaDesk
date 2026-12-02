@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic.json_schema import models_json_schema
 
+from app.api.schemas import TradingSettingsSchema
 from app.candles.models import (
     Candle,
     ColumnarCandles,
@@ -118,13 +119,22 @@ from app.sessions.schemas import (
 from app.trading.models import RuntimeStatus
 from app.trading.schemas import (
     AccountStateSchema,
+    CancelAllOrdersRequest,
+    ChallengeRulesStateSchema,
+    CloseAllPositionsRequest,
     EquityPointItem,
     OrderSchema,
     PositionSchema,
     RiskCalcResponse,
+    RiskRulesStateSchema,
     TradingEventItem,
+    TradingHistoryResponse,
+    TradingHistoryTotalsSchema,
     TradingPreviewResponse,
     TradingQuoteResponse,
+    TradingRulesStateSchema,
+    TradingSlTpConvertRequest,
+    TradingSlTpConvertResponse,
     TradingStateResponse,
 )
 from app.validation.models import IssueSeverity, IssueType
@@ -218,10 +228,20 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (PositionSchema, "validation"),
         (TradingEventItem, "validation"),
         (EquityPointItem, "validation"),
+        (RiskRulesStateSchema, "validation"),
+        (ChallengeRulesStateSchema, "validation"),
+        (TradingRulesStateSchema, "validation"),
         (TradingStateResponse, "validation"),
+        (TradingHistoryTotalsSchema, "validation"),
+        (TradingHistoryResponse, "validation"),
         (TradingPreviewResponse, "validation"),
+        (TradingSlTpConvertRequest, "validation"),
+        (TradingSlTpConvertResponse, "validation"),
+        (CancelAllOrdersRequest, "validation"),
+        (CloseAllPositionsRequest, "validation"),
         (RiskCalcResponse, "validation"),
         (TradingQuoteResponse, "validation"),
+        (TradingSettingsSchema, "validation"),
         (ReplayClockState, "validation"),
         (ReplayState, "validation"),
         (ReplayLastPosition, "validation"),

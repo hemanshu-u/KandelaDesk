@@ -148,6 +148,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/trading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Trading Settings
+         * @description Validate and persist trading UX, sound alert, and hotkey settings.
+         */
+        put: operations["update_trading_settings_api_v1_settings_trading_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/chart-prefs/{symbol}": {
         parameters: {
             query?: never;
@@ -868,6 +888,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trading/orders/cancel-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel All Pending Orders
+         * @description Cancel all resting pending orders cleanly.
+         */
+        post: operations["cancel_all_pending_orders_api_v1_trading_orders_cancel_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trading/orders/{order_id}": {
         parameters: {
             query?: never;
@@ -903,7 +943,7 @@ export interface paths {
         put?: never;
         /**
          * Close All Positions
-         * @description Close all currently open positions atomically.
+         * @description Close matching open positions (all, winners, or losers) atomically.
          */
         post: operations["close_all_positions_api_v1_trading_positions_close_all_post"];
         delete?: never;
@@ -1041,7 +1081,7 @@ export interface paths {
         };
         /**
          * Get Trading History
-         * @description Return closed positions (with costs, MAE/MFE, R-multiple) and order history.
+         * @description Return filterable, sortable, paged closed positions (with totals) & orders.
          */
         get: operations["get_trading_history_api_v1_trading_history_get"];
         put?: never;
@@ -1066,6 +1106,26 @@ export interface paths {
          * @description Zero-side-effect margin, cost, P&L at SL/TP, R:R, and validation check.
          */
         post: operations["preview_order_or_edit_api_v1_trading_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trading/sl-tp-convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert Sl Tp Units
+         * @description Two-way Decimal conversion between SL/TP price, pips, ticks, points, money, %, and R:R.
+         */
+        post: operations["convert_sl_tp_units_api_v1_trading_sl_tp_convert_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1572,6 +1632,7 @@ export interface components {
              * @enum {string}
              */
             ui_theme: "dark" | "light";
+            trading?: components["schemas"]["TradingSettingsSchema"];
             /** Values */
             values?: {
                 [key: string]: string;
@@ -1659,6 +1720,16 @@ export interface components {
              * @default false
              */
             account_for_costs: boolean;
+        };
+        /**
+         * CancelAllOrdersRequest
+         * @description Cancel all resting pending orders (`POST /trading/orders/cancel-all`).
+         */
+        CancelAllOrdersRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
         };
         /**
          * CancelImportResponse
@@ -1758,6 +1829,68 @@ export interface components {
          */
         ChallengeLockAction: "close_all" | "freeze";
         /**
+         * ChallengeRulesStateSchema
+         * @description Active challenge targets, thresholds, and live progress.
+         */
+        ChallengeRulesStateSchema: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Status
+             * @default disabled
+             */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Profit Target */
+            profit_target?: string | null;
+            /**
+             * Profit Target Is Percent
+             * @default false
+             */
+            profit_target_is_percent: boolean;
+            /**
+             * Profit Achieved
+             * @default 0.00
+             */
+            profit_achieved: string;
+            /** Max Daily Loss */
+            max_daily_loss?: string | null;
+            /**
+             * Daily Loss Basis
+             * @default equity
+             */
+            daily_loss_basis: string;
+            /** Daily Loss Used */
+            daily_loss_used?: string | null;
+            /** Max Total Loss */
+            max_total_loss?: string | null;
+            /**
+             * Total Loss Is Percent
+             * @default false
+             */
+            total_loss_is_percent: boolean;
+            /** Total Loss Used */
+            total_loss_used?: string | null;
+            /**
+             * Min Trading Days
+             * @default 0
+             */
+            min_trading_days: number;
+            /**
+             * Trading Days Done
+             * @default 0
+             */
+            trading_days_done: number;
+            /** Time Limit Days */
+            time_limit_days?: number | null;
+            /** Days Elapsed */
+            days_elapsed?: number | null;
+        };
+        /**
          * ChallengeStatus
          * @description Prop-firm evaluation challenge lifecycle status.
          * @enum {string}
@@ -1804,13 +1937,19 @@ export interface components {
         };
         /**
          * CloseAllPositionsRequest
-         * @description Flatten all open positions (`POST /trading/positions/close-all`).
+         * @description Flatten all matching open positions (`POST /trading/positions/close-all`).
          */
         CloseAllPositionsRequest: {
             /** Replay Id */
             replay_id?: string | null;
             /** Symbol */
             symbol?: string | null;
+            /**
+             * Filter
+             * @default all
+             * @enum {string}
+             */
+            filter: "all" | "winners" | "losers";
         };
         /**
          * ClosePositionRequest
@@ -2821,6 +2960,13 @@ export interface components {
              * @default
              */
             comment: string;
+            /** Oco Link Order Id */
+            oco_link_order_id?: string | null;
+            /**
+             * Oco Cancel On Manual Cancel
+             * @default false
+             */
+            oco_cancel_on_manual_cancel: boolean;
         };
         /**
          * PlaceOrderResponse
@@ -2989,6 +3135,10 @@ export interface components {
             mae_price?: string | null;
             /** R Multiple */
             r_multiple?: string | null;
+            /** Current Price */
+            current_price?: string | null;
+            /** Floating Pips */
+            floating_pips?: string | null;
         };
         /**
          * PositionStatus
@@ -3535,6 +3685,61 @@ export interface components {
             daily_anchor?: components["schemas"]["DailyCandleAnchor"] | null;
         };
         /**
+         * RiskRulesStateSchema
+         * @description Active risk rule thresholds and live consumption.
+         */
+        RiskRulesStateSchema: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Max Open Positions */
+            max_open_positions?: number | null;
+            /**
+             * Open Positions Count
+             * @default 0
+             */
+            open_positions_count: number;
+            /** Max Lot Per Order */
+            max_lot_per_order?: string | null;
+            /** Max Total Lots */
+            max_total_lots?: string | null;
+            /**
+             * Total Open Lots
+             * @default 0
+             */
+            total_open_lots: string;
+            /** Max Daily Loss */
+            max_daily_loss?: string | null;
+            /**
+             * Daily Loss Basis
+             * @default equity
+             */
+            daily_loss_basis: string;
+            /** Daily Loss Used */
+            daily_loss_used?: string | null;
+            /** Max Total Drawdown */
+            max_total_drawdown?: string | null;
+            /**
+             * Total Drawdown Is Percent
+             * @default false
+             */
+            total_drawdown_is_percent: boolean;
+            /**
+             * Drawdown Mode
+             * @default static
+             */
+            drawdown_mode: string;
+            /** Drawdown Used */
+            drawdown_used?: string | null;
+            /**
+             * Breach Response
+             * @default close_all_and_lock
+             */
+            breach_response: string;
+        };
+        /**
          * RoundTurnTiming
          * @description When per-lot round-turn commission is billed.
          * @enum {string}
@@ -3612,7 +3817,7 @@ export interface components {
         };
         /**
          * SessionChartStateUpdateRequest
-         * @description Persist chart prefs & visible viewport inside an active session.
+         * @description Persist chart & ticket prefs inside an active session.
          */
         SessionChartStateUpdateRequest: {
             timeframe?: components["schemas"]["Timeframe"] | null;
@@ -3626,6 +3831,10 @@ export interface components {
             visible_from_sec?: number | null;
             /** Visible To Sec */
             visible_to_sec?: number | null;
+            /** Ticket Prefs */
+            ticket_prefs?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * SessionCreateRequest
@@ -4950,6 +5159,68 @@ export interface components {
             closed_positions?: components["schemas"]["PositionSchema"][];
             /** Orders */
             orders?: components["schemas"]["OrderSchema"][];
+            /**
+             * Total Closed Positions
+             * @default 0
+             */
+            total_closed_positions: number;
+            /**
+             * Total Orders
+             * @default 0
+             */
+            total_orders: number;
+            totals?: components["schemas"]["TradingHistoryTotalsSchema"] | null;
+        };
+        /**
+         * TradingHistoryTotalsSchema
+         * @description Backend Decimal totals across all closed trades matching history query.
+         */
+        TradingHistoryTotalsSchema: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Volume
+             * @default 0.00
+             */
+            volume: string;
+            /**
+             * Gross Realized Pnl
+             * @default 0.00
+             */
+            gross_realized_pnl: string;
+            /**
+             * Commission
+             * @default 0.00
+             */
+            commission: string;
+            /**
+             * Swap
+             * @default 0.00
+             */
+            swap: string;
+            /**
+             * Spread Cost
+             * @default 0.00
+             */
+            spread_cost: string;
+            /**
+             * Slippage Cost
+             * @default 0.00
+             */
+            slippage_cost: string;
+            /**
+             * Net Realized Pnl
+             * @default 0.00
+             */
+            net_realized_pnl: string;
+            /**
+             * Pips
+             * @default 0.00
+             */
+            pips: string;
         };
         /**
          * TradingHoursHint
@@ -5010,6 +5281,8 @@ export interface components {
             time_in_force: components["schemas"]["TimeInForce"];
             /** Expire Time */
             expire_time?: string | null;
+            /** Oco Link Order Id */
+            oco_link_order_id?: string | null;
         };
         /**
          * TradingPreviewResponse
@@ -5148,12 +5421,174 @@ export interface components {
             label?: string | null;
         };
         /**
+         * TradingRulesStateSchema
+         * @description Account safety, risk, and challenge threshold summary.
+         */
+        TradingRulesStateSchema: {
+            /** Account Mode */
+            account_mode: string;
+            /** Currency */
+            currency: string;
+            /** Leverage */
+            leverage: number;
+            /** Starting Balance */
+            starting_balance: string;
+            /**
+             * Margin Call Enabled
+             * @default false
+             */
+            margin_call_enabled: boolean;
+            /** Margin Call Level */
+            margin_call_level?: string | null;
+            /**
+             * Stop Out Enabled
+             * @default false
+             */
+            stop_out_enabled: boolean;
+            /** Stop Out Level */
+            stop_out_level?: string | null;
+            /** Stop Out Order */
+            stop_out_order?: string | null;
+            risk?: components["schemas"]["RiskRulesStateSchema"] | null;
+            challenge?: components["schemas"]["ChallengeRulesStateSchema"] | null;
+        };
+        /**
          * TradingSessionRef
          * @description Session reference defaulting to active single runtime if `replay_id` is omitted.
          */
         TradingSessionRef: {
             /** Replay Id */
             replay_id?: string | null;
+        };
+        /**
+         * TradingSettingsSchema
+         * @description Persisted Phase 6A trading UX, audio, confirmation, and hotkey preferences.
+         */
+        TradingSettingsSchema: {
+            /**
+             * One Click Trading
+             * @default false
+             */
+            one_click_trading: boolean;
+            /**
+             * Confirm Order Ticket
+             * @default true
+             */
+            confirm_order_ticket: boolean;
+            /**
+             * Default Lot
+             * @default 0.01
+             */
+            default_lot: string;
+            /**
+             * Default Trade Panel Open
+             * @default true
+             */
+            default_trade_panel_open: boolean;
+            /**
+             * Default Bottom Dock Open
+             * @default false
+             */
+            default_bottom_dock_open: boolean;
+            /**
+             * Sound On Fill
+             * @default false
+             */
+            sound_on_fill: boolean;
+            /**
+             * Sound On Sl Tp
+             * @default false
+             */
+            sound_on_sl_tp: boolean;
+            /**
+             * Sound On Stop Out
+             * @default false
+             */
+            sound_on_stop_out: boolean;
+            /**
+             * Sound Volume
+             * @default 0.6
+             */
+            sound_volume: number;
+            /** Hotkeys */
+            hotkeys?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * TradingSlTpConvertRequest
+         * @description Two-way backend Decimal converter for SL/TP units & R:R targets.
+         */
+        TradingSlTpConvertRequest: {
+            /** Replay Id */
+            replay_id?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** @default buy */
+            side: components["schemas"]["OrderSide"];
+            /** @default market */
+            order_type: components["schemas"]["OrderType"];
+            /**
+             * Volume
+             * @default 0.01
+             */
+            volume: string | number;
+            /** Entry Price */
+            entry_price?: string | number | null;
+            /** Stop Price */
+            stop_price?: string | number | null;
+            /** Limit Price */
+            limit_price?: string | number | null;
+            /**
+             * Target
+             * @default sl
+             * @enum {string}
+             */
+            target: "sl" | "tp";
+            /**
+             * Input Unit
+             * @default price
+             * @enum {string}
+             */
+            input_unit: "price" | "pips" | "ticks" | "points" | "money" | "percent_balance" | "rr";
+            /**
+             * Input Value
+             * @default 0
+             */
+            input_value: string | number;
+            /** Sl Price */
+            sl_price?: string | number | null;
+        };
+        /**
+         * TradingSlTpConvertResponse
+         * @description Equivalent price, pips, ticks, points, signed money, % balance, and R:R.
+         */
+        TradingSlTpConvertResponse: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "sl" | "tp";
+            /** Entry Price */
+            entry_price: string;
+            /** Price */
+            price: string;
+            /** Pips */
+            pips: string;
+            /** Ticks */
+            ticks: string;
+            /** Points */
+            points: string;
+            /** Money */
+            money: string;
+            /** Abs Money */
+            abs_money: string;
+            /** Percent Balance */
+            percent_balance: string;
+            /** Rr Multiple */
+            rr_multiple?: string | null;
         };
         /**
          * TradingStateResponse
@@ -5206,6 +5641,7 @@ export interface components {
              * @default 0
              */
             journal_count: number;
+            rules?: components["schemas"]["TradingRulesStateSchema"] | null;
         };
         /**
          * TrailingStopInput
@@ -5310,6 +5746,34 @@ export interface components {
             seams_by_symbol?: {
                 [key: string]: components["schemas"]["SourceSeamSummary"][];
             };
+        };
+        /**
+         * UpdateTradingSettingsRequest
+         * @description Partial update payload for `/api/v1/settings/trading`.
+         */
+        UpdateTradingSettingsRequest: {
+            /** One Click Trading */
+            one_click_trading?: boolean | null;
+            /** Confirm Order Ticket */
+            confirm_order_ticket?: boolean | null;
+            /** Default Lot */
+            default_lot?: string | null;
+            /** Default Trade Panel Open */
+            default_trade_panel_open?: boolean | null;
+            /** Default Bottom Dock Open */
+            default_bottom_dock_open?: boolean | null;
+            /** Sound On Fill */
+            sound_on_fill?: boolean | null;
+            /** Sound On Sl Tp */
+            sound_on_sl_tp?: boolean | null;
+            /** Sound On Stop Out */
+            sound_on_stop_out?: boolean | null;
+            /** Sound Volume */
+            sound_volume?: number | null;
+            /** Hotkeys */
+            hotkeys?: {
+                [key: string]: string;
+            } | null;
         };
         /**
          * UpdateUiThemeRequest
@@ -6232,6 +6696,66 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateUiThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_trading_settings_api_v1_settings_trading_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTradingSettingsRequest"];
             };
         };
         responses: {
@@ -8664,6 +9188,66 @@ export interface operations {
             };
         };
     };
+    cancel_all_pending_orders_api_v1_trading_orders_cancel_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelAllOrdersRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     cancel_pending_order_api_v1_trading_orders__order_id__delete: {
         parameters: {
             query?: {
@@ -9219,6 +9803,13 @@ export interface operations {
                 start_utc?: string | null;
                 end_utc?: string | null;
                 outcome?: string | null;
+                side?: string | null;
+                close_reason?: string | null;
+                sort_by?: string | null;
+                sort_desc?: boolean;
+                limit?: number | null;
+                offset?: number;
+                include_orders?: boolean;
             };
             header?: never;
             path?: never;
@@ -9293,6 +9884,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradingPreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    convert_sl_tp_units_api_v1_trading_sl_tp_convert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingSlTpConvertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingSlTpConvertResponse"];
                 };
             };
             /** @description Unauthorized */

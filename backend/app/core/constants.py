@@ -14,7 +14,30 @@ DEFAULT_DAILY_CANDLE_ANCHOR = '{"tz":"America/New_York","time":"17:00"}'
 SETTING_DISPLAY_TIMEZONE = "display_timezone"
 SETTING_DAILY_CANDLE_ANCHOR = "daily_candle_anchor"
 SETTING_UI_THEME = "ui_theme"
+SETTING_TRADING_SETTINGS = "trading_settings"
 DEFAULT_UI_THEME = "dark"
+
+DEFAULT_TRADING_HOTKEYS: dict[str, str] = {
+    "buy": "Shift+B",
+    "sell": "Shift+S",
+    "focus_lot": "Shift+L",
+    "toggle_panel": "Shift+T",
+    "toggle_dock": "Shift+D",
+    "close_selected": "Shift+X",
+    "close_all": "Ctrl+Shift+X",
+}
+
+RESERVED_REPLAY_HOTKEYS: frozenset[str] = frozenset(
+    {
+        "Space",
+        "ArrowLeft",
+        "ArrowRight",
+        "Shift+ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Escape",
+    }
+)
 
 API_V1_PREFIX = "/api/v1"
 WS_PATH = "/ws"
