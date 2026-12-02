@@ -702,6 +702,24 @@ export function useChartTradingController({
           accountCurrency: res.account_currency,
         };
         setPositionTool(nextTool);
+        const pane = paneRef.current;
+        const rect = pane?.getPlotRect();
+        if (pane && rect) {
+          const entryY = pane.priceToY(Number(nextTool.entryPriceStr));
+          const slY = pane.priceToY(Number(nextTool.slPriceStr));
+          const tpY = pane.priceToY(Number(nextTool.tpPriceStr));
+          if (entryY !== null && slY !== null && tpY !== null) {
+            const x1 = Math.max(24, rect.width * 0.35);
+            setToolScreenRect({
+              x1,
+              x2: x1 + 200,
+              entryY,
+              slY,
+              tpY,
+              plotHeight: Math.max(240, rect.height),
+            });
+          }
+        }
         return nextTool;
       } catch (err) {
         tradingStore.reportActionError(err, 'Position Tool Preview Failed');
@@ -712,6 +730,7 @@ export function useChartTradingController({
     },
     [
       apiClient,
+      paneRef,
       trading.replayId,
       trading.symbol,
       controlsDisabled,
