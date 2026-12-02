@@ -1,4 +1,4 @@
-import { ChevronDown, Info } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { useCallback } from 'react';
 import type {
   AstraDesktopBridge,
@@ -76,8 +76,6 @@ export function BottomDock({
     [height, onResizeHeight],
   );
 
-  if (!open) return null;
-
   const isExplorer = trading.mode === 'no_session';
   const controlsDisabled = trading.mode !== 'active';
   const currency = trading.account?.currency ?? 'USD';
@@ -88,6 +86,42 @@ export function BottomDock({
     { id: 'history', label: `History (${trading.totalClosedCount})` },
     { id: 'account', label: 'Account' },
   ];
+
+  if (!open) {
+    return (
+      <section
+        className="bottom-dock bottom-dock-collapsed"
+        data-slot="bottom-dock"
+        aria-label="Bottom trading tables dock collapsed"
+      >
+        <div className="bottom-dock-header">
+          <div className="bottom-dock-tabs">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className="bottom-dock-tab"
+                onClick={() => onSelectTab(tab.id)}
+                title={`Expand ${tab.label}`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => onSelectTab(activeTab)}
+            title="Expand bottom dock"
+            aria-label="Expand bottom dock"
+          >
+            <ChevronUp size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

@@ -470,6 +470,16 @@ pre,
   flex-shrink: 0;
 }
 
+.bottom-dock.bottom-dock-collapsed {
+  min-height: 0;
+  height: auto;
+}
+
+.bottom-dock.bottom-dock-collapsed .bottom-dock-header {
+  height: 30px;
+  border-bottom: none;
+}
+
 .bottom-dock-resizer {
   position: absolute;
   top: -3px;

@@ -382,6 +382,10 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
     expect(screen.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse bottom dock' }));
+    expect(screen.queryByRole('tab', { name: /^Positions/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand bottom dock' }));
+    expect(screen.getByRole('tab', { name: /^Positions/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse bottom dock' }));
 
     // Pin/unpin extra timeframe (1W) via More timeframes popover
     fireEvent.click(screen.getByRole('button', { name: 'More timeframes' }));
