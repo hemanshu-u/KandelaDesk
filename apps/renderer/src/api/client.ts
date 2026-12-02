@@ -13,6 +13,18 @@ import type {
   DataLibraryListResponse,
   DeleteInstrumentResponse,
   DeleteSymbolDataResponse,
+  ChartDrawingSchema,
+  DrawingBatchRequest,
+  DrawingBatchResponse,
+  DrawingClearScopeResponse,
+  DrawingCreateRequest,
+  DrawingDeleteResponse,
+  DrawingListResponse,
+  DrawingScopeType,
+  DrawingToolDefaultSchema,
+  DrawingToolDefaultsResponse,
+  DrawingToolType,
+  DrawingUpdateRequest,
   HealthResponse,
   ImportJobListResponse,
   ImportJobRequest,
@@ -821,6 +833,89 @@ export class AstraApiClient {
   async getTradingEquity(replayId?: string): Promise<TradingEquityResponse> {
     const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
     return this.requestJson<TradingEquityResponse>(`/api/v1/trading/equity${qs}`);
+  }
+
+  async listDrawings(params: {
+    scopeType: DrawingScopeType;
+    symbol: string;
+    sessionId?: string | null;
+  }): Promise<DrawingListResponse> {
+    const qs = new URLSearchParams();
+    qs.set('scope_type', params.scopeType);
+    qs.set('symbol', params.symbol);
+    if (params.sessionId) qs.set('session_id', params.sessionId);
+    return this.requestJson<DrawingListResponse>(`/api/v1/drawings?${qs.toString()}`);
+  }
+
+  async createDrawing(payload: DrawingCreateRequest): Promise<ChartDrawingSchema> {
+    return this.requestJson<ChartDrawingSchema>('/api/v1/drawings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateDrawing(
+    drawingId: string,
+    payload: DrawingUpdateRequest,
+  ): Promise<ChartDrawingSchema> {
+    return this.requestJson<ChartDrawingSchema>(
+      `/api/v1/drawings/${encodeURIComponent(drawingId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteDrawing(drawingId: string): Promise<DrawingDeleteResponse> {
+    return this.requestJson<DrawingDeleteResponse>(
+      `/api/v1/drawings/${encodeURIComponent(drawingId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  async batchMutateDrawings(payload: DrawingBatchRequest): Promise<DrawingBatchResponse> {
+    return this.requestJson<DrawingBatchResponse>('/api/v1/drawings/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async clearDrawingsScope(params: {
+    scopeType: DrawingScopeType;
+    symbol: string;
+    sessionId?: string | null;
+    includeLocked?: boolean;
+  }): Promise<DrawingClearScopeResponse> {
+    const qs = new URLSearchParams();
+    qs.set('scope_type', params.scopeType);
+    qs.set('symbol', params.symbol);
+    if (params.sessionId) qs.set('session_id', params.sessionId);
+    if (params.includeLocked !== undefined) {
+      qs.set('include_locked', String(params.includeLocked));
+    }
+    return this.requestJson<DrawingClearScopeResponse>(`/api/v1/drawings?${qs.toString()}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getDrawingToolDefaults(): Promise<DrawingToolDefaultsResponse> {
+    return this.requestJson<DrawingToolDefaultsResponse>('/api/v1/drawings/defaults');
+  }
+
+  async updateDrawingToolDefault(
+    toolType: DrawingToolType,
+    props: Record<string, unknown>,
+  ): Promise<DrawingToolDefaultSchema> {
+    return this.requestJson<DrawingToolDefaultSchema>(
+      `/api/v1/drawings/defaults/${encodeURIComponent(toolType)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ props }),
+      },
+    );
   }
 
   async requestText(path: string, init?: RequestInit): Promise<string> {

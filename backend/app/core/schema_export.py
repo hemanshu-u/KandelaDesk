@@ -24,6 +24,24 @@ from app.core.config import Settings
 from app.core.contracts import AlertConditionType, AlertRule
 from app.core.logging import close_logging
 from app.core.timeframes import Timeframe
+from app.drawings.schemas import (
+    ChartDrawingSchema,
+    DrawingAnchorSchema,
+    DrawingBatchItem,
+    DrawingBatchOpKind,
+    DrawingBatchRequest,
+    DrawingBatchResponse,
+    DrawingClearScopeResponse,
+    DrawingCreateRequest,
+    DrawingDeleteResponse,
+    DrawingListResponse,
+    DrawingScopeType,
+    DrawingToolDefaultSchema,
+    DrawingToolDefaultsResponse,
+    DrawingToolType,
+    DrawingUpdateRequest,
+    UpdateDrawingToolDefaultRequest,
+)
 from app.engine import (
     AccountMode,
     BreachResponse,
@@ -254,6 +272,19 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (PositionSnapshot, "validation"),
         (AccountSnapshot, "validation"),
         (AlertRule, "validation"),
+        (DrawingAnchorSchema, "validation"),
+        (ChartDrawingSchema, "validation"),
+        (DrawingCreateRequest, "validation"),
+        (DrawingUpdateRequest, "validation"),
+        (DrawingBatchItem, "validation"),
+        (DrawingBatchRequest, "validation"),
+        (DrawingListResponse, "validation"),
+        (DrawingBatchResponse, "validation"),
+        (DrawingDeleteResponse, "validation"),
+        (DrawingClearScopeResponse, "validation"),
+        (DrawingToolDefaultSchema, "validation"),
+        (UpdateDrawingToolDefaultRequest, "validation"),
+        (DrawingToolDefaultsResponse, "validation"),
     ]
     _, top_level = models_json_schema(
         contract_models,  # type: ignore[arg-type]
@@ -303,6 +334,9 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         "SessionEndReason": [r.value for r in SessionEndReason],
         "SessionSortField": [f.value for f in SessionSortField],
         "AlertConditionType": [c.value for c in AlertConditionType],
+        "DrawingScopeType": [s.value for s in DrawingScopeType],
+        "DrawingToolType": [t.value for t in DrawingToolType],
+        "DrawingBatchOpKind": [k.value for k in DrawingBatchOpKind],
     }
     for enum_name, values in enum_types.items():
         schemas.setdefault(enum_name, {"type": "string", "enum": values})

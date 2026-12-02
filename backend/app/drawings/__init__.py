@@ -1,0 +1,45 @@
+"""Phase 7 chart drawings persistence and REST contracts package."""
+
+from app.drawings.repository import DrawingRepository
+from app.drawings.schemas import (
+    MAX_DRAWING_PROPS_BYTES,
+    REQUIRED_ANCHOR_COUNTS,
+    ChartDrawingSchema,
+    DrawingAnchorSchema,
+    DrawingBatchItem,
+    DrawingBatchOpKind,
+    DrawingBatchRequest,
+    DrawingBatchResponse,
+    DrawingClearScopeResponse,
+    DrawingCreateRequest,
+    DrawingDeleteResponse,
+    DrawingListResponse,
+    DrawingScopeType,
+    DrawingToolDefaultSchema,
+    DrawingToolDefaultsResponse,
+    DrawingToolType,
+    DrawingUpdateRequest,
+    UpdateDrawingToolDefaultRequest,
+)
+
+__all__ = [
+    "ChartDrawingSchema",
+    "DrawingAnchorSchema",
+    "DrawingBatchItem",
+    "DrawingBatchOpKind",
+    "DrawingBatchRequest",
+    "DrawingBatchResponse",
+    "DrawingClearScopeResponse",
+    "DrawingCreateRequest",
+    "DrawingDeleteResponse",
+    "DrawingListResponse",
+    "DrawingRepository",
+    "DrawingScopeType",
+    "DrawingToolDefaultSchema",
+    "DrawingToolDefaultsResponse",
+    "DrawingToolType",
+    "DrawingUpdateRequest",
+    "MAX_DRAWING_PROPS_BYTES",
+    "REQUIRED_ANCHOR_COUNTS",
+    "UpdateDrawingToolDefaultRequest",
+]

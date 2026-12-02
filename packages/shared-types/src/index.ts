@@ -137,6 +137,24 @@ export type SessionTemplateUpdateRequest = components['schemas']['SessionTemplat
 export type SessionTemplateListResponse = components['schemas']['SessionTemplateListResponse'];
 export type SessionTemplateDeleteResponse = components['schemas']['SessionTemplateDeleteResponse'];
 
+export type DrawingScopeType = components['schemas']['DrawingScopeType'];
+export type DrawingToolType = components['schemas']['DrawingToolType'];
+export type DrawingBatchOpKind = components['schemas']['DrawingBatchOpKind'];
+export type DrawingAnchorSchema = components['schemas']['DrawingAnchorSchema'];
+export type ChartDrawingSchema = components['schemas']['ChartDrawingSchema'];
+export type DrawingCreateRequest = components['schemas']['DrawingCreateRequest'];
+export type DrawingUpdateRequest = components['schemas']['DrawingUpdateRequest'];
+export type DrawingBatchItem = components['schemas']['DrawingBatchItem'];
+export type DrawingBatchRequest = components['schemas']['DrawingBatchRequest'];
+export type DrawingListResponse = components['schemas']['DrawingListResponse'];
+export type DrawingBatchResponse = components['schemas']['DrawingBatchResponse'];
+export type DrawingDeleteResponse = components['schemas']['DrawingDeleteResponse'];
+export type DrawingClearScopeResponse = components['schemas']['DrawingClearScopeResponse'];
+export type DrawingToolDefaultSchema = components['schemas']['DrawingToolDefaultSchema'];
+export type UpdateDrawingToolDefaultRequest =
+  components['schemas']['UpdateDrawingToolDefaultRequest'];
+export type DrawingToolDefaultsResponse = components['schemas']['DrawingToolDefaultsResponse'];
+
 export type AppSettingsResponse = components['schemas']['AppSettingsResponse'];
 export type DailyCandleAnchor = components['schemas']['DailyCandleAnchor'];
 export type DailyCandleAnchorPresetItem = components['schemas']['DailyCandleAnchorPresetItem'];

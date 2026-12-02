@@ -1532,6 +1532,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drawings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Drawings
+         * @description List persisted chart drawings for `(scope_type, session_id, symbol)` plus tool defaults.
+         */
+        get: operations["list_drawings_api_v1_drawings_get"];
+        put?: never;
+        /**
+         * Create Drawing
+         * @description Create a new drawing annotation.
+         */
+        post: operations["create_drawing_api_v1_drawings_post"];
+        /**
+         * Clear Drawings Scope
+         * @description Delete all drawings matching a symbol inside a session or Explorer scope.
+         */
+        delete: operations["clear_drawings_scope_api_v1_drawings_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Mutate Drawings
+         * @description Atomically upsert/update/delete/reorder drawings for one symbol+scope.
+         */
+        post: operations["batch_mutate_drawings_api_v1_drawings_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Drawing Tool Defaults
+         * @description Fetch saved per-tool default drawing styles.
+         */
+        get: operations["get_drawing_tool_defaults_api_v1_drawings_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/defaults/{tool_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Drawing Tool Default
+         * @description Save default style props for a drawing tool type ('Save as default').
+         */
+        put: operations["update_drawing_tool_default_api_v1_drawings_defaults__tool_type__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Drawing
+         * @description Delete a drawing by ID.
+         */
+        delete: operations["delete_drawing_api_v1_drawings__drawing_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Drawing
+         * @description Patch drawing anchors, style props, visibility, lock state, name, or z-order.
+         */
+        patch: operations["update_drawing_api_v1_drawings__drawing_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1928,6 +2040,63 @@ export interface components {
             anchor: components["schemas"]["DailyCandleAnchor"];
             /** Timeframes */
             timeframes: components["schemas"]["TimeframeCoverageSummary"][];
+        };
+        /**
+         * ChartDrawingSchema
+         * @description Canonical persisted chart drawing object.
+         */
+        ChartDrawingSchema: {
+            /** Id */
+            id: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            scope_type: components["schemas"]["DrawingScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            tool_type: components["schemas"]["DrawingToolType"];
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Anchors */
+            anchors: components["schemas"]["DrawingAnchorSchema"][];
+            /** Props */
+            props?: {
+                [key: string]: unknown;
+            };
+            /** Visible Timeframes */
+            visible_timeframes?: components["schemas"]["Timeframe"][];
+            /**
+             * Z Order
+             * @default 0
+             */
+            z_order: number;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
         };
         /**
          * ChartSymbolPrefsResponse
@@ -2336,6 +2505,194 @@ export interface components {
          * @enum {string}
          */
         DrawdownMode: "static" | "trailing";
+        /**
+         * DrawingAnchorSchema
+         * @description Time-price chart coordinate independent of pixels, bar indexes, and timeframes.
+         */
+        DrawingAnchorSchema: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Price */
+            price: string;
+        };
+        /**
+         * DrawingBatchItem
+         * @description Single mutation item in a batch drawing sync transaction.
+         */
+        DrawingBatchItem: {
+            op: components["schemas"]["DrawingBatchOpKind"];
+            /** Drawing Id */
+            drawing_id?: string | null;
+            create?: components["schemas"]["DrawingCreateRequest"] | null;
+            update?: components["schemas"]["DrawingUpdateRequest"] | null;
+        };
+        /**
+         * DrawingBatchOpKind
+         * @description Supported operations within `/api/v1/drawings/batch`.
+         * @enum {string}
+         */
+        DrawingBatchOpKind: "upsert" | "update" | "delete";
+        /**
+         * DrawingBatchRequest
+         * @description Atomic multi-drawing upsert/update/delete/reorder payload scoped to session or Explorer.
+         */
+        DrawingBatchRequest: {
+            scope_type: components["schemas"]["DrawingScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Ops */
+            ops?: components["schemas"]["DrawingBatchItem"][];
+            /** Ordered Ids */
+            ordered_ids?: string[] | null;
+        };
+        /**
+         * DrawingBatchResponse
+         * @description Response after atomic `/api/v1/drawings/batch` transaction.
+         */
+        DrawingBatchResponse: {
+            /** Drawings */
+            drawings: components["schemas"]["ChartDrawingSchema"][];
+            /** Deleted Ids */
+            deleted_ids?: string[];
+        };
+        /**
+         * DrawingClearScopeResponse
+         * @description Response for DELETE `/api/v1/drawings` scope clear.
+         */
+        DrawingClearScopeResponse: {
+            /** Deleted Count */
+            deleted_count: number;
+        };
+        /**
+         * DrawingCreateRequest
+         * @description Create a persisted drawing annotation inside a session or Explorer scope.
+         */
+        DrawingCreateRequest: {
+            /** Id */
+            id?: string | null;
+            scope_type: components["schemas"]["DrawingScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            tool_type: components["schemas"]["DrawingToolType"];
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Anchors */
+            anchors: components["schemas"]["DrawingAnchorSchema"][];
+            /** Props */
+            props?: {
+                [key: string]: unknown;
+            };
+            /** Visible Timeframes */
+            visible_timeframes?: components["schemas"]["Timeframe"][];
+            /** Z Order */
+            z_order?: number | null;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+        };
+        /**
+         * DrawingDeleteResponse
+         * @description Response for DELETE `/api/v1/drawings/{drawing_id}`.
+         */
+        DrawingDeleteResponse: {
+            /** Id */
+            id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * DrawingListResponse
+         * @description Response for GET `/api/v1/drawings`.
+         */
+        DrawingListResponse: {
+            /** Drawings */
+            drawings: components["schemas"]["ChartDrawingSchema"][];
+            /** Tool Defaults */
+            tool_defaults?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * DrawingScopeType
+         * @description Storage isolation scope for chart drawings.
+         * @enum {string}
+         */
+        DrawingScopeType: "session" | "explorer";
+        /**
+         * DrawingToolDefaultSchema
+         * @description Persisted per-tool default style settings.
+         */
+        DrawingToolDefaultSchema: {
+            tool_type: components["schemas"]["DrawingToolType"];
+            /** Props */
+            props?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * DrawingToolDefaultsResponse
+         * @description Response returning saved defaults keyed by DrawingToolType.
+         */
+        DrawingToolDefaultsResponse: {
+            /** Defaults */
+            defaults?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * DrawingToolType
+         * @description Persisted chart drawing tool identifiers (Measure and Cursor are transient).
+         * @enum {string}
+         */
+        DrawingToolType: "trendline" | "ray" | "horizontal_line" | "vertical_line" | "rectangle" | "parallel_channel" | "fib_retracement" | "fib_extension" | "text" | "arrow";
+        /**
+         * DrawingUpdateRequest
+         * @description Patch drawing anchors, appearance props, visibility, lock state, name, or z-order.
+         */
+        DrawingUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Anchors */
+            anchors?: components["schemas"]["DrawingAnchorSchema"][] | null;
+            /** Props */
+            props?: {
+                [key: string]: unknown;
+            } | null;
+            /** Visible Timeframes */
+            visible_timeframes?: components["schemas"]["Timeframe"][] | null;
+            /** Z Order */
+            z_order?: number | null;
+            /** Locked */
+            locked?: boolean | null;
+            /** Hidden */
+            hidden?: boolean | null;
+        };
         /**
          * EquityPointItem
          * @description Serialized EquityPoint with added `bar_close_utc` projection.
@@ -4113,6 +4470,11 @@ export interface components {
              * @default true
              */
             copy_period: boolean;
+            /**
+             * Copy Drawings
+             * @default true
+             */
+            copy_drawings: boolean;
             /** Date Range Start Utc */
             date_range_start_utc?: string | null;
             /** Date Range End Utc */
@@ -5863,6 +6225,16 @@ export interface components {
         UpdateDisplayTimezoneRequest: {
             /** Display Timezone */
             display_timezone: string;
+        };
+        /**
+         * UpdateDrawingToolDefaultRequest
+         * @description Save default props for a drawing tool type.
+         */
+        UpdateDrawingToolDefaultRequest: {
+            /** Props */
+            props: {
+                [key: string]: unknown;
+            };
         };
         /**
          * UpdateSourcePriorityRequest
@@ -11543,6 +11915,485 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionTemplateRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_drawings_api_v1_drawings_get: {
+        parameters: {
+            query: {
+                scope_type: components["schemas"]["DrawingScopeType"];
+                symbol: string;
+                session_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_drawing_api_v1_drawings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartDrawingSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_drawings_scope_api_v1_drawings_delete: {
+        parameters: {
+            query: {
+                scope_type: components["schemas"]["DrawingScopeType"];
+                symbol: string;
+                session_id?: string | null;
+                include_locked?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingClearScopeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    batch_mutate_drawings_api_v1_drawings_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingBatchResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_drawing_tool_defaults_api_v1_drawings_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingToolDefaultsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_drawing_tool_default_api_v1_drawings_defaults__tool_type__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_type: components["schemas"]["DrawingToolType"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDrawingToolDefaultRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingToolDefaultSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_drawing_api_v1_drawings__drawing_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_drawing_api_v1_drawings__drawing_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartDrawingSchema"];
                 };
             };
             /** @description Unauthorized */

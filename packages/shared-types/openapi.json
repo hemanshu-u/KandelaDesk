@@ -6868,6 +6868,650 @@
           }
         }
       }
+    },
+    "/api/v1/drawings": {
+      "get": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "List Drawings",
+        "description": "List persisted chart drawings for `(scope_type, session_id, symbol)` plus tool defaults.",
+        "operationId": "list_drawings_api_v1_drawings_get",
+        "parameters": [
+          {
+            "name": "scope_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DrawingScopeType"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Create Drawing",
+        "description": "Create a new drawing annotation.",
+        "operationId": "create_drawing_api_v1_drawings_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartDrawingSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Clear Drawings Scope",
+        "description": "Delete all drawings matching a symbol inside a session or Explorer scope.",
+        "operationId": "clear_drawings_scope_api_v1_drawings_delete",
+        "parameters": [
+          {
+            "name": "scope_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DrawingScopeType"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "include_locked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Locked"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingClearScopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/drawings/batch": {
+      "post": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Batch Mutate Drawings",
+        "description": "Atomically upsert/update/delete/reorder drawings for one symbol+scope.",
+        "operationId": "batch_mutate_drawings_api_v1_drawings_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingBatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drawings/defaults": {
+      "get": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Get Drawing Tool Defaults",
+        "description": "Fetch saved per-tool default drawing styles.",
+        "operationId": "get_drawing_tool_defaults_api_v1_drawings_defaults_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingToolDefaultsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drawings/defaults/{tool_type}": {
+      "put": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Update Drawing Tool Default",
+        "description": "Save default style props for a drawing tool type ('Save as default').",
+        "operationId": "update_drawing_tool_default_api_v1_drawings_defaults__tool_type__put",
+        "parameters": [
+          {
+            "name": "tool_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DrawingToolType"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDrawingToolDefaultRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingToolDefaultSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/drawings/{drawing_id}": {
+      "patch": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Update Drawing",
+        "description": "Patch drawing anchors, style props, visibility, lock state, name, or z-order.",
+        "operationId": "update_drawing_api_v1_drawings__drawing_id__patch",
+        "parameters": [
+          {
+            "name": "drawing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drawing Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartDrawingSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drawings"
+        ],
+        "summary": "Delete Drawing",
+        "description": "Delete a drawing by ID.",
+        "operationId": "delete_drawing_api_v1_drawings__drawing_id__delete",
+        "parameters": [
+          {
+            "name": "drawing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drawing Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7774,6 +8418,101 @@
         ],
         "title": "ChartCoverageResponse",
         "description": "Per-timeframe availability and unavailable gap metadata for `symbol`."
+      },
+      "ChartDrawingSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version",
+            "default": 1
+          },
+          "scope_type": {
+            "$ref": "#/components/schemas/DrawingScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "tool_type": {
+            "$ref": "#/components/schemas/DrawingToolType"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/DrawingAnchorSchema"
+            },
+            "type": "array",
+            "title": "Anchors"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "visible_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Visible Timeframes"
+          },
+          "z_order": {
+            "type": "integer",
+            "title": "Z Order",
+            "default": 0
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "default": false
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope_type",
+          "symbol",
+          "tool_type",
+          "anchors",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "ChartDrawingSchema",
+        "description": "Canonical persisted chart drawing object."
       },
       "ChartSymbolPrefsResponse": {
         "properties": {
@@ -8796,6 +9535,458 @@
         ],
         "title": "DrawdownMode",
         "description": "Reference watermark mode for maximum total drawdown limits."
+      },
+      "DrawingAnchorSchema": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "price"
+        ],
+        "title": "DrawingAnchorSchema",
+        "description": "Time-price chart coordinate independent of pixels, bar indexes, and timeframes."
+      },
+      "DrawingBatchItem": {
+        "properties": {
+          "op": {
+            "$ref": "#/components/schemas/DrawingBatchOpKind"
+          },
+          "drawing_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawing Id"
+          },
+          "create": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrawingCreateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrawingUpdateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "title": "DrawingBatchItem",
+        "description": "Single mutation item in a batch drawing sync transaction."
+      },
+      "DrawingBatchOpKind": {
+        "type": "string",
+        "enum": [
+          "upsert",
+          "update",
+          "delete"
+        ],
+        "title": "DrawingBatchOpKind",
+        "description": "Supported operations within `/api/v1/drawings/batch`."
+      },
+      "DrawingBatchRequest": {
+        "properties": {
+          "scope_type": {
+            "$ref": "#/components/schemas/DrawingScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "ops": {
+            "items": {
+              "$ref": "#/components/schemas/DrawingBatchItem"
+            },
+            "type": "array",
+            "title": "Ops"
+          },
+          "ordered_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "symbol"
+        ],
+        "title": "DrawingBatchRequest",
+        "description": "Atomic multi-drawing upsert/update/delete/reorder payload scoped to session or Explorer."
+      },
+      "DrawingBatchResponse": {
+        "properties": {
+          "drawings": {
+            "items": {
+              "$ref": "#/components/schemas/ChartDrawingSchema"
+            },
+            "type": "array",
+            "title": "Drawings"
+          },
+          "deleted_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deleted Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drawings"
+        ],
+        "title": "DrawingBatchResponse",
+        "description": "Response after atomic `/api/v1/drawings/batch` transaction."
+      },
+      "DrawingClearScopeResponse": {
+        "properties": {
+          "deleted_count": {
+            "type": "integer",
+            "title": "Deleted Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_count"
+        ],
+        "title": "DrawingClearScopeResponse",
+        "description": "Response for DELETE `/api/v1/drawings` scope clear."
+      },
+      "DrawingCreateRequest": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "scope_type": {
+            "$ref": "#/components/schemas/DrawingScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "tool_type": {
+            "$ref": "#/components/schemas/DrawingToolType"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "anchors": {
+            "items": {
+              "$ref": "#/components/schemas/DrawingAnchorSchema"
+            },
+            "type": "array",
+            "title": "Anchors"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "visible_timeframes": {
+            "items": {
+              "$ref": "#/components/schemas/Timeframe"
+            },
+            "type": "array",
+            "title": "Visible Timeframes"
+          },
+          "z_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z Order"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "symbol",
+          "tool_type",
+          "anchors"
+        ],
+        "title": "DrawingCreateRequest",
+        "description": "Create a persisted drawing annotation inside a session or Explorer scope."
+      },
+      "DrawingDeleteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "title": "DrawingDeleteResponse",
+        "description": "Response for DELETE `/api/v1/drawings/{drawing_id}`."
+      },
+      "DrawingListResponse": {
+        "properties": {
+          "drawings": {
+            "items": {
+              "$ref": "#/components/schemas/ChartDrawingSchema"
+            },
+            "type": "array",
+            "title": "Drawings"
+          },
+          "tool_defaults": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Tool Defaults"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drawings"
+        ],
+        "title": "DrawingListResponse",
+        "description": "Response for GET `/api/v1/drawings`."
+      },
+      "DrawingScopeType": {
+        "type": "string",
+        "enum": [
+          "session",
+          "explorer"
+        ],
+        "title": "DrawingScopeType",
+        "description": "Storage isolation scope for chart drawings."
+      },
+      "DrawingToolDefaultSchema": {
+        "properties": {
+          "tool_type": {
+            "$ref": "#/components/schemas/DrawingToolType"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool_type",
+          "updated_at_utc"
+        ],
+        "title": "DrawingToolDefaultSchema",
+        "description": "Persisted per-tool default style settings."
+      },
+      "DrawingToolDefaultsResponse": {
+        "properties": {
+          "defaults": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Defaults"
+          }
+        },
+        "type": "object",
+        "title": "DrawingToolDefaultsResponse",
+        "description": "Response returning saved defaults keyed by DrawingToolType."
+      },
+      "DrawingToolType": {
+        "type": "string",
+        "enum": [
+          "trendline",
+          "ray",
+          "horizontal_line",
+          "vertical_line",
+          "rectangle",
+          "parallel_channel",
+          "fib_retracement",
+          "fib_extension",
+          "text",
+          "arrow"
+        ],
+        "title": "DrawingToolType",
+        "description": "Persisted chart drawing tool identifiers (Measure and Cursor are transient)."
+      },
+      "DrawingUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "anchors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DrawingAnchorSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchors"
+          },
+          "props": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Props"
+          },
+          "visible_timeframes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Timeframe"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Timeframes"
+          },
+          "z_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z Order"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          }
+        },
+        "type": "object",
+        "title": "DrawingUpdateRequest",
+        "description": "Patch drawing anchors, appearance props, visibility, lock state, name, or z-order."
       },
       "EquityPointItem": {
         "properties": {
@@ -13336,6 +14527,11 @@
             "title": "Copy Period",
             "default": true
           },
+          "copy_drawings": {
+            "type": "boolean",
+            "title": "Copy Drawings",
+            "default": true
+          },
           "date_range_start_utc": {
             "anyOf": [
               {
@@ -17532,6 +18728,21 @@
         ],
         "title": "UpdateDisplayTimezoneRequest",
         "description": "Payload for updating the app-wide IANA display timezone."
+      },
+      "UpdateDrawingToolDefaultRequest": {
+        "properties": {
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          }
+        },
+        "type": "object",
+        "required": [
+          "props"
+        ],
+        "title": "UpdateDrawingToolDefaultRequest",
+        "description": "Save default props for a drawing tool type."
       },
       "UpdateSourcePriorityRequest": {
         "properties": {

@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.chart import router as chart_router
 from app.api.data import router as data_router
+from app.api.drawings import router as drawings_router
 from app.api.health import router as health_router
 from app.api.instruments import router as instruments_router
 from app.api.replay import ReplayWsBroadcaster
@@ -39,6 +40,7 @@ from app.core.watchdog import ParentProcessWatchdog
 from app.db.connection import SQLiteConnectionManager
 from app.db.migrations import run_migrations
 from app.db.repositories import DataCatalogRepository, SettingsRepository
+from app.drawings.repository import DrawingRepository
 from app.ingestion.importer import ImportJobManager, clean_orphaned_staging_dirs
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
@@ -158,6 +160,7 @@ def create_app(
     )
     replay_broadcaster.bind_trading_broadcaster(trading_broadcaster)
 
+    drawing_repo = DrawingRepository(sqlite_mgr)
     session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
     session_broadcaster = SessionWsBroadcaster(ws_hub)
     session_manager = SessionManager(
@@ -169,6 +172,7 @@ def create_app(
         candle_service=candle_service,
         replay_manager=replay_manager,
         trading_manager=trading_manager,
+        drawing_repo=drawing_repo,
         on_session_state=session_broadcaster.on_session_state,
         on_end_of_range=session_broadcaster.on_end_of_range,
         on_session_finished=session_broadcaster.on_session_finished,
@@ -232,6 +236,7 @@ def create_app(
     app.state.replay_pos_repo = replay_pos_repo
     app.state.replay_manager = replay_manager
     app.state.trading_manager = trading_manager
+    app.state.drawing_repo = drawing_repo
     app.state.session_repo = session_repo
     app.state.session_manager = session_manager
     app.state.started_monotonic = time.monotonic()
@@ -326,6 +331,7 @@ def create_app(
     app.include_router(trading_router, prefix=API_V1_PREFIX)
     app.include_router(sessions_router, prefix=API_V1_PREFIX)
     app.include_router(session_templates_router, prefix=API_V1_PREFIX)
+    app.include_router(drawings_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

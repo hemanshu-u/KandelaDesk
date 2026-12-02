@@ -14,6 +14,7 @@ from app.candles.service import CandleService
 from app.core.errors import ConflictError, NotFoundError, SessionReadOnlyError
 from app.core.timeframes import Timeframe, ensure_utc
 from app.db.repositories import DataCatalogRepository, SettingsRepository
+from app.drawings.repository import DrawingRepository
 from app.engine import (
     AccountConfig,
     AccountMode,
@@ -99,6 +100,7 @@ class SessionManager:
         candle_service: CandleService,
         replay_manager: ReplayManager,
         trading_manager: TradingManager,
+        drawing_repo: DrawingRepository | None = None,
         autosave_interval_seconds: float = 15.0,
         on_session_state: SessionStateNotifyCallback | None = None,
         on_end_of_range: SessionEndOfRangeCallback | None = None,
@@ -112,6 +114,7 @@ class SessionManager:
         self._candle_service = candle_service
         self._replay_manager = replay_manager
         self._trading_manager = trading_manager
+        self._drawing_repo = drawing_repo
         self._autosave_interval_seconds = max(0.01, float(autosave_interval_seconds))
         self._on_session_state = on_session_state
         self._on_end_of_range = on_end_of_range
@@ -1095,6 +1098,7 @@ class SessionManager:
         name: str | None = None,
         strategy_name: str | None = None,
         copy_period: bool = True,
+        copy_drawings: bool = True,
         date_range_start_utc: datetime | None = None,
         date_range_end_utc: datetime | None = None,
         replay_start_utc: datetime | None = None,
@@ -1175,7 +1179,10 @@ class SessionManager:
             ),
             wipeout_floor=acc.get("wipeout_floor"),
         )
-        return await self.create_session(req)
+        created, warnings = await self.create_session(req)
+        if copy_drawings and self._drawing_repo is not None:
+            self._drawing_repo.clone_session_drawings(source_session_id, created.id)
+        return created, warnings
 
     async def archive_session(self, session_id: str) -> SessionRecord:
         """Archive a session (closing it cleanly first if active)."""

@@ -33,6 +33,7 @@ export function DuplicateSessionModal({
   const [name, setName] = useState(`${session.name} (copy)`);
   const [strategyName, setStrategyName] = useState(session.strategy_name);
   const [copyPeriod, setCopyPeriod] = useState(true);
+  const [copyDrawings, setCopyDrawings] = useState(true);
   const [startText, setStartText] = useState(() =>
     utcIsoToDisplayDateTimeInput(session.date_range_start_utc, displayTimezone),
   );
@@ -67,6 +68,7 @@ export function DuplicateSessionModal({
         name: name.trim(),
         strategy_name: strategyName.trim(),
         copy_period: false,
+        copy_drawings: copyDrawings,
         date_range_start_utc: sParsed.isoUtc,
         date_range_end_utc: eParsed.isoUtc,
         replay_start_utc: sParsed.isoUtc,
@@ -78,6 +80,7 @@ export function DuplicateSessionModal({
       name: name.trim(),
       strategy_name: strategyName.trim(),
       copy_period: true,
+      copy_drawings: copyDrawings,
     });
   };
 
@@ -125,6 +128,14 @@ export function DuplicateSessionModal({
               onChange={(e) => setCopyPeriod(e.target.checked)}
             />
             <span>Keep the same historical date range ({session.symbol})</span>
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={copyDrawings}
+              onChange={(e) => setCopyDrawings(e.target.checked)}
+            />
+            <span>Copy chart drawings</span>
           </label>
           {!copyPeriod && (
             <div className="form-grid-2">
