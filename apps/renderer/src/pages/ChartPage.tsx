@@ -1285,7 +1285,7 @@ export function ChartPage({
                                 chartTrading.toolScreenRect.entryY,
                                 chartTrading.toolScreenRect.slY,
                                 chartTrading.toolScreenRect.tpY,
-                              ) - 36,
+                              ) - 46,
                             ),
                           )}px`,
                         }}

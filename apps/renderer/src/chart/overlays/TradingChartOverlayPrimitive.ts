@@ -20,7 +20,6 @@ import {
 } from '../../trading/chartOverlayMath';
 import { formatLots, formatMoney, formatPrice, parseDecimal } from '../../trading/decimalMath';
 import type {
-  ActiveLineDragState,
   HitRect,
   OverlayHitResult,
   PositionToolScreenRect,
@@ -163,8 +162,8 @@ function resolvePalette(theme: 'dark' | 'light'): Palette {
     draft: '#a78bfa',
     hint: '#94a3b8',
     invalid: '#f87171',
-    tagBg: 'rgba(15, 23, 42, 0.94)',
-    tagBgSelected: 'rgba(14, 116, 144, 0.38)',
+    tagBg: 'rgba(15, 23, 42, 0.96)',
+    tagBgSelected: 'rgba(12, 74, 110, 0.96)',
     tagBorder: '#334155',
     tagText: '#f1f5f9',
     closeBg: 'rgba(255, 255, 255, 0.10)',

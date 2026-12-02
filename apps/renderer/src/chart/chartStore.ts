@@ -296,6 +296,7 @@ export class ChartStore {
 
       let queryFrom: number | undefined;
       let queryTo: number | undefined;
+      let queryBefore: number | undefined;
       let nextFocusSec: number | null = null;
       let expectedRangeSec: { from: number; to: number } | null = null;
       let cmdMode: 'latest' | 'fit' | 'center' = 'latest';
@@ -320,6 +321,13 @@ export class ChartStore {
         cmdMode = 'center';
       }
 
+      if (cmdMode === 'latest' && params.replayId && symbolRange.last_bar_utc) {
+        const lastMs = Date.parse(symbolRange.last_bar_utc);
+        if (Number.isFinite(lastMs)) {
+          queryBefore = Math.floor(lastMs / 1000) + 1;
+        }
+      }
+
       const feed =
         params.externalFeed ??
         new HistoricalCandleFeed({
@@ -337,6 +345,7 @@ export class ChartStore {
         limit: DEFAULT_CHUNK_SIZE,
         fromUtc: queryFrom,
         toUtc: queryTo,
+        beforeEpochSec: queryBefore,
       });
 
       if (gen !== this.loadGeneration) return;

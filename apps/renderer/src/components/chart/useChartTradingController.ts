@@ -438,7 +438,10 @@ export function useChartTradingController({
           digits,
         );
         tradingStore.applyMutationState(res.state, {
-          dedupeKey: `chart-ord-${res.order.id}`,
+          dedupeKey:
+            res.order.status === 'filled'
+              ? `trd-fill-${res.order.id}`
+              : `trd-placed-ord-${res.order.id}`,
           severity: 'info',
           title:
             res.order.status === 'filled'
@@ -1313,6 +1316,26 @@ export function useChartTradingController({
 
       const lx = e.clientX - rect.left;
       const ly = e.clientY - rect.top;
+
+      // Position Planning Tool active click places new R/R planning box cleanly via backend before line hit checks
+      if (activePlanningTool && !controlsDisabled && trading.attached) {
+        const rawPx = pane.yToPrice(ly);
+        const snapped = rawPx !== null ? snapPriceToTick(rawPx, tickSize, digits) : null;
+        const barTime = pane.xToTimeSec(lx) ?? bars[bars.length - 1]?.time ?? null;
+        if (snapped && barTime !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          void requestPositionToolPreview({
+            side: activePlanningTool === 'long' ? 'buy' : 'sell',
+            anchorTimeSec: barTime,
+            entryPriceStr: snapped,
+            riskPercent: toolRiskPct,
+          });
+          setActivePlanningTool(null);
+          return;
+        }
+      }
+
       const hit: OverlayHitResult | null = pane.hitTestOverlay(lx, ly);
 
       if (hit) {
@@ -1370,25 +1393,6 @@ export function useChartTradingController({
         }
       }
 
-      // Position Planning Tool active click places new R/R planning box cleanly via backend
-      if (activePlanningTool && !controlsDisabled && trading.attached) {
-        const rawPx = pane.yToPrice(ly);
-        const snapped = rawPx !== null ? snapPriceToTick(rawPx, tickSize, digits) : null;
-        const barTime = pane.xToTimeSec(lx) ?? bars[bars.length - 1]?.time ?? null;
-        if (snapped && barTime !== null) {
-          e.preventDefault();
-          e.stopPropagation();
-          void requestPositionToolPreview({
-            side: activePlanningTool === 'long' ? 'buy' : 'sell',
-            anchorTimeSec: barTime,
-            entryPriceStr: snapped,
-            riskPercent: toolRiskPct,
-          });
-          setActivePlanningTool(null);
-          return;
-        }
-      }
-
       // Start long-press detection (~520ms stationary pointer)
       longPressStartRef.current = { x: e.clientX, y: e.clientY };
       longPressTimerRef.current = window.setTimeout(() => {
@@ -1441,8 +1445,8 @@ export function useChartTradingController({
         setHoveredMarker(null);
       }
 
-      const nextId = hit && 'id' in hit ? hit.id : null;
-      const nextCursor = hit ? hit.cursor : activePlanningTool ? 'crosshair' : null;
+      const nextId = activePlanningTool ? null : hit && 'id' in hit ? hit.id : null;
+      const nextCursor = activePlanningTool ? 'crosshair' : hit ? hit.cursor : null;
       if (nextCursor !== hoveredCursor) {
         setHoveredCursor(nextCursor);
       }

@@ -13,10 +13,10 @@ TradingAstra/
 │   │   └── src/logger.ts         Electron rotating file logger & path resolver
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
 │       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
-│       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets
+│       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets, overlays/ (TradingChartOverlayPrimitive & types)
 │       ├── src/replay/           ReplayStore state machine & display-TZ DD-MM-YYYY HH:MM <-> UTC helpers
-│       ├── src/trading/          TradingStore (~15fps throttled row reconciliation), decimal.js helpers, Web Audio chimes, hotkey matcher
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, chart/ (ChartToolbar, LeftToolRail, OhlcLegend, ChartPane, BottomDock), data/, replay/, sessions/, trading/ (TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/)
+│       ├── src/trading/          TradingStore (~15fps throttled row reconciliation & windowed marker cache), decimal.js helpers, chartOverlayMath, Web Audio chimes, hotkey matcher
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, chart/ (ChartToolbar, LeftToolRail with Position Tools, OhlcLegend, ChartPane, ChartOrderContextMenu, useChartTradingController, BottomDock), data/, replay/, sessions/, trading/ (QuickTradeOverlay, TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/)
 │       ├── src/pages/            ChartPage, DashboardPage, DataPage, SettingsPage, SystemPage
 │       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, layoutPrefs persistence, export helpers
 │       ├── src/styles/           Dark + Light CSS tokens (tokens.css) + layout (global.css)

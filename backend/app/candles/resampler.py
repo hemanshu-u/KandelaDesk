@@ -893,7 +893,7 @@ def read_native_1m_window_duckdb(
     has_more_left = False
 
     with store.connect() as conn:
-        if order_desc and from_utc is None:
+        if order_desc:
             collected: list[pa.Table] = []
             collected_rows = 0
             idx = len(month_groups)
