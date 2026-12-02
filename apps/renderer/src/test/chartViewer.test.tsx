@@ -368,12 +368,13 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     expect(screen.getByLabelText('Stored native resolution coverage')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close coverage details' }));
 
-    // Left tool rail & toolbar placeholders are clearly disabled with Phase 7/8/9 tooltips
+    // Toolbar placeholders & unbuilt Brush remain disabled while Phase 7 drawing tools are enabled
     expect(screen.getByRole('button', { name: 'Indicators' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Alerts' })).toBeDisabled();
-    const trendlineTool = screen.getByRole('button', { name: 'Drawing tools (Trendline)' });
-    expect(trendlineTool).toBeDisabled();
-    expect(trendlineTool.getAttribute('title')).toContain('Phase 7');
+    expect(screen.getByRole('button', { name: 'Trendline' })).toBeEnabled();
+    const brushTool = screen.getByRole('button', { name: 'Brush tool (Future phase)' });
+    expect(brushTool).toBeDisabled();
+    expect(brushTool.getAttribute('title')).toContain('disabled');
 
     // Bottom trading dock starts collapsed and toggles cleanly from status bar
     expect(screen.queryByRole('tab', { name: /^Positions/ })).not.toBeInTheDocument();

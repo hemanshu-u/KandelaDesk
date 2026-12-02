@@ -2,9 +2,12 @@ import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { useCallback } from 'react';
 import type {
   AstraDesktopBridge,
+  TradingSettingsSchema,
   TradingStateResponse,
+  UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../../api/client';
+import type { DrawingStoreState } from '../../drawings/types';
 import type {
   TradingHistoryQuery,
   TradingNotice,
@@ -13,6 +16,7 @@ import type {
 import type { BottomDockTab } from '../../utils/layoutPrefs';
 import { AccountTab } from '../trading/dock/AccountTab';
 import { HistoryTab } from '../trading/dock/HistoryTab';
+import { ObjectsTab } from '../trading/dock/ObjectsTab';
 import { OrdersTab } from '../trading/dock/OrdersTab';
 import { PositionsTab } from '../trading/dock/PositionsTab';
 
@@ -35,6 +39,21 @@ interface BottomDockProps {
   onChangeHistoryQuery: (partial: Partial<TradingHistoryQuery>) => void;
   onMutationState: (state: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) => void;
   onActionError: (err: unknown, title?: string) => void;
+  drawing?: DrawingStoreState;
+  drawingDigits?: number;
+  tradingSettings?: TradingSettingsSchema;
+  onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
+  onSelectDrawing?: (id: string, additive: boolean) => void;
+  onRenameDrawing?: (id: string, name: string) => void;
+  onToggleHideDrawing?: (id: string) => void;
+  onToggleLockDrawing?: (id: string) => void;
+  onDeleteDrawing?: (id: string) => void;
+  onReorderDrawings?: (orderedIds: string[]) => void;
+  onUndoDrawing?: () => void;
+  onRedoDrawing?: () => void;
+  onToggleHideAllDrawings?: () => void;
+  onToggleLockAllDrawings?: () => void;
+  onRequestDeleteAllDrawings?: () => void;
 }
 
 export function BottomDock({
@@ -56,6 +75,21 @@ export function BottomDock({
   onChangeHistoryQuery,
   onMutationState,
   onActionError,
+  drawing,
+  drawingDigits = 2,
+  tradingSettings,
+  onUpdateTradingSettings,
+  onSelectDrawing,
+  onRenameDrawing,
+  onToggleHideDrawing,
+  onToggleLockDrawing,
+  onDeleteDrawing,
+  onReorderDrawings,
+  onUndoDrawing,
+  onRedoDrawing,
+  onToggleHideAllDrawings,
+  onToggleLockAllDrawings,
+  onRequestDeleteAllDrawings,
 }: BottomDockProps) {
   const handleStartResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -85,6 +119,7 @@ export function BottomDock({
     { id: 'orders', label: `Orders (${trading.pendingOrders.length})` },
     { id: 'history', label: `History (${trading.totalClosedCount})` },
     { id: 'account', label: 'Account' },
+    { id: 'objects', label: `Objects (${drawing?.drawings.length ?? 0})` },
   ];
 
   if (!open) {
@@ -166,7 +201,26 @@ export function BottomDock({
       </div>
 
       <div className="bottom-dock-body">
-        {isExplorer ? (
+        {activeTab === 'objects' && drawing ? (
+          <ObjectsTab
+            drawing={drawing}
+            digits={drawingDigits}
+            displayTimezone={displayTimezone}
+            tradingSettings={tradingSettings}
+            onUpdateTradingSettings={onUpdateTradingSettings}
+            onSelectObject={(id, additive) => onSelectDrawing?.(id, additive)}
+            onRenameObject={(id, name) => onRenameDrawing?.(id, name)}
+            onToggleHideObject={(id) => onToggleHideDrawing?.(id)}
+            onToggleLockObject={(id) => onToggleLockDrawing?.(id)}
+            onDeleteObject={(id) => onDeleteDrawing?.(id)}
+            onReorderObjects={(orderedIds) => onReorderDrawings?.(orderedIds)}
+            onUndo={() => onUndoDrawing?.()}
+            onRedo={() => onRedoDrawing?.()}
+            onToggleHideAll={() => onToggleHideAllDrawings?.()}
+            onToggleLockAll={() => onToggleLockAllDrawings?.()}
+            onRequestDeleteAll={() => onRequestDeleteAllDrawings?.()}
+          />
+        ) : isExplorer ? (
           <div className="bottom-dock-empty">
             <Info size={14} strokeWidth={1.75} aria-hidden="true" />
             <span>Open or create a trading session from the Dashboard to inspect positions, orders, and account history.</span>

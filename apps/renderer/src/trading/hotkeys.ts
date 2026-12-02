@@ -71,6 +71,32 @@ export const RESERVED_REPLAY_HOTKEYS: ReadonlyArray<{ combo: string; label: stri
   { combo: 'Escape', label: 'Cancel Pick / Pause / Close Modal' },
 ];
 
+export interface DrawingShortcutMeta {
+  id: string;
+  combo: string;
+  label: string;
+}
+
+export const DRAWING_SHORTCUT_DESCRIPTIONS: readonly DrawingShortcutMeta[] = [
+  { id: 'trendline', combo: 'Alt+T', label: 'Trendline Tool' },
+  { id: 'ray', combo: 'Alt+Y', label: 'Ray Tool' },
+  { id: 'horizontal_line', combo: 'Alt+H', label: 'Horizontal Line' },
+  { id: 'vertical_line', combo: 'Alt+V', label: 'Vertical Line' },
+  { id: 'rectangle', combo: 'Alt+B', label: 'Rectangle' },
+  { id: 'parallel_channel', combo: 'Alt+C', label: 'Parallel Channel' },
+  { id: 'fib_retracement', combo: 'Alt+F', label: 'Fib Retracement' },
+  { id: 'fib_extension', combo: 'Alt+E', label: 'Fib Extension' },
+  { id: 'text', combo: 'Alt+N', label: 'Text Annotation' },
+  { id: 'arrow', combo: 'Alt+A', label: 'Arrow' },
+  { id: 'measure', combo: 'Alt+M', label: 'Measure Ruler (Temporary)' },
+  { id: 'magnet', combo: 'Alt+G', label: 'Toggle Magnet (Hold Ctrl/Cmd to invert)' },
+  { id: 'undo', combo: 'Ctrl+Z', label: 'Undo Drawing Action' },
+  { id: 'redo', combo: 'Ctrl+Y', label: 'Redo Drawing Action' },
+  { id: 'copy', combo: 'Ctrl+C', label: 'Copy Selected Drawing(s)' },
+  { id: 'paste', combo: 'Ctrl+V', label: 'Paste Drawing(s)' },
+  { id: 'delete', combo: 'Delete', label: 'Delete Selected Drawing(s)' },
+];
+
 function normalizeKeyToken(rawKey: string, code?: string): string | null {
   if (rawKey === ' ' || rawKey === 'Spacebar' || code === 'Space') return 'Space';
   if (rawKey === 'Control' || rawKey === 'Shift' || rawKey === 'Alt' || rawKey === 'Meta') {
@@ -164,6 +190,12 @@ export function findHotkeyConflict(
   );
   if (reserved) {
     return `Conflicts with reserved shortcut: ${reserved.label} (${reserved.combo})`;
+  }
+  const drawingCollision = DRAWING_SHORTCUT_DESCRIPTIONS.find(
+    (item) => normalizeHotkeyCombo(item.combo).toLowerCase() === norm.toLowerCase(),
+  );
+  if (drawingCollision) {
+    return `Conflicts with drawing shortcut: ${drawingCollision.label} (${drawingCollision.combo})`;
   }
   for (const meta of TRADING_HOTKEY_DESCRIPTIONS) {
     if (meta.action === action) continue;

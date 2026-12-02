@@ -766,7 +766,7 @@ export function ChartToolbar({
               {tradingSettings && onUpdateTradingSettings && (
                 <div className="settings-menu-section" data-testid="chart-trade-overlay-settings">
                   <div className="field-label">
-                    Trade Overlays{!tradingActive ? ' (session)' : ''}
+                    Drawing &amp; Trade Overlays{!tradingActive ? ' (session)' : ''}
                   </div>
                   <div className="overlay-settings-stack">
                     <label className="overlay-check-row">
@@ -812,7 +812,7 @@ export function ChartToolbar({
                           })
                         }
                       />
-                      <span>Closed trade markers</span>
+                      <span>Trade-hit markers &amp; P&amp;L lines</span>
                     </label>
                     <label className="overlay-check-row">
                       <input

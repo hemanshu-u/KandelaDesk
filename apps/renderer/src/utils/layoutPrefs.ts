@@ -1,7 +1,7 @@
 import type { Timeframe } from '@trading-astra/shared-types';
 import { ALL_TIMEFRAMES } from '../chart/types';
 
-export type BottomDockTab = 'positions' | 'orders' | 'history' | 'account';
+export type BottomDockTab = 'positions' | 'orders' | 'history' | 'account' | 'objects';
 
 export interface UiLayoutPrefs {
   railExpanded: boolean;
@@ -32,6 +32,7 @@ const VALID_DOCK_TABS: readonly BottomDockTab[] = [
   'orders',
   'history',
   'account',
+  'objects',
 ];
 
 export const DEFAULT_LAYOUT_PREFS: UiLayoutPrefs = {

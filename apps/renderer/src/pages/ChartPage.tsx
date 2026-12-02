@@ -8,7 +8,9 @@ import {
 } from 'react';
 import type {
   AstraDesktopBridge,
+  ChartDrawingSchema,
   DailyCandleAnchor,
+  DrawingToolType,
   SessionOpenResponse,
   SessionRecord,
   SessionSummary,
@@ -38,9 +40,14 @@ import { BottomDock } from '../components/chart/BottomDock';
 import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
+import { DrawingFloatingToolbar } from '../components/chart/DrawingFloatingToolbar';
 import { LeftToolRail } from '../components/chart/LeftToolRail';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
+import { useChartDrawingController } from '../components/chart/useChartDrawingController';
 import { useChartTradingController } from '../components/chart/useChartTradingController';
+import { timeframeToSeconds } from '../drawings/drawingMath';
+import { DrawingStore } from '../drawings/drawingStore';
+import type { RailDrawingTool } from '../drawings/types';
 import { ToastContainer } from '../components/common/ToastContainer';
 import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
@@ -166,6 +173,7 @@ export function ChartPage({
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const [replayStore] = useState(() => new ReplayStore(store));
   const [tradingStore] = useState(() => new TradingStore());
+  const [drawingStore] = useState(() => new DrawingStore());
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const replay = useSyncExternalStore(
     replayStore.subscribe,
@@ -177,9 +185,17 @@ export function ChartPage({
     tradingStore.getState,
     tradingStore.getState,
   );
+  const drawing = useSyncExternalStore(
+    drawingStore.subscribe,
+    drawingStore.getSnapshot,
+    drawingStore.getSnapshot,
+  );
   const paneRef = useRef<ChartPaneHandle | null>(null);
   const tradePanelRef = useRef<TradePanelHandle | null>(null);
   const [draftOrder, setDraftOrder] = useState<TicketDraftOverlayState | null>(null);
+  const [textModalTarget, setTextModalTarget] = useState<ChartDrawingSchema | null>(null);
+  const [textModalValue, setTextModalValue] = useState('');
+  const [deleteAllDrawingsConfirmOpen, setDeleteAllDrawingsConfirmOpen] = useState(false);
 
   const chartTrading = useChartTradingController({
     apiClient,
@@ -253,11 +269,34 @@ export function ChartPage({
     [state.symbols, state.activeSymbol],
   );
   const digits = activeInstrument?.digits ?? 2;
+  const drawingTickSize = String(activeInstrument?.tick_size ?? trading.quote?.tick_size ?? '0.01');
+  const drawingPipSize = String(activeInstrument?.pip_size ?? trading.quote?.pip_size ?? '0.1');
+
+  const openTextEditorForDrawing = useCallback((target: ChartDrawingSchema) => {
+    const rawText = typeof target.props?.text === 'string' ? target.props.text : 'Note';
+    setTextModalTarget(target);
+    setTextModalValue(rawText);
+  }, []);
+
+  const chartDrawing = useChartDrawingController({
+    drawingStore,
+    drawing,
+    paneRef,
+    timeframe: state.activeTimeframe,
+    bars: state.bars,
+    theme: uiTheme,
+    digits,
+    pipSize: drawingPipSize,
+    tickSize: drawingTickSize,
+    onClearPlanningTool: () => chartTrading.setActivePlanningTool(null),
+    onEditTextDrawing: openTextEditorForDrawing,
+  });
 
   useEffect(() => {
     replayStore.setApiClient(apiClient);
     tradingStore.setApiClient(apiClient);
-  }, [replayStore, tradingStore, apiClient]);
+    drawingStore.setApiClient(apiClient);
+  }, [replayStore, tradingStore, drawingStore, apiClient]);
 
   useEffect(() => {
     tradingStore.setDisplayTimezone(displayTimezone);
@@ -330,6 +369,8 @@ export function ChartPage({
       sessionResults ||
       duplicateOpen ||
       bulkHotkeyModal ||
+      textModalTarget ||
+      deleteAllDrawingsConfirmOpen ||
       trading.challengeResultModal ||
       (activeSession && !sessionReadOnly && (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended')),
   );
@@ -338,6 +379,29 @@ export function ChartPage({
     const handleGlobalKey = (e: KeyboardEvent) => {
       if (isEditableEventTarget(e.target)) {
         return;
+      }
+      if (e.key === 'Escape') {
+        if (textModalTarget) {
+          e.preventDefault();
+          setTextModalTarget(null);
+          return;
+        }
+        if (deleteAllDrawingsConfirmOpen) {
+          e.preventDefault();
+          setDeleteAllDrawingsConfirmOpen(false);
+          return;
+        }
+        chartDrawing.cancelActiveDrag();
+        if (
+          drawing.draft ||
+          drawing.measureResult ||
+          drawing.activeTool !== 'cursor' ||
+          drawing.selectedIds.length > 0
+        ) {
+          e.preventDefault();
+          drawingStore.cancelDraftOrTool();
+          return;
+        }
       }
       if (replay.active || replay.pickStartMode) {
         if (e.key === 'Escape') {
@@ -387,6 +451,72 @@ export function ChartPage({
       }
 
       if (anyModalBlockingHotkeys) return;
+
+      // Phase 7 Drawing hotkeys (ignored in modals & editable inputs, zero collision with replay/trading)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !drawing.scope.readOnly && drawing.selectedIds.length > 0) {
+        e.preventDefault();
+        drawingStore.deleteSelected();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (!e.shiftKey && lower === 'z' && !drawing.scope.readOnly && drawing.canUndo) {
+          e.preventDefault();
+          drawingStore.undo();
+          return;
+        }
+        if (
+          ((!e.shiftKey && lower === 'y') || (e.shiftKey && lower === 'z')) &&
+          !drawing.scope.readOnly &&
+          drawing.canRedo
+        ) {
+          e.preventDefault();
+          drawingStore.redo();
+          return;
+        }
+        if (!e.shiftKey && lower === 'c' && drawing.selectedIds.length > 0) {
+          const textSelected = window.getSelection?.()?.toString() ?? '';
+          if (!textSelected) {
+            e.preventDefault();
+            drawingStore.copySelected();
+            return;
+          }
+        }
+        if (!e.shiftKey && lower === 'v' && !drawing.scope.readOnly && drawing.hasClipboard) {
+          e.preventDefault();
+          drawingStore.pasteClipboard(timeframeToSeconds(state.activeTimeframe), drawingTickSize, digits);
+          return;
+        }
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const altToolMap: Record<string, RailDrawingTool> = {
+          t: 'trendline',
+          y: 'ray',
+          h: 'horizontal_line',
+          v: 'vertical_line',
+          b: 'rectangle',
+          c: 'parallel_channel',
+          f: 'fib_retracement',
+          e: 'fib_extension',
+          n: 'text',
+          a: 'arrow',
+          m: 'measure',
+        };
+        const lk = e.key.toLowerCase();
+        if (lk === 'g') {
+          e.preventDefault();
+          drawingStore.toggleMagnet();
+          return;
+        }
+        const matchedTool = altToolMap[lk];
+        if (matchedTool && (!drawing.scope.readOnly || matchedTool === 'measure')) {
+          e.preventDefault();
+          chartTrading.setActivePlanningTool(null);
+          drawingStore.setActiveTool(matchedTool, false);
+          return;
+        }
+      }
+
       const hotkeys = resolveTradingHotkeys(tradingSettings.hotkeys);
 
       if (matchesHotkeyCombo(e, hotkeys.toggle_panel)) {
@@ -513,6 +643,20 @@ export function ChartPage({
     apiClient,
     bottomDockOpen,
     bottomDockTab,
+    chartDrawing,
+    chartTrading,
+    deleteAllDrawingsConfirmOpen,
+    digits,
+    drawing.activeTool,
+    drawing.canRedo,
+    drawing.canUndo,
+    drawing.draft,
+    drawing.hasClipboard,
+    drawing.measureResult,
+    drawing.scope.readOnly,
+    drawing.selectedIds.length,
+    drawingStore,
+    drawingTickSize,
     endOfRangeOpenCount,
     onCloseDock,
     onSelectDockTab,
@@ -524,6 +668,8 @@ export function ChartPage({
     replay.replayState?.status,
     replayStore,
     sessionReadOnly,
+    state.activeTimeframe,
+    textModalTarget,
     tradePanelOpen,
     trading.mode,
     trading.openPositions,
@@ -588,12 +734,34 @@ export function ChartPage({
   }, [apiClient, initialSessionOpenData]);
 
   useEffect(() => {
+    const scopeSymbol = activeSession ? activeSession.symbol : state.activeSymbol;
+    if (!scopeSymbol) return;
+    void drawingStore.setScope({
+      scopeType: activeSession ? 'session' : 'explorer',
+      sessionId: activeSession?.id ?? null,
+      symbol: scopeSymbol,
+      readOnly: Boolean(sessionReadOnly),
+    });
+  }, [drawingStore, activeSession, state.activeSymbol, sessionReadOnly]);
+
+  useEffect(() => {
+    const onUnload = () => {
+      void drawingStore.flush();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [drawingStore]);
+
+  useEffect(() => {
     return () => {
       lastHydratedKeyRef.current = null;
       store.dispose();
       tradingStore.detachSession();
+      void drawingStore.flush().finally(() => drawingStore.destroy());
     };
-  }, [store, tradingStore]);
+  }, [store, tradingStore, drawingStore]);
 
   const syncSessionChartPrefs = useCallback(
     (next: {
@@ -1131,6 +1299,18 @@ export function ChartPage({
               : 'Position Planning Tool disabled in current session state.'
           }
           onSelectPlanningTool={(tool) => chartTrading.setActivePlanningTool(tool)}
+          activeDrawingTool={drawing.activeTool}
+          stickyDrawingTool={drawing.stickyTool}
+          drawingsReadOnly={drawing.scope.readOnly}
+          drawingCount={drawing.drawings.length}
+          allLocked={drawing.drawings.length > 0 && drawing.drawings.every((d) => d.locked)}
+          allHidden={drawing.drawings.length > 0 && drawing.drawings.every((d) => d.hidden)}
+          magnetEnabled={drawing.magnetEnabled}
+          onSelectDrawingTool={(tool, sticky) => drawingStore.setActiveTool(tool, Boolean(sticky))}
+          onToggleMagnet={() => drawingStore.toggleMagnet()}
+          onToggleLockAll={() => drawingStore.toggleLockAll()}
+          onToggleHideAll={() => drawingStore.toggleHideAll()}
+          onRequestDeleteAll={() => setDeleteAllDrawingsConfirmOpen(true)}
         />
 
         <div className="chart-main-column">
@@ -1159,6 +1339,36 @@ export function ChartPage({
               />
             </div>
 
+            <DrawingFloatingToolbar
+              selectedDrawings={drawing.drawings.filter((d) =>
+                drawing.selectedIds.includes(d.id),
+              )}
+              readOnly={drawing.scope.readOnly}
+              onUpdateProps={(patch) => drawingStore.updateSelectedProps(patch)}
+              onSetVisibleTimeframes={(tfs) => drawingStore.setVisibleTimeframesForSelection(tfs)}
+              onSaveAsDefault={async (toolType: DrawingToolType, props) => {
+                await drawingStore.saveToolDefault(toolType, props);
+                replayStore.pushNotice(
+                  'info',
+                  'Default Style Saved',
+                  `Saved current styling as default for ${toolType.replace('_', ' ')}.`,
+                );
+              }}
+              onToggleLock={() => drawingStore.toggleLockSelected()}
+              onToggleHide={() => drawingStore.toggleHideSelected()}
+              onClone={() =>
+                drawingStore.cloneSelected(
+                  timeframeToSeconds(state.activeTimeframe),
+                  drawingTickSize,
+                  digits,
+                )
+              }
+              onBringToFront={() => drawingStore.bringSelectedToFront()}
+              onSendToBack={() => drawingStore.sendSelectedToBack()}
+              onDelete={() => drawingStore.deleteSelected()}
+              onOpenTextModal={openTextEditorForDrawing}
+            />
+
             <ErrorBoundary>
               <ChartPane
                 ref={paneRef}
@@ -1169,6 +1379,7 @@ export function ChartPage({
                 loadingMore={state.loadingMore}
                 viewportCommand={state.viewportCommand}
                 digits={digits}
+                timeframeSeconds={timeframeToSeconds(state.activeTimeframe)}
                 displayTimezone={displayTimezone}
                 theme={uiTheme}
                 scaleMode={state.scaleMode}
@@ -1181,11 +1392,23 @@ export function ChartPage({
                 replayActive={replay.active}
                 pickReplayStartMode={replay.pickStartMode}
                 autoFollow={replay.autoFollow}
-                onPointerDownChart={chartTrading.handlePointerDownChart}
-                onPointerMoveChart={chartTrading.handlePointerMoveChart}
-                onPointerLeaveChart={chartTrading.handlePointerLeaveChart}
+                onPointerDownChart={(e) => {
+                  if (chartDrawing.handlePointerDownChart(e)) return;
+                  chartTrading.handlePointerDownChart(e);
+                }}
+                onPointerMoveChart={(e) => {
+                  chartDrawing.handlePointerMoveChart(e);
+                  if (drawing.activeTool === 'cursor' && !drawing.draft) {
+                    chartTrading.handlePointerMoveChart(e);
+                  }
+                }}
+                onPointerLeaveChart={() => {
+                  chartDrawing.handlePointerLeaveChart();
+                  chartTrading.handlePointerLeaveChart();
+                }}
+                onDoubleClickChart={chartDrawing.handleDoubleClickChart}
                 onContextMenuChart={chartTrading.handleContextMenuChart}
-                cursorOverride={chartTrading.hoveredCursor}
+                cursorOverride={chartDrawing.hoveredCursor ?? chartTrading.hoveredCursor}
                 overlayChildren={
                   <>
                     <ChartOrderContextMenu
@@ -1501,6 +1724,23 @@ export function ChartPage({
               tradingStore.applyMutationState(nextState, toast)
             }
             onActionError={(err, title) => tradingStore.reportActionError(err, title)}
+            drawing={drawing}
+            drawingDigits={digits}
+            tradingSettings={tradingSettings}
+            onUpdateTradingSettings={onUpdateTradingSettings}
+            onSelectDrawing={(id, additive) =>
+              additive ? drawingStore.toggleSelect(id) : drawingStore.selectOnly(id)
+            }
+            onRenameDrawing={(id, name) => drawingStore.renameDrawing(id, name)}
+            onToggleHideDrawing={(id) => drawingStore.toggleHideDrawing(id)}
+            onToggleLockDrawing={(id) => drawingStore.toggleLockDrawing(id)}
+            onDeleteDrawing={(id) => drawingStore.deleteDrawing(id)}
+            onReorderDrawings={(orderedIds) => drawingStore.reorderDrawings(orderedIds)}
+            onUndoDrawing={() => drawingStore.undo()}
+            onRedoDrawing={() => drawingStore.redo()}
+            onToggleHideAllDrawings={() => drawingStore.toggleHideAll()}
+            onToggleLockAllDrawings={() => drawingStore.toggleLockAll()}
+            onRequestDeleteAllDrawings={() => setDeleteAllDrawingsConfirmOpen(true)}
           />
         </div>
 
@@ -1642,6 +1882,83 @@ export function ChartPage({
             void handleBackToDashboard();
           }}
         />
+      )}
+
+      {deleteAllDrawingsConfirmOpen && (
+        <BulkConfirmModal
+          request={{
+            title: 'Delete All Drawings',
+            message: `Delete all ${drawing.drawings.length} chart drawing(s) in ${
+              activeSession ? `session "${activeSession.name}"` : `${state.activeSymbol} Explorer`
+            }? You can still undo with Ctrl+Z.`,
+            confirmLabel: 'Delete All',
+            danger: true,
+            onConfirm: async () => {
+              drawingStore.deleteAll();
+              setDeleteAllDrawingsConfirmOpen(false);
+            },
+          }}
+          busy={false}
+          onCancel={() => setDeleteAllDrawingsConfirmOpen(false)}
+        />
+      )}
+
+      {textModalTarget && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Drawing Text"
+        >
+          <div className="modal-card modal-card-sm">
+            <div className="modal-header">
+              <div className="modal-title-row">
+                <h2>Edit Text Annotation</h2>
+              </div>
+            </div>
+            <form
+              className="modal-body form-stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                drawingStore.selectOnly(textModalTarget.id);
+                drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
+                setTextModalTarget(null);
+              }}
+            >
+              <textarea
+                className="text-input drawing-text-editor"
+                aria-label="Annotation text content"
+                rows={3}
+                value={textModalValue}
+                autoFocus
+                onChange={(e) => setTextModalValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setTextModalTarget(null);
+                  } else if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    drawingStore.selectOnly(textModalTarget.id);
+                    drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
+                    setTextModalTarget(null);
+                  }
+                }}
+              />
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setTextModalTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" data-testid="drawing-text-save-btn">
+                  Save Text
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {duplicateOpen && activeSession && apiClient && (
