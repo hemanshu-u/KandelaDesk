@@ -376,9 +376,9 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     expect(trendlineTool.getAttribute('title')).toContain('Phase 7');
 
     // Bottom trading dock starts collapsed and toggles cleanly from status bar
-    expect(screen.queryByText('Trading panels arrive in Phase 6')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Positions/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Trading Panel' }));
-    expect(screen.getByText('Trading panels arrive in Phase 6')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Positions/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
     expect(screen.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse bottom dock' }));

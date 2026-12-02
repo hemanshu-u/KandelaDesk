@@ -8,7 +8,9 @@ import type {
   SidecarStatusSnapshot,
   SystemInfoResponse,
   Timeframe,
+  TradingSettingsSchema,
   UpdateDailyCandleAnchorRequest,
+  UpdateTradingSettingsRequest,
   WsDataImportProgressPayload,
   WsEnvelope,
   WsHeartbeatPayload,
@@ -26,7 +28,9 @@ import { DashboardPage } from './pages/DashboardPage';
 import { DataPage } from './pages/DataPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
+import { DEFAULT_TRADING_SETTINGS } from './trading/tradingStore';
 import {
+  LAYOUT_PREFS_STORAGE_KEY,
   loadLayoutPrefs,
   saveLayoutPrefs,
   togglePinnedTimeframe,
@@ -91,6 +95,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [dailyCandleAnchor, setDailyCandleAnchor] =
     useState<DailyCandleAnchor>(DEFAULT_DAILY_ANCHOR);
   const [uiTheme, setUiTheme] = useState<'dark' | 'light'>('dark');
+  const [tradingSettings, setTradingSettings] = useState<TradingSettingsSchema>(() => ({
+    ...DEFAULT_TRADING_SETTINGS,
+  }));
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
   const [layoutPrefs, setLayoutPrefs] = useState<UiLayoutPrefs>(() => loadLayoutPrefs());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -184,6 +191,60 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const handleCloseBottomDock = useCallback(() => {
     updateLayoutPrefs((prev) => ({ ...prev, bottomDockOpen: false }));
   }, [updateLayoutPrefs]);
+
+  const handleResizeBottomDock = useCallback(
+    (heightPx: number) => {
+      updateLayoutPrefs((prev) => ({
+        ...prev,
+        bottomDockHeight: Math.max(150, Math.min(540, Math.round(heightPx))),
+      }));
+    },
+    [updateLayoutPrefs],
+  );
+
+  const handleToggleTradePanel = useCallback(() => {
+    updateLayoutPrefs((prev) => ({ ...prev, tradePanelOpen: !prev.tradePanelOpen }));
+  }, [updateLayoutPrefs]);
+
+  const handleSetTradePanelOpen = useCallback(
+    (open: boolean) => {
+      updateLayoutPrefs((prev) => ({ ...prev, tradePanelOpen: open }));
+    },
+    [updateLayoutPrefs],
+  );
+
+  const handleResizeTradePanel = useCallback(
+    (widthPx: number) => {
+      updateLayoutPrefs((prev) => ({
+        ...prev,
+        tradePanelWidth: Math.max(280, Math.min(420, Math.round(widthPx))),
+      }));
+    },
+    [updateLayoutPrefs],
+  );
+
+  const handleResizeColumn = useCallback(
+    (tableKey: string, columnKey: string, widthPx: number) => {
+      updateLayoutPrefs((prev) => ({
+        ...prev,
+        columnWidths: {
+          ...prev.columnWidths,
+          [tableKey]: {
+            ...(prev.columnWidths[tableKey] ?? {}),
+            [columnKey]: widthPx,
+          },
+        },
+      }));
+    },
+    [updateLayoutPrefs],
+  );
+
+  const handleChangeVisibleColumns = useCallback(
+    (cols: string[] | null) => {
+      updateLayoutPrefs((prev) => ({ ...prev, historyVisibleColumns: cols }));
+    },
+    [updateLayoutPrefs],
+  );
 
   const handleTogglePinTimeframe = useCallback(
     (tf: Timeframe) => {
@@ -301,6 +362,19 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         if (settingsRes?.ui_theme === 'light' || settingsRes?.ui_theme === 'dark') {
           setUiTheme(settingsRes.ui_theme);
         }
+        if (settingsRes?.trading) {
+          setTradingSettings(settingsRes.trading);
+          const hasSavedLayout =
+            typeof window !== 'undefined' &&
+            Boolean(window.localStorage?.getItem(LAYOUT_PREFS_STORAGE_KEY));
+          if (!hasSavedLayout) {
+            updateLayoutPrefs((prev) => ({
+              ...prev,
+              tradePanelOpen: settingsRes.trading?.default_trade_panel_open ?? prev.tradePanelOpen,
+              bottomDockOpen: settingsRes.trading?.default_bottom_dock_open ?? prev.bottomDockOpen,
+            }));
+          }
+        }
         return apiClient.getActiveSession().catch(() => null);
       })
       .then((activeRes) => {
@@ -318,7 +392,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     return () => {
       active = false;
     };
-  }, [apiClient]);
+  }, [apiClient, updateLayoutPrefs]);
 
   useEffect(() => {
     if (!activeConfig) {
@@ -456,6 +530,47 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     [apiClient],
   );
 
+  const handleUpdateTradingSettings = useCallback(
+    async (payload: UpdateTradingSettingsRequest) => {
+      if (!apiClient) return;
+      const updated = await apiClient.updateTradingSettings(payload);
+      if (updated.trading) {
+        setTradingSettings(updated.trading);
+      }
+      if (
+        (payload.default_trade_panel_open !== undefined &&
+          payload.default_trade_panel_open !== null) ||
+        (payload.default_bottom_dock_open !== undefined &&
+          payload.default_bottom_dock_open !== null)
+      ) {
+        updateLayoutPrefs((prev) => ({
+          ...prev,
+          tradePanelOpen:
+            payload.default_trade_panel_open !== undefined &&
+            payload.default_trade_panel_open !== null
+              ? payload.default_trade_panel_open
+              : prev.tradePanelOpen,
+          bottomDockOpen:
+            payload.default_bottom_dock_open !== undefined &&
+            payload.default_bottom_dock_open !== null
+              ? payload.default_bottom_dock_open
+              : prev.bottomDockOpen,
+        }));
+      }
+    },
+    [apiClient, updateLayoutPrefs],
+  );
+
+  const handleSetOneClickTrading = useCallback(
+    async (oneClick: boolean) => {
+      await handleUpdateTradingSettings({
+        one_click_trading: oneClick,
+        confirm_order_ticket: !oneClick,
+      });
+    },
+    [handleUpdateTradingSettings],
+  );
+
   if (!hasEverConnected && sidecarStatus.state !== 'ready') {
     return (
       <StartupScreen
@@ -506,6 +621,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             <ChartPage
               key="explorer"
               apiClient={apiClient}
+              bridge={bridge}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
               uiTheme={uiTheme}
@@ -513,12 +629,28 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               pinnedTimeframes={layoutPrefs.pinnedTimeframes}
               bottomDockOpen={layoutPrefs.bottomDockOpen}
               bottomDockTab={layoutPrefs.bottomDockTab}
+              bottomDockHeight={layoutPrefs.bottomDockHeight}
+              tradePanelOpen={layoutPrefs.tradePanelOpen}
+              tradePanelWidth={layoutPrefs.tradePanelWidth}
+              columnWidths={layoutPrefs.columnWidths}
+              historyVisibleColumns={layoutPrefs.historyVisibleColumns}
+              tradingSettings={tradingSettings}
               initialSessionOpenData={null}
               pendingSessionToasts={appToasts}
               onDismissPendingToast={handleDismissAppToast}
+              onReturnToDashboard={() => handleSelectPage('dashboard')}
+              onOpenSettings={() => handleSelectPage('settings')}
               onTogglePinTimeframe={handleTogglePinTimeframe}
               onSelectDockTab={handleSelectBottomDockTab}
+              onToggleBottomDock={handleToggleBottomDock}
               onCloseDock={handleCloseBottomDock}
+              onResizeBottomDock={handleResizeBottomDock}
+              onToggleTradePanel={handleToggleTradePanel}
+              onSetTradePanelOpen={handleSetTradePanelOpen}
+              onResizeTradePanel={handleResizeTradePanel}
+              onResizeColumn={handleResizeColumn}
+              onChangeVisibleColumns={handleChangeVisibleColumns}
+              onUpdateOneClickTrading={handleSetOneClickTrading}
               onSubscribeWs={subscribeWsMessage}
               onChangeAnchor={handleChangeDailyAnchor}
               onChangeDisplayTimezone={handleChangeDisplayTimezone}
@@ -551,6 +683,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             <ChartPage
               key={`session-${activeSessionOpenData.session.id}`}
               apiClient={apiClient}
+              bridge={bridge}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
               uiTheme={uiTheme}
@@ -558,14 +691,29 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               pinnedTimeframes={layoutPrefs.pinnedTimeframes}
               bottomDockOpen={layoutPrefs.bottomDockOpen}
               bottomDockTab={layoutPrefs.bottomDockTab}
+              bottomDockHeight={layoutPrefs.bottomDockHeight}
+              tradePanelOpen={layoutPrefs.tradePanelOpen}
+              tradePanelWidth={layoutPrefs.tradePanelWidth}
+              columnWidths={layoutPrefs.columnWidths}
+              historyVisibleColumns={layoutPrefs.historyVisibleColumns}
+              tradingSettings={tradingSettings}
               initialSessionOpenData={activeSessionOpenData}
               pendingSessionToasts={appToasts}
               onDismissPendingToast={handleDismissAppToast}
               onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
               onReturnToDashboard={handleReturnToDashboard}
+              onOpenSettings={() => handleSelectPage('settings')}
               onTogglePinTimeframe={handleTogglePinTimeframe}
               onSelectDockTab={handleSelectBottomDockTab}
+              onToggleBottomDock={handleToggleBottomDock}
               onCloseDock={handleCloseBottomDock}
+              onResizeBottomDock={handleResizeBottomDock}
+              onToggleTradePanel={handleToggleTradePanel}
+              onSetTradePanelOpen={handleSetTradePanelOpen}
+              onResizeTradePanel={handleResizeTradePanel}
+              onResizeColumn={handleResizeColumn}
+              onChangeVisibleColumns={handleChangeVisibleColumns}
+              onUpdateOneClickTrading={handleSetOneClickTrading}
               onSubscribeWs={subscribeWsMessage}
               onChangeAnchor={handleChangeDailyAnchor}
               onChangeDisplayTimezone={handleChangeDisplayTimezone}
@@ -620,10 +768,12 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               uiTheme={uiTheme}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
+              tradingSettings={tradingSettings}
               onChangeUiTheme={handleChangeUiTheme}
               onChangeDisplayTimezone={handleChangeDisplayTimezone}
               onToggleUtc={handleToggleUtc}
               onChangeDailyAnchor={handleChangeDailyAnchor}
+              onUpdateTradingSettings={handleUpdateTradingSettings}
             />
           )}
         </main>

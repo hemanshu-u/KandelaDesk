@@ -379,8 +379,8 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
       }
     });
 
-    expect(screen.getByText('10120.50')).toBeInTheDocument();
-    expect(screen.getByText('10240.00')).toBeInTheDocument();
+    expect(screen.getByText('10,120.50')).toBeInTheDocument();
+    expect(screen.getByText('10,240.00')).toBeInTheDocument();
 
     // End of range WS opens EndOfRangeDialog -> Finish Session transitions to Results + Read-Only
     act(() => {
@@ -559,7 +559,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
       }
     });
 
-    expect(screen.getAllByText('9950.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('9,950.00').length).toBeGreaterThanOrEqual(1);
   });
 
   it('opens sessions inside Dashboard view while keeping Main Chart separate in pure Explorer mode', async () => {

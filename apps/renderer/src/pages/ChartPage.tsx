@@ -7,20 +7,20 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type {
-  AccountStateSchema,
+  AstraDesktopBridge,
   DailyCandleAnchor,
   SessionOpenResponse,
   SessionRecord,
   SessionSummary,
   Timeframe,
   TimeframeCoverageSummary,
+  TradingSettingsSchema,
+  TradingStateResponse,
   UpdateDailyCandleAnchorRequest,
   WsEnvelope,
   WsSessionEndOfRangePayload,
   WsSessionFinishedPayload,
   WsSessionStatePayload,
-  WsTradingStatePayload,
-  WsTradingUpdatePayload,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
@@ -41,14 +41,29 @@ import { ToastContainer } from '../components/common/ToastContainer';
 import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
 import {
+  ChallengeResultModal,
   DuplicateSessionModal,
   EndOfRangeDialog,
   EndSessionConfirmModal,
   SessionResultsModal,
 } from '../components/sessions/SessionDialogs';
 import { SessionHeader } from '../components/sessions/SessionHeader';
+import { TradePanel, type TradePanelHandle } from '../components/trading/TradePanel';
+import { BulkConfirmModal } from '../components/trading/dock/dockTypes';
+import type { BulkConfirmRequest } from '../components/trading/dock/dockUtils';
 import { parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
+import {
+  isEditableEventTarget,
+  matchesHotkeyCombo,
+  resolveTradingHotkeys,
+} from '../trading/hotkeys';
+import {
+  DEFAULT_TRADING_SETTINGS,
+  TradingStore,
+  type SessionTicketPrefs,
+  type TradingNotice,
+} from '../trading/tradingStore';
 import {
   DEFAULT_PINNED_TIMEFRAMES,
   type BottomDockTab,
@@ -63,6 +78,7 @@ export interface ChartToastNotice {
 
 interface ChartPageProps {
   apiClient: AstraApiClient | null;
+  bridge?: AstraDesktopBridge;
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
   uiTheme: 'dark' | 'light';
@@ -70,14 +86,29 @@ interface ChartPageProps {
   pinnedTimeframes?: readonly Timeframe[];
   bottomDockOpen?: boolean;
   bottomDockTab?: BottomDockTab;
+  bottomDockHeight?: number;
+  tradePanelOpen?: boolean;
+  tradePanelWidth?: number;
+  columnWidths?: Record<string, Record<string, number>>;
+  historyVisibleColumns?: readonly string[] | null;
+  tradingSettings?: TradingSettingsSchema;
   initialSessionOpenData?: SessionOpenResponse | null;
   pendingSessionToasts?: readonly ChartToastNotice[];
   onDismissPendingToast?: (id: string) => void;
   onSessionUpdated?: (session: SessionRecord) => void;
   onReturnToDashboard?: () => void;
+  onOpenSettings?: () => void;
   onTogglePinTimeframe?: (tf: Timeframe) => void;
   onSelectDockTab?: (tab: BottomDockTab) => void;
+  onToggleBottomDock?: () => void;
   onCloseDock?: () => void;
+  onResizeBottomDock?: (heightPx: number) => void;
+  onToggleTradePanel?: () => void;
+  onSetTradePanelOpen?: (open: boolean) => void;
+  onResizeTradePanel?: (widthPx: number) => void;
+  onResizeColumn?: (tableKey: string, columnKey: string, widthPx: number) => void;
+  onChangeVisibleColumns?: (cols: string[] | null) => void;
+  onUpdateOneClickTrading?: (oneClick: boolean) => Promise<void>;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
   onChangeAnchor: (payload: UpdateDailyCandleAnchorRequest) => Promise<void>;
   onChangeDisplayTimezone?: (tz: string) => void;
@@ -87,6 +118,7 @@ interface ChartPageProps {
 
 export function ChartPage({
   apiClient,
+  bridge,
   displayTimezone,
   dailyCandleAnchor,
   uiTheme,
@@ -94,14 +126,29 @@ export function ChartPage({
   pinnedTimeframes = DEFAULT_PINNED_TIMEFRAMES,
   bottomDockOpen = false,
   bottomDockTab = 'positions',
+  bottomDockHeight = 250,
+  tradePanelOpen = true,
+  tradePanelWidth = 320,
+  columnWidths = {},
+  historyVisibleColumns = null,
+  tradingSettings = DEFAULT_TRADING_SETTINGS,
   initialSessionOpenData = null,
   pendingSessionToasts = [],
   onDismissPendingToast,
   onSessionUpdated,
   onReturnToDashboard,
+  onOpenSettings,
   onTogglePinTimeframe,
   onSelectDockTab,
+  onToggleBottomDock,
   onCloseDock,
+  onResizeBottomDock,
+  onToggleTradePanel,
+  onSetTradePanelOpen,
+  onResizeTradePanel,
+  onResizeColumn,
+  onChangeVisibleColumns,
+  onUpdateOneClickTrading,
   onSubscribeWs,
   onChangeAnchor,
   onChangeDisplayTimezone,
@@ -110,13 +157,20 @@ export function ChartPage({
 }: ChartPageProps) {
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const [replayStore] = useState(() => new ReplayStore(store));
+  const [tradingStore] = useState(() => new TradingStore());
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const replay = useSyncExternalStore(
     replayStore.subscribe,
     replayStore.getState,
     replayStore.getState,
   );
+  const trading = useSyncExternalStore(
+    tradingStore.subscribe,
+    tradingStore.getState,
+    tradingStore.getState,
+  );
   const paneRef = useRef<ChartPaneHandle | null>(null);
+  const tradePanelRef = useRef<TradePanelHandle | null>(null);
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
   const [jumpTimeInput, setJumpTimeInput] = useState('12:00');
@@ -132,15 +186,6 @@ export function ChartPage({
   const [sessionReadOnly, setSessionReadOnly] = useState<boolean>(() =>
     Boolean(initialSessionOpenData?.read_only),
   );
-  const [sessionAccount, setSessionAccount] = useState<AccountStateSchema | null>(
-    () => initialSessionOpenData?.trading_state?.account ?? null,
-  );
-  const [openPositionsCount, setOpenPositionsCount] = useState<number>(
-    () => initialSessionOpenData?.trading_state?.open_positions?.length ?? 0,
-  );
-  const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(
-    () => initialSessionOpenData?.trading_state?.pending_orders?.length ?? 0,
-  );
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('saved');
   const [savedAtUtc, setSavedAtUtc] = useState<string | null>(
     () => initialSessionOpenData?.saved_at_utc ?? null,
@@ -154,6 +199,17 @@ export function ChartPage({
   } | null>(null);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
+  const [bulkHotkeyModal, setBulkHotkeyModal] = useState<BulkConfirmRequest | null>(null);
+  const [bulkHotkeyBusy, setBulkHotkeyBusy] = useState(false);
+
+  const sessionAccount =
+    trading.account ?? initialSessionOpenData?.trading_state?.account ?? null;
+  const openPositionsCount = trading.attached
+    ? trading.openPositions.length
+    : (initialSessionOpenData?.trading_state?.open_positions?.length ?? 0);
+  const pendingOrdersCount = trading.attached
+    ? trading.pendingOrders.length
+    : (initialSessionOpenData?.trading_state?.pending_orders?.length ?? 0);
 
   const activeInstrument = useMemo(
     () => state.symbols.find((s) => s.symbol === state.activeSymbol),
@@ -163,38 +219,31 @@ export function ChartPage({
 
   useEffect(() => {
     replayStore.setApiClient(apiClient);
-  }, [replayStore, apiClient]);
+    tradingStore.setApiClient(apiClient);
+  }, [replayStore, tradingStore, apiClient]);
+
+  useEffect(() => {
+    tradingStore.setDisplayTimezone(displayTimezone);
+  }, [tradingStore, displayTimezone]);
+
+  useEffect(() => {
+    tradingStore.setTradingSettings(tradingSettings);
+  }, [tradingStore, tradingSettings]);
 
   useEffect(() => {
     if (!onSubscribeWs) return undefined;
     return onSubscribeWs((envelope) => {
       replayStore.handleWsMessage(envelope);
+      tradingStore.handleWsMessage(envelope);
 
       if (!activeSession) return;
-      if (envelope.channel === 'trading.update') {
-        const p = envelope.payload as unknown as WsTradingUpdatePayload;
-        if (p.replay_id === replay.replayState?.replay_id) {
-          setSessionAccount(p.account);
-          setOpenPositionsCount((p.open_positions ?? []).length);
-          setPendingOrdersCount((p.pending_orders ?? []).length);
-        }
-      } else if (
-        envelope.channel === 'trading.state' ||
-        envelope.channel === 'trading.rewound' ||
-        envelope.channel === 'trading.rewind'
-      ) {
-        const p = envelope.payload as unknown as WsTradingStatePayload;
-        if (p.state?.replay_id === replay.replayState?.replay_id) {
-          setSessionAccount(p.state.account);
-          setOpenPositionsCount((p.state.open_positions ?? []).length);
-          setPendingOrdersCount((p.state.pending_orders ?? []).length);
-        }
-      } else if (envelope.channel === 'session.state') {
+      if (envelope.channel === 'session.state') {
         const p = envelope.payload as unknown as WsSessionStatePayload;
         if (p.session.id === activeSession.id) {
           setActiveSession(p.session);
           setSessionReadOnly(p.read_only);
           replayStore.setSessionReadOnly(p.read_only);
+          tradingStore.setReadOnly(p.read_only);
           setSaveStatus('saved');
           setSavedAtUtc(p.saved_at_utc ?? null);
           onSessionUpdated?.(p.session);
@@ -210,17 +259,19 @@ export function ChartPage({
           setActiveSession(p.session);
           setSessionReadOnly(true);
           replayStore.setSessionReadOnly(true);
+          tradingStore.setReadOnly(true);
           setEndOfRangeOpenCount(null);
           setSessionResults({ session: p.session, summary: p.summary });
           onSessionUpdated?.(p.session);
         }
       }
     });
-  }, [activeSession, onSessionUpdated, onSubscribeWs, replay.replayState?.replay_id, replayStore]);
+  }, [activeSession, onSessionUpdated, onSubscribeWs, replayStore, tradingStore]);
 
   useEffect(() => {
     replayStore.handleWsStateChange(wsState);
-  }, [replayStore, wsState]);
+    tradingStore.handleWsStateChange(wsState);
+  }, [replayStore, tradingStore, wsState]);
 
   const prevReplayActiveRef = useRef(replay.active);
   useEffect(() => {
@@ -237,55 +288,214 @@ export function ChartPage({
     }
   }, [apiClient, state.activeSymbol, replayStore, replay.active, initialSessionOpenData]);
 
+  const anyModalBlockingHotkeys = Boolean(
+    endConfirmOpen ||
+      sessionResults ||
+      duplicateOpen ||
+      bulkHotkeyModal ||
+      trading.challengeResultModal ||
+      (activeSession && !sessionReadOnly && (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended')),
+  );
+
   useEffect(() => {
-    if (!replay.active && !replay.pickStartMode) return undefined;
     const handleGlobalKey = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
+      if (isEditableEventTarget(e.target)) {
         return;
       }
-      if (e.key === 'Escape') {
-        if (replay.pickStartMode) {
-          e.preventDefault();
-          replayStore.setPickStartMode(false);
-        } else if (replay.replayState?.status === 'playing') {
-          e.preventDefault();
-          void replayStore.pause();
+      if (replay.active || replay.pickStartMode) {
+        if (e.key === 'Escape') {
+          if (replay.pickStartMode) {
+            e.preventDefault();
+            replayStore.setPickStartMode(false);
+            return;
+          }
+          if (replay.replayState?.status === 'playing') {
+            e.preventDefault();
+            void replayStore.pause();
+            return;
+          }
+        }
+        if (replay.active && !anyModalBlockingHotkeys) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            void replayStore.togglePlayPause();
+            return;
+          }
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            void replayStore.stepBack(1);
+            return;
+          }
+          if (e.key === 'ArrowRight' && e.shiftKey) {
+            e.preventDefault();
+            void replayStore.nextDayOpen();
+            return;
+          }
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            void replayStore.stepForward(1);
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            void replayStore.adjustSpeedStep(1);
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            void replayStore.adjustSpeedStep(-1);
+            return;
+          }
+        }
+      }
+
+      if (anyModalBlockingHotkeys) return;
+      const hotkeys = resolveTradingHotkeys(tradingSettings.hotkeys);
+
+      if (matchesHotkeyCombo(e, hotkeys.toggle_panel)) {
+        e.preventDefault();
+        onToggleTradePanel?.();
+        return;
+      }
+      if (matchesHotkeyCombo(e, hotkeys.toggle_dock)) {
+        e.preventDefault();
+        if (onToggleBottomDock) {
+          onToggleBottomDock();
+        } else if (bottomDockOpen) {
+          onCloseDock?.();
+        } else {
+          onSelectDockTab?.(bottomDockTab);
         }
         return;
       }
-      if (!replay.active) return;
-      if (e.code === 'Space' || e.key === ' ') {
+      if (matchesHotkeyCombo(e, hotkeys.focus_lot)) {
         e.preventDefault();
-        void replayStore.togglePlayPause();
-      } else if (e.key === 'ArrowLeft') {
+        if (!tradePanelOpen) {
+          onSetTradePanelOpen?.(true);
+        }
+        window.requestAnimationFrame(() => tradePanelRef.current?.focusLot());
+        return;
+      }
+
+      if (trading.mode !== 'active') {
+        return;
+      }
+
+      if (matchesHotkeyCombo(e, hotkeys.buy)) {
         e.preventDefault();
-        void replayStore.stepBack(1);
-      } else if (e.key === 'ArrowRight' && e.shiftKey) {
+        if (!tradePanelOpen) {
+          onSetTradePanelOpen?.(true);
+        }
+        window.requestAnimationFrame(() => tradePanelRef.current?.triggerBuy());
+        return;
+      }
+      if (matchesHotkeyCombo(e, hotkeys.sell)) {
         e.preventDefault();
-        void replayStore.nextDayOpen();
-      } else if (e.key === 'ArrowRight') {
+        if (!tradePanelOpen) {
+          onSetTradePanelOpen?.(true);
+        }
+        window.requestAnimationFrame(() => tradePanelRef.current?.triggerSell());
+        return;
+      }
+      if (matchesHotkeyCombo(e, hotkeys.close_selected)) {
         e.preventDefault();
-        void replayStore.stepForward(1);
-      } else if (e.key === 'ArrowUp') {
+        const targetPos =
+          trading.openPositions.find((p) => p.id === trading.selectedPositionId) ??
+          trading.openPositions[0];
+        if (!targetPos || !apiClient || !trading.replayId) return;
+        const rid = trading.replayId;
+        const execClose = async () => {
+          setBulkHotkeyBusy(true);
+          try {
+            const res = await apiClient.closeTradingPosition(targetPos.id, { replay_id: rid });
+            tradingStore.applyMutationState(res.state, {
+              dedupeKey: `pos-close-${targetPos.id}`,
+              severity: 'info',
+              title: 'Position Closed',
+              detail: `${targetPos.id} closed${res.realized_pnl ? ` · Net ${res.realized_pnl}` : ''}`,
+            });
+            setBulkHotkeyModal(null);
+          } catch (err) {
+            tradingStore.reportActionError(err, 'Close Position Failed');
+          } finally {
+            setBulkHotkeyBusy(false);
+          }
+        };
+        if (tradingSettings.one_click_trading) {
+          void execClose();
+        } else {
+          setBulkHotkeyModal({
+            title: 'Confirm Close Selected Position',
+            message: `Close ${targetPos.side.toUpperCase()} ${targetPos.volume} ${targetPos.symbol} (#${targetPos.id})?`,
+            confirmLabel: 'Close Position',
+            danger: true,
+            onConfirm: execClose,
+          });
+        }
+        return;
+      }
+      if (matchesHotkeyCombo(e, hotkeys.close_all)) {
         e.preventDefault();
-        void replayStore.adjustSpeedStep(1);
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        void replayStore.adjustSpeedStep(-1);
+        if (trading.openPositions.length === 0 || !apiClient || !trading.replayId) return;
+        const rid = trading.replayId;
+        setBulkHotkeyModal({
+          title: 'Confirm Close All Positions',
+          message: `Close all ${trading.openPositions.length} open position(s) immediately at current market bid/ask?`,
+          confirmLabel: 'Close All Positions',
+          danger: true,
+          onConfirm: async () => {
+            setBulkHotkeyBusy(true);
+            try {
+              const res = await apiClient.closeAllTradingPositions({
+                replay_id: rid,
+                filter: 'all',
+              });
+              tradingStore.applyMutationState(res.state, {
+                dedupeKey: 'bulk-close-hotkey',
+                severity: 'info',
+                title: 'Positions Closed',
+                detail: `${res.position_ids?.length ?? 0} position(s) closed.`,
+              });
+              setBulkHotkeyModal(null);
+            } catch (err) {
+              tradingStore.reportActionError(err, 'Close All Failed');
+            } finally {
+              setBulkHotkeyBusy(false);
+            }
+          },
+        });
       }
     };
     window.addEventListener('keydown', handleGlobalKey);
     return () => {
       window.removeEventListener('keydown', handleGlobalKey);
     };
-  }, [replay.active, replay.pickStartMode, replay.replayState?.status, replayStore]);
+  }, [
+    activeSession,
+    anyModalBlockingHotkeys,
+    apiClient,
+    bottomDockOpen,
+    bottomDockTab,
+    endOfRangeOpenCount,
+    onCloseDock,
+    onSelectDockTab,
+    onSetTradePanelOpen,
+    onToggleBottomDock,
+    onToggleTradePanel,
+    replay.active,
+    replay.pickStartMode,
+    replay.replayState?.status,
+    replayStore,
+    sessionReadOnly,
+    tradePanelOpen,
+    trading.mode,
+    trading.openPositions,
+    trading.replayId,
+    trading.selectedPositionId,
+    tradingSettings.hotkeys,
+    tradingSettings.one_click_trading,
+    tradingStore,
+  ]);
 
   useEffect(() => {
     store.setDisplayTimezone(displayTimezone);
@@ -307,9 +517,6 @@ export function ChartPage({
       lastHydratedKeyRef.current = nextKey;
       setActiveSession(initialSessionOpenData.session);
       setSessionReadOnly(Boolean(initialSessionOpenData.read_only));
-      setSessionAccount(initialSessionOpenData.trading_state?.account ?? null);
-      setOpenPositionsCount(initialSessionOpenData.trading_state?.open_positions?.length ?? 0);
-      setPendingOrdersCount(initialSessionOpenData.trading_state?.pending_orders?.length ?? 0);
       setSavedAtUtc(initialSessionOpenData.saved_at_utc ?? null);
       if (isInitialSessionLoad) {
         void store.initializeSymbols(
@@ -320,16 +527,36 @@ export function ChartPage({
         );
       }
       void replayStore.hydrateFromSessionOpen(initialSessionOpenData, apiClient);
+      const rawChartState = initialSessionOpenData.chart_state as
+        | { ticket_prefs?: SessionTicketPrefs }
+        | undefined;
+      void tradingStore.attachSession({
+        sessionId: initialSessionOpenData.session.id,
+        replayId: initialSessionOpenData.replay_state.state.replay_id,
+        symbol: initialSessionOpenData.session.symbol,
+        readOnly: Boolean(initialSessionOpenData.read_only),
+        initialState: initialSessionOpenData.trading_state ?? null,
+        initialTicketPrefs: rawChartState?.ticket_prefs ?? null,
+      });
       return;
     }
     if (lastHydratedKeyRef.current === 'explorer') {
       return;
     }
     lastHydratedKeyRef.current = 'explorer';
+    tradingStore.detachSession();
     void store.initializeSymbols(apiClient, dailyCandleAnchor);
     // Re-hydrate only when backend client or authoritative session open payload updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiClient, initialSessionOpenData]);
+
+  useEffect(() => {
+    return () => {
+      lastHydratedKeyRef.current = null;
+      store.dispose();
+      tradingStore.detachSession();
+    };
+  }, [store, tradingStore]);
 
   const syncSessionChartPrefs = useCallback(
     (next: {
@@ -635,6 +862,7 @@ export function ChartPage({
       }
     }
     replayStore.resetToExplorer();
+    tradingStore.detachSession();
     onReturnToDashboard?.();
   };
 
@@ -654,6 +882,8 @@ export function ChartPage({
       setActiveSession(ended.session);
       setSessionReadOnly(true);
       replayStore.setSessionReadOnly(true);
+      tradingStore.setReadOnly(true);
+      tradingStore.dismissChallengeResultModal();
       setEndOfRangeOpenCount(null);
       setEndConfirmOpen(false);
       setSessionResults({ session: ended.session, summary: ended.summary });
@@ -938,6 +1168,17 @@ export function ChartPage({
                     autoDismissMs: 4500,
                   });
                 }
+                for (const tNotice of trading.notices) {
+                  items.push({
+                    id: tNotice.id,
+                    dedupeKey: tNotice.dedupeKey,
+                    severity: tNotice.severity,
+                    title: tNotice.title,
+                    detail: tNotice.detail,
+                    onDismiss: () => tradingStore.dismissNotice(tNotice.dedupeKey),
+                    autoDismissMs: tNotice.autoDismissMs ?? 4500,
+                  });
+                }
                 for (const sToast of pendingSessionToasts) {
                   items.push({
                     id: sToast.id,
@@ -1001,17 +1242,61 @@ export function ChartPage({
 
           <BottomDock
             open={bottomDockOpen}
+            height={bottomDockHeight}
             activeTab={bottomDockTab}
+            apiClient={apiClient}
+            bridge={bridge}
+            trading={trading}
+            displayTimezone={displayTimezone}
+            columnWidths={columnWidths}
+            historyVisibleColumns={historyVisibleColumns}
             onSelectTab={(tab) => onSelectDockTab?.(tab)}
             onClose={() => onCloseDock?.()}
+            onResizeHeight={(h) => onResizeBottomDock?.(h)}
+            onResizeColumn={(tbl, col, w) => onResizeColumn?.(tbl, col, w)}
+            onChangeVisibleColumns={(cols) => onChangeVisibleColumns?.(cols)}
+            onSelectPosition={(id) => tradingStore.selectPosition(id)}
+            onChangeHistoryQuery={(partial) => void tradingStore.setHistoryQuery(partial)}
+            onMutationState={(nextState: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) =>
+              tradingStore.applyMutationState(nextState, toast)
+            }
+            onActionError={(err, title) => tradingStore.reportActionError(err, title)}
           />
         </div>
+
+        <ErrorBoundary>
+          <TradePanel
+            ref={tradePanelRef}
+            open={tradePanelOpen}
+            width={tradePanelWidth}
+            apiClient={apiClient}
+            trading={trading}
+            tradingSettings={tradingSettings}
+            displayTimezone={displayTimezone}
+            onToggleOpen={() => onToggleTradePanel?.()}
+            onResizeWidth={(nextWidth) => onResizeTradePanel?.(nextWidth)}
+            onGoToDashboard={onReturnToDashboard}
+            onViewAllPositions={() => onSelectDockTab?.('positions')}
+            onUpdateTicketPrefs={(partial) => tradingStore.updateTicketPrefs(partial)}
+            onUpdateTradingSettings={async (oneClick) => {
+              await onUpdateOneClickTrading?.(oneClick);
+            }}
+            onMutationState={(nextState: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) =>
+              tradingStore.applyMutationState(nextState, toast)
+            }
+            onActionError={(err, title) => tradingStore.reportActionError(err, title)}
+            onSelectPosition={(id) => tradingStore.selectPosition(id)}
+            onOpenSettings={onOpenSettings}
+          />
+        </ErrorBoundary>
       </div>
 
       {showEndOfRangeDialog && activeSession && (
         <EndOfRangeDialog
           sessionName={activeSession.name}
           openTradesCount={endOfRangeOpenCount ?? openPositionsCount}
+          account={sessionAccount}
+          historyTotals={trading.historyTotals}
           busy={sessionBusy}
           onStepBack={() => {
             setEndOfRangeOpenCount(null);
@@ -1032,6 +1317,8 @@ export function ChartPage({
           sessionName={activeSession.name}
           openPositionsCount={openPositionsCount}
           pendingOrdersCount={pendingOrdersCount}
+          account={sessionAccount}
+          historyTotals={trading.historyTotals}
           busy={sessionBusy}
           onClose={() => setEndConfirmOpen(false)}
           onConfirm={async ({ closeOpenPositions, cancelPendingOrders }) => {
@@ -1041,6 +1328,32 @@ export function ChartPage({
               endReason: 'manual',
             });
           }}
+        />
+      )}
+
+      {activeSession &&
+        trading.challengeResultModal &&
+        !endConfirmOpen &&
+        !sessionResults && (
+          <ChallengeResultModal
+            sessionName={activeSession.name}
+            status={trading.challengeResultModal.status}
+            reason={trading.challengeResultModal.reason}
+            account={sessionAccount}
+            historyTotals={trading.historyTotals}
+            onDismiss={() => tradingStore.dismissChallengeResultModal()}
+            onEndSession={() => {
+              tradingStore.dismissChallengeResultModal();
+              setEndConfirmOpen(true);
+            }}
+          />
+        )}
+
+      {bulkHotkeyModal && (
+        <BulkConfirmModal
+          request={bulkHotkeyModal}
+          busy={bulkHotkeyBusy}
+          onCancel={() => setBulkHotkeyModal(null)}
         />
       )}
 

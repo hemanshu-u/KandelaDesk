@@ -183,6 +183,7 @@ function makeDockTradingState(overrides: Partial<TradingStoreState> = {}): Tradi
         daily_loss_used: '25.00',
         total_drawdown_is_percent: false,
         drawdown_mode: 'static',
+        breach_response: 'halt',
       },
       challenge: {
         enabled: true,
@@ -355,6 +356,7 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
         order_ids: ['ord-1', 'ord-2'],
         cancel_on_manual_cancel: false,
       });
+      expect(screen.getByRole('button', { name: /Cancel All \(2\)/i })).toBeEnabled();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Cancel All \(2\)/i }));

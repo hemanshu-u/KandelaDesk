@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AccountStateSchema, SessionRecord } from '@trading-astra/shared-types';
+import { formatMoney } from '../../trading/decimalMath';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 
 interface SessionHeaderProps {
@@ -69,12 +70,14 @@ export function SessionHeader({
   const currency =
     account?.currency ??
     String((session.account_config as { currency?: string }).currency ?? 'USD');
-  const balanceStr =
+  const rawBalance =
     account?.balance ??
     session.summary?.final_balance ??
     String((session.account_config as { starting_balance?: string }).starting_balance ?? '10000.00');
-  const equityStr =
-    account?.equity ?? session.summary?.final_equity ?? balanceStr;
+  const rawEquity =
+    account?.equity ?? session.summary?.final_equity ?? rawBalance;
+  const balanceStr = formatMoney(rawBalance);
+  const equityStr = formatMoney(rawEquity);
 
   const savedLabel = (() => {
     if (readOnly) return 'Read-only';

@@ -439,6 +439,13 @@ export class ChartStore {
     this.cache.clear();
   }
 
+  /** Cancel in-flight symbol/candle fetches when the owning ChartPage unmounts. */
+  dispose(): void {
+    this.initGeneration += 1;
+    this.loadGeneration += 1;
+    this.loadingMoreLock = false;
+  }
+
   private setState(partial: Partial<ChartStoreState>): void {
     this.state = { ...this.state, ...partial };
     for (const listener of this.listeners) {

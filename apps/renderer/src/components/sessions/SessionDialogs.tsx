@@ -1,14 +1,17 @@
-import { AlertTriangle, Copy, Trash2, Trophy, X } from 'lucide-react';
+import { AlertTriangle, Copy, ShieldAlert, Trash2, Trophy, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type {
+  AccountStateSchema,
   SessionDuplicateRequest,
   SessionRecord,
   SessionSummary,
+  TradingHistoryTotalsSchema,
 } from '@trading-astra/shared-types';
 import {
   parseDisplayDateTimeToUtcIso,
   utcIsoToDisplayDateTimeInput,
 } from '../../replay/replayDateUtils';
+import { compareDecimalStrings, formatMoney } from '../../trading/decimalMath';
 
 interface DuplicateSessionModalProps {
   session: SessionRecord;
@@ -333,9 +336,49 @@ export function SessionResultsModal({
   );
 }
 
+function DialogAccountSnapshot({
+  account,
+  historyTotals,
+}: {
+  account: AccountStateSchema | null | undefined;
+  historyTotals?: TradingHistoryTotalsSchema | null;
+}) {
+  if (!account) return null;
+  const ccy = account.currency || 'USD';
+  const floatPos = compareDecimalStrings(account.floating_pnl, '0') >= 0;
+  const netRealized = historyTotals?.net_realized_pnl ?? account.realized_pnl;
+  const netPos = compareDecimalStrings(netRealized, '0') >= 0;
+  return (
+    <div className="dialog-account-snapshot" aria-label="Account snapshot">
+      <div className="dialog-snap-cell">
+        <span>Balance</span>
+        <strong>{formatMoney(account.balance, ccy)}</strong>
+      </div>
+      <div className="dialog-snap-cell">
+        <span>Equity</span>
+        <strong>{formatMoney(account.equity, ccy)}</strong>
+      </div>
+      <div className="dialog-snap-cell">
+        <span>Floating P&amp;L</span>
+        <strong className={floatPos ? 'pnl-pos' : 'pnl-neg'}>
+          {formatMoney(account.floating_pnl, ccy, { signed: true })}
+        </strong>
+      </div>
+      <div className="dialog-snap-cell">
+        <span>Net Realized</span>
+        <strong className={netPos ? 'pnl-pos' : 'pnl-neg'}>
+          {formatMoney(netRealized, ccy, { signed: true })}
+        </strong>
+      </div>
+    </div>
+  );
+}
+
 interface EndOfRangeDialogProps {
   sessionName: string;
   openTradesCount: number;
+  account?: AccountStateSchema | null;
+  historyTotals?: TradingHistoryTotalsSchema | null;
   busy: boolean;
   onFinishSession: (closeOpenPositions: boolean) => Promise<void>;
   onStepBack: () => void;
@@ -344,6 +387,8 @@ interface EndOfRangeDialogProps {
 export function EndOfRangeDialog({
   sessionName,
   openTradesCount,
+  account,
+  historyTotals,
   busy,
   onFinishSession,
   onStepBack,
@@ -367,6 +412,7 @@ export function EndOfRangeDialog({
           <p className="muted-copy">
             <strong>{sessionName}</strong> reached the end of its configured historical range.
           </p>
+          <DialogAccountSnapshot account={account} historyTotals={historyTotals} />
           {openTradesCount > 0 && (
             <label className="checkbox-row">
               <input
@@ -403,6 +449,8 @@ interface EndSessionConfirmModalProps {
   sessionName: string;
   openPositionsCount: number;
   pendingOrdersCount: number;
+  account?: AccountStateSchema | null;
+  historyTotals?: TradingHistoryTotalsSchema | null;
   busy: boolean;
   onConfirm: (opts: { closeOpenPositions: boolean; cancelPendingOrders: boolean }) => Promise<void>;
   onClose: () => void;
@@ -412,6 +460,8 @@ export function EndSessionConfirmModal({
   sessionName,
   openPositionsCount,
   pendingOrdersCount,
+  account,
+  historyTotals,
   busy,
   onConfirm,
   onClose,
@@ -441,6 +491,7 @@ export function EndSessionConfirmModal({
             Ending <strong>{sessionName}</strong> finalizes its summary and locks it in
             Read-Only mode (you can still open and scrub its chart anytime, or duplicate its setup).
           </p>
+          <DialogAccountSnapshot account={account} historyTotals={historyTotals} />
           {openPositionsCount > 0 && (
             <label className="checkbox-row">
               <input
@@ -482,6 +533,66 @@ export function EndSessionConfirmModal({
               }
             >
               {busy ? 'Finalizing...' : 'End Session & View Results'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ChallengeResultModalProps {
+  sessionName: string;
+  status: 'passed' | 'failed';
+  reason: string | null;
+  account?: AccountStateSchema | null;
+  historyTotals?: TradingHistoryTotalsSchema | null;
+  onEndSession: () => void;
+  onDismiss: () => void;
+}
+
+export function ChallengeResultModal({
+  sessionName,
+  status,
+  reason,
+  account,
+  historyTotals,
+  onEndSession,
+  onDismiss,
+}: ChallengeResultModalProps) {
+  const passed = status === 'passed';
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={passed ? 'Challenge Passed' : 'Challenge Failed'}
+    >
+      <div className="modal-card modal-card-sm">
+        <div className="modal-header">
+          <div className={`modal-title-row ${passed ? '' : 'modal-title-danger'}`}>
+            {passed ? <Trophy size={17} aria-hidden="true" /> : <ShieldAlert size={17} aria-hidden="true" />}
+            <h2>{passed ? 'Challenge Target Reached!' : 'Challenge Failed'}</h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onDismiss} aria-label="Close challenge notice">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="modal-body form-stack">
+          <p className="muted-copy">
+            <strong>{sessionName}</strong>:{' '}
+            {reason ||
+              (passed
+                ? 'Your simulated challenge account met all required targets.'
+                : 'A challenge drawdown or daily loss limit was breached; trading is now locked.')}
+          </p>
+          <DialogAccountSnapshot account={account} historyTotals={historyTotals} />
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onDismiss}>
+              Inspect Chart &amp; History
+            </button>
+            <button type="button" className="btn btn-primary" onClick={onEndSession}>
+              Review &amp; End Session
             </button>
           </div>
         </div>

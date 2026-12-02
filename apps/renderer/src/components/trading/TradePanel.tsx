@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   Lock,
   PanelRightClose,
   PanelRightOpen,
@@ -19,6 +20,7 @@ import { AccountStrip } from './AccountStrip';
 import { OpenPositionsMiniList } from './OpenPositionsMiniList';
 import { OrderTicket, type OrderTicketHandle } from './OrderTicket';
 import { QuoteBar } from './QuoteBar';
+import { TradingShortcutsPopover } from './TradingShortcutsPopover';
 
 export interface TradePanelHandle {
   triggerBuy: () => void;
@@ -45,6 +47,7 @@ interface TradePanelProps {
   ) => void;
   onActionError: (err: unknown, title?: string) => void;
   onSelectPosition: (positionId: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function TradePanel(
@@ -64,11 +67,13 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
     onMutationState,
     onActionError,
     onSelectPosition,
+    onOpenSettings,
   },
   ref,
 ) {
   const ticketRef = useRef<OrderTicketHandle | null>(null);
   const [closingPosId, setClosingPosId] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useImperativeHandle(
     ref,
@@ -171,17 +176,36 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
           {trading.symbol && <span className="badge">{trading.symbol}</span>}
           {trading.resyncing && <span className="badge badge-warn">Syncing</span>}
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onToggleOpen}
-          title="Collapse Trade Panel"
-          aria-label="Collapse Trade Panel"
-        >
-          <PanelRightClose size={15} aria-hidden="true" />
-          <ChevronRight size={13} aria-hidden="true" />
-        </button>
+        <div className="trade-panel-header-actions">
+          <button
+            type="button"
+            className={`icon-btn ${shortcutsOpen ? 'is-active' : ''}`}
+            onClick={() => setShortcutsOpen((prev) => !prev)}
+            title="Trading keyboard shortcuts"
+            aria-label="Trading keyboard shortcuts"
+            aria-expanded={shortcutsOpen}
+          >
+            <HelpCircle size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onToggleOpen}
+            title="Collapse Trade Panel"
+            aria-label="Collapse Trade Panel"
+          >
+            <PanelRightClose size={15} aria-hidden="true" />
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
+      <TradingShortcutsPopover
+        open={shortcutsOpen}
+        tradingSettings={tradingSettings}
+        onClose={() => setShortcutsOpen(false)}
+        onOpenSettings={onOpenSettings}
+      />
 
       {isExplorer ? (
         <div className="trade-panel-empty">
