@@ -23,7 +23,9 @@ import type {
   Instrument,
   Timeframe,
   TimeframeCoverageSummary,
+  TradingSettingsSchema,
   UpdateDailyCandleAnchorRequest,
+  UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
 import { ALL_TIMEFRAMES, type ChartScaleMode } from '../../chart/types';
 import { formatUtcInTimeZone, getTimeZoneDisplayLabel, COMMON_IANA_TIMEZONES } from '../../utils/timezone';
@@ -75,6 +77,9 @@ interface ChartToolbarProps {
   onToggleTheme: () => void;
   onChangeDisplayTimezone: (tz: string) => void;
   onToggleUtc: () => void;
+  tradingSettings?: TradingSettingsSchema;
+  tradingActive?: boolean;
+  onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
 }
 
 function formatCoverageTooltip(
@@ -146,6 +151,9 @@ export function ChartToolbar({
   onToggleTheme,
   onChangeDisplayTimezone,
   onToggleUtc,
+  tradingSettings,
+  tradingActive = false,
+  onUpdateTradingSettings,
 }: ChartToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [openPopover, setOpenPopover] = useState<ActivePopover>(null);
@@ -754,6 +762,85 @@ export function ChartToolbar({
                   </select>
                 </div>
               </div>
+
+              {tradingSettings && onUpdateTradingSettings && (
+                <div className="settings-menu-section" data-testid="chart-trade-overlay-settings">
+                  <div className="field-label">
+                    Trade Overlays{!tradingActive ? ' (session)' : ''}
+                  </div>
+                  <div className="overlay-settings-stack">
+                    <label className="overlay-check-row">
+                      <input
+                        type="checkbox"
+                        checked={tradingSettings.chart_show_trade_lines ?? true}
+                        onChange={(e) =>
+                          void onUpdateTradingSettings({
+                            chart_show_trade_lines: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Position &amp; order lines</span>
+                    </label>
+                    <div className="overlay-label-mode-row">
+                      <span>Labels:</span>
+                      <div className="scale-group" role="group" aria-label="Position label mode">
+                        {(['money', 'pips', 'both'] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            className={`btn btn-compact ${
+                              (tradingSettings.chart_trade_label_mode ?? 'both') === m
+                                ? 'btn-active'
+                                : ''
+                            }`}
+                            onClick={() =>
+                              void onUpdateTradingSettings({ chart_trade_label_mode: m })
+                            }
+                          >
+                            {m === 'money' ? 'Money' : m === 'pips' ? 'Pips' : 'Both'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="overlay-check-row">
+                      <input
+                        type="checkbox"
+                        checked={tradingSettings.chart_show_trade_markers ?? true}
+                        onChange={(e) =>
+                          void onUpdateTradingSettings({
+                            chart_show_trade_markers: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Closed trade markers</span>
+                    </label>
+                    <label className="overlay-check-row">
+                      <input
+                        type="checkbox"
+                        checked={tradingSettings.chart_show_pending_markers ?? false}
+                        onChange={(e) =>
+                          void onUpdateTradingSettings({
+                            chart_show_pending_markers: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Pending order markers</span>
+                    </label>
+                    <label className="overlay-check-row">
+                      <input
+                        type="checkbox"
+                        checked={tradingSettings.chart_show_total_pnl_chip ?? false}
+                        onChange={(e) =>
+                          void onUpdateTradingSettings({
+                            chart_show_total_pnl_chip: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Total floating P&amp;L chip</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div className="settings-menu-section settings-menu-footer">
                 <button

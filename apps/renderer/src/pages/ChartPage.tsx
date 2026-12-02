@@ -17,6 +17,7 @@ import type {
   TradingSettingsSchema,
   TradingStateResponse,
   UpdateDailyCandleAnchorRequest,
+  UpdateTradingSettingsRequest,
   WsEnvelope,
   WsSessionEndOfRangePayload,
   WsSessionFinishedPayload,
@@ -31,12 +32,15 @@ import {
   parseJumpDateInput,
 } from '../chart/coverageHonesty';
 import type { ChartBar, ChartScaleMode } from '../chart/types';
+import type { TicketDraftOverlayState } from '../chart/overlays/overlayTypes';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { BottomDock } from '../components/chart/BottomDock';
+import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
 import { LeftToolRail } from '../components/chart/LeftToolRail';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
+import { useChartTradingController } from '../components/chart/useChartTradingController';
 import { ToastContainer } from '../components/common/ToastContainer';
 import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
@@ -48,10 +52,12 @@ import {
   SessionResultsModal,
 } from '../components/sessions/SessionDialogs';
 import { SessionHeader } from '../components/sessions/SessionHeader';
+import { OrderConfirmModal } from '../components/trading/OrderConfirmModal';
+import { QuickTradeOverlay } from '../components/trading/QuickTradeOverlay';
 import { TradePanel, type TradePanelHandle } from '../components/trading/TradePanel';
 import { BulkConfirmModal } from '../components/trading/dock/dockTypes';
 import type { BulkConfirmRequest } from '../components/trading/dock/dockUtils';
-import { parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
+import { formatReplayClockDisplay, parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
 import {
   isEditableEventTarget,
@@ -109,6 +115,7 @@ interface ChartPageProps {
   onResizeColumn?: (tableKey: string, columnKey: string, widthPx: number) => void;
   onChangeVisibleColumns?: (cols: string[] | null) => void;
   onUpdateOneClickTrading?: (oneClick: boolean) => Promise<void>;
+  onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
   onChangeAnchor: (payload: UpdateDailyCandleAnchorRequest) => Promise<void>;
   onChangeDisplayTimezone?: (tz: string) => void;
@@ -149,6 +156,7 @@ export function ChartPage({
   onResizeColumn,
   onChangeVisibleColumns,
   onUpdateOneClickTrading,
+  onUpdateTradingSettings,
   onSubscribeWs,
   onChangeAnchor,
   onChangeDisplayTimezone,
@@ -171,6 +179,35 @@ export function ChartPage({
   );
   const paneRef = useRef<ChartPaneHandle | null>(null);
   const tradePanelRef = useRef<TradePanelHandle | null>(null);
+  const [draftOrder, setDraftOrder] = useState<TicketDraftOverlayState | null>(null);
+
+  const chartTrading = useChartTradingController({
+    apiClient,
+    paneRef,
+    bars: state.bars,
+    timeframe: state.activeTimeframe,
+    theme: uiTheme,
+    pickReplayStartMode: replay.pickStartMode,
+    tradingStore,
+    trading,
+    tradingSettings,
+    draftOrder,
+    onUpdateOneClickTrading: async (oneClick) => {
+      await onUpdateOneClickTrading?.(oneClick);
+    },
+    onDisableAutoScale: () => {
+      if (state.autoScale) store.toggleAutoScale();
+    },
+    onSyncLotToTicket: (nextLot) => {
+      tradePanelRef.current?.setSyncedLot(nextLot);
+    },
+    onApplyDraftPriceToTicket: (field, priceStr) => {
+      tradePanelRef.current?.applyChartDraftPrice(field, priceStr);
+    },
+    onPrefillTicketFromChart: (params) => {
+      tradePanelRef.current?.prefillFromChart(params);
+    },
+  });
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
   const [jumpTimeInput, setJumpTimeInput] = useState('12:00');
@@ -920,9 +957,30 @@ export function ChartPage({
   const handleVisibleRangeChange = useCallback(
     (fromSec: number, toSec: number) => {
       store.updateVisibleRangeHonesty(fromSec, toSec);
+      tradingStore.ensureChartMarkersForWindow(
+        fromSec,
+        toSec,
+        Boolean(tradingSettings.chart_show_pending_markers),
+      );
     },
-    [store],
+    [store, tradingStore, tradingSettings.chart_show_pending_markers],
   );
+
+  useEffect(() => {
+    if (!trading.attached || !state.visibleRangeSec) return;
+    tradingStore.ensureChartMarkersForWindow(
+      state.visibleRangeSec.from,
+      state.visibleRangeSec.to,
+      Boolean(tradingSettings.chart_show_pending_markers),
+    );
+  }, [
+    tradingStore,
+    trading.attached,
+    trading.replayId,
+    trading.totalClosedCount,
+    state.visibleRangeSec,
+    tradingSettings.chart_show_pending_markers,
+  ]);
 
   const coverageByTf = useMemo(() => {
     const map = new Map<Timeframe, TimeframeCoverageSummary>();
@@ -1037,6 +1095,9 @@ export function ChartPage({
         onToggleTheme={onToggleTheme}
         onChangeDisplayTimezone={(tz) => onChangeDisplayTimezone?.(tz)}
         onToggleUtc={() => onToggleUtc?.()}
+        tradingSettings={tradingSettings}
+        tradingActive={trading.attached && trading.mode !== 'no_session'}
+        onUpdateTradingSettings={onUpdateTradingSettings}
       />
 
       {state.error && (
@@ -1061,7 +1122,16 @@ export function ChartPage({
       )}
 
       <div className="chart-workspace-body">
-        <LeftToolRail />
+        <LeftToolRail
+          activePlanningTool={chartTrading.activePlanningTool}
+          canUsePlanningTool={trading.attached && trading.mode === 'active'}
+          planningDisabledReason={
+            !trading.attached
+              ? 'Open a trading session to use Position Planning Tool.'
+              : 'Position Planning Tool disabled in current session state.'
+          }
+          onSelectPlanningTool={(tool) => chartTrading.setActivePlanningTool(tool)}
+        />
 
         <div className="chart-main-column">
           <div className="chart-stage">
@@ -1078,7 +1148,16 @@ export function ChartPage({
               onJumpToResolution={(tf, centerSec) => handleSelectTimeframe(tf, centerSec)}
             />
 
-            <div className="chart-buysell-slot" data-slot="buy-sell-overlay" aria-hidden="true" />
+            <div className="chart-buysell-slot" data-slot="buy-sell-overlay">
+              <QuickTradeOverlay
+                trading={trading}
+                tradingSettings={tradingSettings}
+                lotValue={chartTrading.syncedLot}
+                submitting={chartTrading.orderSubmitting}
+                onChangeLot={chartTrading.onChangeSyncedLot}
+                onTriggerQuickSide={chartTrading.onTriggerQuickSide}
+              />
+            </div>
 
             <ErrorBoundary>
               <ChartPane
@@ -1102,6 +1181,167 @@ export function ChartPage({
                 replayActive={replay.active}
                 pickReplayStartMode={replay.pickStartMode}
                 autoFollow={replay.autoFollow}
+                onPointerDownChart={chartTrading.handlePointerDownChart}
+                onPointerMoveChart={chartTrading.handlePointerMoveChart}
+                onPointerLeaveChart={chartTrading.handlePointerLeaveChart}
+                onContextMenuChart={chartTrading.handleContextMenuChart}
+                cursorOverride={chartTrading.hoveredCursor}
+                overlayChildren={
+                  <>
+                    <ChartOrderContextMenu
+                      open={chartTrading.contextMenu.open}
+                      x={chartTrading.contextMenu.x}
+                      y={chartTrading.contextMenu.y}
+                      symbol={trading.symbol || state.activeSymbol}
+                      priceLabel={chartTrading.contextMenu.priceStr}
+                      actions={chartTrading.contextMenu.actions}
+                      onSelectAction={chartTrading.onSelectContextMenuAction}
+                      onClose={chartTrading.onCloseContextMenu}
+                    />
+
+                    {chartTrading.dragBadge && (
+                      <div
+                        className={`chart-drag-badge ${
+                          !chartTrading.dragBadge.valid && !chartTrading.dragBadge.outOfBounds
+                            ? 'is-invalid'
+                            : ''
+                        } ${chartTrading.dragBadge.outOfBounds ? 'is-cancel' : ''}`}
+                        data-testid="chart-drag-badge"
+                        style={{
+                          left: `${Math.max(12, chartTrading.dragBadge.x + 14)}px`,
+                          top: `${Math.max(12, chartTrading.dragBadge.y - 34)}px`,
+                        }}
+                      >
+                        <strong className="tabular">{chartTrading.dragBadge.text}</strong>
+                        {chartTrading.dragBadge.outOfBounds ? (
+                          <span>Outside chart — drop cancels</span>
+                        ) : !chartTrading.dragBadge.valid ? (
+                          <span>
+                            {chartTrading.dragBadge.rejectionReason ?? 'Invalid level'}
+                          </span>
+                        ) : (
+                          <span>
+                            {[
+                              chartTrading.dragBadge.pipsText,
+                              chartTrading.dragBadge.pnlText,
+                              chartTrading.dragBadge.rrText,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'Snap to tick'}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {chartTrading.hoveredMarker && !chartTrading.dragBadge && (
+                      <div
+                        className="chart-marker-tooltip"
+                        data-testid="chart-marker-tooltip"
+                        style={{
+                          left: `${Math.max(8, chartTrading.hoveredMarker.x + 12)}px`,
+                          top: `${Math.max(8, chartTrading.hoveredMarker.y - 44)}px`,
+                        }}
+                      >
+                        <div className="chart-marker-tip-title">
+                          <span>{chartTrading.hoveredMarker.marker.label}</span>
+                          <span className="tabular">
+                            {chartTrading.hoveredMarker.marker.subLabel}
+                          </span>
+                        </div>
+                        <div className="chart-marker-tip-meta">
+                          <span>
+                            {formatReplayClockDisplay(
+                              chartTrading.hoveredMarker.marker.exactTimeUtc,
+                              displayTimezone,
+                            )}
+                          </span>
+                          {chartTrading.hoveredMarker.marker.pipsStr && (
+                            <span className="tabular">
+                              {chartTrading.hoveredMarker.marker.pipsStr}
+                            </span>
+                          )}
+                          {chartTrading.hoveredMarker.marker.rMultipleStr && (
+                            <span className="tabular">
+                              {chartTrading.hoveredMarker.marker.rMultipleStr}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {chartTrading.positionTool && chartTrading.toolScreenRect && (
+                      <div
+                        className={`position-tool-bar ${
+                          !chartTrading.positionTool.valid ? 'is-invalid' : ''
+                        }`}
+                        data-testid="position-tool-bar"
+                        style={{
+                          left: `${Math.max(10, chartTrading.toolScreenRect.x1)}px`,
+                          top: `${Math.max(
+                            44,
+                            Math.min(
+                              chartTrading.toolScreenRect.plotHeight - 46,
+                              Math.min(
+                                chartTrading.toolScreenRect.entryY,
+                                chartTrading.toolScreenRect.slY,
+                                chartTrading.toolScreenRect.tpY,
+                              ) - 36,
+                            ),
+                          )}px`,
+                        }}
+                      >
+                        <span className="position-tool-pill">
+                          {chartTrading.positionTool.side === 'buy' ? 'LONG' : 'SHORT'}{' '}
+                          <strong className="tabular">
+                            {chartTrading.positionTool.suggestedVolume}
+                          </strong>{' '}
+                          lots
+                        </span>
+                        <label className="position-tool-risk">
+                          <span>Risk %</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="position-tool-risk-input tabular"
+                            value={chartTrading.toolRiskPct}
+                            onChange={(e) => chartTrading.onChangeToolRiskPct(e.target.value)}
+                            aria-label="Position planning risk percent"
+                          />
+                        </label>
+                        <span className="position-tool-stat tabular">
+                          RR {chartTrading.positionTool.rrRatio ?? '—'}
+                        </span>
+                        {!chartTrading.positionTool.valid && (
+                          <span className="position-tool-error">
+                            {chartTrading.positionTool.rejectionReason ?? 'Invalid setup'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-compact btn-primary"
+                          data-testid="position-tool-place-btn"
+                          disabled={
+                            !chartTrading.positionTool.valid ||
+                            chartTrading.toolBusy ||
+                            chartTrading.orderSubmitting
+                          }
+                          onClick={chartTrading.onPlacePositionToolOrder}
+                        >
+                          Place Order
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-compact"
+                          data-testid="position-tool-clear-btn"
+                          onClick={chartTrading.onClearPositionTool}
+                          aria-label="Cancel position planning tool"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                  </>
+                }
                 onPickReplayStart={(epochSec) => {
                   if (!state.activeSymbol) return;
                   let targetIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
@@ -1287,6 +1527,8 @@ export function ChartPage({
             onActionError={(err, title) => tradingStore.reportActionError(err, title)}
             onSelectPosition={(id) => tradingStore.selectPosition(id)}
             onOpenSettings={onOpenSettings}
+            onDraftOverlayChange={setDraftOrder}
+            onLotSyncedChange={chartTrading.onChangeSyncedLot}
           />
         </ErrorBoundary>
       </div>
@@ -1354,6 +1596,34 @@ export function ChartPage({
           request={bulkHotkeyModal}
           busy={bulkHotkeyBusy}
           onCancel={() => setBulkHotkeyModal(null)}
+        />
+      )}
+
+      {chartTrading.closePosConfirm && (
+        <BulkConfirmModal
+          request={{
+            title: 'Confirm Close Position',
+            message: `Close ${chartTrading.closePosConfirm.side.toUpperCase()} ${chartTrading.closePosConfirm.volume} ${chartTrading.closePosConfirm.symbol} (${chartTrading.closePosConfirm.id}) at market price?`,
+            confirmLabel: 'Close Position',
+            danger: true,
+            onConfirm: async () => {
+              await chartTrading.onConfirmClosePosition();
+            },
+          }}
+          busy={chartTrading.closingBusy}
+          onCancel={chartTrading.onCancelClosePosition}
+        />
+      )}
+
+      {chartTrading.confirmOrderModal && (
+        <OrderConfirmModal
+          order={chartTrading.confirmOrderModal}
+          digits={digits}
+          lotStep={trading.quote?.lot_step ?? '0.01'}
+          currency={trading.account?.currency ?? 'USD'}
+          submitting={chartTrading.orderSubmitting}
+          onConfirm={chartTrading.onConfirmOrder}
+          onCancel={chartTrading.onCancelConfirmOrder}
         />
       )}
 

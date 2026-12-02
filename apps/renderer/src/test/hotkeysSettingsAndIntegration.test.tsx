@@ -489,8 +489,12 @@ describe('Phase 6A hotkeys, Settings Trading UI & Session Integration', () => {
     expect(
       await screen.findByText(/Read-only ended session\. Inspect positions & history/i),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/Buy/i)).toBeDisabled();
-    expect(screen.getByLabelText(/Sell/i)).toBeDisabled();
+    const buyBtns = screen.getAllByLabelText(/Buy/i);
+    expect(buyBtns.length).toBeGreaterThanOrEqual(1);
+    for (const btn of buyBtns) expect(btn).toBeDisabled();
+    const sellBtns = screen.getAllByLabelText(/Sell/i);
+    expect(sellBtns.length).toBeGreaterThanOrEqual(1);
+    for (const btn of sellBtns) expect(btn).toBeDisabled();
   });
 
   it('restores ticket_prefs on open, enforces hotkey & bulk confirmation rules, and links Challenge Modal to End Session', async () => {

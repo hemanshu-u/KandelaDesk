@@ -9,8 +9,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import type { TradingSettingsSchema, TradingStateResponse } from '@trading-astra/shared-types';
+import type {
+  OrderSide,
+  OrderType,
+  TradingSettingsSchema,
+  TradingStateResponse,
+} from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../../api/client';
+import type { TicketDraftOverlayState } from '../../chart/overlays/overlayTypes';
 import type {
   SessionTicketPrefs,
   TradingNotice,
@@ -26,6 +32,16 @@ export interface TradePanelHandle {
   triggerBuy: () => void;
   triggerSell: () => void;
   focusLot: () => void;
+  setSyncedLot: (nextLot: string) => void;
+  applyChartDraftPrice: (
+    field: 'entry' | 'sl' | 'tp' | 'limit' | 'stop',
+    priceStr: string,
+  ) => void;
+  prefillFromChart: (params: {
+    side: OrderSide;
+    orderType: OrderType;
+    entryPriceStr?: string;
+  }) => void;
 }
 
 interface TradePanelProps {
@@ -48,6 +64,8 @@ interface TradePanelProps {
   onActionError: (err: unknown, title?: string) => void;
   onSelectPosition: (positionId: string) => void;
   onOpenSettings?: () => void;
+  onDraftOverlayChange?: (draft: TicketDraftOverlayState) => void;
+  onLotSyncedChange?: (nextLot: string) => void;
 }
 
 export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function TradePanel(
@@ -68,6 +86,8 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
     onActionError,
     onSelectPosition,
     onOpenSettings,
+    onDraftOverlayChange,
+    onLotSyncedChange,
   },
   ref,
 ) {
@@ -81,6 +101,10 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
       triggerBuy: () => ticketRef.current?.triggerSide('buy'),
       triggerSell: () => ticketRef.current?.triggerSide('sell'),
       focusLot: () => ticketRef.current?.focusLot(),
+      setSyncedLot: (nextLot) => ticketRef.current?.setSyncedLot(nextLot),
+      applyChartDraftPrice: (field, priceStr) =>
+        ticketRef.current?.applyChartDraftPrice(field, priceStr),
+      prefillFromChart: (params) => ticketRef.current?.prefillFromChart(params),
     }),
     [],
   );
@@ -302,6 +326,8 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
             onUpdateTradingSettings={onUpdateTradingSettings}
             onMutationState={onMutationState}
             onActionError={onActionError}
+            onDraftOverlayChange={onDraftOverlayChange}
+            onLotSyncedChange={onLotSyncedChange}
           />
 
           <OpenPositionsMiniList

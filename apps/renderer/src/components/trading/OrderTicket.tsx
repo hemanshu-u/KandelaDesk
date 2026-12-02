@@ -52,6 +52,7 @@ import {
   stepPrice,
   validateLotInput,
 } from '../../trading/decimalMath';
+import type { TicketDraftOverlayState } from '../../chart/overlays/overlayTypes';
 import type {
   SessionTicketPrefs,
   SlTpInputUnit,
@@ -66,6 +67,16 @@ import {
 export interface OrderTicketHandle {
   triggerSide: (side: OrderSide) => void;
   focusLot: () => void;
+  setSyncedLot: (nextLot: string) => void;
+  applyChartDraftPrice: (
+    field: 'entry' | 'sl' | 'tp' | 'limit' | 'stop',
+    priceStr: string,
+  ) => void;
+  prefillFromChart: (params: {
+    side: OrderSide;
+    orderType: OrderType;
+    entryPriceStr?: string;
+  }) => void;
 }
 
 interface OrderTicketProps {
@@ -87,6 +98,8 @@ interface OrderTicketProps {
     toast?: Omit<TradingNotice, 'id'>,
   ) => void;
   onActionError: (err: unknown, title?: string) => void;
+  onDraftOverlayChange?: (draft: TicketDraftOverlayState) => void;
+  onLotSyncedChange?: (nextLot: string) => void;
 }
 
 const SL_UNIT_OPTIONS: ReadonlyArray<{ value: SlTpInputUnit; label: string }> = [
@@ -127,6 +140,8 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
     onUpdateTradingSettings,
     onMutationState,
     onActionError,
+    onDraftOverlayChange,
+    onLotSyncedChange,
   },
   ref,
 ) {
@@ -214,6 +229,10 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
 
   const lotInputRef = useRef<HTMLInputElement | null>(null);
   const buyReqGenRef = useRef(0);
+  const onLotSyncedChangeRef = useRef(onLotSyncedChange);
+  useEffect(() => {
+    onLotSyncedChangeRef.current = onLotSyncedChange;
+  }, [onLotSyncedChange]);
 
   // Sync lot default once quote arrives if no saved session lot
   useEffect(() => {
@@ -507,6 +526,7 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
           setRiskCalcResult(res);
           setRiskCalcError(null);
           setLotInput(res.suggested_volume);
+          onLotSyncedChangeRef.current?.(res.suggested_volume);
           onUpdateTicketPrefs({ last_lot: res.suggested_volume });
         })
         .catch((err: unknown) => {
@@ -693,6 +713,44 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
 
   const activePreview = previewSide === 'buy' ? buyPreview : sellPreview;
 
+  useEffect(() => {
+    if (!onDraftOverlayChange) return;
+    const isPendingType = orderType !== 'market';
+    const active = !disabled && Boolean(replayId) && (isPendingType || slEnabled || tpEnabled);
+    onDraftOverlayChange({
+      active,
+      side: previewSide,
+      orderType,
+      entryPriceStr: isPendingType
+        ? orderType === 'stop_limit'
+          ? (limitPriceInput.trim() || stopPriceInput.trim() || null)
+          : entryPriceInput.trim() || null
+        : null,
+      stopPriceStr: orderType === 'stop_limit' ? stopPriceInput.trim() || null : null,
+      limitPriceStr: orderType === 'stop_limit' ? limitPriceInput.trim() || null : null,
+      slPriceStr: slEnabled ? resolvedSlPrice : null,
+      tpPriceStr: tpEnabled ? resolvedTpPrice : null,
+      slPnlStr: activePreview?.pnl_at_sl ?? null,
+      tpPnlStr: activePreview?.pnl_at_tp ?? null,
+      rrRatioStr: activePreview?.risk_reward_ratio ?? null,
+      valid: activePreview?.valid ?? true,
+    });
+  }, [
+    onDraftOverlayChange,
+    disabled,
+    replayId,
+    orderType,
+    previewSide,
+    entryPriceInput,
+    stopPriceInput,
+    limitPriceInput,
+    slEnabled,
+    tpEnabled,
+    resolvedSlPrice,
+    resolvedTpPrice,
+    activePreview,
+  ]);
+
   const executeOrderSubmit = useCallback(
     async (side: OrderSide, enableOneClickAfter?: boolean) => {
       if (!apiClient || !replayId || submitting || disabled) return;
@@ -854,12 +912,44 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
         lotInputRef.current?.focus();
         lotInputRef.current?.select();
       },
+      setSyncedLot: (nextLot) => {
+        setLotInput(nextLot);
+        if (riskMode) {
+          setRiskMode(false);
+        }
+      },
+      applyChartDraftPrice: (field, priceStr) => {
+        if (field === 'entry') {
+          setEntryPriceInput(priceStr);
+        } else if (field === 'limit') {
+          setLimitPriceInput(priceStr);
+        } else if (field === 'stop') {
+          setStopPriceInput(priceStr);
+        } else if (field === 'sl') {
+          setSlEnabled(true);
+          setSlUnit('price');
+          setSlValueInput(priceStr);
+        } else if (field === 'tp') {
+          setTpEnabled(true);
+          setTpUnit('price');
+          setTpValueInput(priceStr);
+        }
+      },
+      prefillFromChart: ({ side, orderType: nextType, entryPriceStr }) => {
+        setPreviewSide(side);
+        setOrderType(nextType);
+        if (entryPriceStr && (nextType === 'limit' || nextType === 'stop')) {
+          setEntryPriceInput(entryPriceStr);
+        }
+        onUpdateTicketPrefs({ order_type: nextType });
+      },
     }),
-    [initiateOrderSide],
+    [initiateOrderSide, riskMode, onUpdateTicketPrefs],
   );
 
   const handleManualLotChange = (nextRaw: string) => {
     setLotInput(nextRaw);
+    onLotSyncedChange?.(nextRaw);
     if (riskMode) {
       setRiskMode(false);
       onUpdateTicketPrefs({ risk_mode: false, last_lot: nextRaw });

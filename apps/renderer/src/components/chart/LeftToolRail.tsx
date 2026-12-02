@@ -1,4 +1,6 @@
 import {
+  ArrowDownRight,
+  ArrowUpRight,
   Crosshair,
   EyeOff,
   Lock,
@@ -9,6 +11,8 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
+
+export type ChartPlanningTool = 'long' | 'short' | null;
 
 interface ToolPlaceholder {
   id: string;
@@ -34,22 +38,77 @@ const MODIFIER_GROUP: readonly ToolPlaceholder[] = [
 
 const DRAWING_TOOLTIP = 'Drawing tools arrive in Phase 7';
 
-export function LeftToolRail() {
+interface LeftToolRailProps {
+  activePlanningTool?: ChartPlanningTool;
+  canUsePlanningTool?: boolean;
+  planningDisabledReason?: string;
+  onSelectPlanningTool?: (tool: ChartPlanningTool) => void;
+}
+
+export function LeftToolRail({
+  activePlanningTool = null,
+  canUsePlanningTool = false,
+  planningDisabledReason = 'Open an active trading session to use Position Planning Tool.',
+  onSelectPlanningTool,
+}: LeftToolRailProps) {
   return (
     <aside
       className="left-tool-rail"
       data-slot="left-tool-rail"
-      aria-label="Chart drawing tools"
+      aria-label="Chart drawing and position tools"
     >
       <div className="tool-rail-group">
         <button
           type="button"
-          className="tool-rail-btn active"
-          aria-pressed="true"
+          className={`tool-rail-btn ${activePlanningTool === null ? 'active' : ''}`}
+          aria-pressed={activePlanningTool === null}
           aria-label="Crosshair cursor"
-          title="Crosshair cursor"
+          title="Crosshair cursor (Esc to clear tool)"
+          onClick={() => onSelectPlanningTool?.(null)}
         >
           <Crosshair size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="tool-rail-sep" aria-hidden="true" />
+
+      <div className="tool-rail-group" role="group" aria-label="Position planning tools">
+        <button
+          type="button"
+          className={`tool-rail-btn tool-rail-long ${activePlanningTool === 'long' ? 'active' : ''}`}
+          data-testid="tool-long-position"
+          aria-pressed={activePlanningTool === 'long'}
+          aria-label="Long Position Tool"
+          disabled={!canUsePlanningTool}
+          title={
+            canUsePlanningTool
+              ? 'Long Position Planning Tool — click chart to plan Buy risk/reward'
+              : planningDisabledReason
+          }
+          onClick={() =>
+            onSelectPlanningTool?.(activePlanningTool === 'long' ? null : 'long')
+          }
+        >
+          <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className={`tool-rail-btn tool-rail-short ${activePlanningTool === 'short' ? 'active' : ''}`}
+          data-testid="tool-short-position"
+          aria-pressed={activePlanningTool === 'short'}
+          aria-label="Short Position Tool"
+          disabled={!canUsePlanningTool}
+          title={
+            canUsePlanningTool
+              ? 'Short Position Planning Tool — click chart to plan Sell risk/reward'
+              : planningDisabledReason
+          }
+          onClick={() =>
+            onSelectPlanningTool?.(activePlanningTool === 'short' ? null : 'short')
+          }
+        >
+          <ArrowDownRight size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
 
