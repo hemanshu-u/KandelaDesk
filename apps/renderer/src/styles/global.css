@@ -460,13 +460,28 @@ pre,
 }
 
 .bottom-dock {
+  position: relative;
   display: flex;
   flex-direction: column;
-  height: 168px;
-  min-height: 140px;
+  min-height: 160px;
+  max-height: 520px;
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
+}
+
+.bottom-dock-resizer {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 6;
+}
+
+.bottom-dock-resizer:hover {
+  background-color: var(--accent-muted);
 }
 
 .bottom-dock-header {
@@ -477,6 +492,7 @@ pre,
   padding: 0 8px;
   border-bottom: 1px solid var(--border-subtle);
   background-color: var(--bg-elevated);
+  flex-shrink: 0;
 }
 
 .bottom-dock-tabs {
@@ -494,6 +510,7 @@ pre,
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .bottom-dock-tab:hover {
@@ -509,18 +526,422 @@ pre,
 
 .bottom-dock-body {
   flex: 1;
+  min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
 }
 
 .bottom-dock-empty {
-  display: inline-flex;
+  flex: 1;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   color: var(--text-muted);
   font-size: 12.5px;
+  padding: 12px;
+}
+
+.dock-tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 11.5px;
+}
+
+.dock-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.dock-toolbar-filters,
+.dock-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dock-toolbar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.dock-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.dock-inline-banner {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.dock-inline-editor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  font-size: 11.5px;
+}
+
+.dock-state-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  padding: 18px;
+  font-size: 12px;
+}
+
+.dock-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.dock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  table-layout: fixed;
+}
+
+.dock-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 5px 7px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-table th.num,
+.dock-table td.num {
+  text-align: right;
+}
+
+.dock-table tbody td {
+  padding: 4px 7px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.dock-table tbody tr.dock-row-selected {
+  background-color: var(--accent-muted);
+}
+
+.dock-table tbody tr:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.dock-totals-row td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background-color: var(--bg-elevated);
+  border-top: 1px solid var(--border-strong);
+  font-weight: 700;
+  padding: 5px 7px;
+  font-size: 11.5px;
+}
+
+.th-resizer {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+}
+
+.th-resizer:hover {
+  background-color: var(--accent);
+}
+
+.th-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.th-sort-btn.active {
+  color: var(--accent);
+}
+
+.cell-edit-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.cell-edit-trigger:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.inline-edit-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.inline-edit-input {
+  width: 90px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--accent);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.inline-cell-err {
+  font-size: 10px;
+  color: var(--status-error);
+  white-space: normal;
+  text-align: right;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.btn-xs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-xs:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.btn-xs.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-xs.btn-sell-soft {
+  color: var(--status-error);
+}
+
+.btn-xs:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.netting-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background-color: var(--accent-muted);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.pnl-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.reason-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.reason-ok {
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.reason-err {
+  background-color: var(--status-error-bg);
+  color: var(--status-error);
+}
+
+.reason-neutral {
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+
+.popover-anchor {
+  position: relative;
+}
+
+.dock-col-chooser {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  z-index: 20;
+  width: 190px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dock-account-layout {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dock-account-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+}
+
+.dock-info-card,
+.dock-events-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  padding: 8px 10px;
+}
+
+.dock-info-card h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dock-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  font-size: 11.5px;
+}
+
+.dock-kv-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dock-kv-grid span {
+  color: var(--text-muted);
+}
+
+.dock-events-list {
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.dock-event-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background-color: var(--bg-elevated);
+}
+
+.dock-event-time {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dock-event-detail {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .center-screen {

@@ -30,17 +30,45 @@ export function listAvailableTimeZones(): string[] {
   return Array.from(merged);
 }
 
+const tzValidityCache = new Map<string, boolean>();
+const offsetFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const shortZoneFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const utcPartsFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getUtcPartsFormatter(tz: string): Intl.DateTimeFormat {
+  let formatter = utcPartsFormatterCache.get(tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    utcPartsFormatterCache.set(tz, formatter);
+  }
+  return formatter;
+}
+
 export function isValidIanaTimeZone(tz: string): boolean {
   const trimmed = tz.trim();
   if (!trimmed) return false;
+  const cached = tzValidityCache.get(trimmed);
+  if (cached !== undefined) return cached;
   // Reject bare numeric offsets such as "+05:30" or "UTC+05:30" unless supported as canonical Etc/ or IANA name
   if (/^[+-]\d{2}:?\d{2}$/.test(trimmed) || /^UTC[+-]/i.test(trimmed)) {
+    tzValidityCache.set(trimmed, false);
     return false;
   }
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    tzValidityCache.set(trimmed, true);
     return true;
   } catch {
+    tzValidityCache.set(trimmed, false);
     return false;
   }
 }
@@ -53,10 +81,15 @@ export function getUtcOffsetLabel(tz: string, atDate: Date = new Date()): string
     return 'UTC+05:30';
   }
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      timeZoneName: 'longOffset',
-    }).formatToParts(atDate);
+    let formatter = offsetFormatterCache.get(tz);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        timeZoneName: 'longOffset',
+      });
+      offsetFormatterCache.set(tz, formatter);
+    }
+    const parts = formatter.formatToParts(atDate);
     const zonePart = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
     if (zonePart === 'GMT' || zonePart === 'UTC') {
       return 'UTC+00:00';
@@ -74,10 +107,15 @@ export function getShortZoneCode(tz: string, atDate: Date = new Date()): string 
   if (tz === 'UTC' || tz === 'Etc/UTC') return 'UTC';
   if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'IST';
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      timeZoneName: 'short',
-    }).formatToParts(atDate);
+    let formatter = shortZoneFormatterCache.get(tz);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        timeZoneName: 'short',
+      });
+      shortZoneFormatterCache.set(tz, formatter);
+    }
+    const parts = formatter.formatToParts(atDate);
     const shortVal = parts.find((p) => p.type === 'timeZoneName')?.value;
     if (shortVal && !shortVal.startsWith('GMT')) {
       return shortVal;
@@ -117,16 +155,7 @@ export function formatUtcInTimeZone(
   const includeZone = options?.includeZone ?? true;
   const safeTz = isValidIanaTimeZone(tz) ? tz : 'UTC';
 
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: safeTz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
+  const parts = getUtcPartsFormatter(safeTz).formatToParts(date);
 
   const byType: Record<string, string> = {};
   for (const part of parts) {

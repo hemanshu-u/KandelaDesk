@@ -12,19 +12,30 @@ export interface InvalidDisplayDateTime {
 
 export type ParseDisplayDateTimeResult = ParsedDisplayDateTime | InvalidDisplayDateTime;
 
+const zonedPartsFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getZonedPartsFormatter(tz: string): Intl.DateTimeFormat {
+  let formatter = zonedPartsFormatterCache.get(tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    zonedPartsFormatterCache.set(tz, formatter);
+  }
+  return formatter;
+}
+
 function getZonedDateParts(
   epochMs: number,
   tz: string,
 ): { year: number; month: number; day: number; hour: number; minute: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(epochMs));
+  const parts = getZonedPartsFormatter(tz).formatToParts(new Date(epochMs));
 
   const byType: Record<string, string> = {};
   for (const part of parts) {

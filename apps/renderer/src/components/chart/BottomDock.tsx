@@ -1,64 +1,203 @@
 import { ChevronDown, Info } from 'lucide-react';
+import { useCallback } from 'react';
+import type {
+  AstraDesktopBridge,
+  TradingStateResponse,
+} from '@trading-astra/shared-types';
+import type { AstraApiClient } from '../../api/client';
+import type {
+  TradingHistoryQuery,
+  TradingNotice,
+  TradingStoreState,
+} from '../../trading/tradingStore';
 import type { BottomDockTab } from '../../utils/layoutPrefs';
+import { AccountTab } from '../trading/dock/AccountTab';
+import { HistoryTab } from '../trading/dock/HistoryTab';
+import { OrdersTab } from '../trading/dock/OrdersTab';
+import { PositionsTab } from '../trading/dock/PositionsTab';
 
 interface BottomDockProps {
   open: boolean;
+  height: number;
   activeTab: BottomDockTab;
+  apiClient: AstraApiClient | null;
+  bridge?: AstraDesktopBridge;
+  trading: TradingStoreState;
+  displayTimezone: string;
+  columnWidths: Record<string, Record<string, number>>;
+  historyVisibleColumns: readonly string[] | null;
   onSelectTab: (tab: BottomDockTab) => void;
   onClose: () => void;
+  onResizeHeight: (heightPx: number) => void;
+  onResizeColumn: (tableKey: string, columnKey: string, widthPx: number) => void;
+  onChangeVisibleColumns: (cols: string[] | null) => void;
+  onSelectPosition: (id: string) => void;
+  onChangeHistoryQuery: (partial: Partial<TradingHistoryQuery>) => void;
+  onMutationState: (state: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) => void;
+  onActionError: (err: unknown, title?: string) => void;
 }
 
-const DOCK_TABS: ReadonlyArray<{ id: BottomDockTab; label: string }> = [
-  { id: 'positions', label: 'Positions' },
-  { id: 'orders', label: 'Orders' },
-  { id: 'history', label: 'History' },
-  { id: 'account', label: 'Account' },
-];
+export function BottomDock({
+  open,
+  height,
+  activeTab,
+  apiClient,
+  bridge,
+  trading,
+  displayTimezone,
+  columnWidths,
+  historyVisibleColumns,
+  onSelectTab,
+  onClose,
+  onResizeHeight,
+  onResizeColumn,
+  onChangeVisibleColumns,
+  onSelectPosition,
+  onChangeHistoryQuery,
+  onMutationState,
+  onActionError,
+}: BottomDockProps) {
+  const handleStartResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = height;
+      const onMove = (mv: PointerEvent) => {
+        const next = Math.max(160, Math.min(520, Math.round(startH + (startY - mv.clientY))));
+        onResizeHeight(next);
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [height, onResizeHeight],
+  );
 
-export function BottomDock({ open, activeTab, onSelectTab, onClose }: BottomDockProps) {
-  if (!open) {
-    return null;
-  }
+  if (!open) return null;
+
+  const isExplorer = trading.mode === 'no_session';
+  const controlsDisabled = trading.mode !== 'active';
+  const currency = trading.account?.currency ?? 'USD';
+
+  const tabs: Array<{ id: BottomDockTab; label: string }> = [
+    { id: 'positions', label: `Positions (${trading.openPositions.length})` },
+    { id: 'orders', label: `Orders (${trading.pendingOrders.length})` },
+    { id: 'history', label: `History (${trading.totalClosedCount})` },
+    { id: 'account', label: 'Account' },
+  ];
 
   return (
     <section
       className="bottom-dock"
       data-slot="bottom-dock"
-      aria-label="Trading workspace dock"
+      aria-label="Bottom trading tables dock"
+      style={{ height: `${height}px` }}
     >
+      <div
+        className="bottom-dock-resizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize bottom dock"
+        onPointerDown={handleStartResize}
+      />
+
       <div className="bottom-dock-header">
-        <div className="bottom-dock-tabs" role="tablist" aria-label="Trading panels">
-          {DOCK_TABS.map((tab) => {
-            const isSelected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                className={`bottom-dock-tab ${isSelected ? 'active' : ''}`}
-                onClick={() => onSelectTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="bottom-dock-tabs" role="tablist" aria-label="Bottom dock tabs">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`bottom-dock-tab ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => onSelectTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
+
         <button
           type="button"
           className="icon-btn"
           onClick={onClose}
+          title="Collapse bottom dock"
           aria-label="Collapse bottom dock"
-          title="Collapse trading dock"
         >
-          <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+          <ChevronDown size={15} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
-      <div className="bottom-dock-body" role="tabpanel">
-        <div className="bottom-dock-empty">
-          <Info size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>Trading panels arrive in Phase 6</span>
-        </div>
+
+      <div className="bottom-dock-body">
+        {isExplorer ? (
+          <div className="bottom-dock-empty">
+            <Info size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>Open or create a trading session from the Dashboard to inspect positions, orders, and account history.</span>
+          </div>
+        ) : activeTab === 'positions' ? (
+          <PositionsTab
+            apiClient={apiClient}
+            replayId={trading.replayId}
+            positions={trading.openPositions}
+            loading={trading.loading}
+            error={trading.lastError}
+            isNetting={trading.rules?.account_mode === 'netting'}
+            selectedPositionId={trading.selectedPositionId}
+            quote={trading.quote}
+            currency={currency}
+            disabled={controlsDisabled}
+            displayTimezone={displayTimezone}
+            storedWidths={columnWidths}
+            onResizeColumn={onResizeColumn}
+            onSelectPosition={onSelectPosition}
+            onMutationState={onMutationState}
+            onActionError={onActionError}
+          />
+        ) : activeTab === 'orders' ? (
+          <OrdersTab
+            apiClient={apiClient}
+            replayId={trading.replayId}
+            orders={trading.pendingOrders}
+            loading={trading.loading}
+            error={trading.lastError}
+            quote={trading.quote}
+            disabled={controlsDisabled}
+            displayTimezone={displayTimezone}
+            storedWidths={columnWidths}
+            onResizeColumn={onResizeColumn}
+            onMutationState={onMutationState}
+            onActionError={onActionError}
+          />
+        ) : activeTab === 'history' ? (
+          <HistoryTab
+            bridge={bridge}
+            symbol={trading.symbol}
+            closedPositions={trading.closedPositions}
+            totals={trading.historyTotals}
+            totalCount={trading.totalClosedCount}
+            historyQuery={trading.historyQuery}
+            loading={trading.historyLoading}
+            error={trading.lastError}
+            quote={trading.quote}
+            currency={currency}
+            displayTimezone={displayTimezone}
+            visibleColumns={historyVisibleColumns}
+            storedWidths={columnWidths}
+            onResizeColumn={onResizeColumn}
+            onChangeVisibleColumns={onChangeVisibleColumns}
+            onChangeHistoryQuery={onChangeHistoryQuery}
+          />
+        ) : (
+          <AccountTab
+            account={trading.account}
+            rules={trading.rules}
+            events={trading.events}
+            displayTimezone={displayTimezone}
+          />
+        )}
       </div>
     </section>
   );
