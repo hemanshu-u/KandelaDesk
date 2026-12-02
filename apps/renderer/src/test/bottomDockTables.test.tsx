@@ -382,8 +382,14 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
       }),
     );
 
-    const saveExportFile = vi.fn(async () => ({ ok: true, path: 'C:/tmp/history.csv' }));
+    const saveExportFile = vi.fn(
+      async (_name: string, _content: string, _filters: unknown) => ({
+        ok: true,
+        path: 'C:/tmp/history.csv',
+      }),
+    );
     const onChangeHistoryQuery = vi.fn();
+    const onChangeVisibleColumns = vi.fn();
 
     render(
       <BottomDock
@@ -414,9 +420,9 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
         onClose={vi.fn()}
         onResizeHeight={vi.fn()}
         onResizeColumn={vi.fn()}
-        onChangeVisibleColumns={vi.fn()}
         onSelectPosition={vi.fn()}
         onChangeHistoryQuery={onChangeHistoryQuery}
+        onChangeVisibleColumns={onChangeVisibleColumns}
         onMutationState={vi.fn()}
         onActionError={vi.fn()}
       />,
@@ -428,6 +434,33 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
     expect(screen.getByText('Totals (5000)')).toBeInTheDocument();
     expect(screen.getByText('+75,000.00 USD')).toBeInTheDocument();
 
+    // Only 6 default columns render initially, while Columns chooser exposes all 18 (12 unchecked)
+    const headerTexts = Array.from(document.querySelectorAll('.dock-table thead th')).map(
+      (th) => th.textContent?.trim() ?? '',
+    );
+    expect(headerTexts).toEqual(['ID', 'Side', 'Lots', 'Open Px', 'Close Px', 'Net P&L']);
+
+    fireEvent.click(screen.getByRole('button', { name: /Columns/i }));
+    const chooser = await screen.findByRole('dialog', { name: 'Choose History Columns' });
+    const chooserBoxes = Array.from(chooser.querySelectorAll('input[type="checkbox"]'));
+    expect(chooserBoxes).toHaveLength(18);
+    expect(chooserBoxes.filter((el) => (el as HTMLInputElement).checked)).toHaveLength(6);
+
+    const maeCheckbox = screen.getByLabelText('MAE') as HTMLInputElement;
+    expect(maeCheckbox.checked).toBe(false);
+    fireEvent.click(maeCheckbox);
+    expect(onChangeVisibleColumns).toHaveBeenCalledWith([
+      'id',
+      'side',
+      'volume',
+      'open_price',
+      'close_price',
+      'net',
+      'mae',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Default' }));
+    expect(onChangeVisibleColumns).toHaveBeenLastCalledWith(null);
+
     fireEvent.change(screen.getByLabelText('Filter outcome'), { target: { value: 'win' } });
     expect(onChangeHistoryQuery).toHaveBeenCalledWith({ outcome: 'win', offset: 0 });
 
@@ -435,6 +468,13 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
     await waitFor(() => {
       expect(saveExportFile).toHaveBeenCalledTimes(1);
     });
+    const csvContent = String(saveExportFile.mock.calls[0]?.[1] ?? '');
+    const csvHeaderLine = csvContent.split('\n')[0] ?? '';
+    expect(csvHeaderLine).toBe(
+      'ID,Open Time,Close Time,Side,Lots,Open Px,Close Px,Gross P&L,Comm,Swap,Spread Cost,Slip Cost,Net P&L,Close Reason,Pips,R Mult,MAE,MFE',
+    );
+    expect(csvContent).toContain('hist-1,');
+    expect(csvContent).toContain('tp');
   });
 
   it('displays full Account snapshot, Margin/Risk/Challenge progress, and filtered events', () => {

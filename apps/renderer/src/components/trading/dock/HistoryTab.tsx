@@ -39,28 +39,162 @@ import {
 
 interface HistoryColMeta extends DockColumnDef {
   sortKey?: string;
+  defaultVisible: boolean;
+  getCsvValue: (pos: PositionSchema, displayTimezone: string) => string;
 }
 
 const HISTORY_COLUMNS: readonly HistoryColMeta[] = [
-  { id: 'id', label: 'ID', defaultWidth: 84 },
-  { id: 'open_time', label: 'Open Time', defaultWidth: 142, sortKey: 'open_time' },
-  { id: 'close_time', label: 'Close Time', defaultWidth: 142, sortKey: 'close_time' },
-  { id: 'side', label: 'Side', defaultWidth: 72 },
-  { id: 'volume', label: 'Lots', defaultWidth: 68, align: 'right', sortKey: 'volume' },
-  { id: 'open_price', label: 'Open Px', defaultWidth: 88, align: 'right' },
-  { id: 'close_price', label: 'Close Px', defaultWidth: 88, align: 'right' },
-  { id: 'gross', label: 'Gross P&L', defaultWidth: 102, align: 'right', sortKey: 'gross_realized_pnl' },
-  { id: 'commission', label: 'Comm', defaultWidth: 82, align: 'right', sortKey: 'commission' },
-  { id: 'swap', label: 'Swap', defaultWidth: 80, align: 'right', sortKey: 'swap' },
-  { id: 'spread_cost', label: 'Spread Cost', defaultWidth: 92, align: 'right' },
-  { id: 'slippage_cost', label: 'Slip Cost', defaultWidth: 86, align: 'right' },
-  { id: 'net', label: 'Net P&L', defaultWidth: 108, align: 'right', sortKey: 'net_realized_pnl' },
-  { id: 'reason', label: 'Close Reason', defaultWidth: 110 },
-  { id: 'pips', label: 'Pips', defaultWidth: 74, align: 'right', sortKey: 'pips' },
-  { id: 'r_multiple', label: 'R Mult', defaultWidth: 74, align: 'right', sortKey: 'r_multiple' },
-  { id: 'mae', label: 'MAE', defaultWidth: 86, align: 'right' },
-  { id: 'mfe', label: 'MFE', defaultWidth: 86, align: 'right' },
+  {
+    id: 'id',
+    label: 'ID',
+    defaultWidth: 84,
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.id,
+  },
+  {
+    id: 'open_time',
+    label: 'Open Time',
+    defaultWidth: 142,
+    sortKey: 'open_time',
+    defaultVisible: false,
+    getCsvValue: (pos, tz) => formatReplayClockDisplay(pos.open_time, tz),
+  },
+  {
+    id: 'close_time',
+    label: 'Close Time',
+    defaultWidth: 142,
+    sortKey: 'close_time',
+    defaultVisible: false,
+    getCsvValue: (pos, tz) => formatReplayClockDisplay(pos.close_time, tz),
+  },
+  {
+    id: 'side',
+    label: 'Side',
+    defaultWidth: 72,
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.side.toUpperCase(),
+  },
+  {
+    id: 'volume',
+    label: 'Lots',
+    defaultWidth: 68,
+    align: 'right',
+    sortKey: 'volume',
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.initial_volume,
+  },
+  {
+    id: 'open_price',
+    label: 'Open Px',
+    defaultWidth: 88,
+    align: 'right',
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.open_price,
+  },
+  {
+    id: 'close_price',
+    label: 'Close Px',
+    defaultWidth: 88,
+    align: 'right',
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.close_price ?? '',
+  },
+  {
+    id: 'gross',
+    label: 'Gross P&L',
+    defaultWidth: 102,
+    align: 'right',
+    sortKey: 'gross_realized_pnl',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.gross_realized_pnl,
+  },
+  {
+    id: 'commission',
+    label: 'Comm',
+    defaultWidth: 82,
+    align: 'right',
+    sortKey: 'commission',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.commission,
+  },
+  {
+    id: 'swap',
+    label: 'Swap',
+    defaultWidth: 80,
+    align: 'right',
+    sortKey: 'swap',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.swap,
+  },
+  {
+    id: 'spread_cost',
+    label: 'Spread Cost',
+    defaultWidth: 92,
+    align: 'right',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.closed_spread_cost,
+  },
+  {
+    id: 'slippage_cost',
+    label: 'Slip Cost',
+    defaultWidth: 86,
+    align: 'right',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.closed_slippage_cost,
+  },
+  {
+    id: 'net',
+    label: 'Net P&L',
+    defaultWidth: 108,
+    align: 'right',
+    sortKey: 'net_realized_pnl',
+    defaultVisible: true,
+    getCsvValue: (pos) => pos.net_realized_pnl,
+  },
+  {
+    id: 'reason',
+    label: 'Close Reason',
+    defaultWidth: 110,
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.close_reason ?? '',
+  },
+  {
+    id: 'pips',
+    label: 'Pips',
+    defaultWidth: 74,
+    align: 'right',
+    sortKey: 'pips',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.floating_pips ?? '',
+  },
+  {
+    id: 'r_multiple',
+    label: 'R Mult',
+    defaultWidth: 74,
+    align: 'right',
+    sortKey: 'r_multiple',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.r_multiple ?? '',
+  },
+  {
+    id: 'mae',
+    label: 'MAE',
+    defaultWidth: 86,
+    align: 'right',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.mae_money,
+  },
+  {
+    id: 'mfe',
+    label: 'MFE',
+    defaultWidth: 86,
+    align: 'right',
+    defaultVisible: false,
+    getCsvValue: (pos) => pos.mfe_money,
+  },
 ];
+
+const DEFAULT_HISTORY_COLUMNS = HISTORY_COLUMNS.filter((c) => c.defaultVisible);
 
 const ROW_HEIGHT_PX = 29;
 const VIRTUAL_OVERSCAN = 8;
@@ -288,10 +422,10 @@ export function HistoryTab({
   const lotStep = quote?.lot_step ?? '0.01';
 
   const visibleCols = useMemo(() => {
-    if (!visibleColumns || visibleColumns.length === 0) return HISTORY_COLUMNS;
+    if (!visibleColumns || visibleColumns.length === 0) return DEFAULT_HISTORY_COLUMNS;
     const set = new Set(visibleColumns);
     const filtered = HISTORY_COLUMNS.filter((c) => set.has(c.id));
-    return filtered.length > 0 ? filtered : HISTORY_COLUMNS;
+    return filtered.length > 0 ? filtered : DEFAULT_HISTORY_COLUMNS;
   }, [visibleColumns]);
 
   const { getWidth, startColumnResize, totalMinWidth } = useColumnWidths(
@@ -336,58 +470,15 @@ export function HistoryTab({
   };
 
   const handleExportCsv = useCallback(async () => {
-    const headers = visibleCols.map((c) => escapeCsvCell(c.label)).join(',');
+    // Export full 18-column telemetry even when optional columns stay unchecked in the dock table.
+    const headers = HISTORY_COLUMNS.map((c) => escapeCsvCell(c.label)).join(',');
     const lines = closedPositions.map((pos) =>
-      visibleCols
-        .map((col) => {
-          switch (col.id) {
-            case 'id':
-              return pos.id;
-            case 'open_time':
-              return formatReplayClockDisplay(pos.open_time, displayTimezone);
-            case 'close_time':
-              return formatReplayClockDisplay(pos.close_time, displayTimezone);
-            case 'side':
-              return pos.side.toUpperCase();
-            case 'volume':
-              return pos.initial_volume;
-            case 'open_price':
-              return pos.open_price;
-            case 'close_price':
-              return pos.close_price ?? '';
-            case 'gross':
-              return pos.gross_realized_pnl;
-            case 'commission':
-              return pos.commission;
-            case 'swap':
-              return pos.swap;
-            case 'spread_cost':
-              return pos.closed_spread_cost;
-            case 'slippage_cost':
-              return pos.closed_slippage_cost;
-            case 'net':
-              return pos.net_realized_pnl;
-            case 'reason':
-              return pos.close_reason ?? '';
-            case 'pips':
-              return pos.floating_pips ?? '';
-            case 'r_multiple':
-              return pos.r_multiple ?? '';
-            case 'mae':
-              return pos.mae_money;
-            case 'mfe':
-              return pos.mfe_money;
-            default:
-              return '';
-          }
-        })
-        .map((cell) => escapeCsvCell(String(cell)))
-        .join(','),
+      HISTORY_COLUMNS.map((col) => escapeCsvCell(col.getCsvValue(pos, displayTimezone))).join(','),
     );
     const csv = [headers, ...lines].join('\n');
     const filename = `trading-history-${(symbol || 'session').toLowerCase()}.csv`;
     await saveTextReport(bridge, filename, csv, 'csv');
-  }, [visibleCols, closedPositions, displayTimezone, symbol, bridge]);
+  }, [closedPositions, displayTimezone, symbol, bridge]);
 
   const currentPage = Math.floor(historyQuery.offset / historyQuery.limit) + 1;
   const totalPages = Math.max(1, Math.ceil(totalCount / historyQuery.limit));
@@ -514,7 +605,7 @@ export function HistoryTab({
                   className="btn btn-compact"
                   onClick={() => onChangeVisibleColumns(null)}
                 >
-                  Reset All
+                  Reset Default
                 </button>
               </div>
             )}
