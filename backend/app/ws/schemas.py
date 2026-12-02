@@ -130,6 +130,10 @@ class WsTradingUpdatePayload(BaseModel):
     cursor_utc: datetime
     bar_close_utc: datetime
     account: AccountStateSchema
+    quote_bid: str | None = None
+    quote_ask: str | None = None
+    quote_spread_price: str | None = None
+    quote_spread_pips: str | None = None
     open_positions: list[PositionSchema] = Field(default_factory=list)
     pending_orders: list[OrderSchema] = Field(default_factory=list)
     events: list[TradingEventItem] = Field(default_factory=list)

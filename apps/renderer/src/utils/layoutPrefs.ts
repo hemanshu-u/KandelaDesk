@@ -7,7 +7,12 @@ export interface UiLayoutPrefs {
   railExpanded: boolean;
   bottomDockOpen: boolean;
   bottomDockTab: BottomDockTab;
+  bottomDockHeight: number;
+  tradePanelOpen: boolean;
+  tradePanelWidth: number;
   pinnedTimeframes: Timeframe[];
+  columnWidths: Record<string, Record<string, number>>;
+  historyVisibleColumns: string[] | null;
 }
 
 export const LAYOUT_PREFS_STORAGE_KEY = 'astra.ui.layout.v1';
@@ -33,7 +38,12 @@ export const DEFAULT_LAYOUT_PREFS: UiLayoutPrefs = {
   railExpanded: false,
   bottomDockOpen: false,
   bottomDockTab: 'positions',
+  bottomDockHeight: 250,
+  tradePanelOpen: true,
+  tradePanelWidth: 320,
   pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES],
+  columnWidths: {},
+  historyVisibleColumns: null,
 };
 
 function sanitizePinnedTimeframes(raw: unknown): Timeframe[] {
@@ -52,18 +62,47 @@ function sanitizePinnedTimeframes(raw: unknown): Timeframe[] {
   return ALL_TIMEFRAMES.filter((tf) => seen.has(tf));
 }
 
+function cloneDefaultPrefs(): UiLayoutPrefs {
+  return {
+    ...DEFAULT_LAYOUT_PREFS,
+    pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES],
+    columnWidths: {},
+  };
+}
+
+function clampNumber(val: unknown, fallback: number, min: number, max: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+function sanitizeColumnWidths(raw: unknown): Record<string, Record<string, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, Record<string, number>> = {};
+  for (const [tableKey, cols] of Object.entries(raw as Record<string, unknown>)) {
+    if (!cols || typeof cols !== 'object' || Array.isArray(cols)) continue;
+    const cleanCols: Record<string, number> = {};
+    for (const [colKey, width] of Object.entries(cols as Record<string, unknown>)) {
+      if (typeof width === 'number' && Number.isFinite(width) && width >= 48 && width <= 600) {
+        cleanCols[colKey] = Math.round(width);
+      }
+    }
+    out[tableKey] = cleanCols;
+  }
+  return out;
+}
+
 export function loadLayoutPrefs(): UiLayoutPrefs {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return { ...DEFAULT_LAYOUT_PREFS, pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES] };
+      return cloneDefaultPrefs();
     }
     const rawText = window.localStorage.getItem(LAYOUT_PREFS_STORAGE_KEY);
     if (!rawText) {
-      return { ...DEFAULT_LAYOUT_PREFS, pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES] };
+      return cloneDefaultPrefs();
     }
     const parsed = JSON.parse(rawText) as Partial<UiLayoutPrefs> | null;
     if (!parsed || typeof parsed !== 'object') {
-      return { ...DEFAULT_LAYOUT_PREFS, pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES] };
+      return cloneDefaultPrefs();
     }
     const tab =
       typeof parsed.bottomDockTab === 'string' &&
@@ -80,10 +119,30 @@ export function loadLayoutPrefs(): UiLayoutPrefs {
           ? parsed.bottomDockOpen
           : DEFAULT_LAYOUT_PREFS.bottomDockOpen,
       bottomDockTab: tab,
+      bottomDockHeight: clampNumber(
+        parsed.bottomDockHeight,
+        DEFAULT_LAYOUT_PREFS.bottomDockHeight,
+        160,
+        520,
+      ),
+      tradePanelOpen:
+        typeof parsed.tradePanelOpen === 'boolean'
+          ? parsed.tradePanelOpen
+          : DEFAULT_LAYOUT_PREFS.tradePanelOpen,
+      tradePanelWidth: clampNumber(
+        parsed.tradePanelWidth,
+        DEFAULT_LAYOUT_PREFS.tradePanelWidth,
+        280,
+        420,
+      ),
       pinnedTimeframes: sanitizePinnedTimeframes(parsed.pinnedTimeframes),
+      columnWidths: sanitizeColumnWidths(parsed.columnWidths),
+      historyVisibleColumns: Array.isArray(parsed.historyVisibleColumns)
+        ? parsed.historyVisibleColumns.filter((c): c is string => typeof c === 'string')
+        : null,
     };
   } catch {
-    return { ...DEFAULT_LAYOUT_PREFS, pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES] };
+    return cloneDefaultPrefs();
   }
 }
 

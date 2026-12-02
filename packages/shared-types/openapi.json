@@ -18179,6 +18179,54 @@
           "account": {
             "$ref": "#/components/schemas/AccountStateSchema"
           },
+          "quote_bid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Bid"
+          },
+          "quote_ask": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Ask"
+          },
+          "quote_spread_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Spread Price"
+          },
+          "quote_spread_pips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Spread Pips"
+          },
           "open_positions": {
             "items": {
               "$ref": "#/components/schemas/PositionSchema"

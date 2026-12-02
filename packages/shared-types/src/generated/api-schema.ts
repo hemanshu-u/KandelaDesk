@@ -6264,6 +6264,26 @@ export interface components {
              */
             bar_close_utc: string;
             account: components["schemas"]["AccountStateSchema"];
+            /**
+             * Quote Bid
+             * @default null
+             */
+            quote_bid: string | null;
+            /**
+             * Quote Ask
+             * @default null
+             */
+            quote_ask: string | null;
+            /**
+             * Quote Spread Price
+             * @default null
+             */
+            quote_spread_price: string | null;
+            /**
+             * Quote Spread Pips
+             * @default null
+             */
+            quote_spread_pips: string | null;
             /** Open Positions */
             open_positions?: components["schemas"]["PositionSchema"][];
             /** Pending Orders */

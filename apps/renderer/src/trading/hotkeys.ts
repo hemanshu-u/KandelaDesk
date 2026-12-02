@@ -1,0 +1,201 @@
+export type TradingHotkeyAction =
+  | 'buy'
+  | 'sell'
+  | 'focus_lot'
+  | 'toggle_panel'
+  | 'toggle_dock'
+  | 'close_selected'
+  | 'close_all';
+
+export interface TradingHotkeyMeta {
+  action: TradingHotkeyAction;
+  label: string;
+  description: string;
+}
+
+export const TRADING_HOTKEY_DESCRIPTIONS: readonly TradingHotkeyMeta[] = [
+  {
+    action: 'buy',
+    label: 'Buy Market / Ticket',
+    description: 'Place or confirm a Buy order using current ticket lot & SL/TP.',
+  },
+  {
+    action: 'sell',
+    label: 'Sell Market / Ticket',
+    description: 'Place or confirm a Sell order using current ticket lot & SL/TP.',
+  },
+  {
+    action: 'focus_lot',
+    label: 'Focus Lot Field',
+    description: 'Open Trade Panel (if closed) and focus the volume/lot input.',
+  },
+  {
+    action: 'toggle_panel',
+    label: 'Toggle Trade Panel',
+    description: 'Expand or collapse the right-side trading panel.',
+  },
+  {
+    action: 'toggle_dock',
+    label: 'Toggle Bottom Dock',
+    description: 'Show or hide the Positions/Orders/History/Account dock.',
+  },
+  {
+    action: 'close_selected',
+    label: 'Close Selected Position',
+    description: 'Close the currently selected open position (or top open position).',
+  },
+  {
+    action: 'close_all',
+    label: 'Close All Positions',
+    description: 'Prompt for confirmation to flatten all open positions.',
+  },
+];
+
+export const DEFAULT_TRADING_HOTKEYS: Record<TradingHotkeyAction, string> = {
+  buy: 'Shift+B',
+  sell: 'Shift+S',
+  focus_lot: 'Shift+L',
+  toggle_panel: 'Shift+T',
+  toggle_dock: 'Shift+D',
+  close_selected: 'Shift+X',
+  close_all: 'Ctrl+Shift+X',
+};
+
+export const RESERVED_REPLAY_HOTKEYS: ReadonlyArray<{ combo: string; label: string }> = [
+  { combo: 'Space', label: 'Replay Play / Pause' },
+  { combo: 'ArrowLeft', label: 'Replay Step Back 1 Bar' },
+  { combo: 'ArrowRight', label: 'Replay Step Forward 1 Bar' },
+  { combo: 'Shift+ArrowRight', label: 'Replay Jump to Next Day' },
+  { combo: 'ArrowUp', label: 'Replay Increase Speed' },
+  { combo: 'ArrowDown', label: 'Replay Decrease Speed' },
+  { combo: 'Escape', label: 'Cancel Pick / Pause / Close Modal' },
+];
+
+function normalizeKeyToken(rawKey: string, code?: string): string | null {
+  if (rawKey === ' ' || rawKey === 'Spacebar' || code === 'Space') return 'Space';
+  if (rawKey === 'Control' || rawKey === 'Shift' || rawKey === 'Alt' || rawKey === 'Meta') {
+    return null;
+  }
+  if (
+    rawKey === 'ArrowLeft' ||
+    rawKey === 'ArrowRight' ||
+    rawKey === 'ArrowUp' ||
+    rawKey === 'ArrowDown' ||
+    rawKey === 'Escape' ||
+    rawKey === 'Enter' ||
+    rawKey === 'Tab'
+  ) {
+    return rawKey;
+  }
+  if (/^F\d{1,2}$/i.test(rawKey)) {
+    return rawKey.toUpperCase();
+  }
+  if (rawKey.length === 1) {
+    return rawKey.toUpperCase();
+  }
+  return rawKey;
+}
+
+/** Convert a KeyboardEvent into canonical shortcut string (e.g. `Ctrl+Shift+X`), or null if modifier-only. */
+export function keyboardEventToCombo(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): string | null {
+  const baseKey = normalizeKeyToken(e.key, e.code);
+  if (!baseKey) return null;
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  parts.push(baseKey);
+  return parts.join('+');
+}
+
+/** Normalize user-stored combo strings so `ctrl + shift + b` compares consistently. */
+export function normalizeHotkeyCombo(combo: string | null | undefined): string {
+  if (!combo) return '';
+  const tokens = combo
+    .split('+')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  let ctrl = false;
+  let alt = false;
+  let shift = false;
+  let mainKey = '';
+  for (const tok of tokens) {
+    const lower = tok.toLowerCase();
+    if (lower === 'ctrl' || lower === 'control' || lower === 'cmd' || lower === 'meta') {
+      ctrl = true;
+    } else if (lower === 'alt' || lower === 'option') {
+      alt = true;
+    } else if (lower === 'shift') {
+      shift = true;
+    } else {
+      mainKey = normalizeKeyToken(tok) ?? tok;
+    }
+  }
+  if (!mainKey) return '';
+  const out: string[] = [];
+  if (ctrl) out.push('Ctrl');
+  if (alt) out.push('Alt');
+  if (shift) out.push('Shift');
+  out.push(mainKey);
+  return out.join('+');
+}
+
+/** Check whether a KeyboardEvent matches a configured shortcut combo. */
+export function matchesHotkeyCombo(
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+  configuredCombo: string | null | undefined,
+): boolean {
+  const norm = normalizeHotkeyCombo(configuredCombo);
+  if (!norm) return false;
+  const pressed = keyboardEventToCombo(e);
+  return pressed !== null && pressed.toLowerCase() === norm.toLowerCase();
+}
+
+/** Detect collisions with reserved replay keys or sibling trading actions. */
+export function findHotkeyConflict(
+  action: TradingHotkeyAction,
+  candidateCombo: string,
+  allHotkeys: Record<string, string>,
+): string | null {
+  const norm = normalizeHotkeyCombo(candidateCombo);
+  if (!norm) return null;
+  const reserved = RESERVED_REPLAY_HOTKEYS.find(
+    (item) => normalizeHotkeyCombo(item.combo).toLowerCase() === norm.toLowerCase(),
+  );
+  if (reserved) {
+    return `Conflicts with reserved shortcut: ${reserved.label} (${reserved.combo})`;
+  }
+  for (const meta of TRADING_HOTKEY_DESCRIPTIONS) {
+    if (meta.action === action) continue;
+    const existing = normalizeHotkeyCombo(allHotkeys[meta.action]);
+    if (existing && existing.toLowerCase() === norm.toLowerCase()) {
+      return `Conflicts with "${meta.label}"`;
+    }
+  }
+  return null;
+}
+
+/** Return true while focus is inside an interactive input/textarea/select/contenteditable control. */
+export function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  const role = target.getAttribute('role');
+  return role === 'textbox' || role === 'spinbutton';
+}
+
+/** Merge backend settings map cleanly over safe Phase 6A hotkey defaults. */
+export function resolveTradingHotkeys(
+  rawHotkeys?: Record<string, string> | null,
+): Record<TradingHotkeyAction, string> {
+  const resolved: Record<TradingHotkeyAction, string> = { ...DEFAULT_TRADING_HOTKEYS };
+  if (!rawHotkeys) return resolved;
+  for (const meta of TRADING_HOTKEY_DESCRIPTIONS) {
+    const val = rawHotkeys[meta.action];
+    if (typeof val === 'string' && val.trim()) {
+      resolved[meta.action] = normalizeHotkeyCombo(val);
+    }
+  }
+  return resolved;
+}

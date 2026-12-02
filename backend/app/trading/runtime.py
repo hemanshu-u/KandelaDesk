@@ -415,6 +415,7 @@ class TradingRuntime:
         acct = self._engine.get_account_state()
         open_positions = [self.enrich_position(p) for p in self._engine.get_open_positions()]
         pending_orders = [o.to_dict() for o in self._engine.get_pending_orders()]
+        q = self._engine.get_symbol_quote(self._symbol)
         return {
             "runtime_id": self._runtime_id,
             "replay_id": self.replay_id,
@@ -425,6 +426,10 @@ class TradingRuntime:
             "cursor_utc": format_iso_utc(cursor_utc),
             "bar_close_utc": format_iso_utc(bar_close_utc_val),
             "account": acct.to_dict(),
+            "quote_bid": decimal_to_str(q.bid),
+            "quote_ask": decimal_to_str(q.ask),
+            "quote_spread_price": decimal_to_str(q.spread_price),
+            "quote_spread_pips": decimal_to_str(q.spread_pips),
             "open_positions": open_positions,
             "pending_orders": pending_orders,
             "events": new_events,

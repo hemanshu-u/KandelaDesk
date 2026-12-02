@@ -2,9 +2,12 @@ import type {
   ApiErrorResponse,
   AppSettingsResponse,
   BackendConnectionConfig,
+  CancelAllOrdersRequest,
   CancelImportResponse,
   ChartCoverageResponse,
   ChartSymbolPrefsResponse,
+  CloseAllPositionsRequest,
+  ClosePositionRequest,
   ColumnarCandles,
   DailyCandleAnchorSettingsResponse,
   DataLibraryListResponse,
@@ -18,6 +21,12 @@ import type {
   Instrument,
   InstrumentItemResponse,
   InstrumentListResponse,
+  LinkOrdersRequest,
+  ModifyOrderRequest,
+  ModifyPositionRequest,
+  MoveBreakEvenRequest,
+  PlaceOrderRequest,
+  PlaceOrderResponse,
   ReplayLastPositionResponse,
   ReplaySeekRequest,
   ReplaySessionSnapshotResponse,
@@ -28,6 +37,9 @@ import type {
   ReplayStepResponse,
   ReplayStepUnitRequest,
   RevalidateSymbolResponse,
+  ReversePositionRequest,
+  RiskCalcRequest,
+  RiskCalcResponse,
   ScanFolderResponse,
   SessionActiveResponse,
   SessionChartStateUpdateRequest,
@@ -58,10 +70,20 @@ import type {
   SystemInfoResponse,
   Timeframe,
   TimezoneVerificationReport,
+  TradingActionResponse,
+  TradingEquityResponse,
+  TradingEventsResponse,
+  TradingHistoryResponse,
+  TradingPreviewRequest,
+  TradingPreviewResponse,
+  TradingQuoteResponse,
+  TradingSlTpConvertRequest,
+  TradingSlTpConvertResponse,
   TradingStateResponse,
   UpdateChartSymbolPrefsRequest,
   UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
+  UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
 
 export class AstraApiError extends Error {
@@ -135,6 +157,13 @@ export class AstraApiClient {
     return this.requestJson<AppSettingsResponse>('/api/v1/settings/theme', {
       method: 'PUT',
       body: JSON.stringify({ ui_theme: uiTheme }),
+    });
+  }
+
+  async updateTradingSettings(payload: UpdateTradingSettingsRequest): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/trading', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   }
 
@@ -593,6 +622,188 @@ export class AstraApiClient {
   async getTradingState(replayId?: string): Promise<TradingStateResponse> {
     const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
     return this.requestJson<TradingStateResponse>(`/api/v1/trading/state${qs}`);
+  }
+
+  async getTradingQuote(params?: {
+    replayId?: string;
+    symbol?: string;
+  }): Promise<TradingQuoteResponse> {
+    const qs = new URLSearchParams();
+    if (params?.replayId) qs.set('replay_id', params.replayId);
+    if (params?.symbol) qs.set('symbol', params.symbol);
+    const tail = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<TradingQuoteResponse>(`/api/v1/trading/quote${tail}`);
+  }
+
+  async previewTradingOrder(payload: TradingPreviewRequest): Promise<TradingPreviewResponse> {
+    return this.requestJson<TradingPreviewResponse>('/api/v1/trading/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async calculateRiskSize(payload: RiskCalcRequest): Promise<RiskCalcResponse> {
+    return this.requestJson<RiskCalcResponse>('/api/v1/trading/risk-calc', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async convertSlTp(
+    payload: TradingSlTpConvertRequest,
+  ): Promise<TradingSlTpConvertResponse> {
+    return this.requestJson<TradingSlTpConvertResponse>('/api/v1/trading/sl-tp-convert', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async placeTradingOrder(payload: PlaceOrderRequest): Promise<PlaceOrderResponse> {
+    return this.requestJson<PlaceOrderResponse>('/api/v1/trading/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async modifyTradingOrder(
+    orderId: string,
+    payload: ModifyOrderRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/orders/${encodeURIComponent(orderId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async cancelTradingOrder(orderId: string, replayId?: string): Promise<TradingActionResponse> {
+    const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/orders/${encodeURIComponent(orderId)}${qs}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async cancelAllTradingOrders(
+    payload?: CancelAllOrdersRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>('/api/v1/trading/orders/cancel-all', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  }
+
+  async linkTradingOrdersOco(payload: LinkOrdersRequest): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>('/api/v1/trading/orders/link', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async closeTradingPosition(
+    positionId: string,
+    payload?: ClosePositionRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/positions/${encodeURIComponent(positionId)}/close`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload ?? {}),
+      },
+    );
+  }
+
+  async closeAllTradingPositions(
+    payload?: CloseAllPositionsRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>('/api/v1/trading/positions/close-all', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  }
+
+  async reverseTradingPosition(
+    positionId: string,
+    payload?: ReversePositionRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/positions/${encodeURIComponent(positionId)}/reverse`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload ?? {}),
+      },
+    );
+  }
+
+  async modifyTradingPosition(
+    positionId: string,
+    payload: ModifyPositionRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/positions/${encodeURIComponent(positionId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async movePositionToBreakEven(
+    positionId: string,
+    payload?: MoveBreakEvenRequest,
+  ): Promise<TradingActionResponse> {
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/positions/${encodeURIComponent(positionId)}/break-even`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload ?? {}),
+      },
+    );
+  }
+
+  async getTradingHistory(params?: {
+    replayId?: string;
+    symbol?: string;
+    outcome?: 'win' | 'loss' | 'breakeven';
+    side?: 'buy' | 'sell';
+    closeReason?: string;
+    sortBy?: string;
+    sortDesc?: boolean;
+    limit?: number;
+    offset?: number;
+    includeOrders?: boolean;
+  }): Promise<TradingHistoryResponse> {
+    const qs = new URLSearchParams();
+    if (params?.replayId) qs.set('replay_id', params.replayId);
+    if (params?.symbol) qs.set('symbol', params.symbol);
+    if (params?.outcome) qs.set('outcome', params.outcome);
+    if (params?.side) qs.set('side', params.side);
+    if (params?.closeReason) qs.set('close_reason', params.closeReason);
+    if (params?.sortBy) qs.set('sort_by', params.sortBy);
+    if (params?.sortDesc !== undefined) qs.set('sort_desc', String(params.sortDesc));
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params?.offset !== undefined) qs.set('offset', String(params.offset));
+    if (params?.includeOrders !== undefined) qs.set('include_orders', String(params.includeOrders));
+    const tail = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<TradingHistoryResponse>(`/api/v1/trading/history${tail}`);
+  }
+
+  async getTradingEvents(params?: {
+    replayId?: string;
+    sinceSeq?: number;
+  }): Promise<TradingEventsResponse> {
+    const qs = new URLSearchParams();
+    if (params?.replayId) qs.set('replay_id', params.replayId);
+    if (params?.sinceSeq !== undefined) qs.set('since_seq', String(params.sinceSeq));
+    const tail = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<TradingEventsResponse>(`/api/v1/trading/events${tail}`);
+  }
+
+  async getTradingEquity(replayId?: string): Promise<TradingEquityResponse> {
+    const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
+    return this.requestJson<TradingEquityResponse>(`/api/v1/trading/equity${qs}`);
   }
 
   async requestText(path: string, init?: RequestInit): Promise<string> {
