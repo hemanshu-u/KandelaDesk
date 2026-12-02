@@ -119,6 +119,8 @@ interface UseChartTradingControllerParams {
     orderType: OrderType;
     entryPriceStr?: string;
   }) => void;
+  alertsReadOnly?: boolean;
+  onRequestCreateAlertAtPrice?: (priceStr: string) => void;
 }
 
 export function useChartTradingController({
@@ -137,6 +139,8 @@ export function useChartTradingController({
   onSyncLotToTicket,
   onApplyDraftPriceToTicket,
   onPrefillTicketFromChart,
+  alertsReadOnly = false,
+  onRequestCreateAlertAtPrice,
 }: UseChartTradingControllerParams) {
   const digits = trading.quote?.digits ?? 2;
   const tickSize = trading.quote?.tick_size ?? '0.01';
@@ -1263,6 +1267,8 @@ export function useChartTradingController({
         digits,
         disabled: controlsDisabled || !trading.attached,
         disabledReason: blockReason,
+        alertDisabled: alertsReadOnly || trading.mode === 'read_only',
+        alertDisabledReason: 'Read-only ended session.',
       });
 
       const clampedX = Math.max(8, Math.min(Math.max(8, rect.width - 240), lx));
@@ -1286,6 +1292,7 @@ export function useChartTradingController({
       trading.mode,
       trading.quote,
       trading.attached,
+      alertsReadOnly,
       controlsDisabled,
       activeScopeKey,
     ],
@@ -1480,12 +1487,12 @@ export function useChartTradingController({
   const handleContextMenuChart = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       cancelLongPress();
-      if (pickReplayStartMode || !trading.attached) return;
+      if (pickReplayStartMode) return;
       e.preventDefault();
       e.stopPropagation();
       openContextMenuAt(e.clientX, e.clientY);
     },
-    [cancelLongPress, pickReplayStartMode, trading.attached, openContextMenuAt],
+    [cancelLongPress, pickReplayStartMode, openContextMenuAt],
   );
 
   // Esc clears Position Tool / Context Menu when not actively dragging
@@ -1580,6 +1587,13 @@ export function useChartTradingController({
         menu: { ...prev.menu, open: false },
       })),
     onSelectContextMenuAction: handleSelectContextMenuAction,
+    onSelectContextMenuAlert: (priceStr: string) => {
+      setContextMenuState((prev) => ({
+        ...prev,
+        menu: { ...prev.menu, open: false },
+      }));
+      onRequestCreateAlertAtPrice?.(priceStr);
+    },
     confirmOrderModal,
     onConfirmOrder: (enableOneClick: boolean) => {
       if (pendingSubmitReq) {

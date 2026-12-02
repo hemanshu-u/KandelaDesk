@@ -80,6 +80,10 @@ interface ChartToolbarProps {
   indicatorCount?: number;
   indicatorsOpen?: boolean;
   onOpenIndicators?: () => void;
+  alertCount?: number;
+  alertUnreadCount?: number;
+  alertsOpen?: boolean;
+  onOpenAlerts?: () => void;
   tradingSettings?: TradingSettingsSchema;
   tradingActive?: boolean;
   onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
@@ -157,6 +161,10 @@ export function ChartToolbar({
   indicatorCount = 0,
   indicatorsOpen = false,
   onOpenIndicators,
+  alertCount = 0,
+  alertUnreadCount = 0,
+  alertsOpen = false,
+  onOpenAlerts,
   tradingSettings,
   tradingActive = false,
   onUpdateTradingSettings,
@@ -410,13 +418,20 @@ export function ChartToolbar({
             </button>
             <button
               type="button"
-              className="tb-btn"
-              disabled
+              className={`tb-btn ${alertsOpen ? 'active' : ''}`}
+              onClick={onOpenAlerts}
+              disabled={!onOpenAlerts}
               aria-label="Alerts"
-              title="Alerts arrive in Phase 9"
+              aria-pressed={alertsOpen}
+              title="Alerts (Alt+Shift+A)"
             >
               <Bell size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>Alerts</span>
+              <span>
+                Alerts{alertCount > 0 ? ` (${alertCount})` : ''}
+              </span>
+              {alertUnreadCount > 0 && (
+                <span className="alert-toolbar-unread-dot" aria-label={`${alertUnreadCount} unread alerts`} />
+              )}
             </button>
           </>
         )}
@@ -655,11 +670,15 @@ export function ChartToolbar({
                       <button
                         type="button"
                         className="overflow-menu-item"
-                        disabled
-                        title="Alerts arrive in Phase 9"
+                        disabled={!onOpenAlerts}
+                        onClick={() => {
+                          onOpenAlerts?.();
+                          setOpenPopover(null);
+                        }}
+                        title="Alerts (Alt+Shift+A)"
                       >
                         <Bell size={14} strokeWidth={1.75} aria-hidden="true" />
-                        <span>Alerts (Phase 9)</span>
+                        <span>Alerts{alertCount > 0 ? ` (${alertCount})` : ''}</span>
                       </button>
                     </>
                   )}

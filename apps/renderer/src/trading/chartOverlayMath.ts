@@ -253,8 +253,18 @@ export function evaluateChartOrderContextActions(params: {
   digits: number;
   disabled: boolean;
   disabledReason?: string;
+  alertDisabled?: boolean;
+  alertDisabledReason?: string;
 }): RightClickOrderAction[] {
-  const { cursorPriceStr, quote, digits, disabled, disabledReason } = params;
+  const {
+    cursorPriceStr,
+    quote,
+    digits,
+    disabled,
+    disabledReason,
+    alertDisabled = false,
+    alertDisabledReason,
+  } = params;
   const cursorDec = parseDecimal(cursorPriceStr);
   const bidDec = parseDecimal(quote?.bid);
   const askDec = parseDecimal(quote?.ask);
@@ -340,8 +350,11 @@ export function evaluateChartOrderContextActions(params: {
       label: `Set Alert @ ${pxLabel}`,
       side: null,
       orderType: null,
-      enabled: false,
-      disabledReason: 'Phase 9',
+      enabled: !alertDisabled && Boolean(cursorDec),
+      disabledReason:
+        !alertDisabled && cursorDec
+          ? undefined
+          : alertDisabledReason || 'Alerts disabled in current state.',
     },
   ];
 }

@@ -1,4 +1,5 @@
 import type {
+  AlertEventSchema,
   Candle,
   DailyCandleAnchor,
   IndicatorTickPoint,
@@ -85,6 +86,8 @@ export class ReplayStore {
   private readonly listeners = new Set<() => void>();
   private readonly indicatorTickListeners = new Set<(updates: IndicatorTickPoint[]) => void>();
   private readonly indicatorResyncListeners = new Set<() => void>();
+  private readonly alertEventListeners = new Set<(events: AlertEventSchema[]) => void>();
+  private readonly alertRefreshListeners = new Set<() => void>();
   private apiClient: AstraApiClient | null = null;
   private readonly chartStore: ChartStore;
   private activeFeed: ReplayCandleFeed | null = null;
@@ -131,6 +134,33 @@ export class ReplayStore {
 
   private notifyIndicatorResync(): void {
     for (const listener of this.indicatorResyncListeners) {
+      listener();
+    }
+  }
+
+  subscribeAlertEvents = (listener: (events: AlertEventSchema[]) => void): (() => void) => {
+    this.alertEventListeners.add(listener);
+    return () => {
+      this.alertEventListeners.delete(listener);
+    };
+  };
+
+  subscribeAlertRefresh = (listener: () => void): (() => void) => {
+    this.alertRefreshListeners.add(listener);
+    return () => {
+      this.alertRefreshListeners.delete(listener);
+    };
+  };
+
+  private notifyAlertEvents(events: AlertEventSchema[] | undefined): void {
+    if (!events || events.length === 0) return;
+    for (const listener of this.alertEventListeners) {
+      listener(events);
+    }
+  }
+
+  private notifyAlertRefresh(): void {
+    for (const listener of this.alertRefreshListeners) {
       listener();
     }
   }
@@ -439,6 +469,7 @@ export class ReplayStore {
         res.tail_candle ?? null,
         res.available_timeframes ?? [],
         res.indicator_updates ?? [],
+        res.alert_events ?? [],
       );
     } catch (err) {
       this.pushNotice('error', 'Step forward failed', this.formatError(err));
@@ -488,6 +519,7 @@ export class ReplayStore {
         availableTimeframes: res.available_timeframes ?? [],
       });
       this.surfaceEvents(res.events ?? [], res.state);
+      this.notifyAlertEvents(res.alert_events);
       await this.reloadChartForCurrentReplay(res.state);
     } catch (err) {
       this.pushNotice('error', 'Jump to next day failed', this.formatError(err));
@@ -538,6 +570,7 @@ export class ReplayStore {
           : null,
       });
       this.surfaceEvents(res.events ?? [], res.state);
+      this.notifyAlertRefresh();
       await this.reloadChartForCurrentReplay(res.state);
     } catch (err) {
       this.setState({ busy: false });
@@ -684,6 +717,7 @@ export class ReplayStore {
       }
       this.pushBarsToFeed(p.state, p.revealed_bars ?? [], p.tail_candle ?? null);
       this.notifyIndicatorUpdates(p.indicator_updates);
+      this.notifyAlertEvents(p.alert_events);
     } else if (envelope.channel === 'replay.event') {
       const p = envelope.payload as unknown as WsReplayEventPayload;
       if (p.replay_id !== activeId) return;
@@ -745,6 +779,7 @@ export class ReplayStore {
     tailCandle: Candle | null,
     availableTimeframes: Timeframe[],
     indicatorUpdates?: IndicatorTickPoint[],
+    alertEvents?: AlertEventSchema[],
   ): Promise<void> {
     const prevTf = this.state.replayState?.viewed_timeframe;
     this.activeFeed?.trackSeq(nextState.seq);
@@ -756,11 +791,13 @@ export class ReplayStore {
     });
     this.surfaceEvents(events, nextState);
     if (prevTf && prevTf !== nextState.viewed_timeframe) {
+      this.notifyAlertEvents(alertEvents);
       await this.reloadChartForCurrentReplay(nextState);
       return;
     }
     this.pushBarsToFeed(nextState, revealedBars, tailCandle);
     this.notifyIndicatorUpdates(indicatorUpdates);
+    this.notifyAlertEvents(alertEvents);
   }
 
   private async applyRewindOutcome(
@@ -776,6 +813,7 @@ export class ReplayStore {
       availableTimeframes,
     });
     this.surfaceEvents(events, nextState);
+    this.notifyAlertRefresh();
 
     // Trim cached ChartStore bars beyond the rewound cursor and re-apply tail candle cleanly.
     const curSec = Math.floor(Date.parse(nextState.cursor_utc) / 1000);

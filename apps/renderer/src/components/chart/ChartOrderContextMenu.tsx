@@ -1,4 +1,4 @@
-import { BellOff, TrendingDown, TrendingUp } from 'lucide-react';
+import { Bell, TrendingDown, TrendingUp } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { OrderSide, OrderType } from '@trading-astra/shared-types';
 import type { RightClickOrderAction } from '../../trading/chartOverlayMath';
@@ -11,6 +11,7 @@ interface ChartOrderContextMenuProps {
   priceLabel: string;
   actions: readonly RightClickOrderAction[];
   onSelectAction: (side: OrderSide, orderType: OrderType) => void;
+  onSelectAlert?: (priceStr: string) => void;
   onClose: () => void;
 }
 
@@ -22,6 +23,7 @@ export function ChartOrderContextMenu({
   priceLabel,
   actions,
   onSelectAction,
+  onSelectAlert,
   onClose,
 }: ChartOrderContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -77,14 +79,18 @@ export function ChartOrderContextMenu({
               disabled={!action.enabled}
               title={action.disabledReason ?? action.label}
               onClick={() => {
-                if (action.enabled && action.side && action.orderType) {
+                if (!action.enabled) return;
+                if (isAlert) {
+                  onSelectAlert?.(priceLabel);
+                  onClose();
+                } else if (action.side && action.orderType) {
                   onSelectAction(action.side, action.orderType);
                 }
               }}
             >
               <span className="chart-context-item-left">
                 {isAlert ? (
-                  <BellOff size={13} aria-hidden="true" />
+                  <Bell size={13} aria-hidden="true" />
                 ) : isBuy ? (
                   <TrendingUp size={13} aria-hidden="true" />
                 ) : (
@@ -94,7 +100,7 @@ export function ChartOrderContextMenu({
               </span>
               {!action.enabled && action.disabledReason && (
                 <span className="chart-context-hint">
-                  {isAlert ? 'Phase 9' : 'Invalid'}
+                  {isAlert ? 'Locked' : 'Invalid'}
                 </span>
               )}
             </button>

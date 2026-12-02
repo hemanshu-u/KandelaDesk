@@ -101,6 +101,10 @@ export const INDICATOR_SHORTCUT_DESCRIPTIONS: readonly DrawingShortcutMeta[] = [
   { id: 'open_indicators', combo: 'Alt+I', label: 'Open Indicators Picker' },
 ];
 
+export const ALERT_SHORTCUT_DESCRIPTIONS: readonly DrawingShortcutMeta[] = [
+  { id: 'open_alerts', combo: 'Alt+Shift+A', label: 'Create / Manage Alerts' },
+];
+
 function normalizeKeyToken(rawKey: string, code?: string): string | null {
   if (rawKey === ' ' || rawKey === 'Spacebar' || code === 'Space') return 'Space';
   if (rawKey === 'Control' || rawKey === 'Shift' || rawKey === 'Alt' || rawKey === 'Meta') {
@@ -206,6 +210,12 @@ export function findHotkeyConflict(
   );
   if (indicatorCollision) {
     return `Conflicts with indicator shortcut: ${indicatorCollision.label} (${indicatorCollision.combo})`;
+  }
+  const alertCollision = ALERT_SHORTCUT_DESCRIPTIONS.find(
+    (item) => normalizeHotkeyCombo(item.combo).toLowerCase() === norm.toLowerCase(),
+  );
+  if (alertCollision) {
+    return `Conflicts with alert shortcut: ${alertCollision.label} (${alertCollision.combo})`;
   }
   for (const meta of TRADING_HOTKEY_DESCRIPTIONS) {
     if (meta.action === action) continue;

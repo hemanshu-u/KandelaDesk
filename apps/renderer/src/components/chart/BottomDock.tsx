@@ -7,6 +7,7 @@ import type {
   UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../../api/client';
+import type { AlertStoreState } from '../../alerts/types';
 import type { DrawingStoreState } from '../../drawings/types';
 import type {
   TradingHistoryQuery,
@@ -15,6 +16,7 @@ import type {
 } from '../../trading/tradingStore';
 import type { BottomDockTab } from '../../utils/layoutPrefs';
 import { AccountTab } from '../trading/dock/AccountTab';
+import { AlertsTab } from '../trading/dock/AlertsTab';
 import { HistoryTab } from '../trading/dock/HistoryTab';
 import { ObjectsTab } from '../trading/dock/ObjectsTab';
 import { OrdersTab } from '../trading/dock/OrdersTab';
@@ -54,6 +56,13 @@ interface BottomDockProps {
   onToggleHideAllDrawings?: () => void;
   onToggleLockAllDrawings?: () => void;
   onRequestDeleteAllDrawings?: () => void;
+  alerts?: AlertStoreState;
+  onCreateAlert?: () => void;
+  onEditAlertRule?: (ruleId: string) => void;
+  onSelectAlertRule?: (ruleId: string) => void;
+  onToggleAlertRule?: (ruleId: string) => void;
+  onDeleteAlertRule?: (ruleId: string) => void;
+  onAckAllAlertEvents?: (clearAll?: boolean) => void;
 }
 
 export function BottomDock({
@@ -90,6 +99,13 @@ export function BottomDock({
   onToggleHideAllDrawings,
   onToggleLockAllDrawings,
   onRequestDeleteAllDrawings,
+  alerts,
+  onCreateAlert,
+  onEditAlertRule,
+  onSelectAlertRule,
+  onToggleAlertRule,
+  onDeleteAlertRule,
+  onAckAllAlertEvents,
 }: BottomDockProps) {
   const handleStartResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -120,6 +136,12 @@ export function BottomDock({
     { id: 'history', label: `History (${trading.totalClosedCount})` },
     { id: 'account', label: 'Account' },
     { id: 'objects', label: `Objects (${drawing?.drawings.length ?? 0})` },
+    {
+      id: 'alerts',
+      label: alerts
+        ? `Alerts (${alerts.rules.length}${alerts.unacknowledgedCount > 0 ? ` · ${alerts.unacknowledgedCount}` : ''})`
+        : 'Alerts (0)',
+    },
   ];
 
   if (!open) {
@@ -201,7 +223,18 @@ export function BottomDock({
       </div>
 
       <div className="bottom-dock-body">
-        {activeTab === 'objects' && drawing ? (
+        {activeTab === 'alerts' && alerts ? (
+          <AlertsTab
+            alerts={alerts}
+            displayTimezone={displayTimezone}
+            onCreateAlert={() => onCreateAlert?.()}
+            onEditRule={(id) => onEditAlertRule?.(id)}
+            onSelectRule={(id) => onSelectAlertRule?.(id)}
+            onToggleRule={(id) => onToggleAlertRule?.(id)}
+            onDeleteRule={(id) => onDeleteAlertRule?.(id)}
+            onAckAll={(clearAll) => onAckAllAlertEvents?.(clearAll)}
+          />
+        ) : activeTab === 'objects' && drawing ? (
           <ObjectsTab
             drawing={drawing}
             digits={drawingDigits}

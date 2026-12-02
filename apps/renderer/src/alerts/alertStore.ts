@@ -1,0 +1,470 @@
+import type {
+  AstraDesktopBridge,
+  TradingSettingsSchema,
+  WsAlertStatePayload,
+  WsAlertTriggeredPayload,
+  WsEnvelope,
+} from '@trading-astra/shared-types';
+import { AstraApiError, type AstraApiClient } from '../api/client';
+import { playAlertSound, triggerDesktopAlertNotification } from '../trading/soundEffects';
+import { DEFAULT_TRADING_SETTINGS } from '../trading/tradingStore';
+import type {
+  AlertCreateDraft,
+  AlertCreateRequest,
+  AlertEventSchema,
+  AlertRuleSchema,
+  AlertScopeRef,
+  AlertStoreState,
+  AlertUpdateRequest,
+} from './types';
+
+function emptyState(): AlertStoreState {
+  return {
+    scope: null,
+    readOnly: false,
+    rules: [],
+    events: [],
+    unacknowledgedCount: 0,
+    selectedRuleId: null,
+    modalOpen: false,
+    modalTab: 'rules',
+    editingRuleId: null,
+    createDraft: null,
+    loading: false,
+    busy: false,
+    error: null,
+    notices: [],
+  };
+}
+
+export class AlertStore {
+  private state: AlertStoreState = emptyState();
+  private readonly listeners = new Set<() => void>();
+  private apiClient: AstraApiClient | null = null;
+  private bridge: AstraDesktopBridge | undefined;
+  private tradingSettings: TradingSettingsSchema = DEFAULT_TRADING_SETTINGS;
+  private scopeGeneration = 0;
+  private readonly seenEventIds = new Set<string>();
+
+  getState = (): AlertStoreState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  setApiClient(client: AstraApiClient | null): void {
+    this.apiClient = client;
+  }
+
+  setDesktopBridge(bridge: AstraDesktopBridge | undefined): void {
+    this.bridge = bridge;
+  }
+
+  setTradingSettings(settings: TradingSettingsSchema): void {
+    this.tradingSettings = settings;
+  }
+
+  setReadOnly(readOnly: boolean): void {
+    if (this.state.readOnly === readOnly) return;
+    this.setState({ readOnly });
+  }
+
+  selectRule(ruleId: string | null): void {
+    this.setState({ selectedRuleId: ruleId });
+  }
+
+  openModal(tab: 'create' | 'rules' | 'log' = 'rules', draft?: Partial<AlertCreateDraft>): void {
+    const mergedDraft: AlertCreateDraft | null = draft
+      ? {
+          sourceKind: draft.sourceKind ?? 'price',
+          sourceField: draft.sourceField ?? 'close',
+          sourceIndicatorId: draft.sourceIndicatorId ?? null,
+          sourceOutputKey: draft.sourceOutputKey ?? '',
+          condition: draft.condition ?? 'cross_above',
+          targetKind: draft.targetKind ?? 'value',
+          threshold: draft.threshold ?? '0',
+          targetIndicatorId: draft.targetIndicatorId ?? null,
+          targetOutputKey: draft.targetOutputKey ?? '',
+          triggerMode: draft.triggerMode ?? 'once_only',
+          message: draft.message ?? '',
+          soundEnabled: draft.soundEnabled ?? true,
+          soundCue: draft.soundCue ?? 'alert_ping',
+          desktopNotification: draft.desktopNotification ?? true,
+          popupToast: draft.popupToast ?? true,
+          color: draft.color ?? '#f59e0b',
+          seedPrice: draft.seedPrice ?? null,
+        }
+      : null;
+
+    this.setState({
+      modalOpen: true,
+      modalTab: tab,
+      editingRuleId: null,
+      createDraft: mergedDraft,
+      error: null,
+    });
+  }
+
+  openEditRule(ruleId: string | null): void {
+    if (!ruleId) {
+      this.setState({
+        editingRuleId: null,
+        modalTab: 'rules',
+        error: null,
+      });
+      return;
+    }
+    this.setState({
+      modalOpen: true,
+      modalTab: 'create',
+      editingRuleId: ruleId,
+      createDraft: null,
+      selectedRuleId: ruleId,
+      error: null,
+    });
+  }
+
+  closeModal(): void {
+    this.setState({
+      modalOpen: false,
+      editingRuleId: null,
+      createDraft: null,
+    });
+  }
+
+  dismissNotice(noticeId: string): void {
+    const next = this.state.notices.filter((n) => n.id !== noticeId);
+    if (next.length !== this.state.notices.length) {
+      this.setState({ notices: next });
+    }
+  }
+
+  async setScope(scope: AlertScopeRef | null, readOnly: boolean): Promise<void> {
+    const prev = this.state.scope;
+    const sameScope =
+      prev !== null &&
+      scope !== null &&
+      prev.scopeType === scope.scopeType &&
+      prev.sessionId === scope.sessionId &&
+      prev.symbol === scope.symbol;
+
+    if (!scope || !scope.symbol) {
+      ++this.scopeGeneration;
+      this.seenEventIds.clear();
+      this.setState({
+        scope: null,
+        readOnly,
+        rules: [],
+        events: [],
+        unacknowledgedCount: 0,
+        selectedRuleId: null,
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
+    if (sameScope && !this.state.loading) {
+      this.setReadOnly(readOnly);
+      return;
+    }
+
+    const gen = ++this.scopeGeneration;
+    this.seenEventIds.clear();
+    this.setState({
+      scope,
+      readOnly,
+      loading: true,
+      error: null,
+      rules: [],
+      events: [],
+      unacknowledgedCount: 0,
+      selectedRuleId: null,
+    });
+
+    if (!this.apiClient) {
+      this.setState({ loading: false });
+      return;
+    }
+
+    try {
+      const res = await this.apiClient.listAlerts({
+        scopeType: scope.scopeType,
+        symbol: scope.symbol,
+        sessionId: scope.sessionId,
+      });
+      if (gen !== this.scopeGeneration) return;
+      if (!res || !Array.isArray(res.rules)) {
+        this.setState({ loading: false });
+        return;
+      }
+      for (const evt of res.events ?? []) {
+        this.seenEventIds.add(evt.id);
+      }
+      this.setState({
+        rules: res.rules,
+        events: res.events ?? [],
+        unacknowledgedCount: res.unacknowledged_count ?? 0,
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      if (gen !== this.scopeGeneration) return;
+      this.setState({
+        loading: false,
+        error: this.formatError(err),
+      });
+    }
+  }
+
+  async refresh(): Promise<void> {
+    const scope = this.state.scope;
+    if (!scope || !this.apiClient) return;
+    const gen = this.scopeGeneration;
+    try {
+      const res = await this.apiClient.listAlerts({
+        scopeType: scope.scopeType,
+        symbol: scope.symbol,
+        sessionId: scope.sessionId,
+      });
+      if (gen !== this.scopeGeneration || !res || !Array.isArray(res.rules)) return;
+      this.seenEventIds.clear();
+      for (const evt of res.events ?? []) {
+        this.seenEventIds.add(evt.id);
+      }
+      this.setState({
+        rules: res.rules,
+        events: res.events ?? [],
+        unacknowledgedCount: res.unacknowledged_count ?? 0,
+      });
+    } catch {
+      // Keep prior state cleanly on transient refresh errors
+    }
+  }
+
+  async createRule(
+    payload: Omit<AlertCreateRequest, 'scope_type' | 'session_id' | 'symbol' | 'timeframe'> & {
+      timeframe?: string;
+    },
+  ): Promise<AlertRuleSchema | null> {
+    if (this.state.readOnly) {
+      this.setState({ error: 'Session is read-only; alerts cannot be created.' });
+      return null;
+    }
+    const scope = this.state.scope;
+    if (!scope || !this.apiClient) return null;
+
+    this.setState({ busy: true, error: null });
+    try {
+      const created = await this.apiClient.createAlert({
+        ...payload,
+        timeframe: payload.timeframe ?? 'current',
+        scope_type: scope.scopeType,
+        session_id: scope.sessionId,
+        symbol: scope.symbol,
+      });
+      this.setState({
+        busy: false,
+        rules: [...this.state.rules, created],
+        selectedRuleId: created.id,
+        error: null,
+      });
+      return created;
+    } catch (err) {
+      this.setState({ busy: false, error: this.formatError(err) });
+      return null;
+    }
+  }
+
+  async updateRule(ruleId: string, patch: Partial<AlertUpdateRequest>): Promise<AlertRuleSchema | null> {
+    if (this.state.readOnly) {
+      this.setState({ error: 'Session is read-only; alerts cannot be modified.' });
+      return null;
+    }
+    if (!this.apiClient) return null;
+    this.setState({ busy: true, error: null });
+    try {
+      const updated = await this.apiClient.updateAlert(ruleId, {
+        clear_expiration: false,
+        ...patch,
+      });
+      this.setState({
+        busy: false,
+        rules: this.state.rules.map((r) => (r.id === ruleId ? updated : r)),
+        error: null,
+      });
+      return updated;
+    } catch (err) {
+      this.setState({ busy: false, error: this.formatError(err) });
+      return null;
+    }
+  }
+
+  async toggleRuleEnabled(ruleId: string): Promise<void> {
+    const existing = this.state.rules.find((r) => r.id === ruleId);
+    if (!existing) return;
+    await this.updateRule(ruleId, { enabled: !existing.enabled });
+  }
+
+  async deleteRule(ruleId: string): Promise<boolean> {
+    if (this.state.readOnly) {
+      this.setState({ error: 'Session is read-only; alerts cannot be deleted.' });
+      return false;
+    }
+    if (!this.apiClient) return false;
+    this.setState({ busy: true, error: null });
+    try {
+      const res = await this.apiClient.deleteAlert(ruleId);
+      if (res.deleted) {
+        this.setState({
+          busy: false,
+          rules: this.state.rules.filter((r) => r.id !== ruleId),
+          selectedRuleId: this.state.selectedRuleId === ruleId ? null : this.state.selectedRuleId,
+          editingRuleId: this.state.editingRuleId === ruleId ? null : this.state.editingRuleId,
+        });
+        return true;
+      }
+      this.setState({ busy: false });
+      return false;
+    } catch (err) {
+      this.setState({ busy: false, error: this.formatError(err) });
+      return false;
+    }
+  }
+
+  async acknowledgeAll(clearAll = false): Promise<void> {
+    const scope = this.state.scope;
+    if (!scope || !this.apiClient || this.state.readOnly) return;
+    try {
+      const res = await this.apiClient.acknowledgeAlertEvents({
+        scope_type: scope.scopeType,
+        session_id: scope.sessionId,
+        symbol: scope.symbol,
+        clear_all: clearAll,
+      });
+      this.setState({
+        events: clearAll
+          ? []
+          : this.state.events.map((e) => ({ ...e, acknowledged: true })),
+        unacknowledgedCount: res.unacknowledged_count,
+        notices: clearAll ? [] : this.state.notices,
+      });
+    } catch (err) {
+      this.setState({ error: this.formatError(err) });
+    }
+  }
+
+  /** Consume WebSocket events cleanly (`alert.triggered`, `alert.state`, `replay.event`). */
+  handleWsMessage(envelope: WsEnvelope): void {
+    const scope = this.state.scope;
+    if (!scope) return;
+
+    if (envelope.channel === 'alert.triggered') {
+      const payload = envelope.payload as unknown as WsAlertTriggeredPayload;
+      if (!this.matchesScope(payload.scope_type, payload.session_id, payload.symbol)) {
+        return;
+      }
+      this.ingestTriggeredEvent(payload.event, payload.updated_rule);
+      return;
+    }
+
+    if (envelope.channel === 'alert.state') {
+      const payload = envelope.payload as unknown as WsAlertStatePayload;
+      if (!this.matchesScope(payload.scope_type, payload.session_id, payload.symbol)) {
+        return;
+      }
+      this.seenEventIds.clear();
+      for (const evt of payload.events ?? []) {
+        this.seenEventIds.add(evt.id);
+      }
+      this.setState({
+        rules: payload.rules ?? [],
+        events: payload.events ?? [],
+        unacknowledgedCount: payload.unacknowledged_count ?? 0,
+      });
+      return;
+    }
+  }
+
+  ingestTriggeredEvent(event: AlertEventSchema, updatedRule?: AlertRuleSchema): void {
+    if (this.seenEventIds.has(event.id)) {
+      if (updatedRule) {
+        this.setState({
+          rules: this.state.rules.map((r) => (r.id === updatedRule.id ? updatedRule : r)),
+        });
+      }
+      return;
+    }
+    this.seenEventIds.add(event.id);
+
+    const rule =
+      updatedRule ?? this.state.rules.find((r) => r.id === event.rule_id) ?? undefined;
+    const nextRules = updatedRule
+      ? this.state.rules.map((r) => (r.id === updatedRule.id ? updatedRule : r))
+      : this.state.rules;
+
+    const popupAllowed = rule ? rule.popup_toast : true;
+    const nextNotices = popupAllowed
+      ? [
+          ...this.state.notices.slice(-4),
+          {
+            id: `alrt-toast-${event.id}`,
+            dedupeKey: `alert-${event.id}`,
+            title: `Alert: ${event.rule_name}`,
+            detail: `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
+            event,
+          },
+        ]
+      : this.state.notices;
+
+    this.setState({
+      rules: nextRules,
+      events: [event, ...this.state.events].slice(0, 250),
+      unacknowledgedCount: this.state.unacknowledgedCount + (event.acknowledged ? 0 : 1),
+      notices: nextNotices,
+    });
+
+    const soundCue = rule?.sound_cue ?? 'alert_ping';
+    const soundAllowed = rule ? rule.sound_enabled : true;
+    playAlertSound(soundCue, this.tradingSettings, soundAllowed);
+
+    const desktopAllowed = rule ? rule.desktop_notification : true;
+    triggerDesktopAlertNotification(
+      `Alert: ${event.rule_name}`,
+      `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
+      this.bridge,
+      this.tradingSettings,
+      desktopAllowed,
+    );
+  }
+
+  private matchesScope(
+    scopeType: string | undefined,
+    sessionId: string | null | undefined,
+    symbol: string | undefined,
+  ): boolean {
+    const scope = this.state.scope;
+    if (!scope || !symbol) return false;
+    return (
+      scope.scopeType === scopeType &&
+      (scope.sessionId ?? null) === (sessionId ?? null) &&
+      scope.symbol.toUpperCase() === symbol.toUpperCase()
+    );
+  }
+
+  private setState(partial: Partial<AlertStoreState>): void {
+    this.state = { ...this.state, ...partial };
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  private formatError(err: unknown): string {
+    if (err instanceof AstraApiError) return err.message;
+    if (err instanceof Error) return err.message;
+    return 'Alert operation failed.';
+  }
+}

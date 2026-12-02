@@ -866,13 +866,13 @@ describe('Phase 6B On-Chart Trading', () => {
 
     hitSpy.mockRestore();
 
-    // 5) Right-click context menu at 2642.00 (below bid 2650 -> Buy Limit & Sell Stop enabled, Phase 9 Alert disabled)
+    // 5) Right-click context menu at 2642.00 (below bid 2650 -> Buy Limit, Sell Stop & Phase 9 Alert enabled)
     fireEvent.contextMenu(canvasHost, { clientX: 250, clientY: 180 });
     const ctxMenu = await screen.findByTestId('chart-order-context-menu');
     expect(ctxMenu).toBeInTheDocument();
     expect(screen.getByTestId('ctx-order-buy_limit')).toBeEnabled();
     expect(screen.getByTestId('ctx-order-buy_stop')).toBeDisabled();
-    expect(screen.getByTestId('ctx-order-set_alert')).toBeDisabled();
+    expect(screen.getByTestId('ctx-order-set_alert')).toBeEnabled();
     fireEvent.click(screen.getByTestId('ctx-order-buy_limit'));
     expect(await screen.findByRole('dialog', { name: /Confirm Order/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Cancel order confirmation/i }));

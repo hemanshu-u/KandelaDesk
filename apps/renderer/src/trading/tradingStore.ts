@@ -142,6 +142,8 @@ export const DEFAULT_TRADING_SETTINGS: TradingSettingsSchema = {
   sound_on_sl_tp: false,
   sound_on_stop_out: false,
   sound_volume: 0.6,
+  alert_sound_enabled: true,
+  alert_desktop_enabled: true,
   hotkeys: {
     buy: 'Shift+B',
     sell: 'Shift+S',

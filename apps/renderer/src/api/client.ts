@@ -1,4 +1,14 @@
 import type {
+  AlertCreateRequest,
+  AlertDeleteResponse,
+  AlertEvaluateRequest,
+  AlertEvaluateResponse,
+  AlertEventsAckRequest,
+  AlertEventsAckResponse,
+  AlertListResponse,
+  AlertRuleSchema,
+  AlertScopeType,
+  AlertUpdateRequest,
   ApiErrorResponse,
   AppSettingsResponse,
   BackendConnectionConfig,
@@ -980,6 +990,61 @@ export class AstraApiClient {
     payload: IndicatorComputeRequest,
   ): Promise<IndicatorComputeResponse> {
     return this.requestJson<IndicatorComputeResponse>('/api/v1/indicators/compute', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listAlerts(params: {
+    scopeType: AlertScopeType;
+    symbol: string;
+    sessionId?: string | null;
+  }): Promise<AlertListResponse> {
+    const qs = new URLSearchParams({
+      scope_type: params.scopeType,
+      symbol: params.symbol,
+    });
+    if (params.sessionId) {
+      qs.set('session_id', params.sessionId);
+    }
+    return this.requestJson<AlertListResponse>(`/api/v1/alerts?${qs.toString()}`);
+  }
+
+  async createAlert(payload: AlertCreateRequest): Promise<AlertRuleSchema> {
+    return this.requestJson<AlertRuleSchema>('/api/v1/alerts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateAlert(ruleId: string, payload: AlertUpdateRequest): Promise<AlertRuleSchema> {
+    return this.requestJson<AlertRuleSchema>(
+      `/api/v1/alerts/${encodeURIComponent(ruleId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteAlert(ruleId: string): Promise<AlertDeleteResponse> {
+    return this.requestJson<AlertDeleteResponse>(
+      `/api/v1/alerts/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async acknowledgeAlertEvents(
+    payload: AlertEventsAckRequest,
+  ): Promise<AlertEventsAckResponse> {
+    return this.requestJson<AlertEventsAckResponse>('/api/v1/alerts/events/ack', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async evaluateAlertBar(payload: AlertEvaluateRequest): Promise<AlertEvaluateResponse> {
+    return this.requestJson<AlertEvaluateResponse>('/api/v1/alerts/evaluate', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

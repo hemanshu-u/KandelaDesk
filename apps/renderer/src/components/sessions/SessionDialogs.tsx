@@ -35,6 +35,7 @@ export function DuplicateSessionModal({
   const [copyPeriod, setCopyPeriod] = useState(true);
   const [copyDrawings, setCopyDrawings] = useState(true);
   const [copyIndicators, setCopyIndicators] = useState(true);
+  const [copyAlerts, setCopyAlerts] = useState(true);
   const [startText, setStartText] = useState(() =>
     utcIsoToDisplayDateTimeInput(session.date_range_start_utc, displayTimezone),
   );
@@ -71,6 +72,7 @@ export function DuplicateSessionModal({
         copy_period: false,
         copy_drawings: copyDrawings,
         copy_indicators: copyIndicators,
+        copy_alerts: copyAlerts,
         date_range_start_utc: sParsed.isoUtc,
         date_range_end_utc: eParsed.isoUtc,
         replay_start_utc: sParsed.isoUtc,
@@ -84,6 +86,7 @@ export function DuplicateSessionModal({
       copy_period: true,
       copy_drawings: copyDrawings,
       copy_indicators: copyIndicators,
+      copy_alerts: copyAlerts,
     });
   };
 
@@ -147,6 +150,14 @@ export function DuplicateSessionModal({
               onChange={(e) => setCopyIndicators(e.target.checked)}
             />
             <span>Copy chart indicators</span>
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={copyAlerts}
+              onChange={(e) => setCopyAlerts(e.target.checked)}
+            />
+            <span>Copy price &amp; indicator alerts</span>
           </label>
           {!copyPeriod && (
             <div className="form-grid-2">

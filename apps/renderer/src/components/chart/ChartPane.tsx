@@ -33,6 +33,11 @@ import {
 import { formatAxisPickLabel } from '../../replay/replayDateUtils';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
 import {
+  AlertOverlayPrimitive,
+  type AlertHitResult,
+  type AlertOverlaySnapshot,
+} from '../../chart/overlays/AlertOverlayPrimitive';
+import {
   DrawingOverlayPrimitive,
   type DrawingPerfStats,
 } from '../../chart/overlays/DrawingOverlayPrimitive';
@@ -86,6 +91,9 @@ export interface ChartPaneHandle {
   hitTestDrawing: (x: number, y: number) => DrawingHitResult | null;
   getDrawingTimeMetrics: () => ChartTimeMetrics | null;
   getLastDrawingPerf: () => DrawingPerfStats;
+  setAlertSnapshot: (snap: AlertOverlaySnapshot | null) => void;
+  setTransientAlertDrag: (ruleId: string | null, priceNum: number | null) => void;
+  hitTestAlert: (x: number, y: number) => AlertHitResult | null;
   yToPrice: (y: number) => number | null;
   priceToY: (price: number) => number | null;
   xToTimeSec: (x: number) => number | null;
@@ -323,6 +331,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const indicatorPaneRafRef = useRef<number | null>(null);
   const drawingPrimitiveRef = useRef<DrawingOverlayPrimitive>(new DrawingOverlayPrimitive());
   const overlayPrimitiveRef = useRef<TradingChartOverlayPrimitive>(new TradingChartOverlayPrimitive());
+  const alertPrimitiveRef = useRef<AlertOverlayPrimitive>(new AlertOverlayPrimitive());
   const timeframeSecondsRef = useRef<number>(timeframeSeconds);
   const drawingCursorRef = useRef<string | null>(null);
   const cursorOverrideRef = useRef<string | null | undefined>(cursorOverride);
@@ -568,6 +577,13 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       hitTestDrawing: (x, y) => drawingPrimitiveRef.current.hitTestDrawing(x, y),
       getDrawingTimeMetrics: () => drawingPrimitiveRef.current.getTimeMetrics(),
       getLastDrawingPerf: () => drawingPrimitiveRef.current.getLastPerfStats(),
+      setAlertSnapshot: (snap) => {
+        alertPrimitiveRef.current.setSnapshot(snap);
+      },
+      setTransientAlertDrag: (ruleId, priceNum) => {
+        alertPrimitiveRef.current.setTransientDrag(ruleId, priceNum);
+      },
+      hitTestAlert: (x, y) => alertPrimitiveRef.current.hitTestAlert(x, y),
       yToPrice: (y) => overlayPrimitiveRef.current.yToPrice(y),
       priceToY: (price) => overlayPrimitiveRef.current.priceToY(price),
       xToTimeSec: (x) => {
@@ -717,6 +733,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     if (typeof attachFn === 'function') {
       attachFn.call(candleSeries, overlayPrimitiveRef.current);
       attachFn.call(candleSeries, drawingPrimitiveRef.current);
+      attachFn.call(candleSeries, alertPrimitiveRef.current);
     }
 
     const handleCrosshair = (param: {

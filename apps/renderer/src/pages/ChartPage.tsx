@@ -51,6 +51,8 @@ import type { RailDrawingTool } from '../drawings/types';
 import { IndicatorLegendOverlay } from '../components/indicators/IndicatorLegendOverlay';
 import { IndicatorSettingsModal } from '../components/indicators/IndicatorSettingsModal';
 import { IndicatorsModal } from '../components/indicators/IndicatorsModal';
+import { AlertStore } from '../alerts/alertStore';
+import { AlertsModal } from '../components/alerts/AlertsModal';
 import { IndicatorStore } from '../indicators/indicatorStore';
 import type {
   ComputedIndicatorSeries,
@@ -74,6 +76,7 @@ import { BulkConfirmModal } from '../components/trading/dock/dockTypes';
 import type { BulkConfirmRequest } from '../components/trading/dock/dockUtils';
 import { formatReplayClockDisplay, parseDisplayDateTimeToUtcIso } from '../replay/replayDateUtils';
 import { ReplayStore } from '../replay/replayStore';
+import { parseDecimal, snapPriceToTick } from '../trading/decimalMath';
 import {
   isEditableEventTarget,
   matchesHotkeyCombo,
@@ -183,6 +186,7 @@ export function ChartPage({
   const [tradingStore] = useState(() => new TradingStore());
   const [drawingStore] = useState(() => new DrawingStore());
   const [indicatorStore] = useState(() => new IndicatorStore());
+  const [alertStore] = useState(() => new AlertStore());
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const replay = useSyncExternalStore(
     replayStore.subscribe,
@@ -204,6 +208,13 @@ export function ChartPage({
     indicatorStore.getState,
     indicatorStore.getState,
   );
+  const alertState = useSyncExternalStore(
+    alertStore.subscribe,
+    alertStore.getState,
+    alertStore.getState,
+  );
+  const [alertHoveredCursor, setAlertHoveredCursor] = useState<string | null>(null);
+  const alertDragCleanupRef = useRef<(() => void) | null>(null);
   const [indicatorPaneLayouts, setIndicatorPaneLayouts] = useState<IndicatorPaneLayout[]>([]);
   const paneRef = useRef<ChartPaneHandle | null>(null);
   const tradePanelRef = useRef<TradePanelHandle | null>(null);
@@ -211,6 +222,14 @@ export function ChartPage({
   const [textModalTarget, setTextModalTarget] = useState<ChartDrawingSchema | null>(null);
   const [textModalValue, setTextModalValue] = useState('');
   const [deleteAllDrawingsConfirmOpen, setDeleteAllDrawingsConfirmOpen] = useState(false);
+
+  // Phase 5 active session workspace state (declared early so alert readOnly sync sees live state)
+  const [activeSession, setActiveSession] = useState<SessionRecord | null>(
+    () => initialSessionOpenData?.session ?? null,
+  );
+  const [sessionReadOnly, setSessionReadOnly] = useState<boolean>(() =>
+    Boolean(initialSessionOpenData?.read_only),
+  );
 
   const chartTrading = useChartTradingController({
     apiClient,
@@ -238,6 +257,19 @@ export function ChartPage({
     onPrefillTicketFromChart: (params) => {
       tradePanelRef.current?.prefillFromChart(params);
     },
+    alertsReadOnly: Boolean(sessionReadOnly),
+    onRequestCreateAlertAtPrice: (priceStr) => {
+      const latestCloseStr = state.bars[state.bars.length - 1]?.close ?? null;
+      const targetDec = parseDecimal(priceStr);
+      const closeDec = parseDecimal(latestCloseStr);
+      const condition =
+        targetDec && closeDec && targetDec.lt(closeDec) ? 'cross_below' : 'cross_above';
+      alertStore.openModal('create', {
+        sourceKind: 'price',
+        condition,
+        threshold: priceStr,
+      });
+    },
   });
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
@@ -247,13 +279,6 @@ export function ChartPage({
   const [savingAnchor, setSavingAnchor] = useState(false);
   const [replayPanelOpen, setReplayPanelOpen] = useState(() => Boolean(initialSessionOpenData));
 
-  // Phase 5 active session workspace state
-  const [activeSession, setActiveSession] = useState<SessionRecord | null>(
-    () => initialSessionOpenData?.session ?? null,
-  );
-  const [sessionReadOnly, setSessionReadOnly] = useState<boolean>(() =>
-    Boolean(initialSessionOpenData?.read_only),
-  );
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('saved');
   const [savedAtUtc, setSavedAtUtc] = useState<string | null>(
     () => initialSessionOpenData?.saved_at_utc ?? null,
@@ -313,7 +338,16 @@ export function ChartPage({
     tradingStore.setApiClient(apiClient);
     drawingStore.setApiClient(apiClient);
     indicatorStore.setApiClient(apiClient);
-  }, [replayStore, tradingStore, drawingStore, indicatorStore, apiClient]);
+    alertStore.setApiClient(apiClient);
+  }, [replayStore, tradingStore, drawingStore, indicatorStore, alertStore, apiClient]);
+
+  useEffect(() => {
+    alertStore.setDesktopBridge(bridge);
+  }, [alertStore, bridge]);
+
+  useEffect(() => {
+    alertStore.setTradingSettings(tradingSettings);
+  }, [alertStore, tradingSettings]);
 
   const indicatorSyncCtxRef = useRef({
     timeframe: state.activeTimeframe,
@@ -347,12 +381,22 @@ export function ChartPage({
         lastBarTimeSec: ctx.lastBarTimeSec,
       });
     });
+    const unsubAlertEvents = replayStore.subscribeAlertEvents((events) => {
+      for (const ev of events) {
+        alertStore.ingestTriggeredEvent(ev);
+      }
+    });
+    const unsubAlertRefresh = replayStore.subscribeAlertRefresh(() => {
+      void alertStore.refresh();
+    });
     return () => {
       unsubReplayTicks();
       unsubStoreTicks();
       unsubResync();
+      unsubAlertEvents();
+      unsubAlertRefresh();
     };
-  }, [replayStore, indicatorStore]);
+  }, [replayStore, indicatorStore, alertStore]);
 
   useEffect(() => {
     tradingStore.setDisplayTimezone(displayTimezone);
@@ -367,6 +411,7 @@ export function ChartPage({
     return onSubscribeWs((envelope) => {
       replayStore.handleWsMessage(envelope);
       tradingStore.handleWsMessage(envelope);
+      alertStore.handleWsMessage(envelope);
 
       if (!activeSession) return;
       if (envelope.channel === 'session.state') {
@@ -376,6 +421,7 @@ export function ChartPage({
           setSessionReadOnly(p.read_only);
           replayStore.setSessionReadOnly(p.read_only);
           tradingStore.setReadOnly(p.read_only);
+          alertStore.setReadOnly(p.read_only);
           setSaveStatus('saved');
           setSavedAtUtc(p.saved_at_utc ?? null);
           onSessionUpdated?.(p.session);
@@ -392,13 +438,14 @@ export function ChartPage({
           setSessionReadOnly(true);
           replayStore.setSessionReadOnly(true);
           tradingStore.setReadOnly(true);
+          alertStore.setReadOnly(true);
           setEndOfRangeOpenCount(null);
           setSessionResults({ session: p.session, summary: p.summary });
           onSessionUpdated?.(p.session);
         }
       }
     });
-  }, [activeSession, onSessionUpdated, onSubscribeWs, replayStore, tradingStore]);
+  }, [activeSession, alertStore, onSessionUpdated, onSubscribeWs, replayStore, tradingStore]);
 
   useEffect(() => {
     replayStore.handleWsStateChange(wsState);
@@ -429,6 +476,7 @@ export function ChartPage({
       deleteAllDrawingsConfirmOpen ||
       indicators.pickerOpen ||
       indicators.settingsTargetId !== null ||
+      alertState.modalOpen ||
       trading.challengeResultModal ||
       (activeSession && !sessionReadOnly && (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended')),
   );
@@ -439,6 +487,11 @@ export function ChartPage({
         return;
       }
       if (e.key === 'Escape') {
+        if (alertState.modalOpen) {
+          e.preventDefault();
+          alertStore.closeModal();
+          return;
+        }
         if (indicators.settingsTargetId !== null) {
           e.preventDefault();
           indicatorStore.closeSettings();
@@ -555,6 +608,15 @@ export function ChartPage({
           drawingStore.pasteClipboard(timeframeToSeconds(state.activeTimeframe), drawingTickSize, digits);
           return;
         }
+      }
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        if (alertState.modalOpen) {
+          alertStore.closeModal();
+        } else {
+          alertStore.openModal(alertState.rules.length > 0 ? 'rules' : 'create');
+        }
+        return;
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         const altToolMap: Record<string, RailDrawingTool> = {
@@ -734,6 +796,9 @@ export function ChartPage({
     indicatorStore,
     indicators.pickerOpen,
     indicators.settingsTargetId,
+    alertState.modalOpen,
+    alertState.rules.length,
+    alertStore,
     onCloseDock,
     onSelectDockTab,
     onSetTradePanelOpen,
@@ -828,7 +893,33 @@ export function ChartPage({
       Boolean(sessionReadOnly),
       ctx,
     );
-  }, [drawingStore, indicatorStore, activeSession, state.activeSymbol, sessionReadOnly, apiClient]);
+    void alertStore.setScope(
+      {
+        scopeType: activeSession ? 'session' : 'explorer',
+        sessionId: activeSession?.id ?? null,
+        symbol: scopeSymbol,
+      },
+      Boolean(sessionReadOnly),
+    );
+  }, [drawingStore, indicatorStore, alertStore, activeSession, state.activeSymbol, sessionReadOnly, apiClient]);
+
+  useEffect(() => {
+    paneRef.current?.setAlertSnapshot({
+      rules: alertState.rules,
+      selectedRuleId: alertState.selectedRuleId,
+      digits,
+      theme: uiTheme,
+      readOnly: alertState.readOnly,
+    });
+  }, [alertState.rules, alertState.selectedRuleId, alertState.readOnly, digits, uiTheme, state.bars.length]);
+
+  useEffect(
+    () => () => {
+      alertDragCleanupRef.current?.();
+      alertDragCleanupRef.current = null;
+    },
+    [],
+  );
 
   const prevIndWindowRef = useRef<{
     symbol: string;
@@ -1354,6 +1445,79 @@ export function ChartPage({
     [settingsTargetInstance, indicators.catalog],
   );
 
+  const resolveAlertHitAtEvent = useCallback((e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
+    const pane = paneRef.current;
+    const rect = pane?.getPlotRect();
+    if (!pane || !rect) return null;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (pane.hitTestOverlay(x, y)) return null;
+    const hit = pane.hitTestAlert(x, y);
+    return hit ? { pane, rect, hit } : null;
+  }, []);
+
+  const tryStartAlertDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>): boolean => {
+      if (e.button !== 0 || drawing.activeTool !== 'cursor' || chartTrading.activePlanningTool) {
+        return false;
+      }
+      const resolved = resolveAlertHitAtEvent(e);
+      if (!resolved) return false;
+      const { pane, rect, hit } = resolved;
+      alertStore.selectRule(hit.ruleId);
+      if (!hit.draggable || alertState.readOnly) {
+        return true;
+      }
+
+      e.preventDefault();
+      alertDragCleanupRef.current?.();
+      pane.setInteractionLocked(true);
+      setAlertHoveredCursor('ns-resize');
+
+      const existingRule = alertState.rules.find((r) => r.id === hit.ruleId);
+      let latestThreshold: string | null = null;
+
+      const onMove = (mv: PointerEvent) => {
+        const localY = mv.clientY - rect.top;
+        const rawPrice = pane.yToPrice(localY);
+        if (rawPrice === null || !Number.isFinite(rawPrice)) return;
+        const snapped = snapPriceToTick(rawPrice, drawingTickSize, digits);
+        if (!snapped) return;
+        latestThreshold = snapped;
+        pane.setTransientAlertDrag(hit.ruleId, Number(snapped));
+      };
+
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        alertDragCleanupRef.current = null;
+        pane.setTransientAlertDrag(null, null);
+        pane.setInteractionLocked(false);
+        setAlertHoveredCursor(null);
+        if (latestThreshold && existingRule && latestThreshold !== existingRule.threshold) {
+          void alertStore.updateRule(hit.ruleId, { threshold: latestThreshold });
+        }
+      };
+
+      alertDragCleanupRef.current = finish;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+      return true;
+    },
+    [
+      alertState.readOnly,
+      alertState.rules,
+      alertStore,
+      chartTrading.activePlanningTool,
+      digits,
+      drawing.activeTool,
+      drawingTickSize,
+      resolveAlertHitAtEvent,
+    ],
+  );
+
   return (
     <div className="chart-page">
       {activeSession && (
@@ -1437,6 +1601,12 @@ export function ChartPage({
         indicatorCount={indicators.instances.length}
         indicatorsOpen={indicators.pickerOpen}
         onOpenIndicators={() => indicatorStore.openPicker()}
+        alertCount={alertState.rules.length}
+        alertUnreadCount={alertState.unacknowledgedCount}
+        alertsOpen={alertState.modalOpen}
+        onOpenAlerts={() =>
+          alertStore.openModal(alertState.rules.length > 0 ? 'rules' : 'create')
+        }
         tradingSettings={tradingSettings}
         tradingActive={trading.attached && trading.mode !== 'no_session'}
         onUpdateTradingSettings={onUpdateTradingSettings}
@@ -1566,7 +1736,7 @@ export function ChartPage({
                 replayActive={replay.active}
                 pickReplayStartMode={replay.pickStartMode}
                 autoFollow={replay.autoFollow}
-                cursorOverride={chartTrading.hoveredCursor}
+                cursorOverride={alertHoveredCursor ?? chartTrading.hoveredCursor}
                 indicatorHasAuthoritativeConfig={indicators.hasAuthoritativeConfig}
                 allowLegacyVolumeFallback={indicators.legacyFallbackMode}
                 indicatorSeries={orderedIndicatorSeries}
@@ -1580,19 +1750,40 @@ export function ChartPage({
                     }
                   }
                   if (chartDrawing.handlePointerDownChart(e)) return;
+                  if (tryStartAlertDrag(e)) return;
                   chartTrading.handlePointerDownChart(e);
                 }}
                 onPointerMoveChart={(e) => {
                   chartDrawing.handlePointerMoveChart(e);
                   if (drawing.activeTool === 'cursor' && !drawing.draft) {
+                    if (!alertDragCleanupRef.current) {
+                      const hitInfo = resolveAlertHitAtEvent(e);
+                      setAlertHoveredCursor(
+                        hitInfo ? (hitInfo.hit.draggable ? 'ns-resize' : 'pointer') : null,
+                      );
+                    }
                     chartTrading.handlePointerMoveChart(e);
+                  } else if (alertHoveredCursor !== null && !alertDragCleanupRef.current) {
+                    setAlertHoveredCursor(null);
                   }
                 }}
                 onPointerLeaveChart={() => {
                   chartDrawing.handlePointerLeaveChart();
                   chartTrading.handlePointerLeaveChart();
+                  if (!alertDragCleanupRef.current) {
+                    setAlertHoveredCursor(null);
+                  }
                 }}
-                onDoubleClickChart={chartDrawing.handleDoubleClickChart}
+                onDoubleClickChart={(e) => {
+                  if (drawing.activeTool === 'cursor' && !replay.pickStartMode) {
+                    const hitInfo = resolveAlertHitAtEvent(e);
+                    if (hitInfo) {
+                      alertStore.openEditRule(hitInfo.hit.ruleId);
+                      return;
+                    }
+                  }
+                  chartDrawing.handleDoubleClickChart(e);
+                }}
                 onContextMenuChart={chartTrading.handleContextMenuChart}
                 overlayChildren={
                   <>
@@ -1618,6 +1809,7 @@ export function ChartPage({
                       priceLabel={chartTrading.contextMenu.priceStr}
                       actions={chartTrading.contextMenu.actions}
                       onSelectAction={chartTrading.onSelectContextMenuAction}
+                      onSelectAlert={chartTrading.onSelectContextMenuAlert}
                       onClose={chartTrading.onCloseContextMenu}
                     />
 
@@ -1852,6 +2044,19 @@ export function ChartPage({
                     autoDismissMs: 5000,
                   });
                 }
+                for (const aNotice of alertState.notices) {
+                  items.push({
+                    id: aNotice.id,
+                    dedupeKey: aNotice.dedupeKey,
+                    severity: 'info',
+                    title: aNotice.title,
+                    detail: aNotice.detail,
+                    actionLabel: 'Alerts',
+                    onAction: () => alertStore.openModal('log'),
+                    onDismiss: () => alertStore.dismissNotice(aNotice.id),
+                    autoDismissMs: 7000,
+                  });
+                }
                 return items;
               })()}
             />
@@ -1940,6 +2145,13 @@ export function ChartPage({
             onToggleHideAllDrawings={() => drawingStore.toggleHideAll()}
             onToggleLockAllDrawings={() => drawingStore.toggleLockAll()}
             onRequestDeleteAllDrawings={() => setDeleteAllDrawingsConfirmOpen(true)}
+            alerts={alertState}
+            onCreateAlert={() => alertStore.openModal('create')}
+            onEditAlertRule={(id) => alertStore.openEditRule(id)}
+            onSelectAlertRule={(id) => alertStore.selectRule(id)}
+            onToggleAlertRule={(id) => void alertStore.toggleRuleEnabled(id)}
+            onDeleteAlertRule={(id) => void alertStore.deleteRule(id)}
+            onAckAllAlertEvents={(clearAll) => void alertStore.acknowledgeAll(clearAll)}
           />
         </div>
 
@@ -2224,6 +2436,37 @@ export function ChartPage({
           await indicatorStore.updateIndicator(id, patch);
         }}
         onResetToDefaults={async (id) => indicatorStore.resetIndicatorToDefaults(id)}
+      />
+
+      <AlertsModal
+        open={alertState.modalOpen}
+        initialTab={alertState.modalTab}
+        symbol={alertState.scope?.symbol ?? state.activeSymbol}
+        timeframe={state.activeTimeframe}
+        digits={digits}
+        displayTimezone={displayTimezone}
+        lastClosePrice={(() => {
+          const lastBar = state.bars[state.bars.length - 1];
+          return lastBar ? String(lastBar.close) : null;
+        })()}
+        rules={alertState.rules}
+        events={alertState.events}
+        unacknowledgedCount={alertState.unacknowledgedCount}
+        indicators={indicators.instances}
+        catalog={indicators.catalog}
+        editingRuleId={alertState.editingRuleId}
+        createDraft={alertState.createDraft}
+        tradingSettings={tradingSettings}
+        readOnly={alertState.readOnly}
+        busy={alertState.busy}
+        error={alertState.error}
+        onClose={() => alertStore.closeModal()}
+        onSelectEditRule={(id) => alertStore.openEditRule(id)}
+        onCreateRule={(payload) => alertStore.createRule(payload)}
+        onUpdateRule={(id, patch) => alertStore.updateRule(id, patch)}
+        onToggleRule={(id) => alertStore.toggleRuleEnabled(id)}
+        onDeleteRule={(id) => alertStore.deleteRule(id)}
+        onAckAll={(clearAll) => alertStore.acknowledgeAll(clearAll)}
       />
     </div>
   );

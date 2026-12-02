@@ -163,8 +163,8 @@ describe('snapPriceToTick & Phase 6B pure overlay math', () => {
     expect(below.find((a) => a.id === 'sell_stop')?.enabled).toBe(true);
     expect(below.find((a) => a.id === 'buy_stop')?.enabled).toBe(false);
     expect(below.find((a) => a.id === 'sell_limit')?.enabled).toBe(false);
-    expect(below.find((a) => a.id === 'set_alert')?.enabled).toBe(false);
-    expect(below.find((a) => a.id === 'set_alert')?.disabledReason).toBe('Phase 9');
+    expect(below.find((a) => a.id === 'set_alert')?.enabled).toBe(true);
+    expect(below.find((a) => a.id === 'set_alert')?.disabledReason).toBeUndefined();
 
     const above = evaluateChartOrderContextActions({
       cursorPriceStr: '3320.00',

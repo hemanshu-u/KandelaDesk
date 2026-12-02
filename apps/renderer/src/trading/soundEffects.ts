@@ -1,4 +1,8 @@
-import type { TradingSettingsSchema } from '@trading-astra/shared-types';
+import type {
+  AlertSoundCue,
+  AstraDesktopBridge,
+  TradingSettingsSchema,
+} from '@trading-astra/shared-types';
 
 export type TradingSoundCue = 'fill' | 'sl_tp' | 'stop_out';
 
@@ -73,5 +77,83 @@ export function playTradingSound(
     }
   } catch {
     // Audio playback never blocks trading UI or tests.
+  }
+}
+
+/** Play an audible Phase 9 alert cue respecting rule + global alert sound settings. */
+export function playAlertSound(
+  cue: AlertSoundCue,
+  settings: TradingSettingsSchema,
+  ruleEnabled = true,
+): void {
+  if (!ruleEnabled || settings.alert_sound_enabled === false) return;
+  const rawVolume = typeof settings.sound_volume === 'number' ? settings.sound_volume : 0.6;
+  const gainLevel = Math.max(0, Math.min(1, rawVolume)) * 0.14;
+  if (gainLevel <= 0) return;
+
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (cue === 'alert_chime') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.setValueAtTime(1046.5, now + 0.08);
+      gain.gain.setValueAtTime(gainLevel, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (cue === 'alert_urgent') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.setValueAtTime(660, now + 0.09);
+      osc.frequency.setValueAtTime(880, now + 0.18);
+      gain.gain.setValueAtTime(gainLevel * 0.8, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.12);
+      gain.gain.setValueAtTime(gainLevel, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    }
+  } catch {
+    // Ignore audio device errors
+  }
+}
+
+/** Dispatch a native Electron OS desktop notification cleanly when enabled. */
+export function triggerDesktopAlertNotification(
+  title: string,
+  body: string,
+  bridge: AstraDesktopBridge | undefined,
+  settings: TradingSettingsSchema,
+  ruleDesktopEnabled = true,
+): void {
+  if (!ruleDesktopEnabled || settings.alert_desktop_enabled === false) return;
+  if (bridge?.showNotification) {
+    void Promise.resolve(bridge.showNotification(title, body)).catch(() => {});
+    return;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof Notification !== 'undefined' &&
+    Notification.permission === 'granted'
+  ) {
+    try {
+      new Notification(title, { body, silent: true });
+    } catch {
+      // Ignore notification rejection
+    }
   }
 }

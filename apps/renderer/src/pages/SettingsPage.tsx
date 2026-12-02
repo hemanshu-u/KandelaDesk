@@ -247,6 +247,28 @@ export function SettingsPage({
               />
               <span>Play alert tone on Stop Out</span>
             </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={tradingSettings.alert_sound_enabled}
+                disabled={savingTrading}
+                onChange={(e) => {
+                  void commitTradingPatch({ alert_sound_enabled: e.target.checked });
+                }}
+              />
+              <span>Play sound cue on triggered Alerts</span>
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={tradingSettings.alert_desktop_enabled}
+                disabled={savingTrading}
+                onChange={(e) => {
+                  void commitTradingPatch({ alert_desktop_enabled: e.target.checked });
+                }}
+              />
+              <span>Show desktop OS notification on triggered Alerts</span>
+            </label>
             <div className="settings-volume-row">
               <label htmlFor="settings-sound-volume">
                 Volume ({Math.round((tradingSettings.sound_volume ?? 0.6) * 100)}%)
