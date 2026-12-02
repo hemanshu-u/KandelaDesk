@@ -70,6 +70,28 @@ from app.engine.contracts import (
     PositionSnapshot,
 )
 from app.engine.risk import ChallengeLockAction
+from app.indicators.schemas import (
+    ChartIndicatorSchema,
+    IndicatorCatalogResponse,
+    IndicatorComputeItem,
+    IndicatorComputeRequest,
+    IndicatorComputeResponse,
+    IndicatorComputeSeriesData,
+    IndicatorCreateRequest,
+    IndicatorDefinitionSchema,
+    IndicatorDeleteResponse,
+    IndicatorGuideLineSpec,
+    IndicatorListResponse,
+    IndicatorOutputSpec,
+    IndicatorParamKind,
+    IndicatorParamSpec,
+    IndicatorPlacement,
+    IndicatorScopeType,
+    IndicatorSeriesType,
+    IndicatorSourceField,
+    IndicatorTickPoint,
+    IndicatorUpdateRequest,
+)
 from app.ingestion.models import (
     BarTimestampConvention,
     ColumnMapping,
@@ -285,6 +307,21 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (DrawingToolDefaultSchema, "validation"),
         (UpdateDrawingToolDefaultRequest, "validation"),
         (DrawingToolDefaultsResponse, "validation"),
+        (IndicatorParamSpec, "validation"),
+        (IndicatorOutputSpec, "validation"),
+        (IndicatorGuideLineSpec, "validation"),
+        (IndicatorDefinitionSchema, "validation"),
+        (IndicatorCatalogResponse, "validation"),
+        (ChartIndicatorSchema, "validation"),
+        (IndicatorListResponse, "validation"),
+        (IndicatorCreateRequest, "validation"),
+        (IndicatorUpdateRequest, "validation"),
+        (IndicatorDeleteResponse, "validation"),
+        (IndicatorComputeSeriesData, "validation"),
+        (IndicatorComputeItem, "validation"),
+        (IndicatorComputeRequest, "validation"),
+        (IndicatorComputeResponse, "validation"),
+        (IndicatorTickPoint, "validation"),
     ]
     _, top_level = models_json_schema(
         contract_models,  # type: ignore[arg-type]
@@ -337,6 +374,11 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         "DrawingScopeType": [s.value for s in DrawingScopeType],
         "DrawingToolType": [t.value for t in DrawingToolType],
         "DrawingBatchOpKind": [k.value for k in DrawingBatchOpKind],
+        "IndicatorScopeType": [s.value for s in IndicatorScopeType],
+        "IndicatorPlacement": [p.value for p in IndicatorPlacement],
+        "IndicatorParamKind": [k.value for k in IndicatorParamKind],
+        "IndicatorSourceField": [s.value for s in IndicatorSourceField],
+        "IndicatorSeriesType": [s.value for s in IndicatorSeriesType],
     }
     for enum_name, values in enum_types.items():
         schemas.setdefault(enum_name, {"type": "string", "enum": values})

@@ -18,13 +18,14 @@ from app.sessions import SessionManager
 router = APIRouter(prefix="/chart", tags=["chart"], dependencies=[Depends(require_auth)])
 
 
-def _resolve_session_and_as_of_utc(
+def resolve_session_and_as_of_utc(
     request: Request,
     *,
     symbol: str,
     replay_id: str | None,
     as_of_raw: str | None,
 ) -> tuple[datetime | None, datetime | None]:
+    """Resolve active session/replay cutoff timestamps so queries never leak future bars."""
     explicit_as_of = _parse_optional_timestamp(as_of_raw, param_name="as_of")
     session_manager = cast(
         SessionManager | None, getattr(request.app.state, "session_manager", None)
@@ -68,6 +69,9 @@ def _resolve_session_and_as_of_utc(
             else engine.store.min_time_utc
         )
     return (min_utc, replay_cutoff)
+
+
+_resolve_session_and_as_of_utc = resolve_session_and_as_of_utc
 
 
 def _parse_optional_timestamp(raw: str | None, *, param_name: str) -> datetime | None:

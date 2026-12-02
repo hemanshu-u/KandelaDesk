@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.candles.models import Candle, TimeframeCoverageSummary
 from app.core.anchors import DailyCandleAnchor
 from app.core.timeframes import Timeframe, ensure_utc
+from app.indicators.schemas import IndicatorTickPoint
 from app.ingestion.models import (
     FileInspectionResult,
     ImportJobSummary,
@@ -486,6 +487,7 @@ class ReplayStepResponse(BaseModel):
     events: list[ReplayEvent] = Field(default_factory=list)
     tail_candle: Candle | None = None
     available_timeframes: list[Timeframe] = Field(default_factory=list)
+    indicator_updates: list[IndicatorTickPoint] = Field(default_factory=list)
 
 
 class ReplaySessionSnapshotResponse(BaseModel):

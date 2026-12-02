@@ -7512,6 +7512,472 @@
           }
         }
       }
+    },
+    "/api/v1/indicators/catalog": {
+      "get": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "Get Indicator Catalog",
+        "description": "List built-in and registered indicator definitions and parameter schemas.",
+        "operationId": "get_indicator_catalog_api_v1_indicators_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorCatalogResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators": {
+      "get": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "List Indicators",
+        "description": "List persisted chart indicator instances for `(scope_type, session_id, symbol)`.",
+        "operationId": "list_indicators_api_v1_indicators_get",
+        "parameters": [
+          {
+            "name": "scope_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IndicatorScopeType"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "seed_defaults",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Seed Defaults"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "Create Indicator",
+        "description": "Create and persist a new chart indicator instance.",
+        "operationId": "create_indicator_api_v1_indicators_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndicatorCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartIndicatorSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/{indicator_id}": {
+      "patch": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "Update Indicator",
+        "description": "Update indicator inputs, styling, visibility, name, or z-order.",
+        "operationId": "update_indicator_api_v1_indicators__indicator_id__patch",
+        "parameters": [
+          {
+            "name": "indicator_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Indicator Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndicatorUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartIndicatorSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "Delete Indicator",
+        "description": "Remove an indicator instance by ID.",
+        "operationId": "delete_indicator_api_v1_indicators__indicator_id__delete",
+        "parameters": [
+          {
+            "name": "indicator_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Indicator Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/compute": {
+      "post": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "Compute Indicators",
+        "description": "Compute aligned indicator outputs strictly bounded by session/replay zero look-ahead.",
+        "operationId": "compute_indicators_api_v1_indicators_compute_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndicatorComputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorComputeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8513,6 +8979,87 @@
         ],
         "title": "ChartDrawingSchema",
         "description": "Canonical persisted chart drawing object."
+      },
+      "ChartIndicatorSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version",
+            "default": 1
+          },
+          "scope_type": {
+            "$ref": "#/components/schemas/IndicatorScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "indicator_type": {
+            "type": "string",
+            "title": "Indicator Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "styles": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Styles"
+          },
+          "visible": {
+            "type": "boolean",
+            "title": "Visible",
+            "default": true
+          },
+          "z_order": {
+            "type": "integer",
+            "title": "Z Order",
+            "default": 0
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope_type",
+          "symbol",
+          "indicator_type",
+          "name",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "ChartIndicatorSchema",
+        "description": "Persisted chart indicator instance scoped to a session or Explorer symbol."
       },
       "ChartSymbolPrefsResponse": {
         "properties": {
@@ -10518,6 +11065,739 @@
         ],
         "title": "ImportJobSummary",
         "description": "Status snapshot for a background import job."
+      },
+      "IndicatorCatalogResponse": {
+        "properties": {
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorDefinitionSchema"
+            },
+            "type": "array",
+            "title": "Indicators"
+          }
+        },
+        "type": "object",
+        "title": "IndicatorCatalogResponse",
+        "description": "List of available indicator definitions registered in the backend."
+      },
+      "IndicatorComputeItem": {
+        "properties": {
+          "instance": {
+            "$ref": "#/components/schemas/ChartIndicatorSchema"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/IndicatorDefinitionSchema"
+          },
+          "series": {
+            "$ref": "#/components/schemas/IndicatorComputeSeriesData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instance",
+          "definition",
+          "series"
+        ],
+        "title": "IndicatorComputeItem",
+        "description": "Single computed indicator bundle returned by `/api/v1/indicators/compute`."
+      },
+      "IndicatorComputeRequest": {
+        "properties": {
+          "scope_type": {
+            "$ref": "#/components/schemas/IndicatorScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1H"
+          },
+          "from_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Utc"
+          },
+          "to_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Utc"
+          },
+          "before_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Utc"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 2000
+          },
+          "replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Id"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "instance_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "symbol"
+        ],
+        "title": "IndicatorComputeRequest",
+        "description": "Request backend computation of active indicators for a candle window."
+      },
+      "IndicatorComputeResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "timeframe": {
+            "$ref": "#/components/schemas/Timeframe"
+          },
+          "data_version": {
+            "type": "integer",
+            "title": "Data Version"
+          },
+          "time": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Time"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorComputeItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "timeframe",
+          "data_version"
+        ],
+        "title": "IndicatorComputeResponse",
+        "description": "Time-aligned indicator outputs strictly bounded by cursor / zero look-ahead."
+      },
+      "IndicatorComputeSeriesData": {
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "colors": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Colors"
+          },
+          "display_label": {
+            "type": "string",
+            "title": "Display Label",
+            "default": ""
+          },
+          "latest_values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Latest Values"
+          }
+        },
+        "type": "object",
+        "title": "IndicatorComputeSeriesData",
+        "description": "Computed numeric output arrays aligned to `time` (Unix epoch seconds)."
+      },
+      "IndicatorCreateRequest": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "scope_type": {
+            "$ref": "#/components/schemas/IndicatorScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "indicator_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Indicator Type"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "styles": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Styles"
+          },
+          "visible": {
+            "type": "boolean",
+            "title": "Visible",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "symbol",
+          "indicator_type"
+        ],
+        "title": "IndicatorCreateRequest",
+        "description": "Add a new indicator instance to a session or Explorer chart."
+      },
+      "IndicatorDefinitionSchema": {
+        "properties": {
+          "indicator_type": {
+            "type": "string",
+            "title": "Indicator Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "placement": {
+            "$ref": "#/components/schemas/IndicatorPlacement"
+          },
+          "params_schema": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorParamSpec"
+            },
+            "type": "array",
+            "title": "Params Schema"
+          },
+          "outputs_schema": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorOutputSpec"
+            },
+            "type": "array",
+            "title": "Outputs Schema"
+          },
+          "guide_lines": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorGuideLineSpec"
+            },
+            "type": "array",
+            "title": "Guide Lines"
+          },
+          "price_scale_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Scale Min"
+          },
+          "price_scale_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Scale Max"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicator_type",
+          "name",
+          "short_name",
+          "category",
+          "placement"
+        ],
+        "title": "IndicatorDefinitionSchema",
+        "description": "Catalog metadata describing a registered built-in (or future Phase 14) indicator."
+      },
+      "IndicatorDeleteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "title": "IndicatorDeleteResponse",
+        "description": "Acknowledgement of deleting an indicator instance."
+      },
+      "IndicatorGuideLineSpec": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color",
+            "default": "#64748b"
+          },
+          "dashed": {
+            "type": "boolean",
+            "title": "Dashed",
+            "default": true
+          },
+          "param_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Param Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "IndicatorGuideLineSpec",
+        "description": "Optional horizontal reference guide line drawn in a sub-pane (e.g., RSI 70/50/30)."
+      },
+      "IndicatorListResponse": {
+        "properties": {
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/ChartIndicatorSchema"
+            },
+            "type": "array",
+            "title": "Instances"
+          }
+        },
+        "type": "object",
+        "title": "IndicatorListResponse",
+        "description": "Response containing persisted indicator instances for a scope."
+      },
+      "IndicatorOutputSpec": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "series_type": {
+            "$ref": "#/components/schemas/IndicatorSeriesType"
+          },
+          "default_color": {
+            "type": "string",
+            "title": "Default Color"
+          },
+          "line_width": {
+            "type": "integer",
+            "title": "Line Width",
+            "default": 2
+          },
+          "pane_height_default": {
+            "type": "integer",
+            "title": "Pane Height Default",
+            "default": 96
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "series_type",
+          "default_color"
+        ],
+        "title": "IndicatorOutputSpec",
+        "description": "Declarative series output specification for an indicator definition."
+      },
+      "IndicatorParamKind": {
+        "type": "string",
+        "enum": [
+          "int",
+          "float",
+          "bool",
+          "source",
+          "color"
+        ],
+        "title": "IndicatorParamKind",
+        "description": "Supported parameter input types for data-driven indicator forms."
+      },
+      "IndicatorParamSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IndicatorParamKind"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group",
+            "default": "inputs"
+          },
+          "min_val": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Val"
+          },
+          "max_val": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Val"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "default"
+        ],
+        "title": "IndicatorParamSpec",
+        "description": "Declarative parameter definition rendered automatically by the indicator settings UI."
+      },
+      "IndicatorPlacement": {
+        "type": "string",
+        "enum": [
+          "overlay",
+          "pane"
+        ],
+        "title": "IndicatorPlacement",
+        "description": "Where an indicator renders on the chart."
+      },
+      "IndicatorScopeType": {
+        "type": "string",
+        "enum": [
+          "session",
+          "explorer"
+        ],
+        "title": "IndicatorScopeType",
+        "description": "Storage isolation scope for persisted indicators."
+      },
+      "IndicatorSeriesType": {
+        "type": "string",
+        "enum": [
+          "line",
+          "histogram"
+        ],
+        "title": "IndicatorSeriesType",
+        "description": "Chart series visualization types supported for indicator outputs."
+      },
+      "IndicatorTickPoint": {
+        "properties": {
+          "indicator_id": {
+            "type": "string",
+            "title": "Indicator Id"
+          },
+          "time": {
+            "type": "integer",
+            "title": "Time"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "colors": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Colors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicator_id",
+          "time"
+        ],
+        "title": "IndicatorTickPoint",
+        "description": "Single bar/tail incremental update emitted over WebSocket during replay ticks."
+      },
+      "IndicatorUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          },
+          "styles": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Styles"
+          },
+          "visible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible"
+          },
+          "z_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z Order"
+          }
+        },
+        "type": "object",
+        "title": "IndicatorUpdateRequest",
+        "description": "Patch parameters, styling, name, visibility, or z-order on an existing indicator."
       },
       "InspectFilesRequest": {
         "properties": {
@@ -13161,6 +14441,13 @@
             },
             "type": "array",
             "title": "Available Timeframes"
+          },
+          "indicator_updates": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorTickPoint"
+            },
+            "type": "array",
+            "title": "Indicator Updates"
           }
         },
         "type": "object",
@@ -14530,6 +15817,11 @@
           "copy_drawings": {
             "type": "boolean",
             "title": "Copy Drawings",
+            "default": true
+          },
+          "copy_indicators": {
+            "type": "boolean",
+            "title": "Copy Indicators",
             "default": true
           },
           "date_range_start_utc": {
@@ -19642,6 +20934,13 @@
             },
             "title": "Available Timeframes",
             "type": "array"
+          },
+          "indicator_updates": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorTickPoint"
+            },
+            "title": "Indicator Updates",
+            "type": "array"
           }
         },
         "required": [
@@ -20055,6 +21354,18 @@
           "UNSUPPORTED_MARGIN_MODE",
           "UNSUPPORTED_OPERATION",
           "SERIALIZATION_ERROR"
+        ]
+      },
+      "IndicatorSourceField": {
+        "type": "string",
+        "enum": [
+          "close",
+          "open",
+          "high",
+          "low",
+          "hl2",
+          "hlc3",
+          "ohlc4"
         ]
       }
     }

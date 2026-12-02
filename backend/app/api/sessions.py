@@ -372,6 +372,7 @@ async def duplicate_session(
         strategy_name=req.strategy_name,
         copy_period=req.copy_period,
         copy_drawings=req.copy_drawings,
+        copy_indicators=req.copy_indicators,
         date_range_start_utc=req.date_range_start_utc,
         date_range_end_utc=req.date_range_end_utc,
         replay_start_utc=req.replay_start_utc,

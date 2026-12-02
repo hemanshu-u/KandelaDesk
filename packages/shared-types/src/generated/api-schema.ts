@@ -1644,6 +1644,94 @@ export interface paths {
         patch: operations["update_drawing_api_v1_drawings__drawing_id__patch"];
         trace?: never;
     };
+    "/api/v1/indicators/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Indicator Catalog
+         * @description List built-in and registered indicator definitions and parameter schemas.
+         */
+        get: operations["get_indicator_catalog_api_v1_indicators_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Indicators
+         * @description List persisted chart indicator instances for `(scope_type, session_id, symbol)`.
+         */
+        get: operations["list_indicators_api_v1_indicators_get"];
+        put?: never;
+        /**
+         * Create Indicator
+         * @description Create and persist a new chart indicator instance.
+         */
+        post: operations["create_indicator_api_v1_indicators_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indicators/{indicator_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Indicator
+         * @description Remove an indicator instance by ID.
+         */
+        delete: operations["delete_indicator_api_v1_indicators__indicator_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Indicator
+         * @description Update indicator inputs, styling, visibility, name, or z-order.
+         */
+        patch: operations["update_indicator_api_v1_indicators__indicator_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/indicators/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Indicators
+         * @description Compute aligned indicator outputs strictly bounded by session/replay zero look-ahead.
+         */
+        post: operations["compute_indicators_api_v1_indicators_compute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2087,6 +2175,56 @@ export interface components {
              * @default false
              */
             hidden: boolean;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * ChartIndicatorSchema
+         * @description Persisted chart indicator instance scoped to a session or Explorer symbol.
+         */
+        ChartIndicatorSchema: {
+            /** Id */
+            id: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            scope_type: components["schemas"]["IndicatorScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Indicator Type */
+            indicator_type: string;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Styles */
+            styles?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Z Order
+             * @default 0
+             */
+            z_order: number;
             /**
              * Created At Utc
              * Format: date-time
@@ -2940,6 +3078,302 @@ export interface components {
             report?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * IndicatorCatalogResponse
+         * @description List of available indicator definitions registered in the backend.
+         */
+        IndicatorCatalogResponse: {
+            /** Indicators */
+            indicators?: components["schemas"]["IndicatorDefinitionSchema"][];
+        };
+        /**
+         * IndicatorComputeItem
+         * @description Single computed indicator bundle returned by `/api/v1/indicators/compute`.
+         */
+        IndicatorComputeItem: {
+            instance: components["schemas"]["ChartIndicatorSchema"];
+            definition: components["schemas"]["IndicatorDefinitionSchema"];
+            series: components["schemas"]["IndicatorComputeSeriesData"];
+        };
+        /**
+         * IndicatorComputeRequest
+         * @description Request backend computation of active indicators for a candle window.
+         */
+        IndicatorComputeRequest: {
+            scope_type: components["schemas"]["IndicatorScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** @default 1H */
+            timeframe: components["schemas"]["Timeframe"];
+            /** From Utc */
+            from_utc?: string | null;
+            /** To Utc */
+            to_utc?: string | null;
+            /** Before Utc */
+            before_utc?: string | null;
+            /**
+             * Limit
+             * @default 2000
+             */
+            limit: number;
+            /** Replay Id */
+            replay_id?: string | null;
+            /** As Of */
+            as_of?: string | null;
+            /** Instance Ids */
+            instance_ids?: string[] | null;
+        };
+        /**
+         * IndicatorComputeResponse
+         * @description Time-aligned indicator outputs strictly bounded by cursor / zero look-ahead.
+         */
+        IndicatorComputeResponse: {
+            /** Symbol */
+            symbol: string;
+            timeframe: components["schemas"]["Timeframe"];
+            /** Data Version */
+            data_version: number;
+            /** Time */
+            time?: number[];
+            /** Items */
+            items?: components["schemas"]["IndicatorComputeItem"][];
+        };
+        /**
+         * IndicatorComputeSeriesData
+         * @description Computed numeric output arrays aligned to `time` (Unix epoch seconds).
+         */
+        IndicatorComputeSeriesData: {
+            /** Values */
+            values?: {
+                [key: string]: (number | null)[];
+            };
+            /** Colors */
+            colors?: {
+                [key: string]: (string | null)[];
+            };
+            /**
+             * Display Label
+             * @default
+             */
+            display_label: string;
+            /** Latest Values */
+            latest_values?: {
+                [key: string]: number | null;
+            };
+        };
+        /**
+         * IndicatorCreateRequest
+         * @description Add a new indicator instance to a session or Explorer chart.
+         */
+        IndicatorCreateRequest: {
+            /** Id */
+            id?: string | null;
+            scope_type: components["schemas"]["IndicatorScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Indicator Type */
+            indicator_type: string;
+            /** Name */
+            name?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Styles */
+            styles?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+        };
+        /**
+         * IndicatorDefinitionSchema
+         * @description Catalog metadata describing a registered built-in (or future Phase 14) indicator.
+         */
+        IndicatorDefinitionSchema: {
+            /** Indicator Type */
+            indicator_type: string;
+            /** Name */
+            name: string;
+            /** Short Name */
+            short_name: string;
+            /** Category */
+            category: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            placement: components["schemas"]["IndicatorPlacement"];
+            /** Params Schema */
+            params_schema?: components["schemas"]["IndicatorParamSpec"][];
+            /** Outputs Schema */
+            outputs_schema?: components["schemas"]["IndicatorOutputSpec"][];
+            /** Guide Lines */
+            guide_lines?: components["schemas"]["IndicatorGuideLineSpec"][];
+            /** Price Scale Min */
+            price_scale_min?: number | null;
+            /** Price Scale Max */
+            price_scale_max?: number | null;
+        };
+        /**
+         * IndicatorDeleteResponse
+         * @description Acknowledgement of deleting an indicator instance.
+         */
+        IndicatorDeleteResponse: {
+            /** Id */
+            id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * IndicatorGuideLineSpec
+         * @description Optional horizontal reference guide line drawn in a sub-pane (e.g., RSI 70/50/30).
+         */
+        IndicatorGuideLineSpec: {
+            /** Value */
+            value: number;
+            /** Label */
+            label: string;
+            /**
+             * Color
+             * @default #64748b
+             */
+            color: string;
+            /**
+             * Dashed
+             * @default true
+             */
+            dashed: boolean;
+            /** Param Key */
+            param_key?: string | null;
+        };
+        /**
+         * IndicatorListResponse
+         * @description Response containing persisted indicator instances for a scope.
+         */
+        IndicatorListResponse: {
+            /** Instances */
+            instances?: components["schemas"]["ChartIndicatorSchema"][];
+        };
+        /**
+         * IndicatorOutputSpec
+         * @description Declarative series output specification for an indicator definition.
+         */
+        IndicatorOutputSpec: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            series_type: components["schemas"]["IndicatorSeriesType"];
+            /** Default Color */
+            default_color: string;
+            /**
+             * Line Width
+             * @default 2
+             */
+            line_width: number;
+            /**
+             * Pane Height Default
+             * @default 96
+             */
+            pane_height_default: number;
+        };
+        /**
+         * IndicatorParamKind
+         * @description Supported parameter input types for data-driven indicator forms.
+         * @enum {string}
+         */
+        IndicatorParamKind: "int" | "float" | "bool" | "source" | "color";
+        /**
+         * IndicatorParamSpec
+         * @description Declarative parameter definition rendered automatically by the indicator settings UI.
+         */
+        IndicatorParamSpec: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            kind: components["schemas"]["IndicatorParamKind"];
+            /** Default */
+            default: unknown;
+            /**
+             * Group
+             * @default inputs
+             */
+            group: string;
+            /** Min Val */
+            min_val?: number | null;
+            /** Max Val */
+            max_val?: number | null;
+            /** Step */
+            step?: number | null;
+            /** Options */
+            options?: string[];
+        };
+        /**
+         * IndicatorPlacement
+         * @description Where an indicator renders on the chart.
+         * @enum {string}
+         */
+        IndicatorPlacement: "overlay" | "pane";
+        /**
+         * IndicatorScopeType
+         * @description Storage isolation scope for persisted indicators.
+         * @enum {string}
+         */
+        IndicatorScopeType: "session" | "explorer";
+        /**
+         * IndicatorSeriesType
+         * @description Chart series visualization types supported for indicator outputs.
+         * @enum {string}
+         */
+        IndicatorSeriesType: "line" | "histogram";
+        /**
+         * IndicatorTickPoint
+         * @description Single bar/tail incremental update emitted over WebSocket during replay ticks.
+         */
+        IndicatorTickPoint: {
+            /** Indicator Id */
+            indicator_id: string;
+            /** Time */
+            time: number;
+            /** Values */
+            values?: {
+                [key: string]: number | null;
+            };
+            /** Colors */
+            colors?: {
+                [key: string]: string | null;
+            };
+        };
+        /**
+         * IndicatorUpdateRequest
+         * @description Patch parameters, styling, name, visibility, or z-order on an existing indicator.
+         */
+        IndicatorUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** Styles */
+            styles?: {
+                [key: string]: unknown;
+            } | null;
+            /** Visible */
+            visible?: boolean | null;
+            /** Z Order */
+            z_order?: number | null;
         };
         /**
          * InspectFilesRequest
@@ -3943,6 +4377,8 @@ export interface components {
             tail_candle?: components["schemas"]["Candle"] | null;
             /** Available Timeframes */
             available_timeframes?: components["schemas"]["Timeframe"][];
+            /** Indicator Updates */
+            indicator_updates?: components["schemas"]["IndicatorTickPoint"][];
         };
         /**
          * ReplayStepUnitRequest
@@ -4475,6 +4911,11 @@ export interface components {
              * @default true
              */
             copy_drawings: boolean;
+            /**
+             * Copy Indicators
+             * @default true
+             */
+            copy_indicators: boolean;
             /** Date Range Start Utc */
             date_range_start_utc?: string | null;
             /** Date Range End Utc */
@@ -6633,6 +7074,8 @@ export interface components {
             tail_candle: components["schemas"]["Candle"] | null;
             /** Available Timeframes */
             available_timeframes?: components["schemas"]["Timeframe"][];
+            /** Indicator Updates */
+            indicator_updates?: components["schemas"]["IndicatorTickPoint"][];
         };
         /**
          * WsSessionEndOfRangePayload
@@ -6820,6 +7263,8 @@ export interface components {
         IssueType: "duplicate_exact" | "duplicate_conflict" | "out_of_order" | "invalid_ohlc" | "invalid_price" | "zero_range_streak" | "price_jump_outlier" | "extreme_range_outlier" | "gap_expected_weekend" | "gap_expected_holiday" | "gap_known_source" | "gap_unexplained" | "all_zero_volume" | "missing_volume" | "spread_missing" | "spread_all_zero" | "spread_partial_zero" | "spread_negative" | "spread_implausible" | "mixed_resolution_split" | "dst_ambiguous_time" | "dst_nonexistent_time" | "source_seam";
         /** @enum {string} */
         EngineErrorCode: "UNKNOWN_SYMBOL" | "INVALID_CONFIG" | "INVALID_VOLUME" | "INVALID_PRICE" | "INVALID_STOP_LOSS" | "INVALID_TAKE_PROFIT" | "INVALID_ORDER" | "ORDER_NOT_FOUND" | "ORDER_NOT_PENDING" | "POSITION_NOT_FOUND" | "POSITION_NOT_OPEN" | "MISSING_CONVERSION_RATE" | "MISSING_MARKET_PRICE" | "INSUFFICIENT_MARGIN" | "ACCOUNT_LOCKED" | "RISK_RULE_REJECTED" | "OCO_CONFLICT" | "NON_MONOTONIC_BAR" | "UNSUPPORTED_MARGIN_MODE" | "UNSUPPORTED_OPERATION" | "SERIALIZATION_ERROR";
+        /** @enum {string} */
+        IndicatorSourceField: "close" | "open" | "high" | "low" | "hl2" | "hlc3" | "ohlc4";
     };
     responses: never;
     parameters: never;
@@ -12394,6 +12839,363 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartDrawingSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_indicator_catalog_api_v1_indicators_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorCatalogResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_indicators_api_v1_indicators_get: {
+        parameters: {
+            query: {
+                scope_type: components["schemas"]["IndicatorScopeType"];
+                symbol: string;
+                session_id?: string | null;
+                seed_defaults?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_indicator_api_v1_indicators_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndicatorCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartIndicatorSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_indicator_api_v1_indicators__indicator_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indicator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_indicator_api_v1_indicators__indicator_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indicator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndicatorUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartIndicatorSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    compute_indicators_api_v1_indicators_compute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndicatorComputeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorComputeResponse"];
                 };
             };
             /** @description Unauthorized */

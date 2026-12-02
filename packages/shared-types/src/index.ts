@@ -240,6 +240,26 @@ export type PositionSnapshot = components['schemas']['PositionSnapshot'];
 export type AccountSnapshot = components['schemas']['AccountSnapshot'];
 export type AlertConditionType = components['schemas']['AlertConditionType'];
 export type AlertRule = components['schemas']['AlertRule'];
+export type IndicatorScopeType = components['schemas']['IndicatorScopeType'];
+export type IndicatorPlacement = components['schemas']['IndicatorPlacement'];
+export type IndicatorParamKind = components['schemas']['IndicatorParamKind'];
+export type IndicatorSourceField = components['schemas']['IndicatorSourceField'];
+export type IndicatorSeriesType = components['schemas']['IndicatorSeriesType'];
+export type IndicatorParamSpec = components['schemas']['IndicatorParamSpec'];
+export type IndicatorOutputSpec = components['schemas']['IndicatorOutputSpec'];
+export type IndicatorGuideLineSpec = components['schemas']['IndicatorGuideLineSpec'];
+export type IndicatorDefinitionSchema = components['schemas']['IndicatorDefinitionSchema'];
+export type IndicatorCatalogResponse = components['schemas']['IndicatorCatalogResponse'];
+export type ChartIndicatorSchema = components['schemas']['ChartIndicatorSchema'];
+export type IndicatorListResponse = components['schemas']['IndicatorListResponse'];
+export type IndicatorCreateRequest = components['schemas']['IndicatorCreateRequest'];
+export type IndicatorUpdateRequest = components['schemas']['IndicatorUpdateRequest'];
+export type IndicatorDeleteResponse = components['schemas']['IndicatorDeleteResponse'];
+export type IndicatorComputeSeriesData = components['schemas']['IndicatorComputeSeriesData'];
+export type IndicatorComputeItem = components['schemas']['IndicatorComputeItem'];
+export type IndicatorComputeRequest = components['schemas']['IndicatorComputeRequest'];
+export type IndicatorComputeResponse = components['schemas']['IndicatorComputeResponse'];
+export type IndicatorTickPoint = components['schemas']['IndicatorTickPoint'];
 
 export type SidecarLifecycleState =
   | 'starting'

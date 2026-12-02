@@ -21,6 +21,7 @@ from app.api.chart import router as chart_router
 from app.api.data import router as data_router
 from app.api.drawings import router as drawings_router
 from app.api.health import router as health_router
+from app.api.indicators import router as indicators_router
 from app.api.instruments import router as instruments_router
 from app.api.replay import ReplayWsBroadcaster
 from app.api.replay import router as replay_router
@@ -41,6 +42,11 @@ from app.db.connection import SQLiteConnectionManager
 from app.db.migrations import run_migrations
 from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.drawings.repository import DrawingRepository
+from app.indicators import (
+    DEFAULT_INDICATOR_REGISTRY,
+    IndicatorRepository,
+    IndicatorRuntime,
+)
 from app.ingestion.importer import ImportJobManager, clean_orphaned_staging_dirs
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
@@ -161,6 +167,14 @@ def create_app(
     replay_broadcaster.bind_trading_broadcaster(trading_broadcaster)
 
     drawing_repo = DrawingRepository(sqlite_mgr)
+    indicator_registry = DEFAULT_INDICATOR_REGISTRY
+    indicator_repo = IndicatorRepository(sqlite_mgr, indicator_registry)
+    indicator_runtime = IndicatorRuntime(
+        repo=indicator_repo,
+        registry=indicator_registry,
+        candle_service=candle_service,
+    )
+    replay_broadcaster.bind_indicator_runtime(indicator_runtime)
     session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
     session_broadcaster = SessionWsBroadcaster(ws_hub)
     session_manager = SessionManager(
@@ -173,6 +187,7 @@ def create_app(
         replay_manager=replay_manager,
         trading_manager=trading_manager,
         drawing_repo=drawing_repo,
+        indicator_repo=indicator_repo,
         on_session_state=session_broadcaster.on_session_state,
         on_end_of_range=session_broadcaster.on_end_of_range,
         on_session_finished=session_broadcaster.on_session_finished,
@@ -237,6 +252,9 @@ def create_app(
     app.state.replay_manager = replay_manager
     app.state.trading_manager = trading_manager
     app.state.drawing_repo = drawing_repo
+    app.state.indicator_registry = indicator_registry
+    app.state.indicator_repo = indicator_repo
+    app.state.indicator_runtime = indicator_runtime
     app.state.session_repo = session_repo
     app.state.session_manager = session_manager
     app.state.started_monotonic = time.monotonic()
@@ -332,6 +350,7 @@ def create_app(
     app.include_router(sessions_router, prefix=API_V1_PREFIX)
     app.include_router(session_templates_router, prefix=API_V1_PREFIX)
     app.include_router(drawings_router, prefix=API_V1_PREFIX)
+    app.include_router(indicators_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

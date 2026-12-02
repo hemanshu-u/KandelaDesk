@@ -27,6 +27,7 @@ from app.engine import (
 )
 from app.engine.calculations import compute_pip_value_account
 from app.engine.models import InstrumentSpec, coerce_decimal
+from app.indicators.repository import IndicatorRepository
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.providers.base import DataProvider
 from app.replay import ReplayEngine, ReplayManager, ReplayState, ReplayStatus, ReplayStepResult
@@ -101,6 +102,7 @@ class SessionManager:
         replay_manager: ReplayManager,
         trading_manager: TradingManager,
         drawing_repo: DrawingRepository | None = None,
+        indicator_repo: IndicatorRepository | None = None,
         autosave_interval_seconds: float = 15.0,
         on_session_state: SessionStateNotifyCallback | None = None,
         on_end_of_range: SessionEndOfRangeCallback | None = None,
@@ -115,6 +117,7 @@ class SessionManager:
         self._replay_manager = replay_manager
         self._trading_manager = trading_manager
         self._drawing_repo = drawing_repo
+        self._indicator_repo = indicator_repo
         self._autosave_interval_seconds = max(0.01, float(autosave_interval_seconds))
         self._on_session_state = on_session_state
         self._on_end_of_range = on_end_of_range
@@ -1099,6 +1102,7 @@ class SessionManager:
         strategy_name: str | None = None,
         copy_period: bool = True,
         copy_drawings: bool = True,
+        copy_indicators: bool = True,
         date_range_start_utc: datetime | None = None,
         date_range_end_utc: datetime | None = None,
         replay_start_utc: datetime | None = None,
@@ -1182,6 +1186,8 @@ class SessionManager:
         created, warnings = await self.create_session(req)
         if copy_drawings and self._drawing_repo is not None:
             self._drawing_repo.clone_session_drawings(source_session_id, created.id)
+        if copy_indicators and self._indicator_repo is not None:
+            self._indicator_repo.clone_session_indicators(source_session_id, created.id)
         return created, warnings
 
     async def archive_session(self, session_id: str) -> SessionRecord:

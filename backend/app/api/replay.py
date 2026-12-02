@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, cast
 
 if TYPE_CHECKING:
     from app.api.trading import TradingWsBroadcaster
+    from app.indicators.runtime import IndicatorRuntime
     from app.sessions import SessionManager
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -34,6 +35,7 @@ from app.core.constants import (
 )
 from app.core.errors import BadRequestError
 from app.core.timeframes import Timeframe, ensure_utc, utc_now_ms
+from app.indicators.schemas import IndicatorTickPoint
 from app.replay import (
     ReplayEngine,
     ReplayEvent,
@@ -133,6 +135,7 @@ class ReplayWsBroadcaster:
         self._manager: ReplayManager | None = None
         self._trading_broadcaster: TradingWsBroadcaster | None = None
         self._session_manager: SessionManager | None = None
+        self._indicator_runtime: IndicatorRuntime | None = None
 
     def bind_manager(self, manager: ReplayManager) -> None:
         """Bind owning ReplayManager once constructed."""
@@ -145,6 +148,10 @@ class ReplayWsBroadcaster:
     def bind_session_manager(self, session_manager: SessionManager) -> None:
         """Attach SessionManager for autosave and range/challenge/finish hooks."""
         self._session_manager = session_manager
+
+    def bind_indicator_runtime(self, indicator_runtime: IndicatorRuntime) -> None:
+        """Attach IndicatorRuntime for O(1) incremental `replay.tick` updates."""
+        self._indicator_runtime = indicator_runtime
 
     async def on_state(self, state: ReplayState) -> None:
         """Broadcast `replay.state` envelope."""
@@ -182,12 +189,23 @@ class ReplayWsBroadcaster:
             if engine is not None and engine.snapshot().replay_id == state.replay_id:
                 tfs = engine.available_timeframes()
                 tail = await compute_tail_candle(engine, self._candle_service, state=state)
+        indicator_updates = (
+            self._indicator_runtime.step_replay_tick(
+                replay_id=state.replay_id,
+                state=state,
+                revealed_bars=result.revealed_bars,
+                tail=tail,
+            )
+            if self._indicator_runtime is not None
+            else []
+        )
         payload = WsReplayTickPayload(
             seq=state.seq,
             state=state,
             revealed_bars=result.revealed_bars,
             tail_candle=tail,
             available_timeframes=tfs,
+            indicator_updates=indicator_updates,
         ).model_dump(mode="json")
         await self._ws_hub.broadcast(
             {
@@ -204,6 +222,11 @@ class ReplayWsBroadcaster:
 
     async def on_event(self, replay_id: str, event: ReplayEvent) -> None:
         """Broadcast structured `replay.event` envelope."""
+        if self._indicator_runtime is not None and str(event.event_type) in (
+            "data_changed",
+            "rewound",
+        ):
+            self._indicator_runtime.invalidate_replay_cache(replay_id)
         payload = WsReplayEventPayload(
             seq=event.seq,
             replay_id=replay_id,
@@ -330,12 +353,27 @@ async def step_replay(request: Request, payload: ReplayStepRequest) -> ReplaySte
         result = await engine.step_forward(steps=payload.steps, unit=payload.unit)
 
     tail = await compute_tail_candle(engine, candle_service, state=result.state)
+    ind_runtime = cast(
+        "IndicatorRuntime | None", getattr(request.app.state, "indicator_runtime", None)
+    )
+    indicator_updates: list[IndicatorTickPoint] = []
+    if ind_runtime is not None:
+        if payload.direction == "backward":
+            ind_runtime.invalidate_replay_cache(rid)
+        else:
+            indicator_updates = ind_runtime.step_replay_tick(
+                replay_id=rid,
+                state=result.state,
+                revealed_bars=result.revealed_bars,
+                tail=tail,
+            )
     return ReplayStepResponse(
         state=result.state,
         revealed_bars=result.revealed_bars,
         events=result.events,
         tail_candle=tail,
         available_timeframes=engine.available_timeframes(),
+        indicator_updates=indicator_updates,
     )
 
 
@@ -348,6 +386,11 @@ async def seek_replay(request: Request, payload: ReplaySeekRequest) -> ReplaySte
     engine = manager.get_session(rid)
     target = ensure_utc(payload.target_utc, assume_utc_if_naive=False)
     result = await engine.seek(target)
+    ind_runtime = cast(
+        "IndicatorRuntime | None", getattr(request.app.state, "indicator_runtime", None)
+    )
+    if ind_runtime is not None:
+        ind_runtime.invalidate_replay_cache(rid)
     tail = await compute_tail_candle(engine, candle_service, state=result.state)
     return ReplayStepResponse(
         state=result.state,
@@ -422,6 +465,11 @@ async def stop_replay(request: Request, payload: ReplaySessionRef) -> ReplayStat
     engine = manager.get_session(rid)
     tfs = engine.available_timeframes()
     snap = await manager.stop_session(rid)
+    ind_runtime = cast(
+        "IndicatorRuntime | None", getattr(request.app.state, "indicator_runtime", None)
+    )
+    if ind_runtime is not None:
+        ind_runtime.invalidate_replay_cache(rid)
     if snap is None:
         raise BadRequestError("Replay session could not be stopped.")
     return ReplayStateResponse(state=snap, tail_candle=None, available_timeframes=tfs)

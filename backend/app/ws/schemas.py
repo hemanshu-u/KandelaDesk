@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.candles.models import Candle
 from app.core.timeframes import Timeframe, utc_now_ms
+from app.indicators.schemas import IndicatorTickPoint
 from app.replay.models import ReplayEvent, ReplayState, RevealedBar
 from app.sessions.schemas import (
     WsSessionEndOfRangePayload,
@@ -102,6 +103,7 @@ class WsReplayTickPayload(BaseModel):
     revealed_bars: list[RevealedBar] = Field(default_factory=list)
     tail_candle: Candle | None = None
     available_timeframes: list[Timeframe] = Field(default_factory=list)
+    indicator_updates: list[IndicatorTickPoint] = Field(default_factory=list)
 
 
 class WsReplayEventPayload(BaseModel):
