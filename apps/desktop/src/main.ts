@@ -200,7 +200,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     'desktop:notify',
     async (_event, payload: { title?: string; body?: string }) => {
-      if (process.env.ASTRA_HEADLESS_TEST === '1' || !Notification.isSupported()) {
+      if (
+        process.env.ASTRA_HEADLESS_TEST === '1' ||
+        process.env.ASTRA_SUPPRESS_OS_NOTIFICATIONS === '1' ||
+        !Notification.isSupported()
+      ) {
         return { ok: false };
       }
       try {

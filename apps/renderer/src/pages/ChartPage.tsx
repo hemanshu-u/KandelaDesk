@@ -382,9 +382,7 @@ export function ChartPage({
       });
     });
     const unsubAlertEvents = replayStore.subscribeAlertEvents((events) => {
-      for (const ev of events) {
-        alertStore.ingestTriggeredEvent(ev);
-      }
+      alertStore.ingestTriggeredEventsBatch(events);
     });
     const unsubAlertRefresh = replayStore.subscribeAlertRefresh(() => {
       void alertStore.refresh();

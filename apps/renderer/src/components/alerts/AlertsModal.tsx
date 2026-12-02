@@ -197,6 +197,29 @@ function AlertsModalContent({
   );
   const [localError, setLocalError] = useState<string | null>(null);
 
+  const resetForNewAlert = () => {
+    setSourceKind('price');
+    setSourceField('close');
+    setSourceIndId(firstInd?.id ?? '');
+    setSourceOutKey(firstOuts[0]?.key ?? '');
+    setCondition('cross_above');
+    setTargetKind('value');
+    setThreshold(fallbackPrice);
+    setTargetIndId(firstInd?.id ?? '');
+    setTargetOutKey(firstOuts[0]?.key ?? '');
+    setTriggerMode('once_only');
+    setHasExpiry(false);
+    setExpiryInput('');
+    setRuleName('');
+    setMessage('');
+    setSoundEnabled(true);
+    setSoundCue('alert_ping');
+    setDesktopNotif(true);
+    setPopupToast(true);
+    setColor('#f59e0b');
+    setLocalError(null);
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -691,6 +714,7 @@ function AlertsModalContent({
                   disabled={readOnly}
                   onClick={() => {
                     onSelectEditRule(null);
+                    resetForNewAlert();
                     setTab('create');
                   }}
                 >

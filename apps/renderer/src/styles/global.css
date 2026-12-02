@@ -1951,12 +1951,12 @@ pre,
 .toast-stack {
   position: absolute;
   right: 76px;
-  bottom: 34px;
+  bottom: 12px;
   z-index: 32;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(360px, calc(100% - 96px));
+  gap: 6px;
+  width: min(296px, calc(100% - 96px));
   pointer-events: none;
 }
 

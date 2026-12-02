@@ -334,7 +334,7 @@ class AlertRuntime:
                     timeframe=timeframe,
                     limit=1,
                     replay_id=replay_id,
-                    instance_ids=needed_ids,
+                    instance_ids=None,
                 ),
                 min_utc=min_utc,
                 as_of_utc=as_of_utc,

@@ -390,55 +390,88 @@ export class AlertStore {
   }
 
   ingestTriggeredEvent(event: AlertEventSchema, updatedRule?: AlertRuleSchema): void {
-    if (this.seenEventIds.has(event.id)) {
-      if (updatedRule) {
-        this.setState({
-          rules: this.state.rules.map((r) => (r.id === updatedRule.id ? updatedRule : r)),
-        });
+    this.ingestTriggeredEventsBatch([event], updatedRule ? [updatedRule] : undefined);
+  }
+
+  ingestTriggeredEventsBatch(
+    incomingEvents: readonly AlertEventSchema[],
+    updatedRules?: readonly AlertRuleSchema[],
+  ): void {
+    if (incomingEvents.length === 0 && (!updatedRules || updatedRules.length === 0)) return;
+
+    const updatedRuleMap = new Map<string, AlertRuleSchema>();
+    for (const ur of updatedRules ?? []) {
+      updatedRuleMap.set(ur.id, ur);
+    }
+
+    const freshEvents: AlertEventSchema[] = [];
+    for (const evt of incomingEvents) {
+      if (this.seenEventIds.has(evt.id)) continue;
+      this.seenEventIds.add(evt.id);
+      freshEvents.push(evt);
+    }
+
+    let nextRules = this.state.rules;
+    if (updatedRuleMap.size > 0) {
+      nextRules = this.state.rules.map((r) => updatedRuleMap.get(r.id) ?? r);
+    }
+
+    if (freshEvents.length === 0) {
+      if (nextRules !== this.state.rules) {
+        this.setState({ rules: nextRules });
       }
       return;
     }
-    this.seenEventIds.add(event.id);
 
-    const rule =
-      updatedRule ?? this.state.rules.find((r) => r.id === event.rule_id) ?? undefined;
-    const nextRules = updatedRule
-      ? this.state.rules.map((r) => (r.id === updatedRule.id ? updatedRule : r))
-      : this.state.rules;
+    const ruleById = new Map(nextRules.map((r) => [r.id, r]));
+    const newNotices = [...this.state.notices];
+    let addedUnacked = 0;
+    let lastSoundCue: AlertRuleSchema['sound_cue'] | null = null;
+    let lastDesktopEvt: { title: string; body: string } | null = null;
 
-    const popupAllowed = rule ? rule.popup_toast : true;
-    const nextNotices = popupAllowed
-      ? [
-          ...this.state.notices.slice(-4),
-          {
-            id: `alrt-toast-${event.id}`,
-            dedupeKey: `alert-${event.id}`,
-            title: `Alert: ${event.rule_name}`,
-            detail: `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
-            event,
-          },
-        ]
-      : this.state.notices;
+    for (const event of freshEvents) {
+      if (!event.acknowledged) addedUnacked += 1;
+      const rule = (event.rule_id ? ruleById.get(event.rule_id) : undefined) ?? undefined;
+      const popupAllowed = rule ? rule.popup_toast : true;
+      if (popupAllowed) {
+        newNotices.push({
+          id: `alrt-toast-${event.id}`,
+          dedupeKey: `alert-${event.id}`,
+          title: `Alert: ${event.rule_name}`,
+          detail: `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
+          event,
+        });
+      }
+      if (rule ? rule.sound_enabled : true) {
+        lastSoundCue = rule?.sound_cue ?? 'alert_ping';
+      }
+      if (rule ? rule.desktop_notification : true) {
+        lastDesktopEvt = {
+          title: `Alert: ${event.rule_name}`,
+          body: `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
+        };
+      }
+    }
 
     this.setState({
       rules: nextRules,
-      events: [event, ...this.state.events].slice(0, 250),
-      unacknowledgedCount: this.state.unacknowledgedCount + (event.acknowledged ? 0 : 1),
-      notices: nextNotices,
+      events: [...freshEvents.slice().reverse(), ...this.state.events].slice(0, 250),
+      unacknowledgedCount: this.state.unacknowledgedCount + addedUnacked,
+      notices: newNotices.slice(-2),
     });
 
-    const soundCue = rule?.sound_cue ?? 'alert_ping';
-    const soundAllowed = rule ? rule.sound_enabled : true;
-    playAlertSound(soundCue, this.tradingSettings, soundAllowed);
-
-    const desktopAllowed = rule ? rule.desktop_notification : true;
-    triggerDesktopAlertNotification(
-      `Alert: ${event.rule_name}`,
-      `${event.symbol} @ ${event.trigger_price} — ${event.message}`,
-      this.bridge,
-      this.tradingSettings,
-      desktopAllowed,
-    );
+    if (lastSoundCue) {
+      playAlertSound(lastSoundCue, this.tradingSettings, true);
+    }
+    if (lastDesktopEvt) {
+      triggerDesktopAlertNotification(
+        lastDesktopEvt.title,
+        lastDesktopEvt.body,
+        this.bridge,
+        this.tradingSettings,
+        true,
+      );
+    }
   }
 
   private matchesScope(

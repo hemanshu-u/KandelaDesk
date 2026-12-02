@@ -80,6 +80,9 @@ export function playTradingSound(
   }
 }
 
+let lastAlertSoundMs = 0;
+let lastDesktopNotifMs = 0;
+
 /** Play an audible Phase 9 alert cue respecting rule + global alert sound settings. */
 export function playAlertSound(
   cue: AlertSoundCue,
@@ -87,6 +90,9 @@ export function playAlertSound(
   ruleEnabled = true,
 ): void {
   if (!ruleEnabled || settings.alert_sound_enabled === false) return;
+  const nowEpoch = Date.now();
+  if (nowEpoch - lastAlertSoundMs < 250) return;
+  lastAlertSoundMs = nowEpoch;
   const rawVolume = typeof settings.sound_volume === 'number' ? settings.sound_volume : 0.6;
   const gainLevel = Math.max(0, Math.min(1, rawVolume)) * 0.14;
   if (gainLevel <= 0) return;
@@ -141,6 +147,9 @@ export function triggerDesktopAlertNotification(
   ruleDesktopEnabled = true,
 ): void {
   if (!ruleDesktopEnabled || settings.alert_desktop_enabled === false) return;
+  const nowEpoch = Date.now();
+  if (nowEpoch - lastDesktopNotifMs < 400) return;
+  lastDesktopNotifMs = nowEpoch;
   if (bridge?.showNotification) {
     void Promise.resolve(bridge.showNotification(title, body)).catch(() => {});
     return;
