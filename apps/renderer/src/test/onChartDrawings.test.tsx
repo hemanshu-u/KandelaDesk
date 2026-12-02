@@ -456,8 +456,10 @@ describe('Phase 7 On-Chart Drawings UI, Floating Toolbar, Objects Tab & Hotkeys'
     expect(screen.getByTestId('tool-cursor')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('tab', { name: 'Objects (1)' })).toBeInTheDocument();
 
-    // 2. Style toolbar: change color swatch, save as default, clone
+    // 2. Style toolbar: change color via Stroke Color popover, save as default via More menu, clone
+    fireEvent.click(screen.getByTestId('drawing-tb-color-btn'));
     fireEvent.click(screen.getByRole('button', { name: 'Set color #22c55e' }));
+    fireEvent.click(screen.getByTestId('drawing-tb-more-btn'));
     fireEvent.click(screen.getByTestId('drawing-save-default-btn'));
     await waitFor(() =>
       expect(mock.updateDrawingToolDefault).toHaveBeenCalledWith(

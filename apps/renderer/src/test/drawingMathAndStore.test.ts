@@ -3,11 +3,13 @@ import type { ChartDrawingSchema } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import type { ChartBar } from '../chart/types';
 import {
+  applyHandleDragToAnchors,
   applyMagnetSnap,
   computeFibExtensionLevels,
   computeFibRetracementLevels,
   computeMeasureMetrics,
   epochSecToIsoUtc,
+  getDrawingHandlePoints,
   hitTestDrawings,
   shiftDrawingByScreenDelta,
   timeSecToX,
@@ -366,6 +368,81 @@ describe('drawingMath anchor coordinate mapping, scale modes & tools', () => {
       expect(firstShifted).toBeDefined();
       const newY1 = metrics.priceToCoordinate(Number(firstShifted?.price ?? 0)) ?? 0;
       expect(Math.abs(newY1 - (p1y - 20))).toBeLessThan(1.5);
+    }
+  });
+
+  it('provides 8-handle rectangle resizing in normal and inverted modes', () => {
+    const t0 = Date.UTC(2025, 5, 2, 0, 0, 0) / 1000;
+    const bars = makeContinuousBars(t0, 20, 60);
+    const leftT = epochSecToIsoUtc(mustBar(bars, 2).time);
+    const rightT = epochSecToIsoUtc(mustBar(bars, 8).time);
+    const newRightT = epochSecToIsoUtc(mustBar(bars, 12).time);
+
+    for (const mode of ['normal', 'invert'] as const) {
+      const metrics = makeLinearMetrics({ bars, tfSec: 60, priceScaleMode: mode });
+      const rect: ChartDrawingSchema = {
+        id: 'rect-8',
+        schema_version: 1,
+        scope_type: 'explorer',
+        session_id: null,
+        symbol: 'XAUUSD',
+        tool_type: 'rectangle',
+        name: 'Rect 1',
+        anchors: [
+          { time_utc: leftT, price: '2340.00' },
+          { time_utc: rightT, price: '2310.00' },
+        ],
+        props: {},
+        visible_timeframes: [],
+        z_order: 0,
+        locked: false,
+        hidden: false,
+        created_at_utc: leftT,
+        updated_at_utc: leftT,
+      };
+      const y1 = metrics.priceToCoordinate(2340) ?? 0;
+      const y2 = metrics.priceToCoordinate(2310) ?? 0;
+      const x1 = timeSecToX(mustBar(bars, 2).time, metrics) ?? 0;
+      const x2 = timeSecToX(mustBar(bars, 8).time, metrics) ?? 0;
+
+      const handles = getDrawingHandlePoints('rectangle', [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ]);
+      expect(handles).toHaveLength(8);
+      expect(handles[4]?.cursor).toBe('ns-resize');
+      expect(handles[7]?.cursor).toBe('ew-resize');
+
+      // Drag handle 4 (visual top edge midpoint) -> changes only top edge price, keeps left/right times
+      const topResized = applyHandleDragToAnchors({
+        toolType: 'rectangle',
+        origAnchors: rect.anchors,
+        handleIndex: 4,
+        resolvedAnchor: { time_utc: newRightT, price: mode === 'invert' ? '2300.00' : '2350.00' },
+        metrics,
+      });
+      expect(topResized[0]?.time_utc).toBe(leftT);
+      expect(topResized[1]?.time_utc).toBe(rightT);
+      if (mode === 'invert') {
+        expect(topResized[1]?.price).toBe('2300.00');
+        expect(topResized[0]?.price).toBe('2340.00');
+      } else {
+        expect(topResized[0]?.price).toBe('2350.00');
+        expect(topResized[1]?.price).toBe('2310.00');
+      }
+
+      // Drag handle 7 (right edge midpoint) -> changes right edge time only
+      const rightResized = applyHandleDragToAnchors({
+        toolType: 'rectangle',
+        origAnchors: rect.anchors,
+        handleIndex: 7,
+        resolvedAnchor: { time_utc: newRightT, price: '2325.00' },
+        metrics,
+      });
+      expect(rightResized[0]?.time_utc).toBe(leftT);
+      expect(rightResized[1]?.time_utc).toBe(newRightT);
+      expect(rightResized[0]?.price).toBe('2340.00');
+      expect(rightResized[1]?.price).toBe('2310.00');
     }
   });
 });

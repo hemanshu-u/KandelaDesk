@@ -285,6 +285,7 @@ export function ChartPage({
     timeframe: state.activeTimeframe,
     bars: state.bars,
     theme: uiTheme,
+    displayTimezone,
     digits,
     pipSize: drawingPipSize,
     tickSize: drawingTickSize,
@@ -1408,7 +1409,7 @@ export function ChartPage({
                 }}
                 onDoubleClickChart={chartDrawing.handleDoubleClickChart}
                 onContextMenuChart={chartTrading.handleContextMenuChart}
-                cursorOverride={chartDrawing.hoveredCursor ?? chartTrading.hoveredCursor}
+                cursorOverride={chartTrading.hoveredCursor}
                 overlayChildren={
                   <>
                     <ChartOrderContextMenu
@@ -1905,59 +1906,62 @@ export function ChartPage({
 
       {textModalTarget && (
         <div
-          className="modal-backdrop"
+          className="drawing-text-popover-backdrop"
           role="dialog"
-          aria-modal="true"
+          aria-modal="false"
           aria-label="Edit Drawing Text"
+          onPointerDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setTextModalTarget(null);
+            }
+          }}
         >
-          <div className="modal-card modal-card-sm">
-            <div className="modal-header">
-              <div className="modal-title-row">
-                <h2>Edit Text Annotation</h2>
-              </div>
-            </div>
-            <form
-              className="modal-body form-stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                drawingStore.selectOnly(textModalTarget.id);
-                drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
-                setTextModalTarget(null);
+          <form
+            className="drawing-text-popover-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              drawingStore.selectOnly(textModalTarget.id);
+              drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
+              setTextModalTarget(null);
+            }}
+          >
+            <textarea
+              className="text-input drawing-text-editor"
+              aria-label="Annotation text content"
+              placeholder="Write note... (Enter to save, Shift+Enter for new line)"
+              rows={3}
+              value={textModalValue}
+              autoFocus
+              onChange={(e) => setTextModalValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setTextModalTarget(null);
+                } else if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  drawingStore.selectOnly(textModalTarget.id);
+                  drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
+                  setTextModalTarget(null);
+                }
               }}
-            >
-              <textarea
-                className="text-input drawing-text-editor"
-                aria-label="Annotation text content"
-                rows={3}
-                value={textModalValue}
-                autoFocus
-                onChange={(e) => setTextModalValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setTextModalTarget(null);
-                  } else if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    drawingStore.selectOnly(textModalTarget.id);
-                    drawingStore.updateSelectedProps({ text: textModalValue || 'Note' });
-                    setTextModalTarget(null);
-                  }
-                }}
-              />
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setTextModalTarget(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" data-testid="drawing-text-save-btn">
-                  Save Text
-                </button>
-              </div>
-            </form>
-          </div>
+            />
+            <div className="drawing-text-popover-actions">
+              <button
+                type="button"
+                className="btn btn-compact"
+                onClick={() => setTextModalTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-compact btn-primary"
+                data-testid="drawing-text-save-btn"
+              >
+                Save
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

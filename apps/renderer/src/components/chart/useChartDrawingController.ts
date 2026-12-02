@@ -3,7 +3,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -15,6 +14,7 @@ import type {
 } from '@trading-astra/shared-types';
 import type { ChartBar } from '../../chart/types';
 import {
+  applyHandleDragToAnchors,
   applyMagnetSnap,
   computeMeasureMetrics,
   epochSecToIsoUtc,
@@ -49,6 +49,7 @@ interface UseChartDrawingControllerParams {
   timeframe: Timeframe;
   bars: readonly ChartBar[];
   theme: 'dark' | 'light';
+  displayTimezone?: string;
   digits: number;
   pipSize: string;
   tickSize: string;
@@ -63,21 +64,17 @@ export function useChartDrawingController({
   timeframe,
   bars,
   theme,
+  displayTimezone = 'Asia/Kolkata',
   digits,
   pipSize,
   tickSize,
   onClearPlanningTool,
   onEditTextDrawing,
 }: UseChartDrawingControllerParams) {
-  const [hoveredDrawingId, setHoveredDrawingId] = useState<string | null>(null);
-  const [hoveredHandleIndex, setHoveredHandleIndex] = useState<number | null>(null);
-  const [hoveredCursor, setHoveredCursor] = useState<string | null>(null);
-  const [magnetPreviewPoint, setMagnetPreviewPoint] = useState<{
-    timeSec: number;
-    price: number;
-  } | null>(null);
-
   const dragRef = useRef<ActiveDrawingDrag | null>(null);
+  const transientDragAnchorsRef = useRef<{ drawingId: string; anchors: DrawingAnchorSchema[] } | null>(
+    null,
+  );
   const pressOriginRef = useRef<{ x: number; y: number; timeMs: number } | null>(null);
   const lastMovePerfRef = useRef<number>(0);
   const barsRef = useRef<readonly ChartBar[]>(bars);
@@ -90,18 +87,19 @@ export function useChartDrawingController({
   const tfSeconds = useMemo(() => timeframeToSeconds(timeframe), [timeframe]);
   const hasBars = bars.length > 0;
 
-  // Synchronize canvas primitive snapshot when drawing state or UI config changes (bars flow via ChartPane setBarsMeta)
+  // Synchronize canvas primitive snapshot when committed drawing state or UI config changes.
+  // High-frequency hover, magnet halo, creation preview, and dragging bypass React cleanly via imperative methods.
   useEffect(() => {
     const pane = paneRef.current;
     if (!pane) return;
     pane.setDrawingSnapshot({
       drawings: drawing.drawings,
       selectedIds: selectedSet,
-      hoveredDrawingId,
-      hoveredHandleIndex,
+      hoveredDrawingId: null,
+      hoveredHandleIndex: null,
       activeDraft: drawing.draft,
       activeMeasureResult: drawing.measureResult,
-      magnetPreviewPoint,
+      magnetPreviewPoint: null,
       currentTimeframe: timeframe,
       bars: barsRef.current,
       timeframeSeconds: tfSeconds,
@@ -109,18 +107,23 @@ export function useChartDrawingController({
       pipSize,
       tickSize,
       theme,
+      displayTimezone,
       readOnly: drawing.scope.readOnly,
     });
+    if (!drawing.draft && !dragRef.current) {
+      pane.clearTransientDrawing();
+      if (drawing.activeTool === 'cursor') {
+        pane.setCursorStyle(null);
+      }
+    }
   }, [
     paneRef,
     drawing.drawings,
+    drawing.activeTool,
     drawing.draft,
     drawing.measureResult,
     drawing.scope.readOnly,
     selectedSet,
-    hoveredDrawingId,
-    hoveredHandleIndex,
-    magnetPreviewPoint,
     timeframe,
     hasBars,
     tfSeconds,
@@ -128,6 +131,7 @@ export function useChartDrawingController({
     pipSize,
     tickSize,
     theme,
+    displayTimezone,
   ]);
 
   const resolveAnchorAtPointer = useCallback(
@@ -176,6 +180,7 @@ export function useChartDrawingController({
   const completeCreation = useCallback(
     (toolType: DrawingStoreState['activeTool'], anchors: DrawingAnchorSchema[], clientX?: number, clientY?: number) => {
       if (toolType === 'cursor') return;
+      paneRef.current?.clearTransientDrawing();
       if (toolType === 'measure') {
         if (anchors[0] && anchors[1]) {
           const m = computeMeasureMetrics({
@@ -192,6 +197,7 @@ export function useChartDrawingController({
           });
         }
         drawingStore.setDraft(null);
+        paneRef.current?.setCursorStyle(null);
         return;
       }
 
@@ -199,29 +205,46 @@ export function useChartDrawingController({
         toolType,
         anchors,
       });
+      if (drawingStore.getSnapshot().activeTool === 'cursor') {
+        paneRef.current?.setCursorStyle(null);
+      }
       if (created && created.tool_type === 'text') {
         onEditTextDrawing?.(created, clientX !== undefined && clientY !== undefined ? { x: clientX, y: clientY } : undefined);
       }
     },
-    [bars, tfSeconds, digits, pipSize, drawingStore, onEditTextDrawing],
+    [bars, tfSeconds, digits, pipSize, drawingStore, paneRef, onEditTextDrawing],
   );
 
   const finishActiveDrag = useCallback(() => {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
-    paneRef.current?.setInteractionLocked(false);
-    drawingStore.commitInteractiveEdit();
+    const finalDrag = transientDragAnchorsRef.current;
+    transientDragAnchorsRef.current = null;
+    const pane = paneRef.current;
+    pane?.setInteractionLocked(false);
+    pane?.clearTransientDrawing();
+    pane?.setCursorStyle(null);
+    if (finalDrag && finalDrag.drawingId === drag.drawingId) {
+      drawingStore.updateAnchorsTransient(finalDrag.drawingId, finalDrag.anchors);
+      drawingStore.commitInteractiveEdit();
+    } else {
+      drawingStore.cancelInteractiveEdit();
+    }
   }, [paneRef, drawingStore]);
 
   const cancelActiveDrag = useCallback(() => {
     if (!dragRef.current) return;
     dragRef.current = null;
-    paneRef.current?.setInteractionLocked(false);
+    transientDragAnchorsRef.current = null;
+    const pane = paneRef.current;
+    pane?.clearTransientDrawing();
+    pane?.setInteractionLocked(false);
+    pane?.setCursorStyle(null);
     drawingStore.cancelInteractiveEdit();
   }, [paneRef, drawingStore]);
 
-  // Global drag window listeners while moving or resizing an existing drawing
+  // Global drag window listeners while moving or resizing an existing drawing (pure canvas, zero React renders)
   useEffect(() => {
     const handleWindowMove = (e: PointerEvent) => {
       const drag = dragRef.current;
@@ -241,11 +264,17 @@ export function useChartDrawingController({
       if (drag.kind === 'handle') {
         const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey, metrics);
         if (!resolved) return;
-        const nextAnchors = drag.origAnchors.map((a, idx) =>
-          idx === drag.anchorIndex ? resolved.anchor : { ...a },
-        );
-        drawingStore.updateAnchorsTransient(drag.drawingId, nextAnchors);
-        setMagnetPreviewPoint(
+        const nextAnchors = applyHandleDragToAnchors({
+          toolType: target.tool_type,
+          origAnchors: drag.origAnchors,
+          handleIndex: drag.anchorIndex,
+          resolvedAnchor: resolved.anchor,
+          metrics,
+        });
+        transientDragAnchorsRef.current = { drawingId: drag.drawingId, anchors: nextAnchors };
+        pane.setTransientDrawingDrag(
+          drag.drawingId,
+          nextAnchors,
           resolved.snappedOhlc ? { timeSec: resolved.timeSec, price: resolved.priceNum } : null,
         );
       } else {
@@ -260,7 +289,8 @@ export function useChartDrawingController({
           digits,
         });
         if (shifted) {
-          drawingStore.updateAnchorsTransient(drag.drawingId, shifted);
+          transientDragAnchorsRef.current = { drawingId: drag.drawingId, anchors: shifted };
+          pane.setTransientDrawingDrag(drag.drawingId, shifted, null);
         }
       }
       lastMovePerfRef.current = performance.now() - t0;
@@ -486,53 +516,48 @@ export function useChartDrawingController({
       if (liveState.activeTool !== 'cursor') {
         const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey);
         if (resolved) {
-          setMagnetPreviewPoint(
-            resolved.snappedOhlc ? { timeSec: resolved.timeSec, price: resolved.priceNum } : null,
-          );
+          const magnetPt = resolved.snappedOhlc
+            ? { timeSec: resolved.timeSec, price: resolved.priceNum }
+            : null;
           if (liveState.draft) {
-            drawingStore.setDraft({
-              ...liveState.draft,
-              previewAnchor: resolved.anchor,
-            });
+            pane.setTransientDrawingDraft(
+              {
+                ...liveState.draft,
+                previewAnchor: resolved.anchor,
+              },
+              magnetPt,
+            );
+          } else {
+            pane.setTransientDrawingDraft(undefined, magnetPt);
           }
         }
-        if (hoveredCursor !== 'crosshair') setHoveredCursor('crosshair');
-        if (hoveredDrawingId !== null) setHoveredDrawingId(null);
-        if (hoveredHandleIndex !== null) setHoveredHandleIndex(null);
+        pane.setCursorStyle('crosshair');
+        pane.setTransientDrawingHover(null, null);
         return;
       }
-
-      if (magnetPreviewPoint !== null) setMagnetPreviewPoint(null);
 
       const hit = pane.hitTestDrawing(lx, ly);
       if (!hit) {
-        if (hoveredDrawingId !== null) setHoveredDrawingId(null);
-        if (hoveredHandleIndex !== null) setHoveredHandleIndex(null);
-        if (hoveredCursor !== null) setHoveredCursor(null);
+        pane.setTransientDrawingHover(null, null);
+        pane.setCursorStyle(null);
         return;
       }
 
-      setHoveredDrawingId(hit.drawingId);
-      setHoveredHandleIndex(hit.kind === 'handle' ? hit.anchorIndex : null);
-      setHoveredCursor(hit.cursor);
+      pane.setTransientDrawingHover(hit.drawingId, hit.kind === 'handle' ? hit.anchorIndex : null);
+      pane.setCursorStyle(hit.cursor);
     },
-    [
-      paneRef,
-      drawingStore,
-      resolveAnchorAtPointer,
-      hoveredCursor,
-      hoveredDrawingId,
-      hoveredHandleIndex,
-      magnetPreviewPoint,
-    ],
+    [paneRef, drawingStore, resolveAnchorAtPointer],
   );
 
   const handlePointerLeaveChart = useCallback(() => {
-    if (hoveredDrawingId !== null) setHoveredDrawingId(null);
-    if (hoveredHandleIndex !== null) setHoveredHandleIndex(null);
-    if (hoveredCursor !== null) setHoveredCursor(null);
-    if (magnetPreviewPoint !== null) setMagnetPreviewPoint(null);
-  }, [hoveredDrawingId, hoveredHandleIndex, hoveredCursor, magnetPreviewPoint]);
+    const pane = paneRef.current;
+    if (!pane) return;
+    pane.setTransientDrawingHover(null, null);
+    pane.setCursorStyle(null);
+    if (!dragRef.current && !drawingStore.getSnapshot().draft) {
+      pane.setTransientDrawingDraft(undefined, null);
+    }
+  }, [paneRef, drawingStore]);
 
   const handleDoubleClickChart = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -576,7 +601,6 @@ export function useChartDrawingController({
   );
 
   return {
-    hoveredCursor,
     cancelActiveDrag,
     handlePointerDownChart,
     handlePointerMoveChart,

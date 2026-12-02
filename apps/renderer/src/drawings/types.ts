@@ -182,8 +182,8 @@ export const DRAWING_TOOL_META: Record<PersistedDrawingTool, DrawingToolMetadata
 };
 
 export const DRAWING_COLOR_PALETTE: readonly string[] = [
+  '#2962ff',
   '#38bdf8',
-  '#3b82f6',
   '#22c55e',
   '#ef4444',
   '#f59e0b',
@@ -194,12 +194,12 @@ export const DRAWING_COLOR_PALETTE: readonly string[] = [
 ];
 
 export const DEFAULT_BASE_DRAWING_PROPS: DrawingProps = {
-  color: '#38bdf8',
+  color: '#2962ff',
   width: 2,
   dash: 'solid',
   opacity: 1,
-  fillColor: '#38bdf8',
-  fillOpacity: 0.14,
+  fillColor: '#2962ff',
+  fillOpacity: 0.16,
   fontSize: 13,
   text: 'Note',
   extendLeft: false,
@@ -208,6 +208,13 @@ export const DEFAULT_BASE_DRAWING_PROPS: DrawingProps = {
   showPercentLabels: true,
   fibLevels: [...DEFAULT_FIB_RETRACEMENT_LEVELS],
 };
+
+export interface DrawingHandlePoint {
+  index: number;
+  x: number;
+  y: number;
+  cursor: string;
+}
 
 export interface ChartTimeMetrics {
   bars: readonly ChartBar[];
@@ -255,6 +262,7 @@ export interface DrawingOverlaySnapshot {
   pipSize: string;
   tickSize: string;
   theme: 'dark' | 'light';
+  displayTimezone?: string;
   readOnly: boolean;
 }
 

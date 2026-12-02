@@ -32,10 +32,13 @@ import {
 } from '../../chart/overlays/DrawingOverlayPrimitive';
 import { TradingChartOverlayPrimitive } from '../../chart/overlays/TradingChartOverlayPrimitive';
 import type { OverlayHitResult, TradingOverlaySnapshot } from '../../chart/overlays/overlayTypes';
+import type { DrawingAnchorSchema } from '@trading-astra/shared-types';
 import type {
+  ActiveDrawingDraft,
   ChartTimeMetrics,
   DrawingHitResult,
   DrawingOverlaySnapshot,
+  MeasureMetrics,
 } from '../../drawings/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
@@ -47,6 +50,25 @@ export interface ChartPaneHandle {
   setOverlaySnapshot: (snap: TradingOverlaySnapshot | null) => void;
   hitTestOverlay: (x: number, y: number) => OverlayHitResult | null;
   setDrawingSnapshot: (snap: DrawingOverlaySnapshot | null) => void;
+  setTransientDrawingHover: (drawingId: string | null, handleIndex: number | null) => void;
+  setTransientDrawingDraft: (
+    draft: ActiveDrawingDraft | null | undefined,
+    magnet?: { timeSec: number; price: number } | null | undefined,
+  ) => void;
+  setTransientDrawingMeasure: (
+    measure:
+      | { anchors: [DrawingAnchorSchema, DrawingAnchorSchema]; metrics: MeasureMetrics }
+      | null
+      | undefined,
+    magnet?: { timeSec: number; price: number } | null | undefined,
+  ) => void;
+  setTransientDrawingDrag: (
+    drawingId: string | null,
+    anchors: DrawingAnchorSchema[] | null,
+    magnet?: { timeSec: number; price: number } | null | undefined,
+  ) => void;
+  clearTransientDrawing: () => void;
+  setCursorStyle: (cursor: string | null) => void;
   hitTestDrawing: (x: number, y: number) => DrawingHitResult | null;
   getDrawingTimeMetrics: () => ChartTimeMetrics | null;
   getLastDrawingPerf: () => DrawingPerfStats;
@@ -175,10 +197,19 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const drawingPrimitiveRef = useRef<DrawingOverlayPrimitive>(new DrawingOverlayPrimitive());
   const overlayPrimitiveRef = useRef<TradingChartOverlayPrimitive>(new TradingChartOverlayPrimitive());
   const timeframeSecondsRef = useRef<number>(timeframeSeconds);
+  const drawingCursorRef = useRef<string | null>(null);
+  const cursorOverrideRef = useRef<string | null | undefined>(cursorOverride);
 
   useEffect(() => {
     timeframeSecondsRef.current = timeframeSeconds;
   }, [timeframeSeconds]);
+
+  useEffect(() => {
+    cursorOverrideRef.current = cursorOverride;
+    if (wrapRef.current) {
+      wrapRef.current.style.cursor = cursorOverride ?? drawingCursorRef.current ?? '';
+    }
+  }, [cursorOverride]);
 
   const barMapRef = useRef<Map<number, ChartBar>>(new Map());
   const prevMetaRef = useRef<{
@@ -339,6 +370,27 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       hitTestOverlay: (x, y) => overlayPrimitiveRef.current.hitTestOverlay(x, y),
       setDrawingSnapshot: (snap) => {
         drawingPrimitiveRef.current.setSnapshot(snap);
+      },
+      setTransientDrawingHover: (drawingId, handleIndex) => {
+        drawingPrimitiveRef.current.setTransientHover(drawingId, handleIndex);
+      },
+      setTransientDrawingDraft: (draft, magnet) => {
+        drawingPrimitiveRef.current.setTransientDraft(draft, magnet);
+      },
+      setTransientDrawingMeasure: (measure, magnet) => {
+        drawingPrimitiveRef.current.setTransientMeasure(measure, magnet);
+      },
+      setTransientDrawingDrag: (drawingId, anchors, magnet) => {
+        drawingPrimitiveRef.current.setTransientDrag(drawingId, anchors, magnet);
+      },
+      clearTransientDrawing: () => {
+        drawingPrimitiveRef.current.clearTransientInteraction();
+      },
+      setCursorStyle: (cursor) => {
+        drawingCursorRef.current = cursor;
+        const el = wrapRef.current;
+        if (!el) return;
+        el.style.cursor = cursor ?? cursorOverrideRef.current ?? '';
       },
       hitTestDrawing: (x, y) => drawingPrimitiveRef.current.hitTestDrawing(x, y),
       getDrawingTimeMetrics: () => drawingPrimitiveRef.current.getTimeMetrics(),
@@ -953,7 +1005,6 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     <div
       ref={wrapRef}
       className={`chart-canvas-wrap ${pickReplayStartMode ? 'pick-start-cursor' : ''}`}
-      style={cursorOverride ? { cursor: cursorOverride } : undefined}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onPointerDownCapture={(e) => {

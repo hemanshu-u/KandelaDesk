@@ -12,6 +12,7 @@ import {
   DEFAULT_FIB_EXTENSION_LEVELS,
   DEFAULT_FIB_RETRACEMENT_LEVELS,
   type ChartTimeMetrics,
+  type DrawingHandlePoint,
   type DrawingHitResult,
   type DrawingProps,
   type FibLevelConfig,
@@ -836,6 +837,98 @@ export function hitTestSingleDrawing(
   }
 }
 
+/** Compute screen-space resize/drag handle positions (including 8-handle rectangles). */
+export function getDrawingHandlePoints(
+  toolType: DrawingToolType,
+  pts: readonly ScreenPoint[],
+  ptCount = pts.length,
+  metrics?: Pick<ChartTimeMetrics, 'plotWidth' | 'plotHeight'>,
+): DrawingHandlePoint[] {
+  if (ptCount <= 0) return [];
+  if (toolType === 'rectangle' && ptCount >= 2 && pts[0] && pts[1]) {
+    const minX = Math.min(pts[0].x, pts[1].x);
+    const maxX = Math.max(pts[0].x, pts[1].x);
+    const minY = Math.min(pts[0].y, pts[1].y);
+    const maxY = Math.max(pts[0].y, pts[1].y);
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    return [
+      { index: 0, x: minX, y: minY, cursor: 'nwse-resize' },
+      { index: 1, x: maxX, y: minY, cursor: 'nesw-resize' },
+      { index: 2, x: maxX, y: maxY, cursor: 'nwse-resize' },
+      { index: 3, x: minX, y: maxY, cursor: 'nesw-resize' },
+      { index: 4, x: midX, y: minY, cursor: 'ns-resize' },
+      { index: 5, x: midX, y: maxY, cursor: 'ns-resize' },
+      { index: 6, x: minX, y: midY, cursor: 'ew-resize' },
+      { index: 7, x: maxX, y: midY, cursor: 'ew-resize' },
+    ];
+  }
+  if (toolType === 'horizontal_line' && pts[0]) {
+    const plotW = metrics?.plotWidth ?? 800;
+    const cx = Math.max(48, Math.min(Math.max(48, plotW - 88), pts[0].x));
+    return [{ index: 0, x: cx, y: pts[0].y, cursor: 'ns-resize' }];
+  }
+  if (toolType === 'vertical_line' && pts[0]) {
+    const plotH = metrics?.plotHeight ?? 400;
+    const cy = Math.max(36, Math.min(Math.max(36, plotH - 36), pts[0].y));
+    return [{ index: 0, x: pts[0].x, y: cy, cursor: 'ew-resize' }];
+  }
+  const out: DrawingHandlePoint[] = [];
+  for (let i = 0; i < ptCount; i += 1) {
+    const pt = pts[i];
+    if (!pt) continue;
+    out.push({ index: i, x: pt.x, y: pt.y, cursor: 'grab' });
+  }
+  return out;
+}
+
+/** Update drawing anchors smoothly when dragging a handle (supports 8-handle rectangles). */
+export function applyHandleDragToAnchors(params: {
+  toolType: DrawingToolType;
+  origAnchors: readonly DrawingAnchorSchema[];
+  handleIndex: number;
+  resolvedAnchor: DrawingAnchorSchema;
+  metrics: ChartTimeMetrics;
+}): DrawingAnchorSchema[] {
+  const { toolType, origAnchors, handleIndex, resolvedAnchor, metrics } = params;
+  if (toolType === 'rectangle' && origAnchors.length >= 2 && origAnchors[0] && origAnchors[1]) {
+    const a0 = origAnchors[0];
+    const a1 = origAnchors[1];
+    const next0: DrawingAnchorSchema = { ...a0 };
+    const next1: DrawingAnchorSchema = { ...a1 };
+    const origPts = anchorsToScreenPoints(origAnchors, metrics);
+    const origTopIs0 =
+      origPts && origPts[0] && origPts[1]
+        ? origPts[0].y <= origPts[1].y
+        : Number(a0.price) >= Number(a1.price);
+    const origLeftIs0 = isoUtcToEpochSec(a0.time_utc) <= isoUtcToEpochSec(a1.time_utc);
+
+    const movesTop = handleIndex === 0 || handleIndex === 1 || handleIndex === 4;
+    const movesBottom = handleIndex === 2 || handleIndex === 3 || handleIndex === 5;
+    const movesLeft = handleIndex === 0 || handleIndex === 3 || handleIndex === 6;
+    const movesRight = handleIndex === 1 || handleIndex === 2 || handleIndex === 7;
+
+    if (movesTop) {
+      if (origTopIs0) next0.price = resolvedAnchor.price;
+      else next1.price = resolvedAnchor.price;
+    }
+    if (movesBottom) {
+      if (origTopIs0) next1.price = resolvedAnchor.price;
+      else next0.price = resolvedAnchor.price;
+    }
+    if (movesLeft) {
+      if (origLeftIs0) next0.time_utc = resolvedAnchor.time_utc;
+      else next1.time_utc = resolvedAnchor.time_utc;
+    }
+    if (movesRight) {
+      if (origLeftIs0) next1.time_utc = resolvedAnchor.time_utc;
+      else next0.time_utc = resolvedAnchor.time_utc;
+    }
+    return [next0, next1];
+  }
+  return origAnchors.map((a, idx) => (idx === handleIndex ? resolvedAnchor : { ...a }));
+}
+
 /** Hit-test selection handles first (reverse order), then drawing bodies top-most down. */
 export function hitTestDrawings(params: {
   drawings: readonly ChartDrawingSchema[];
@@ -859,15 +952,14 @@ export function hitTestDrawings(params: {
       if (!isDrawingVisibleOnTimeframe(d, params.currentTimeframe)) continue;
       const pts = anchorsToScreenPoints(d.anchors, params.metrics);
       if (!pts) continue;
-      for (let aIdx = 0; aIdx < pts.length; aIdx += 1) {
-        const pt = pts[aIdx];
-        if (!pt) continue;
-        if (Math.hypot(params.x - pt.x, params.y - pt.y) <= tol) {
+      const handles = getDrawingHandlePoints(d.tool_type, pts, pts.length, params.metrics);
+      for (const hp of handles) {
+        if (Math.hypot(params.x - hp.x, params.y - hp.y) <= tol) {
           return {
             kind: 'handle',
             drawingId: d.id,
-            anchorIndex: aIdx,
-            cursor: 'grab',
+            anchorIndex: hp.index,
+            cursor: hp.cursor,
           };
         }
       }
