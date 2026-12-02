@@ -21,6 +21,17 @@ export interface TimelineBarRef {
   timeSec: number;
 }
 
+export interface OverlayTagBracketHandle {
+  id: string;
+  ownerId: string;
+  ownerKind: 'position' | 'order';
+  field: 'sl' | 'tp';
+  text: 'SL' | 'TP';
+  priceStr: string;
+  price: number;
+  color: string;
+}
+
 export interface OverlayTagInput {
   id: string;
   desiredY: number;
@@ -29,11 +40,13 @@ export interface OverlayTagInput {
   priority: number;
   kind: 'pos-entry' | 'pos-sl' | 'pos-tp' | 'ord-entry' | 'ord-sl' | 'ord-tp' | 'draft';
   label: string;
+  dragPrefix?: string;
   bgColor: string;
   textColor: string;
   borderColor: string;
   closable: boolean;
   draggable: boolean;
+  bracketHandles?: readonly OverlayTagBracketHandle[];
 }
 
 export interface OverlayTagLayout extends OverlayTagInput {

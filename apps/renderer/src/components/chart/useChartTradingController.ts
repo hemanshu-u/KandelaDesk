@@ -846,7 +846,9 @@ export function useChartTradingController({
         ctx.valid = res.valid;
         ctx.rejectionReason = res.rejection_reason ?? null;
         ctx.pnlText = pnlStr ? formatMoney(pnlStr, currency, { signed: true }) : null;
-        ctx.pipsText = pipsStr ? `${formatSignedPips(pipsStr)}p` : null;
+        const pipsRaw =
+          ctx.field === 'sl' && pipsStr && !pipsStr.startsWith('-') ? `-${pipsStr}` : pipsStr;
+        ctx.pipsText = pipsRaw ? `${formatSignedPips(pipsRaw)}p` : null;
         ctx.rrText = res.risk_reward_ratio ? formatRMultiple(res.risk_reward_ratio) : null;
         ctx.badgeText = res.valid
           ? [ctx.pnlText, ctx.pipsText, ctx.rrText].filter(Boolean).join(' · ') || 'Valid'
@@ -1058,7 +1060,7 @@ export function useChartTradingController({
         currentPriceNum: init.priceNum,
         valid: true,
         rejectionReason: null,
-        badgeText: formatPrice(init.priceStr, digits),
+        badgeText: '',
         pipsText: null,
         pnlText: null,
         rrText: null,

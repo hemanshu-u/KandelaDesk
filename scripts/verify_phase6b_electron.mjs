@@ -516,20 +516,101 @@ async function run() {
       throw new Error(`Expected single deduped Order Filled toast, got ${fillToastCount}`);
     }
 
-    const pos1 = stateAfterBuy.open_positions[0];
     const q = await apiJson(config.baseUrl, config.token, `/api/v1/trading/quote?replay_id=${encodeURIComponent(repId)}`);
     const bidNum = Number(q.bid);
-    const askNum = Number(q.ask);
 
-    // Place pos1 SL & TP proportionally inside visible bar range so Entry, SL & TP render clearly on screen
-    const slInit = (bidNum - 1.2).toFixed(2);
-    const tpInit = (askNum + 1.6).toFixed(2);
-    await apiJson(config.baseUrl, config.token, `/api/v1/trading/positions/${pos1.id}`, 'PATCH', {
-      replay_id: repId,
-      sl: slInit,
-      tp: tpInit,
-    });
-    await sleep(450);
+    const plotRect = await cdp.eval(`(() => {
+      const el = document.querySelector('[data-testid="chart-canvas-host"]');
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    })()`);
+
+    // 1b. Unprotected position shows [TP] [SL] handles beside Entry tag; drag SL & TP straight out!
+    await setChartTheme(cdp, 'dark');
+    await sleep(300);
+    await dismissAllToasts(cdp);
+    await cdp.screenshot(join(uiDocsDir, 'phase6b-entry-bracket-handles-dark.png'));
+
+    const scanX = Math.round(plotRect.left + plotRect.width * 0.45);
+    let entryLineY = null;
+    for (let offsetY = Math.round(plotRect.height * 0.10); offsetY < plotRect.height - 20; offsetY += 3) {
+      const sy = Math.round(plotRect.top + offsetY);
+      await cdp.mouseMove(scanX, sy, 0);
+      const cur = await cdp.eval(`document.querySelector('.chart-canvas-wrap')?.style.cursor || ''`);
+      if (cur === 'pointer') {
+        entryLineY = sy;
+        break;
+      }
+    }
+    if (entryLineY === null) {
+      throw new Error('Could not locate unprotected Entry line to scan [TP]/[SL] handles');
+    }
+
+    const bracketXs = [];
+    for (
+      let hx = Math.round(plotRect.left + plotRect.width - 340);
+      hx <= Math.round(plotRect.left + plotRect.width - 80);
+      hx += 6
+    ) {
+      await cdp.mouseMove(hx, entryLineY, 0);
+      const cur = await cdp.eval(`document.querySelector('.chart-canvas-wrap')?.style.cursor || ''`);
+      if (cur === 'ns-resize') {
+        bracketXs.push(hx);
+      }
+    }
+    if (bracketXs.length < 2) {
+      throw new Error(`Expected [TP] and [SL] ns-resize hits at Entry row, got ${JSON.stringify(bracketXs)}`);
+    }
+    const tpChipX = bracketXs[0];
+    const slChipX = bracketXs[bracketXs.length - 1];
+
+    // Drag [SL] down from Entry pill
+    await cdp.mouseMove(slChipX, entryLineY, 0);
+    await cdp.mouseDown(slChipX, entryLineY, 'left');
+    for (let step = 1; step <= 12; step += 1) {
+      await cdp.mouseMove(slChipX, entryLineY + step * 3, 1);
+      await sleep(16);
+    }
+    await cdp.mouseUp(slChipX, entryLineY + 36, 'left');
+    const afterSlPull = await waitUntil(async () => {
+      const st = await apiJson(config.baseUrl, config.token, `/api/v1/trading/state?replay_id=${encodeURIComponent(repId)}`);
+      return st.open_positions?.[0]?.sl ? st : null;
+    }, 'SL created directly by dragging [SL] handle on Entry tag', 10_000);
+
+    // Re-scan remaining [TP] handle (shifts right once [SL] disappears from Entry pill) and drag [TP] up!
+    await sleep(160);
+    const tpBracketXs = [];
+    for (
+      let hx = Math.round(plotRect.left + plotRect.width - 340);
+      hx <= Math.round(plotRect.left + plotRect.width - 80);
+      hx += 6
+    ) {
+      await cdp.mouseMove(hx, entryLineY, 0);
+      const cur = await cdp.eval(`document.querySelector('.chart-canvas-wrap')?.style.cursor || ''`);
+      if (cur === 'ns-resize') {
+        tpBracketXs.push(hx);
+      }
+    }
+    if (tpBracketXs.length === 0) {
+      throw new Error('Could not locate remaining [TP] handle beside Entry pill after SL was set');
+    }
+    const tpNowX = tpBracketXs[Math.floor(tpBracketXs.length / 2)];
+    await cdp.mouseMove(tpNowX, entryLineY, 0);
+    await cdp.mouseDown(tpNowX, entryLineY, 'left');
+    for (let step = 1; step <= 14; step += 1) {
+      await cdp.mouseMove(tpNowX, entryLineY - step * 3, 1);
+      await sleep(16);
+    }
+    await cdp.mouseUp(tpNowX, entryLineY - 42, 'left');
+    const afterTpPull = await waitUntil(async () => {
+      const st = await apiJson(config.baseUrl, config.token, `/api/v1/trading/state?replay_id=${encodeURIComponent(repId)}`);
+      return st.open_positions?.[0]?.tp ? st : null;
+    }, 'TP created directly by dragging [TP] handle on Entry tag', 10_000);
+    const slInit = afterSlPull.open_positions[0].sl;
+    await sleep(300);
+    if (!afterTpPull.open_positions[0].tp) {
+      throw new Error('Expected TP to persist after dragging [TP] handle');
+    }
 
     await setChartTheme(cdp, 'dark');
     await cdp.screenshot(join(uiDocsDir, 'phase6b-lines-tags-dark.png'));
@@ -538,13 +619,6 @@ async function run() {
     await setChartTheme(cdp, 'dark');
 
     // 2. Scan chart canvas vertically to locate draggable SL line (`cursor: ns-resize`) and perform REAL mouse drag + timing
-    const plotRect = await cdp.eval(`(() => {
-      const el = document.querySelector('[data-testid="chart-canvas-host"]');
-      const r = el.getBoundingClientRect();
-      return { left: r.left, top: r.top, width: r.width, height: r.height };
-    })()`);
-
-    const scanX = Math.round(plotRect.left + plotRect.width * 0.45);
     let dragStartY = null;
     for (let offsetY = Math.round(plotRect.height * 0.12); offsetY < plotRect.height - 14; offsetY += 3) {
       const sy = Math.round(plotRect.top + offsetY);

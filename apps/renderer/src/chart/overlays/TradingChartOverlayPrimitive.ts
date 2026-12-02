@@ -16,6 +16,7 @@ import {
   buildTradeMarkersForSeries,
   formatPositionPnlLabel,
   layoutRightEdgeTags,
+  type OverlayTagBracketHandle,
   type OverlayTagInput,
 } from '../../trading/chartOverlayMath';
 import { formatLots, formatMoney, formatPrice, parseDecimal } from '../../trading/decimalMath';
@@ -58,6 +59,15 @@ interface RenderedMarkerHit {
 interface InternalHitTable {
   closeButtons: Array<{ positionId: string; rect: HitRect }>;
   cancelButtons: Array<{ orderId: string; rect: HitRect }>;
+  bracketHandles: Array<{
+    id: string;
+    ownerId: string;
+    ownerKind: 'position' | 'order';
+    field: 'sl' | 'tp';
+    priceStr: string;
+    priceNum: number;
+    rect: HitRect;
+  }>;
   offscreenButtons: Array<{ id: string; priceNum: number; rect: HitRect }>;
   tagBodies: Array<{
     id: string;
@@ -79,6 +89,7 @@ function createEmptyHits(): InternalHitTable {
   return {
     closeButtons: [],
     cancelButtons: [],
+    bracketHandles: [],
     offscreenButtons: [],
     tagBodies: [],
     lines: [],
@@ -171,6 +182,50 @@ function resolvePalette(theme: 'dark' | 'light'): Palette {
     lossFill: 'rgba(239, 68, 68, 0.14)',
     markerText: '#e2e8f0',
   };
+}
+
+function buildMissingBracketHandles(params: {
+  enabled: boolean;
+  ownerId: string;
+  ownerKind: 'position' | 'order';
+  idPrefix: string;
+  entryPriceStr: string;
+  hasSl: boolean;
+  hasTp: boolean;
+  draggingSl: boolean;
+  draggingTp: boolean;
+  tpColor: string;
+  slColor: string;
+}): OverlayTagBracketHandle[] {
+  if (!params.enabled) return [];
+  const price = Number(params.entryPriceStr);
+  if (!Number.isFinite(price)) return [];
+  const handles: OverlayTagBracketHandle[] = [];
+  if (!params.hasTp && !params.draggingTp) {
+    handles.push({
+      id: `${params.idPrefix}-add-tp`,
+      ownerId: params.ownerId,
+      ownerKind: params.ownerKind,
+      field: 'tp',
+      text: 'TP',
+      priceStr: params.entryPriceStr,
+      price,
+      color: params.tpColor,
+    });
+  }
+  if (!params.hasSl && !params.draggingSl) {
+    handles.push({
+      id: `${params.idPrefix}-add-sl`,
+      ownerId: params.ownerId,
+      ownerKind: params.ownerKind,
+      field: 'sl',
+      text: 'SL',
+      priceStr: params.entryPriceStr,
+      price,
+      color: params.slColor,
+    });
+  }
+  return handles;
 }
 
 class OverlayPaneView implements IPrimitivePaneView {
@@ -285,6 +340,21 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
           orderId: btn.orderId,
           cursor: 'pointer',
           rect: btn.rect,
+        };
+      }
+    }
+
+    for (const bh of hits.bracketHandles) {
+      if (pointInRect(x, y, bh.rect, 2)) {
+        return {
+          type: 'drag-line',
+          id: bh.id,
+          ownerId: bh.ownerId,
+          ownerKind: bh.ownerKind,
+          field: bh.field,
+          priceStr: bh.priceStr,
+          priceNum: bh.priceNum,
+          cursor: 'ns-resize',
         };
       }
     }
@@ -694,7 +764,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               height: 20,
               price: effNum,
               label: isBeingDragged
-                ? `${params.tag.label.split(' ')[0] ?? ''} ${formatPrice(effPriceStr, snap.digits)}${drag.badgeText ? ` · ${drag.badgeText}` : ''}`
+                ? `${params.tag.dragPrefix ?? params.tag.label.split(' ')[0] ?? ''} ${formatPrice(effPriceStr, snap.digits)}${drag.badgeText ? ` · ${drag.badgeText}` : ''}`
                 : params.tag.label,
               borderColor: effColor,
               draggable: params.tag.draggable && !snap.readOnly && !snap.disabled,
@@ -721,6 +791,19 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
           });
           const netPrefix = pos.memberIds.length > 1 ? 'NET ' : '';
           const pnlArrow = isPositive ? '▲' : '▼';
+          const canManageBrackets = !snap.readOnly && !snap.disabled && pos.memberIds.length === 1;
+          const draggingThisPosSl =
+            drag !== null &&
+            drag.ownerKind === 'position' &&
+            drag.ownerId === pos.representativePositionId &&
+            drag.field === 'sl' &&
+            (Boolean(pos.slStr) || drag.currentPriceStr !== drag.originalPriceStr);
+          const draggingThisPosTp =
+            drag !== null &&
+            drag.ownerKind === 'position' &&
+            drag.ownerId === pos.representativePositionId &&
+            drag.field === 'tp' &&
+            (Boolean(pos.tpStr) || drag.currentPriceStr !== drag.originalPriceStr);
 
           pushLevel({
             id: `pos-entry-${pos.id}`,
@@ -742,18 +825,33 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               borderColor: entryCol,
               closable: !snap.readOnly && !snap.disabled,
               draggable: false,
+              bracketHandles: buildMissingBracketHandles({
+                enabled: canManageBrackets,
+                ownerId: pos.representativePositionId,
+                ownerKind: 'position',
+                idPrefix: `pos-${pos.id}`,
+                entryPriceStr: pos.openPriceStr,
+                hasSl: Boolean(pos.slStr),
+                hasTp: Boolean(pos.tpStr),
+                draggingSl: draggingThisPosSl,
+                draggingTp: draggingThisPosTp,
+                tpColor: pal.tp,
+                slColor: pal.sl,
+              }),
             },
           });
 
           const metricKey = `pos:${pos.representativePositionId}|${pos.slStr ?? ''}|${pos.tpStr ?? ''}|${pos.volumeStr}`;
           const metrics = snap.levelMetricsByKey?.[metricKey];
+          const activeSlStr = pos.slStr ?? (draggingThisPosSl ? drag.currentPriceStr : null);
+          const activeTpStr = pos.tpStr ?? (draggingThisPosTp ? drag.currentPriceStr : null);
 
-          if (pos.slStr) {
-            const slParts = [`SL ${formatPrice(pos.slStr, snap.digits)}`];
-            if (metrics?.pnlAtSl) {
+          if (activeSlStr) {
+            const slParts = [`SL ${formatPrice(activeSlStr, snap.digits)}`];
+            if (metrics?.pnlAtSl && !draggingThisPosSl) {
               slParts.push(formatMoney(metrics.pnlAtSl, snap.currency, { signed: true }));
             }
-            if (metrics?.rrRatio) {
+            if (metrics?.rrRatio && !draggingThisPosSl) {
               slParts.push('-1R');
             }
             pushLevel({
@@ -761,7 +859,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               ownerId: pos.representativePositionId,
               ownerKind: 'position',
               field: 'sl',
-              priceStr: pos.slStr,
+              priceStr: activeSlStr,
               color: pal.sl,
               dash: [5, 4],
               width: 1.25,
@@ -779,12 +877,12 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
             });
           }
 
-          if (pos.tpStr) {
-            const tpParts = [`TP ${formatPrice(pos.tpStr, snap.digits)}`];
-            if (metrics?.pnlAtTp) {
+          if (activeTpStr) {
+            const tpParts = [`TP ${formatPrice(activeTpStr, snap.digits)}`];
+            if (metrics?.pnlAtTp && !draggingThisPosTp) {
               tpParts.push(formatMoney(metrics.pnlAtTp, snap.currency, { signed: true }));
             }
-            if (metrics?.rrRatio) {
+            if (metrics?.rrRatio && !draggingThisPosTp) {
               tpParts.push(`+${metrics.rrRatio}R`);
             }
             pushLevel({
@@ -792,7 +890,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               ownerId: pos.representativePositionId,
               ownerKind: 'position',
               field: 'tp',
-              priceStr: pos.tpStr,
+              priceStr: activeTpStr,
               color: pal.tp,
               dash: [5, 4],
               width: 1.25,
@@ -854,6 +952,19 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
                 : 'stop'
               : 'entry';
 
+          const draggingThisOrdSl =
+            drag !== null &&
+            drag.ownerKind === 'order' &&
+            drag.ownerId === ord.id &&
+            drag.field === 'sl' &&
+            (Boolean(ord.sl) || drag.currentPriceStr !== drag.originalPriceStr);
+          const draggingThisOrdTp =
+            drag !== null &&
+            drag.ownerKind === 'order' &&
+            drag.ownerId === ord.id &&
+            drag.field === 'tp' &&
+            (Boolean(ord.tp) || drag.currentPriceStr !== drag.originalPriceStr);
+
           pushLevel({
             id: `ord-entry-${ord.id}`,
             ownerId: ord.id,
@@ -871,20 +982,36 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
                 ord.volume,
                 snap.lotStep,
               )} @ ${formatPrice(trigStr, snap.digits)}`,
+              dragPrefix: `${ord.side.toUpperCase()} ${ord.type.replace('_', '-').toUpperCase()}`,
               bgColor: pal.tagBg,
               textColor: pal.pending,
               borderColor: pal.pending,
               closable: !snap.readOnly && !snap.disabled,
               draggable: true,
+              bracketHandles: buildMissingBracketHandles({
+                enabled: !snap.readOnly && !snap.disabled,
+                ownerId: ord.id,
+                ownerKind: 'order',
+                idPrefix: `ord-${ord.id}`,
+                entryPriceStr: trigStr,
+                hasSl: Boolean(ord.sl),
+                hasTp: Boolean(ord.tp),
+                draggingSl: draggingThisOrdSl,
+                draggingTp: draggingThisOrdTp,
+                tpColor: pal.tp,
+                slColor: pal.sl,
+              }),
             },
           });
 
           const ordMetricKey = `ord:${ord.id}|${trigStr}|${ord.sl ?? ''}|${ord.tp ?? ''}|${ord.volume}`;
           const ordMetrics = snap.levelMetricsByKey?.[ordMetricKey];
+          const activeOrdSlStr = ord.sl ?? (draggingThisOrdSl ? drag.currentPriceStr : null);
+          const activeOrdTpStr = ord.tp ?? (draggingThisOrdTp ? drag.currentPriceStr : null);
 
-          if (ord.sl) {
-            const parts = [`ORD SL ${formatPrice(ord.sl, snap.digits)}`];
-            if (ordMetrics?.pnlAtSl) {
+          if (activeOrdSlStr) {
+            const parts = [`ORD SL ${formatPrice(activeOrdSlStr, snap.digits)}`];
+            if (ordMetrics?.pnlAtSl && !draggingThisOrdSl) {
               parts.push(formatMoney(ordMetrics.pnlAtSl, snap.currency, { signed: true }));
             }
             pushLevel({
@@ -892,7 +1019,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               ownerId: ord.id,
               ownerKind: 'order',
               field: 'sl',
-              priceStr: ord.sl,
+              priceStr: activeOrdSlStr,
               color: pal.sl,
               dash: [3, 4],
               width: 1.15,
@@ -901,6 +1028,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
                 priority: 8,
                 kind: 'ord-sl',
                 label: parts.join(' · '),
+                dragPrefix: 'ORD SL',
                 bgColor: pal.tagBg,
                 textColor: pal.sl,
                 borderColor: pal.sl,
@@ -910,9 +1038,9 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
             });
           }
 
-          if (ord.tp) {
-            const parts = [`ORD TP ${formatPrice(ord.tp, snap.digits)}`];
-            if (ordMetrics?.pnlAtTp) {
+          if (activeOrdTpStr) {
+            const parts = [`ORD TP ${formatPrice(activeOrdTpStr, snap.digits)}`];
+            if (ordMetrics?.pnlAtTp && !draggingThisOrdTp) {
               parts.push(formatMoney(ordMetrics.pnlAtTp, snap.currency, { signed: true }));
             }
             pushLevel({
@@ -920,7 +1048,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
               ownerId: ord.id,
               ownerKind: 'order',
               field: 'tp',
-              priceStr: ord.tp,
+              priceStr: activeOrdTpStr,
               color: pal.tp,
               dash: [3, 4],
               width: 1.15,
@@ -929,6 +1057,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
                 priority: 8,
                 kind: 'ord-tp',
                 label: parts.join(' · '),
+                dragPrefix: 'ORD TP',
                 bgColor: pal.tagBg,
                 textColor: pal.tp,
                 borderColor: pal.tp,
@@ -1070,6 +1199,11 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
           const tagH = tag.height;
           const tagX = Math.max(8, plotWidth - 8 - tagW);
           const tagY = tag.renderedY - tagH / 2;
+          const handles = tag.offscreen === 'none' ? tag.bracketHandles ?? [] : [];
+          const chipW = 24;
+          const chipGap = 4;
+          const chipsTotalW = handles.length > 0 ? handles.length * (chipW + chipGap) : 0;
+          const groupLeftX = Math.max(4, tagX - chipsTotalW);
 
           // Subtle leader connector when stacking moved tag vertically off its true line Y
           if (tag.leaderOffset && tag.offscreen === 'none') {
@@ -1078,10 +1212,41 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
             context.lineWidth = 1;
             context.setLineDash([2, 2]);
             context.beginPath();
-            context.moveTo(tagX - 10, tag.desiredY);
-            context.lineTo(tagX, tag.renderedY);
+            context.moveTo(groupLeftX - 10, tag.desiredY);
+            context.lineTo(groupLeftX, tag.renderedY);
             context.stroke();
             context.restore();
+          }
+
+          if (handles.length > 0) {
+            let cursorX = tagX - chipGap;
+            for (let idx = handles.length - 1; idx >= 0; idx -= 1) {
+              const bh = handles[idx];
+              if (!bh) continue;
+              const chipX = Math.max(4, cursorX - chipW);
+              const chipY = tagY;
+              drawRoundedRectPath(context, chipX, chipY, chipW, tagH, 4);
+              context.fillStyle = pal.tagBg;
+              context.fill();
+              context.strokeStyle = bh.color;
+              context.lineWidth = snap.hoveredTargetId === bh.id ? 1.75 : 1;
+              context.stroke();
+
+              const chipTextW = context.measureText(bh.text).width;
+              context.fillStyle = bh.color;
+              context.fillText(bh.text, chipX + (chipW - chipTextW) / 2, tag.renderedY + 0.5);
+
+              nextHits.bracketHandles.push({
+                id: bh.id,
+                ownerId: bh.ownerId,
+                ownerKind: bh.ownerKind,
+                field: bh.field,
+                priceStr: bh.priceStr,
+                priceNum: bh.price,
+                rect: { x: chipX, y: chipY, w: chipW, h: tagH },
+              });
+              cursorX = chipX - chipGap;
+            }
           }
 
           drawRoundedRectPath(context, tagX, tagY, tagW, tagH, 4);

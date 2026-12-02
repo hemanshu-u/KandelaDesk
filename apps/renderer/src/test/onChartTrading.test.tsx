@@ -913,4 +913,234 @@ describe('Phase 6B On-Chart Trading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pips' }));
     expect(onUpdateTradingSettings).toHaveBeenCalledWith({ chart_trade_label_mode: 'pips' });
   });
+
+  it('draws inline [TP] and [SL] handles on unprotected position and pending order tags and lets users drag brackets out', async () => {
+    const prim = new TradingChartOverlayPrimitive();
+    const drawnTexts: Array<{ text: string; x: number; y: number }> = [];
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arcTo: vi.fn(),
+      closePath: vi.fn(),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      arc: vi.fn(),
+      setLineDash: vi.fn(),
+      fillText: vi.fn((txt: string, x: number, y: number) => drawnTexts.push({ text: txt, x, y })),
+      measureText: vi.fn((txt: string) => ({ width: txt.length * 6.5 })),
+      font: '',
+      textBaseline: 'alphabetic',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    const mockTarget = {
+      useBitmapCoordinateSpace: (
+        fn: (scope: {
+          context: CanvasRenderingContext2D;
+          mediaSize: { width: number; height: number };
+          bitmapSize: { width: number; height: number };
+          horizontalPixelRatio: number;
+          verticalPixelRatio: number;
+        }) => void,
+      ) =>
+        fn({
+          context: mockCtx,
+          mediaSize: { width: 900, height: 420 },
+          bitmapSize: { width: 900, height: 420 },
+          horizontalPixelRatio: 1,
+          verticalPixelRatio: 1,
+        }),
+    };
+
+    prim.attached({
+      chart: { timeScale: () => ({ timeToCoordinate: () => 250 }) } as unknown as IChartApiBase<Time>,
+      series: {
+        priceToCoordinate: (p: number) => 200 - (p - 2645) * 10,
+        coordinateToPrice: (y: number) => 2645 + (200 - y) / 10,
+      } as unknown as ISeriesApi<SeriesType, Time>,
+      requestUpdate: vi.fn(),
+      horzScaleBehavior: {} as never,
+    });
+
+    const baseSnap: TradingOverlaySnapshot = {
+      enabled: true,
+      readOnly: false,
+      disabled: false,
+      theme: 'dark',
+      symbol: 'XAUUSD',
+      timeframe: '1m',
+      digits: 2,
+      lotStep: '0.01',
+      currency: 'USD',
+      cursorUtc: '2025-01-06T08:10:00Z',
+      quote: makeQuote(),
+      rules: null,
+      openPositions: [makePosition({ sl: null, tp: null })],
+      pendingOrders: [makePendingOrder({ sl: null, tp: null, price: '2638.00' })],
+      closedPositions: [],
+      historyOrders: [],
+      selectedPositionId: 'pos-1',
+      showTradeLines: true,
+      labelMode: 'both',
+      showTradeMarkers: false,
+      showPendingMarkers: false,
+      draftOrder: null,
+      positionTool: null,
+      activeDrag: null,
+      hoveredTargetId: null,
+      hoveredBarTimes: [],
+    };
+
+    prim.setState(baseSnap);
+    const view = prim.paneViews()[0];
+    if (!view) throw new Error('missing view');
+    view.renderer()?.draw(mockTarget as never);
+
+    // Expect both TP and SL chips rendered next to position entry AND pending order entry
+    const posY = 200; // open_price 2645 -> y = 200
+    const ordY = 270; // price 2638 -> y = 270
+    const tpPosText = drawnTexts.find((d) => d.text === 'TP' && Math.abs(d.y - posY) < 10);
+    const slPosText = drawnTexts.find((d) => d.text === 'SL' && Math.abs(d.y - posY) < 10);
+    const tpOrdText = drawnTexts.find((d) => d.text === 'TP' && Math.abs(d.y - ordY) < 10);
+    const slOrdText = drawnTexts.find((d) => d.text === 'SL' && Math.abs(d.y - ordY) < 10);
+    expect(tpPosText).toBeDefined();
+    expect(slPosText).toBeDefined();
+    expect(tpOrdText).toBeDefined();
+    expect(slOrdText).toBeDefined();
+
+    // Hit test on [TP] and [SL] handles returns ns-resize drag-line with ownerKind position/order
+    const tpPosHit = tpPosText ? prim.hitTestOverlay(tpPosText.x + 2, posY) : null;
+    const slPosHit = slPosText ? prim.hitTestOverlay(slPosText.x + 2, posY) : null;
+    const slOrdHit = slOrdText ? prim.hitTestOverlay(slOrdText.x + 2, ordY) : null;
+    expect(tpPosHit).toMatchObject({
+      type: 'drag-line',
+      ownerKind: 'position',
+      ownerId: 'pos-1',
+      field: 'tp',
+      priceStr: '2645.00',
+      cursor: 'ns-resize',
+    });
+    expect(slPosHit).toMatchObject({
+      type: 'drag-line',
+      ownerKind: 'position',
+      ownerId: 'pos-1',
+      field: 'sl',
+      priceStr: '2645.00',
+      cursor: 'ns-resize',
+    });
+    expect(slOrdHit).toMatchObject({
+      type: 'drag-line',
+      ownerKind: 'order',
+      ownerId: 'ord-lim-1',
+      field: 'sl',
+      priceStr: '2638.00',
+      cursor: 'ns-resize',
+    });
+
+    // While dragging SL out from Entry, live dashed SL line renders and [SL] handle hides while [TP] remains
+    drawnTexts.length = 0;
+    prim.setState({
+      ...baseSnap,
+      activeDrag: {
+        ownerId: 'pos-1',
+        ownerKind: 'position',
+        field: 'sl',
+        originalPriceStr: '2645.00',
+        currentPriceStr: '2640.00',
+        currentPriceNum: 2640,
+        valid: true,
+        rejectionReason: null,
+        badgeText: '-50.00 USD · -50.0p',
+        pipsText: '-50.0p',
+        pnlText: '-50.00 USD',
+        rrText: null,
+        pointerX: 400,
+        pointerY: 250,
+      },
+    });
+    view.renderer()?.draw(mockTarget as never);
+    expect(drawnTexts.some((d) => d.text.includes('SL 2640.00'))).toBe(true);
+    expect(drawnTexts.some((d) => d.text === 'SL' && Math.abs(d.y - posY) < 10)).toBe(false);
+    expect(drawnTexts.some((d) => d.text === 'TP' && Math.abs(d.y - posY) < 10)).toBe(true);
+
+    // Read-only mode omits interactive [TP]/[SL] handles completely
+    drawnTexts.length = 0;
+    prim.setState({ ...baseSnap, readOnly: true, activeDrag: null });
+    view.renderer()?.draw(mockTarget as never);
+    expect(drawnTexts.some((d) => d.text === 'TP' || d.text === 'SL')).toBe(false);
+
+    // End-to-end controller commit test: dragging [SL] from Entry commits PATCH /positions/{id}
+    const client = makeMockClient({
+      modifyTradingPosition: vi.fn().mockImplementation(async (_pid, payload) => {
+        const nextPos = makePosition({ sl: payload.sl ?? null, tp: null });
+        return {
+          position: nextPos,
+          state: makeOpenData({ openPositions: [nextPos] }).trading_state,
+        };
+      }),
+    });
+    render(
+      <ChartPage
+        apiClient={client}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={ANCHOR}
+        uiTheme="dark"
+        wsState="connected"
+        tradePanelOpen={true}
+        bottomDockOpen={false}
+        bottomDockTab="positions"
+        tradingSettings={DEFAULT_TRADING_SETTINGS}
+        initialSessionOpenData={makeOpenData({ openPositions: [makePosition({ sl: null, tp: null })] })}
+        onSubscribeWs={() => () => undefined}
+        onUpdateTradingSettings={vi.fn().mockResolvedValue(undefined)}
+        onChangeAnchor={vi.fn().mockResolvedValue(undefined)}
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    const canvasHost = await screen.findByTestId('chart-canvas-host');
+    vi.spyOn(canvasHost, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 900,
+      bottom: 420,
+      width: 900,
+      height: 420,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const mountedPrim = mockChartControl.attachedPrimitives[0] as TradingChartOverlayPrimitive;
+    vi.spyOn(mountedPrim, 'hitTestOverlay').mockImplementation((x, y) =>
+      x > 650 && Math.abs(y - 200) < 10
+        ? {
+            type: 'drag-line',
+            id: 'pos-pos-1-add-sl',
+            ownerId: 'pos-1',
+            ownerKind: 'position',
+            field: 'sl',
+            priceStr: '2645.00',
+            priceNum: 2645,
+            cursor: 'ns-resize',
+          }
+        : null,
+    );
+    fireEvent.pointerDown(canvasHost, { button: 0, clientX: 700, clientY: 200 });
+    fireEvent.pointerMove(window, { clientX: 700, clientY: 250 }); // price 2635.00 in mock scale (2660 - 250*0.1)
+    fireEvent.pointerUp(window, { clientX: 700, clientY: 250 });
+
+    await waitFor(() => {
+      expect(client.modifyTradingPosition).toHaveBeenCalledWith(
+        'pos-1',
+        expect.objectContaining({ sl: '2635.00' }),
+      );
+    });
+  });
 });
