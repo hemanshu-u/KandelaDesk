@@ -664,6 +664,71 @@ async function run() {
       throw new Error('Expected indicator legend controls disabled in ended read-only session!');
     }
 
+    // 10. Switch to Main Chart (Explorer), remove Volume, navigate away & back -> confirm NO zombie Volume pane remains
+    await active.cdp.eval(`document.querySelector('button[aria-label="Chart"]')?.click()`);
+    await waitUntil(
+      () =>
+        active.cdp.eval(`(() => {
+          const host = document.querySelector('[data-testid="chart-canvas-host"]');
+          return Boolean(
+            document.querySelector('button[aria-label="Remove Volume"]') &&
+            host &&
+            host.style.opacity === '1' &&
+            document.querySelectorAll('.chart-canvas-host table tr').length >= 3
+          );
+        })()`),
+      'Explorer chart loaded with default Volume pane',
+      20_000,
+    );
+    const explorerPaneRowsBefore = await active.cdp.eval(
+      `document.querySelectorAll('.chart-canvas-host table tr').length`,
+    );
+    await active.cdp.eval(`document.querySelector('button[aria-label="Remove Volume"]')?.click()`);
+    await waitUntil(
+      () =>
+        active.cdp.eval(`(() => {
+          const rows = document.querySelectorAll('.chart-canvas-host table tr').length;
+          return !document.querySelector('button[aria-label="Remove Volume"]') && rows < ${explorerPaneRowsBefore};
+        })()`),
+      'Explorer Volume removed and sub-pane collapsed',
+      10_000,
+    );
+    const explorerPaneRowsAfter = await active.cdp.eval(
+      `document.querySelectorAll('.chart-canvas-host table tr').length`,
+    );
+
+    await active.cdp.eval(`document.querySelector('button[aria-label="Dashboard"]')?.click()`);
+    await sleep(250);
+    await active.cdp.eval(`document.querySelector('button[aria-label="Chart"]')?.click()`);
+    await waitUntil(
+      () =>
+        active.cdp.eval(`(() => {
+          const host = document.querySelector('[data-testid="chart-canvas-host"]');
+          return Boolean(
+            document.querySelector('.chart-canvas-host canvas') &&
+            host &&
+            host.style.opacity === '1' &&
+            !document.body.innerText.includes('Loading candles')
+          );
+        })()`),
+      'Explorer reopened after Volume deletion',
+      20_000,
+    );
+    await sleep(600);
+    const explorerReopenCheck = await active.cdp.eval(`(() => ({
+      volumeLegendStillGone: !document.querySelector('button[aria-label="Remove Volume"]'),
+      paneRowsOnReopen: document.querySelectorAll('.chart-canvas-host table tr').length,
+      indicatorButtonText: document.querySelector('button[aria-label="Indicators"]')?.textContent ?? '',
+    }))()`);
+    if (
+      !explorerReopenCheck.volumeLegendStillGone ||
+      explorerReopenCheck.paneRowsOnReopen !== explorerPaneRowsAfter
+    ) {
+      throw new Error(
+        `Explorer reopened with leftover Volume pane! before=${explorerPaneRowsBefore}, after=${explorerPaneRowsAfter}, reopen=${JSON.stringify(explorerReopenCheck)}`,
+      );
+    }
+
     const errorsRun2 = [...active.cdp.consoleErrors, ...active.cdp.pageExceptions];
     if (overflow1280 || overflow1100 || errorsRun1.length > 0 || errorsRun2.length > 0) {
       throw new Error(
@@ -678,6 +743,11 @@ async function run() {
           sessionId,
           indicatorNames: restoredFromApi.map((i) => i.name),
           stepToPaint60Bps: stepStats60Bps,
+          explorerVolumeRemoval: {
+            paneRowsBefore: explorerPaneRowsBefore,
+            paneRowsAfter: explorerPaneRowsAfter,
+            paneRowsOnReopen: explorerReopenCheck.paneRowsOnReopen,
+          },
           overflow1280,
           overflow1100,
           errors: [...errorsRun1, ...errorsRun2],

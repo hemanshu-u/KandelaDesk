@@ -17,12 +17,13 @@ import type {
   TradingStateResponse,
   WsEnvelope,
 } from '@trading-astra/shared-types';
-import type {
-  IChartApiBase,
-  ISeriesApi,
-  ISeriesPrimitive,
-  SeriesType,
-  Time,
+import {
+  HistogramSeries,
+  type IChartApiBase,
+  type ISeriesApi,
+  type ISeriesPrimitive,
+  type SeriesType,
+  type Time,
 } from 'lightweight-charts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AstraApiClient } from '../api/client';
@@ -863,5 +864,69 @@ describe('Phase 8 Indicators Picker, Settings, Multi-Pane & Streaming UI', () =>
     // Hotkey conflict detection catches Alt+I cleanly
     const conflict = findHotkeyConflict('buy', 'Alt+I', resolveTradingHotkeys(DEFAULT_TRADING_SETTINGS.hotkeys));
     expect(conflict).toContain('Open Indicators Picker');
+  });
+
+  it('never renders legacy zombie Volume histogram while loading or after Volume indicator is removed', async () => {
+    const { client, mock } = makeMockApiClient([]);
+    let resolveList!: (res: { instances: ChartIndicatorSchema[] }) => void;
+    mock.listIndicators.mockImplementationOnce(
+      () =>
+        new Promise<{ instances: ChartIndicatorSchema[] }>((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+
+    render(
+      <ChartPage
+        apiClient={client}
+        initialSessionOpenData={makeSessionOpen(false)}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={ANCHOR}
+        uiTheme="dark"
+        tradingSettings={DEFAULT_TRADING_SETTINGS}
+        onChangeAnchor={async () => {}}
+        onChangeDisplayTimezone={() => {}}
+        onToggleUtc={() => {}}
+        onToggleTheme={() => {}}
+      />,
+    );
+
+    // Wait for candles to mount before listIndicators resolves
+    await waitFor(() => {
+      expect(mock.getChartCandles).toHaveBeenCalled();
+      expect(mockIndChart.addedSeries.length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Strictly NO fallback HistogramSeries / sub-pane may spawn while indicators load
+    expect(mockIndChart.addedSeries.filter((s) => s.type === HistogramSeries || s.paneIndex > 0)).toHaveLength(0);
+
+    // Resolve empty (user previously removed Volume)
+    await act(async () => {
+      resolveList({ instances: [] });
+    });
+    expect(mockIndChart.addedSeries.filter((s) => s.type === HistogramSeries || s.paneIndex > 0)).toHaveLength(0);
+    expect(screen.queryByText('Volume')).not.toBeInTheDocument();
+
+    // Add Volume explicitly, verify it renders in pane 1, then remove it cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Indicators' }));
+    const modal = await screen.findByRole('dialog', { name: 'Indicators' });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Add Volume' }));
+
+    await waitFor(() => {
+      expect(mockIndChart.addedSeries.some((s) => s.type === HistogramSeries && s.paneIndex === 1)).toBe(true);
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Volume')).toBeInTheDocument();
+    const countBeforeRemove = mockIndChart.addedSeries.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Volume' }));
+
+    await waitFor(() => {
+      expect(mock.deleteIndicator).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('Volume')).not.toBeInTheDocument();
+      expect(mockIndChart.removeSeriesCount).toBeGreaterThanOrEqual(1);
+      expect(mockIndChart.removePaneCalls).toContain(1);
+    });
+    expect(mockIndChart.addedSeries.length).toBe(countBeforeRemove);
   });
 });

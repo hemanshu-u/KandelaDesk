@@ -18,6 +18,7 @@ function emptyState(): IndicatorStoreState {
     instances: [],
     seriesById: {},
     hasAuthoritativeConfig: false,
+    legacyFallbackMode: false,
     readOnly: false,
     loading: false,
     busy: false,
@@ -135,6 +136,7 @@ export class IndicatorStore {
         instances: [],
         seriesById: {},
         hasAuthoritativeConfig: false,
+        legacyFallbackMode: false,
         readOnly,
         loading: false,
         error: null,
@@ -161,6 +163,7 @@ export class IndicatorStore {
       instances: [],
       seriesById: {},
       hasAuthoritativeConfig: false,
+      legacyFallbackMode: false,
       settingsTargetId: null,
       dataRevision: this.state.dataRevision + 1,
     });
@@ -180,13 +183,18 @@ export class IndicatorStore {
       });
       if (gen !== this.scopeGeneration) return;
       if (!res || !Array.isArray(res.instances)) {
-        // Unmocked legacy fetch environments return `{}`; keep fallback mode intact.
-        this.setState({ loading: false, hasAuthoritativeConfig: false });
+        // Unmocked legacy Phase 2 fetch stubs return `{}`; enable fallback strictly for those stubs.
+        this.setState({
+          loading: false,
+          hasAuthoritativeConfig: false,
+          legacyFallbackMode: true,
+        });
         return;
       }
       this.setState({
         instances: res.instances,
         hasAuthoritativeConfig: true,
+        legacyFallbackMode: false,
         loading: false,
         error: null,
         dataRevision: this.state.dataRevision + 1,
@@ -198,6 +206,7 @@ export class IndicatorStore {
       if (gen !== this.scopeGeneration) return;
       this.setState({
         loading: false,
+        legacyFallbackMode: false,
         error: this.formatError(err),
       });
     }

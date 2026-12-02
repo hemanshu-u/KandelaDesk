@@ -828,7 +828,7 @@ export function ChartPage({
       Boolean(sessionReadOnly),
       ctx,
     );
-  }, [drawingStore, indicatorStore, activeSession, state.activeSymbol, sessionReadOnly]);
+  }, [drawingStore, indicatorStore, activeSession, state.activeSymbol, sessionReadOnly, apiClient]);
 
   const prevIndWindowRef = useRef<{
     symbol: string;
@@ -1568,6 +1568,7 @@ export function ChartPage({
                 autoFollow={replay.autoFollow}
                 cursorOverride={chartTrading.hoveredCursor}
                 indicatorHasAuthoritativeConfig={indicators.hasAuthoritativeConfig}
+                allowLegacyVolumeFallback={indicators.legacyFallbackMode}
                 indicatorSeries={orderedIndicatorSeries}
                 onIndicatorPaneLayoutsChange={setIndicatorPaneLayouts}
                 onPointerDownChart={(e) => {

@@ -76,6 +76,7 @@ export interface IndicatorStoreState {
   instances: ChartIndicatorSchema[];
   seriesById: Record<string, ComputedIndicatorSeries>;
   hasAuthoritativeConfig: boolean;
+  legacyFallbackMode: boolean;
   readOnly: boolean;
   loading: boolean;
   busy: boolean;

@@ -126,8 +126,24 @@ interface ChartPaneProps {
   cursorOverride?: string | null;
   overlayChildren?: React.ReactNode;
   indicatorHasAuthoritativeConfig?: boolean;
+  allowLegacyVolumeFallback?: boolean;
   indicatorSeries?: ComputedIndicatorSeries[];
   onIndicatorPaneLayoutsChange?: (layouts: IndicatorPaneLayout[]) => void;
+}
+
+function pruneEmptySubPanes(chart: IChartApi): void {
+  if (typeof chart.panes !== 'function' || typeof chart.removePane !== 'function') return;
+  const currentPanes = chart.panes();
+  for (let idx = currentPanes.length - 1; idx >= 1; idx -= 1) {
+    const p = currentPanes[idx];
+    if (p && p.getSeries().length === 0) {
+      try {
+        chart.removePane(idx);
+      } catch {
+        // Pane removed automatically
+      }
+    }
+  }
 }
 
 const EMPTY_INDICATOR_SERIES: ComputedIndicatorSeries[] = [];
@@ -290,6 +306,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     cursorOverride = null,
     overlayChildren,
     indicatorHasAuthoritativeConfig = false,
+    allowLegacyVolumeFallback = false,
     indicatorSeries = EMPTY_INDICATOR_SERIES,
     onIndicatorPaneLayoutsChange,
   },
@@ -354,7 +371,6 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const onNeedOlderRef = useRef(onNeedOlderHistory);
   const onVisibleChangeRef = useRef(onVisibleTimeRangeChange);
   const onIndicatorPaneLayoutsRef = useRef(onIndicatorPaneLayoutsChange);
-  const indicatorAuthRef = useRef(indicatorHasAuthoritativeConfig);
   const replayActiveRef = useRef(replayActive);
   const pickModeRef = useRef(pickReplayStartMode);
   const onPickStartRef = useRef(onPickReplayStart);
@@ -442,10 +458,6 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   useEffect(() => {
     onIndicatorPaneLayoutsRef.current = onIndicatorPaneLayoutsChange;
   }, [onIndicatorPaneLayoutsChange]);
-
-  useEffect(() => {
-    indicatorAuthRef.current = indicatorHasAuthoritativeConfig;
-  }, [indicatorHasAuthoritativeConfig]);
 
   const reportIndicatorPaneLayouts = useRef<() => void>(() => {});
   reportIndicatorPaneLayouts.current = () => {
@@ -995,6 +1007,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       firstTime !== null &&
       firstTime < prevMeta.firstTime;
 
+    const shouldUseLegacyVolume =
+      hasAnyVolume && allowLegacyVolumeFallback && !indicatorHasAuthoritativeConfig;
+    const legacySeriesPresent = volumeSeriesRef.current !== null;
     const hasSeriesUpdate =
       typeof (candleSeries as { update?: unknown }).update === 'function' &&
       (!volumeSeriesRef.current ||
@@ -1011,7 +1026,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       prevMeta.lastTime !== null &&
       prevEdgeBar !== undefined &&
       prevEdgeBar.time >= prevMeta.lastTime &&
-      prevMeta.hasAnyVolume === hasAnyVolume;
+      prevMeta.hasAnyVolume === hasAnyVolume &&
+      legacySeriesPresent === shouldUseLegacyVolume;
 
     if (isTailIncrementalUpdate) {
       const startIdx = Math.max(0, prevMeta.length - 1);
@@ -1068,12 +1084,13 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     // and target visible range atomically so initial load never triggers double renders or jumps.
     suppressRangeRef.current = true;
     try {
-      if (indicatorAuthRef.current) {
+      if (!shouldUseLegacyVolume) {
         if (volumeSeriesRef.current) {
           chart.removeSeries(volumeSeriesRef.current);
           volumeSeriesRef.current = null;
+          pruneEmptySubPanes(chart);
         }
-      } else if (hasAnyVolume) {
+      } else {
         if (!volumeSeriesRef.current) {
           volumeSeriesRef.current = chart.addSeries(
             HistogramSeries,
@@ -1087,9 +1104,6 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
           chart.panes()[1]?.setHeight(88);
         }
         volumeSeriesRef.current.setData(volumeData);
-      } else if (volumeSeriesRef.current) {
-        chart.removeSeries(volumeSeriesRef.current);
-        volumeSeriesRef.current = null;
       }
 
       candleSeries.setData(candleData);
@@ -1179,12 +1193,30 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       length: bars.length,
       cmdSeq,
     };
-  }, [bars, colors, feed, loadingInitial, viewportCommand]);
+  }, [
+    bars,
+    colors,
+    feed,
+    loadingInitial,
+    viewportCommand,
+    allowLegacyVolumeFallback,
+    indicatorHasAuthoritativeConfig,
+  ]);
 
   // Synchronize Python-computed overlay and multi-pane indicator series onto Lightweight Charts v5 panes.
   useLayoutEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+
+    if ((indicatorHasAuthoritativeConfig || !allowLegacyVolumeFallback) && volumeSeriesRef.current) {
+      try {
+        chart.removeSeries(volumeSeriesRef.current);
+      } catch {
+        // Ignore already detached legacy series
+      }
+      volumeSeriesRef.current = null;
+      pruneEmptySubPanes(chart);
+    }
 
     if (!indicatorHasAuthoritativeConfig) {
       if (managedIndicatorsRef.current.size > 0) {
@@ -1199,6 +1231,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         }
         managedIndicatorsRef.current.clear();
         indicatorTopologyKeyRef.current = '';
+        pruneEmptySubPanes(chart);
         reportIndicatorPaneLayouts.current();
       }
       return;
@@ -1233,19 +1266,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         }
       }
       managedIndicatorsRef.current.clear();
-      if (typeof chart.panes === 'function' && typeof chart.removePane === 'function') {
-        const currentPanes = chart.panes();
-        for (let idx = currentPanes.length - 1; idx >= 1; idx -= 1) {
-          const p = currentPanes[idx];
-          if (p && p.getSeries().length === 0) {
-            try {
-              chart.removePane(idx);
-            } catch {
-              // Pane removed automatically
-            }
-          }
-        }
-      }
+      pruneEmptySubPanes(chart);
     };
 
     if (topologyKey !== indicatorTopologyKeyRef.current) {
@@ -1409,7 +1430,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       indicatorPaneRafRef.current = null;
       reportIndicatorPaneLayouts.current();
     });
-  }, [indicatorHasAuthoritativeConfig, indicatorSeries, colors]);
+  }, [indicatorHasAuthoritativeConfig, allowLegacyVolumeFallback, indicatorSeries, colors]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const ts = chartRef.current?.timeScale();
