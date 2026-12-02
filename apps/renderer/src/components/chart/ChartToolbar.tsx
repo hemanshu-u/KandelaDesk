@@ -77,6 +77,9 @@ interface ChartToolbarProps {
   onToggleTheme: () => void;
   onChangeDisplayTimezone: (tz: string) => void;
   onToggleUtc: () => void;
+  indicatorCount?: number;
+  indicatorsOpen?: boolean;
+  onOpenIndicators?: () => void;
   tradingSettings?: TradingSettingsSchema;
   tradingActive?: boolean;
   onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
@@ -151,6 +154,9 @@ export function ChartToolbar({
   onToggleTheme,
   onChangeDisplayTimezone,
   onToggleUtc,
+  indicatorCount = 0,
+  indicatorsOpen = false,
+  onOpenIndicators,
   tradingSettings,
   tradingActive = false,
   onUpdateTradingSettings,
@@ -392,13 +398,15 @@ export function ChartToolbar({
           <>
             <button
               type="button"
-              className="tb-btn"
-              disabled
+              className={`tb-btn ${indicatorsOpen ? 'active' : ''}`}
+              onClick={onOpenIndicators}
+              disabled={!onOpenIndicators}
               aria-label="Indicators"
-              title="Indicators arrive in Phase 8"
+              aria-pressed={indicatorsOpen}
+              title="Indicators (Alt+I)"
             >
               <LineChart size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>Indicators</span>
+              <span>Indicators{indicatorCount > 0 ? ` (${indicatorCount})` : ''}</span>
             </button>
             <button
               type="button"
@@ -634,11 +642,15 @@ export function ChartToolbar({
                       <button
                         type="button"
                         className="overflow-menu-item"
-                        disabled
-                        title="Indicators arrive in Phase 8"
+                        disabled={!onOpenIndicators}
+                        onClick={() => {
+                          onOpenIndicators?.();
+                          setOpenPopover(null);
+                        }}
+                        title="Indicators (Alt+I)"
                       >
                         <LineChart size={14} strokeWidth={1.75} aria-hidden="true" />
-                        <span>Indicators (Phase 8)</span>
+                        <span>Indicators{indicatorCount > 0 ? ` (${indicatorCount})` : ''}</span>
                       </button>
                       <button
                         type="button"

@@ -97,6 +97,10 @@ export const DRAWING_SHORTCUT_DESCRIPTIONS: readonly DrawingShortcutMeta[] = [
   { id: 'delete', combo: 'Delete', label: 'Delete Selected Drawing(s)' },
 ];
 
+export const INDICATOR_SHORTCUT_DESCRIPTIONS: readonly DrawingShortcutMeta[] = [
+  { id: 'open_indicators', combo: 'Alt+I', label: 'Open Indicators Picker' },
+];
+
 function normalizeKeyToken(rawKey: string, code?: string): string | null {
   if (rawKey === ' ' || rawKey === 'Spacebar' || code === 'Space') return 'Space';
   if (rawKey === 'Control' || rawKey === 'Shift' || rawKey === 'Alt' || rawKey === 'Meta') {
@@ -196,6 +200,12 @@ export function findHotkeyConflict(
   );
   if (drawingCollision) {
     return `Conflicts with drawing shortcut: ${drawingCollision.label} (${drawingCollision.combo})`;
+  }
+  const indicatorCollision = INDICATOR_SHORTCUT_DESCRIPTIONS.find(
+    (item) => normalizeHotkeyCombo(item.combo).toLowerCase() === norm.toLowerCase(),
+  );
+  if (indicatorCollision) {
+    return `Conflicts with indicator shortcut: ${indicatorCollision.label} (${indicatorCollision.combo})`;
   }
   for (const meta of TRADING_HOTKEY_DESCRIPTIONS) {
     if (meta.action === action) continue;

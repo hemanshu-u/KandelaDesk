@@ -2,6 +2,7 @@ import { Settings, X } from 'lucide-react';
 import type { TradingSettingsSchema } from '@trading-astra/shared-types';
 import {
   DRAWING_SHORTCUT_DESCRIPTIONS,
+  INDICATOR_SHORTCUT_DESCRIPTIONS,
   RESERVED_REPLAY_HOTKEYS,
   TRADING_HOTKEY_DESCRIPTIONS,
   resolveTradingHotkeys,
@@ -53,6 +54,16 @@ export function TradingShortcutsPopover({
       <div className="trading-shortcuts-section-title">Drawing Tools &amp; Editing</div>
       <ul className="replay-shortcuts-list replay-shortcuts-list-muted">
         {DRAWING_SHORTCUT_DESCRIPTIONS.map((item) => (
+          <li key={item.id}>
+            <kbd>{item.combo}</kbd>
+            <span>{item.label}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="trading-shortcuts-section-title">Indicators</div>
+      <ul className="replay-shortcuts-list replay-shortcuts-list-muted">
+        {INDICATOR_SHORTCUT_DESCRIPTIONS.map((item) => (
           <li key={item.id}>
             <kbd>{item.combo}</kbd>
             <span>{item.label}</span>

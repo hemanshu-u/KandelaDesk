@@ -3,17 +3,23 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineSeries,
+  LineStyle,
   PriceScaleMode,
   createChart,
   type CandlestickData,
   type HistogramData,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type ISeriesPrimitive,
+  type LineData,
+  type LineWidth,
   type LogicalRange,
   type TickMarkType,
   type Time,
   type UTCTimestamp,
+  type WhitespaceData,
 } from 'lightweight-charts';
 import {
   forwardRef,
@@ -32,7 +38,10 @@ import {
 } from '../../chart/overlays/DrawingOverlayPrimitive';
 import { TradingChartOverlayPrimitive } from '../../chart/overlays/TradingChartOverlayPrimitive';
 import type { OverlayHitResult, TradingOverlaySnapshot } from '../../chart/overlays/overlayTypes';
-import type { DrawingAnchorSchema } from '@trading-astra/shared-types';
+import type {
+  DrawingAnchorSchema,
+  IndicatorTickPoint,
+} from '@trading-astra/shared-types';
 import type {
   ActiveDrawingDraft,
   ChartTimeMetrics,
@@ -40,6 +49,11 @@ import type {
   DrawingOverlaySnapshot,
   MeasureMetrics,
 } from '../../drawings/types';
+import type {
+  ComputedIndicatorSeries,
+  IndicatorOutputSpec,
+  IndicatorPaneLayout,
+} from '../../indicators/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
 export interface ChartPaneHandle {
@@ -78,6 +92,8 @@ export interface ChartPaneHandle {
   scrollToPrice: (priceNum: number) => void;
   setInteractionLocked: (locked: boolean) => void;
   getPlotRect: () => DOMRect | null;
+  getMainPaneHeight: () => number | null;
+  applyIndicatorTickUpdates: (updates: IndicatorTickPoint[]) => void;
 }
 
 interface ChartPaneProps {
@@ -109,6 +125,93 @@ interface ChartPaneProps {
   onDoubleClickChart?: (e: React.MouseEvent<HTMLDivElement>) => void;
   cursorOverride?: string | null;
   overlayChildren?: React.ReactNode;
+  indicatorHasAuthoritativeConfig?: boolean;
+  indicatorSeries?: ComputedIndicatorSeries[];
+  onIndicatorPaneLayoutsChange?: (layouts: IndicatorPaneLayout[]) => void;
+}
+
+const EMPTY_INDICATOR_SERIES: ComputedIndicatorSeries[] = [];
+
+interface ManagedIndicatorOutput {
+  series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>;
+  seriesType: 'line' | 'histogram';
+  priceLines: IPriceLine[];
+}
+
+interface ManagedIndicatorEntry {
+  instanceId: string;
+  placement: 'overlay' | 'pane';
+  paneIndex: number;
+  outputs: Map<string, ManagedIndicatorOutput>;
+}
+
+function clampLineWidth(raw: unknown, fallback = 2): LineWidth {
+  const num = typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : fallback;
+  if (num <= 1) return 1;
+  if (num === 2) return 2;
+  if (num === 3) return 3;
+  return 4;
+}
+
+function toLineDataList(
+  ser: ComputedIndicatorSeries,
+  outKey: string,
+): Array<LineData<UTCTimestamp> | WhitespaceData<UTCTimestamp>> {
+  const vals = ser.values[outKey] ?? [];
+  const cols = ser.colors[outKey] ?? [];
+  const result: Array<LineData<UTCTimestamp> | WhitespaceData<UTCTimestamp>> = [];
+  for (let i = 0; i < ser.times.length; i += 1) {
+    const t = ser.times[i];
+    if (t === undefined) continue;
+    const v = vals[i];
+    const ts = t as UTCTimestamp;
+    if (v === null || v === undefined || !Number.isFinite(v)) {
+      result.push({ time: ts });
+    } else {
+      const c = cols[i];
+      result.push(c ? { time: ts, value: v, color: c } : { time: ts, value: v });
+    }
+  }
+  return result;
+}
+
+function toHistogramDataList(
+  ser: ComputedIndicatorSeries,
+  outKey: string,
+): Array<HistogramData<UTCTimestamp> | WhitespaceData<UTCTimestamp>> {
+  const vals = ser.values[outKey] ?? [];
+  const cols = ser.colors[outKey] ?? [];
+  const result: Array<HistogramData<UTCTimestamp> | WhitespaceData<UTCTimestamp>> = [];
+  for (let i = 0; i < ser.times.length; i += 1) {
+    const t = ser.times[i];
+    if (t === undefined) continue;
+    const v = vals[i];
+    const ts = t as UTCTimestamp;
+    if (v === null || v === undefined || !Number.isFinite(v)) {
+      result.push({ time: ts });
+    } else {
+      const c = cols[i];
+      result.push(c ? { time: ts, value: v, color: c } : { time: ts, value: v });
+    }
+  }
+  return result;
+}
+
+function resolveOutputColor(
+  ser: ComputedIndicatorSeries,
+  outSpec: IndicatorOutputSpec,
+): string {
+  const styles = ser.instance.styles ?? {};
+  if (outSpec.key.endsWith('_ma') && typeof styles.ma_color === 'string') {
+    return styles.ma_color;
+  }
+  if (outSpec.key === 'volume' && typeof styles.up_color === 'string') {
+    return styles.up_color;
+  }
+  if (typeof styles.color === 'string') {
+    return styles.color;
+  }
+  return outSpec.default_color || '#38bdf8';
 }
 
 interface ThemeColors {
@@ -186,6 +289,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     onDoubleClickChart,
     cursorOverride = null,
     overlayChildren,
+    indicatorHasAuthoritativeConfig = false,
+    indicatorSeries = EMPTY_INDICATOR_SERIES,
+    onIndicatorPaneLayoutsChange,
   },
   ref,
 ) {
@@ -194,6 +300,10 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const managedIndicatorsRef = useRef<Map<string, ManagedIndicatorEntry>>(new Map());
+  const indicatorTopologyKeyRef = useRef<string>('');
+  const paneLayoutsKeyRef = useRef<string>('');
+  const indicatorPaneRafRef = useRef<number | null>(null);
   const drawingPrimitiveRef = useRef<DrawingOverlayPrimitive>(new DrawingOverlayPrimitive());
   const overlayPrimitiveRef = useRef<TradingChartOverlayPrimitive>(new TradingChartOverlayPrimitive());
   const timeframeSecondsRef = useRef<number>(timeframeSeconds);
@@ -243,6 +353,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const onCrosshairRef = useRef(onCrosshairBar);
   const onNeedOlderRef = useRef(onNeedOlderHistory);
   const onVisibleChangeRef = useRef(onVisibleTimeRangeChange);
+  const onIndicatorPaneLayoutsRef = useRef(onIndicatorPaneLayoutsChange);
+  const indicatorAuthRef = useRef(indicatorHasAuthoritativeConfig);
   const replayActiveRef = useRef(replayActive);
   const pickModeRef = useRef(pickReplayStartMode);
   const onPickStartRef = useRef(onPickReplayStart);
@@ -326,6 +438,55 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   useEffect(() => {
     onVisibleChangeRef.current = onVisibleTimeRangeChange;
   }, [onVisibleTimeRangeChange]);
+
+  useEffect(() => {
+    onIndicatorPaneLayoutsRef.current = onIndicatorPaneLayoutsChange;
+  }, [onIndicatorPaneLayoutsChange]);
+
+  useEffect(() => {
+    indicatorAuthRef.current = indicatorHasAuthoritativeConfig;
+  }, [indicatorHasAuthoritativeConfig]);
+
+  const reportIndicatorPaneLayouts = useRef<() => void>(() => {});
+  reportIndicatorPaneLayouts.current = () => {
+    const chart = chartRef.current;
+    const hostEl = containerRef.current;
+    if (!chart || !hostEl) return;
+    const panes = typeof chart.panes === 'function' ? chart.panes() : [];
+    const hostRect = hostEl.getBoundingClientRect();
+    const layouts: IndicatorPaneLayout[] = [];
+    for (const entry of managedIndicatorsRef.current.values()) {
+      if (entry.placement !== 'pane' || entry.paneIndex <= 0) continue;
+      const paneApi = panes[entry.paneIndex];
+      if (!paneApi) continue;
+      let topPx = 0;
+      const paneEl =
+        typeof paneApi.getHTMLElement === 'function' ? paneApi.getHTMLElement() : null;
+      if (paneEl) {
+        const paneRect = paneEl.getBoundingClientRect();
+        topPx = Math.max(0, paneRect.top - hostRect.top);
+      } else {
+        for (let i = 0; i < entry.paneIndex; i += 1) {
+          topPx += panes[i]?.getHeight?.() ?? 0;
+        }
+      }
+      const heightPx = paneApi.getHeight?.() ?? 0;
+      layouts.push({
+        instanceId: entry.instanceId,
+        paneIndex: entry.paneIndex,
+        topPx,
+        heightPx,
+      });
+    }
+    layouts.sort((a, b) => a.paneIndex - b.paneIndex);
+    const key = layouts
+      .map((l) => `${l.instanceId}:${l.paneIndex}:${Math.round(l.topPx)}:${Math.round(l.heightPx)}`)
+      .join('|');
+    if (key !== paneLayoutsKeyRef.current) {
+      paneLayoutsKeyRef.current = key;
+      onIndicatorPaneLayoutsRef.current?.(layouts);
+    }
+  };
 
   const colors = useMemo(() => getThemeColors(theme), [theme]);
 
@@ -432,6 +593,36 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         });
       },
       getPlotRect: () => containerRef.current?.getBoundingClientRect() ?? null,
+      getMainPaneHeight: () => {
+        const panes = typeof chartRef.current?.panes === 'function' ? chartRef.current.panes() : [];
+        return panes[0]?.getHeight?.() ?? null;
+      },
+      applyIndicatorTickUpdates: (updates) => {
+        if (!updates || updates.length === 0) return;
+        for (const u of updates) {
+          const entry = managedIndicatorsRef.current.get(u.indicator_id);
+          if (!entry) continue;
+          const ts = u.time as UTCTimestamp;
+          for (const [outKey, outMeta] of entry.outputs.entries()) {
+            if (typeof outMeta.series.update !== 'function') continue;
+            const rawVal = u.values?.[outKey];
+            const customCol = u.colors?.[outKey];
+            if (rawVal === null || rawVal === undefined || !Number.isFinite(rawVal)) {
+              outMeta.series.update({ time: ts } as WhitespaceData<UTCTimestamp>);
+            } else if (outMeta.seriesType === 'histogram') {
+              const pt: HistogramData<UTCTimestamp> = customCol
+                ? { time: ts, value: rawVal, color: customCol }
+                : { time: ts, value: rawVal };
+              (outMeta.series as ISeriesApi<'Histogram'>).update(pt);
+            } else {
+              const pt: LineData<UTCTimestamp> = customCol
+                ? { time: ts, value: rawVal, color: customCol }
+                : { time: ts, value: rawVal };
+              (outMeta.series as ISeriesApi<'Line'>).update(pt);
+            }
+          }
+        }
+      },
     }),
     [],
   );
@@ -665,12 +856,14 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
                 ) {
                   lastSizeRef.current = { width: nextW, height: nextH };
                   chart.applyOptions({ width: nextW, height: nextH });
+                  reportIndicatorPaneLayouts.current();
                 }
               });
             }
           })
         : null;
     observer?.observe(container);
+    const managedInds = managedIndicatorsRef.current;
 
     return () => {
       if (resizeRafRef.current !== null) {
@@ -681,10 +874,17 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         window.cancelAnimationFrame(revealRafRef.current);
         revealRafRef.current = null;
       }
+      if (indicatorPaneRafRef.current !== null) {
+        window.cancelAnimationFrame(indicatorPaneRafRef.current);
+        indicatorPaneRafRef.current = null;
+      }
       observer?.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshair);
       chartClickApi.unsubscribeClick?.(handleClick);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleLogicalRange);
+      managedInds.clear();
+      indicatorTopologyKeyRef.current = '';
+      paneLayoutsKeyRef.current = '';
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -868,7 +1068,12 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     // and target visible range atomically so initial load never triggers double renders or jumps.
     suppressRangeRef.current = true;
     try {
-      if (hasAnyVolume) {
+      if (indicatorAuthRef.current) {
+        if (volumeSeriesRef.current) {
+          chart.removeSeries(volumeSeriesRef.current);
+          volumeSeriesRef.current = null;
+        }
+      } else if (hasAnyVolume) {
         if (!volumeSeriesRef.current) {
           volumeSeriesRef.current = chart.addSeries(
             HistogramSeries,
@@ -975,6 +1180,236 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       cmdSeq,
     };
   }, [bars, colors, feed, loadingInitial, viewportCommand]);
+
+  // Synchronize Python-computed overlay and multi-pane indicator series onto Lightweight Charts v5 panes.
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    if (!indicatorHasAuthoritativeConfig) {
+      if (managedIndicatorsRef.current.size > 0) {
+        for (const entry of managedIndicatorsRef.current.values()) {
+          for (const outMeta of entry.outputs.values()) {
+            try {
+              chart.removeSeries(outMeta.series);
+            } catch {
+              // Series already detached
+            }
+          }
+        }
+        managedIndicatorsRef.current.clear();
+        indicatorTopologyKeyRef.current = '';
+        reportIndicatorPaneLayouts.current();
+      }
+      return;
+    }
+
+    const visibleList = indicatorSeries.filter((s) => s.instance.visible);
+    const topologyKey = visibleList
+      .map((s) => {
+        const showMa = Boolean((s.instance.params ?? {}).show_ma);
+        const guideKey = (s.definition.guide_lines ?? [])
+          .map((g) => `${g.value}:${g.color}:${g.dashed}`)
+          .join(',');
+        return `${s.instanceId}:${s.definition.indicator_type}:${s.definition.placement}:${showMa}:${guideKey}`;
+      })
+      .join('|');
+
+    const cleanupManaged = () => {
+      for (const entry of managedIndicatorsRef.current.values()) {
+        for (const outMeta of entry.outputs.values()) {
+          for (const pl of outMeta.priceLines) {
+            try {
+              outMeta.series.removePriceLine?.(pl);
+            } catch {
+              // Ignore removed line
+            }
+          }
+          try {
+            chart.removeSeries(outMeta.series);
+          } catch {
+            // Ignore already removed series
+          }
+        }
+      }
+      managedIndicatorsRef.current.clear();
+      if (typeof chart.panes === 'function' && typeof chart.removePane === 'function') {
+        const currentPanes = chart.panes();
+        for (let idx = currentPanes.length - 1; idx >= 1; idx -= 1) {
+          const p = currentPanes[idx];
+          if (p && p.getSeries().length === 0) {
+            try {
+              chart.removePane(idx);
+            } catch {
+              // Pane removed automatically
+            }
+          }
+        }
+      }
+    };
+
+    if (topologyKey !== indicatorTopologyKeyRef.current) {
+      cleanupManaged();
+      indicatorTopologyKeyRef.current = topologyKey;
+
+      let nextPaneIdx = 1;
+      const paneHeights = new Map<number, { height: number; indicatorType: string }>();
+
+      for (const ser of visibleList) {
+        const def = ser.definition;
+        const outputsSchema = def.outputs_schema ?? [];
+        const params = ser.instance.params ?? {};
+        const styles = ser.instance.styles ?? {};
+        const isOverlay = def.placement === 'overlay';
+        const targetPaneIdx = isOverlay ? 0 : nextPaneIdx++;
+        if (!isOverlay) {
+          const h = outputsSchema[0]?.pane_height_default ?? 96;
+          paneHeights.set(targetPaneIdx, { height: h, indicatorType: def.indicator_type });
+        }
+
+        const outputsMap = new Map<string, ManagedIndicatorOutput>();
+        const activeOutputs = outputsSchema.filter(
+          (outSpec) => !outSpec.key.endsWith('_ma') || Boolean(params.show_ma),
+        );
+
+        activeOutputs.forEach((outSpec, outIdx) => {
+          const color = resolveOutputColor(ser, outSpec);
+          const lineWidth = clampLineWidth(
+            styles.line_width,
+            outSpec.line_width || 2,
+          );
+          const hasFixedBounds =
+            def.price_scale_min !== null &&
+            def.price_scale_min !== undefined &&
+            def.price_scale_max !== null &&
+            def.price_scale_max !== undefined;
+          const fixedMin = Number(def.price_scale_min ?? 0);
+          const fixedMax = Number(def.price_scale_max ?? 100);
+          const autoscaleProvider = hasFixedBounds
+            ? () => ({
+                priceRange: { minValue: fixedMin, maxValue: fixedMax },
+              })
+            : undefined;
+
+          if (outSpec.series_type === 'histogram') {
+            const histSeries = chart.addSeries(
+              HistogramSeries,
+              {
+                color,
+                priceFormat:
+                  def.indicator_type === 'volume' ? { type: 'volume' } : undefined,
+                priceLineVisible: false,
+                lastValueVisible: false,
+              },
+              targetPaneIdx,
+            );
+            histSeries.setData(toHistogramDataList(ser, outSpec.key));
+            outputsMap.set(outSpec.key, {
+              series: histSeries,
+              seriesType: 'histogram',
+              priceLines: [],
+            });
+          } else {
+            const lineSeries = chart.addSeries(
+              LineSeries,
+              {
+                color,
+                lineWidth: outSpec.key.endsWith('_ma') ? 1 : lineWidth,
+                priceLineVisible: false,
+                lastValueVisible: isOverlay || outIdx === 0,
+                crosshairMarkerVisible: true,
+                ...(hasFixedBounds
+                  ? {
+                      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+                      autoscaleInfoProvider: autoscaleProvider,
+                    }
+                  : {}),
+              },
+              targetPaneIdx,
+            );
+            lineSeries.setData(toLineDataList(ser, outSpec.key));
+
+            const priceLines: IPriceLine[] = [];
+            if (outIdx === 0 && typeof lineSeries.createPriceLine === 'function') {
+              for (const guide of def.guide_lines ?? []) {
+                const pl = lineSeries.createPriceLine({
+                  price: guide.value,
+                  color: guide.color || colors.border,
+                  lineWidth: 1,
+                  lineStyle: guide.dashed ? LineStyle.Dashed : LineStyle.Solid,
+                  axisLabelVisible: false,
+                  title: '',
+                });
+                priceLines.push(pl);
+              }
+            }
+            outputsMap.set(outSpec.key, {
+              series: lineSeries,
+              seriesType: 'line',
+              priceLines,
+            });
+          }
+        });
+
+        managedIndicatorsRef.current.set(ser.instanceId, {
+          instanceId: ser.instanceId,
+          placement: def.placement,
+          paneIndex: targetPaneIdx,
+          outputs: outputsMap,
+        });
+      }
+
+      if (typeof chart.panes === 'function') {
+        const panes = chart.panes();
+        for (const [pIdx, meta] of paneHeights.entries()) {
+          panes[pIdx]?.setHeight(meta.height);
+          try {
+            const ps = chart.priceScale('right', pIdx);
+            if (meta.indicatorType === 'volume') {
+              ps?.applyOptions({ scaleMargins: { top: 0.14, bottom: 0.0 } });
+            } else {
+              ps?.applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
+            }
+          } catch {
+            // Optional on lightweight test mocks
+          }
+        }
+      }
+    } else {
+      for (const ser of visibleList) {
+        const entry = managedIndicatorsRef.current.get(ser.instanceId);
+        if (!entry) continue;
+        const styles = ser.instance.styles ?? {};
+        const lineWidth = clampLineWidth(styles.line_width, 2);
+        for (const outSpec of ser.definition.outputs_schema ?? []) {
+          const outMeta = entry.outputs.get(outSpec.key);
+          if (!outMeta) continue;
+          const color = resolveOutputColor(ser, outSpec);
+          if (outMeta.seriesType === 'histogram') {
+            (outMeta.series as ISeriesApi<'Histogram'>).applyOptions({ color });
+            (outMeta.series as ISeriesApi<'Histogram'>).setData(
+              toHistogramDataList(ser, outSpec.key),
+            );
+          } else {
+            (outMeta.series as ISeriesApi<'Line'>).applyOptions({
+              color,
+              lineWidth: outSpec.key.endsWith('_ma') ? 1 : lineWidth,
+            });
+            (outMeta.series as ISeriesApi<'Line'>).setData(toLineDataList(ser, outSpec.key));
+          }
+        }
+      }
+    }
+
+    reportIndicatorPaneLayouts.current();
+    if (indicatorPaneRafRef.current !== null) {
+      window.cancelAnimationFrame(indicatorPaneRafRef.current);
+    }
+    indicatorPaneRafRef.current = window.requestAnimationFrame(() => {
+      indicatorPaneRafRef.current = null;
+      reportIndicatorPaneLayouts.current();
+    });
+  }, [indicatorHasAuthoritativeConfig, indicatorSeries, colors]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const ts = chartRef.current?.timeScale();

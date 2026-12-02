@@ -48,6 +48,14 @@ import { useChartTradingController } from '../components/chart/useChartTradingCo
 import { timeframeToSeconds } from '../drawings/drawingMath';
 import { DrawingStore } from '../drawings/drawingStore';
 import type { RailDrawingTool } from '../drawings/types';
+import { IndicatorLegendOverlay } from '../components/indicators/IndicatorLegendOverlay';
+import { IndicatorSettingsModal } from '../components/indicators/IndicatorSettingsModal';
+import { IndicatorsModal } from '../components/indicators/IndicatorsModal';
+import { IndicatorStore } from '../indicators/indicatorStore';
+import type {
+  ComputedIndicatorSeries,
+  IndicatorPaneLayout,
+} from '../indicators/types';
 import { ToastContainer } from '../components/common/ToastContainer';
 import type { ToastItem } from '../components/common/toastUtils';
 import { ReplayControlsBar } from '../components/replay/ReplayControlsBar';
@@ -174,6 +182,7 @@ export function ChartPage({
   const [replayStore] = useState(() => new ReplayStore(store));
   const [tradingStore] = useState(() => new TradingStore());
   const [drawingStore] = useState(() => new DrawingStore());
+  const [indicatorStore] = useState(() => new IndicatorStore());
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const replay = useSyncExternalStore(
     replayStore.subscribe,
@@ -190,6 +199,12 @@ export function ChartPage({
     drawingStore.getSnapshot,
     drawingStore.getSnapshot,
   );
+  const indicators = useSyncExternalStore(
+    indicatorStore.subscribe,
+    indicatorStore.getState,
+    indicatorStore.getState,
+  );
+  const [indicatorPaneLayouts, setIndicatorPaneLayouts] = useState<IndicatorPaneLayout[]>([]);
   const paneRef = useRef<ChartPaneHandle | null>(null);
   const tradePanelRef = useRef<TradePanelHandle | null>(null);
   const [draftOrder, setDraftOrder] = useState<TicketDraftOverlayState | null>(null);
@@ -297,7 +312,47 @@ export function ChartPage({
     replayStore.setApiClient(apiClient);
     tradingStore.setApiClient(apiClient);
     drawingStore.setApiClient(apiClient);
-  }, [replayStore, tradingStore, drawingStore, apiClient]);
+    indicatorStore.setApiClient(apiClient);
+  }, [replayStore, tradingStore, drawingStore, indicatorStore, apiClient]);
+
+  const indicatorSyncCtxRef = useRef({
+    timeframe: state.activeTimeframe,
+    replayId: replay.active ? (replay.replayState?.replay_id ?? null) : null,
+    barsCount: state.bars.length,
+    lastBarTimeSec: state.bars[state.bars.length - 1]?.time ?? null,
+  });
+
+  useEffect(() => {
+    indicatorSyncCtxRef.current = {
+      timeframe: state.activeTimeframe,
+      replayId: replay.active ? (replay.replayState?.replay_id ?? null) : null,
+      barsCount: state.bars.length,
+      lastBarTimeSec: state.bars[state.bars.length - 1]?.time ?? null,
+    };
+  }, [state.activeTimeframe, state.bars, replay.active, replay.replayState?.replay_id]);
+
+  useEffect(() => {
+    const unsubReplayTicks = replayStore.subscribeIndicatorUpdates((updates) => {
+      indicatorStore.applyTickUpdates(updates);
+    });
+    const unsubStoreTicks = indicatorStore.subscribeTickUpdates((updates) => {
+      paneRef.current?.applyIndicatorTickUpdates(updates);
+    });
+    const unsubResync = replayStore.subscribeIndicatorResync(() => {
+      const ctx = indicatorSyncCtxRef.current;
+      void indicatorStore.syncCompute({
+        timeframe: ctx.timeframe,
+        replayId: ctx.replayId,
+        barsCount: ctx.barsCount,
+        lastBarTimeSec: ctx.lastBarTimeSec,
+      });
+    });
+    return () => {
+      unsubReplayTicks();
+      unsubStoreTicks();
+      unsubResync();
+    };
+  }, [replayStore, indicatorStore]);
 
   useEffect(() => {
     tradingStore.setDisplayTimezone(displayTimezone);
@@ -372,6 +427,8 @@ export function ChartPage({
       bulkHotkeyModal ||
       textModalTarget ||
       deleteAllDrawingsConfirmOpen ||
+      indicators.pickerOpen ||
+      indicators.settingsTargetId !== null ||
       trading.challengeResultModal ||
       (activeSession && !sessionReadOnly && (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended')),
   );
@@ -382,6 +439,16 @@ export function ChartPage({
         return;
       }
       if (e.key === 'Escape') {
+        if (indicators.settingsTargetId !== null) {
+          e.preventDefault();
+          indicatorStore.closeSettings();
+          return;
+        }
+        if (indicators.pickerOpen) {
+          e.preventDefault();
+          indicatorStore.closePicker();
+          return;
+        }
         if (textModalTarget) {
           e.preventDefault();
           setTextModalTarget(null);
@@ -504,6 +571,11 @@ export function ChartPage({
           m: 'measure',
         };
         const lk = e.key.toLowerCase();
+        if (lk === 'i') {
+          e.preventDefault();
+          indicatorStore.openPicker();
+          return;
+        }
         if (lk === 'g') {
           e.preventDefault();
           drawingStore.toggleMagnet();
@@ -659,6 +731,9 @@ export function ChartPage({
     drawingStore,
     drawingTickSize,
     endOfRangeOpenCount,
+    indicatorStore,
+    indicators.pickerOpen,
+    indicators.settingsTargetId,
     onCloseDock,
     onSelectDockTab,
     onSetTradePanelOpen,
@@ -743,7 +818,77 @@ export function ChartPage({
       symbol: scopeSymbol,
       readOnly: Boolean(sessionReadOnly),
     });
-  }, [drawingStore, activeSession, state.activeSymbol, sessionReadOnly]);
+    const ctx = indicatorSyncCtxRef.current;
+    void indicatorStore.setScope(
+      {
+        scopeType: activeSession ? 'session' : 'explorer',
+        sessionId: activeSession?.id ?? null,
+        symbol: scopeSymbol,
+      },
+      Boolean(sessionReadOnly),
+      ctx,
+    );
+  }, [drawingStore, indicatorStore, activeSession, state.activeSymbol, sessionReadOnly]);
+
+  const prevIndWindowRef = useRef<{
+    symbol: string;
+    timeframe: Timeframe;
+    anchorKey: string;
+    dataVersion: number;
+    replayId: string | null;
+    firstTime: number | null;
+    barsLen: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const firstTime = state.bars[0]?.time ?? null;
+    const lastTime = state.bars[state.bars.length - 1]?.time ?? null;
+    const anchorKey = state.anchor ? `${state.anchor.tz}@${state.anchor.time}` : '';
+    const replayId = replay.active ? (replay.replayState?.replay_id ?? null) : null;
+    const prev = prevIndWindowRef.current;
+    const isSmallForwardTick =
+      prev !== null &&
+      prev.symbol === state.activeSymbol &&
+      prev.timeframe === state.activeTimeframe &&
+      prev.anchorKey === anchorKey &&
+      prev.dataVersion === state.dataVersion &&
+      prev.replayId === replayId &&
+      prev.firstTime === firstTime &&
+      prev.barsLen > 0 &&
+      state.bars.length >= prev.barsLen &&
+      state.bars.length <= prev.barsLen + 16;
+
+    prevIndWindowRef.current = {
+      symbol: state.activeSymbol,
+      timeframe: state.activeTimeframe,
+      anchorKey,
+      dataVersion: state.dataVersion,
+      replayId,
+      firstTime,
+      barsLen: state.bars.length,
+    };
+
+    if (isSmallForwardTick || !indicators.hasAuthoritativeConfig) {
+      return;
+    }
+
+    void indicatorStore.syncCompute({
+      timeframe: state.activeTimeframe,
+      replayId,
+      barsCount: state.bars.length,
+      lastBarTimeSec: lastTime,
+    });
+  }, [
+    indicatorStore,
+    indicators.hasAuthoritativeConfig,
+    state.activeSymbol,
+    state.activeTimeframe,
+    state.anchor,
+    state.dataVersion,
+    state.bars,
+    replay.active,
+    replay.replayState?.replay_id,
+  ]);
 
   useEffect(() => {
     const onUnload = () => {
@@ -1184,6 +1329,31 @@ export function ChartPage({
 
   const displayBar = state.hoveredBar ?? state.bars[state.bars.length - 1] ?? null;
 
+  const orderedIndicatorSeries = useMemo(
+    () =>
+      indicators.instances
+        .map((inst) => indicators.seriesById[inst.id])
+        .filter((item): item is ComputedIndicatorSeries => Boolean(item)),
+    [indicators.instances, indicators.seriesById],
+  );
+
+  const settingsTargetInstance = useMemo(
+    () =>
+      indicators.settingsTargetId
+        ? (indicators.instances.find((item) => item.id === indicators.settingsTargetId) ?? null)
+        : null,
+    [indicators.instances, indicators.settingsTargetId],
+  );
+  const settingsTargetDefinition = useMemo(
+    () =>
+      settingsTargetInstance
+        ? (indicators.catalog.find(
+            (d) => d.indicator_type === settingsTargetInstance.indicator_type,
+          ) ?? null)
+        : null,
+    [settingsTargetInstance, indicators.catalog],
+  );
+
   return (
     <div className="chart-page">
       {activeSession && (
@@ -1264,6 +1434,9 @@ export function ChartPage({
         onToggleTheme={onToggleTheme}
         onChangeDisplayTimezone={(tz) => onChangeDisplayTimezone?.(tz)}
         onToggleUtc={() => onToggleUtc?.()}
+        indicatorCount={indicators.instances.length}
+        indicatorsOpen={indicators.pickerOpen}
+        onOpenIndicators={() => indicatorStore.openPicker()}
         tradingSettings={tradingSettings}
         tradingActive={trading.attached && trading.mode !== 'no_session'}
         onUpdateTradingSettings={onUpdateTradingSettings}
@@ -1393,7 +1566,18 @@ export function ChartPage({
                 replayActive={replay.active}
                 pickReplayStartMode={replay.pickStartMode}
                 autoFollow={replay.autoFollow}
+                cursorOverride={chartTrading.hoveredCursor}
+                indicatorHasAuthoritativeConfig={indicators.hasAuthoritativeConfig}
+                indicatorSeries={orderedIndicatorSeries}
+                onIndicatorPaneLayoutsChange={setIndicatorPaneLayouts}
                 onPointerDownChart={(e) => {
+                  if (!replay.pickStartMode) {
+                    const rect = paneRef.current?.getPlotRect();
+                    const mainH = paneRef.current?.getMainPaneHeight();
+                    if (rect && mainH !== null && mainH !== undefined && e.clientY - rect.top > mainH) {
+                      return;
+                    }
+                  }
                   if (chartDrawing.handlePointerDownChart(e)) return;
                   chartTrading.handlePointerDownChart(e);
                 }}
@@ -1409,9 +1593,21 @@ export function ChartPage({
                 }}
                 onDoubleClickChart={chartDrawing.handleDoubleClickChart}
                 onContextMenuChart={chartTrading.handleContextMenuChart}
-                cursorOverride={chartTrading.hoveredCursor}
                 overlayChildren={
                   <>
+                    <IndicatorLegendOverlay
+                      instances={indicators.instances}
+                      seriesById={indicators.seriesById}
+                      paneLayouts={indicatorPaneLayouts}
+                      hoverTimeSec={state.hoveredBar?.time ?? null}
+                      getReadoutValuesAtTime={(id, t) =>
+                        indicatorStore.getReadoutValuesAtTime(id, t)
+                      }
+                      readOnly={indicators.readOnly}
+                      onToggleVisible={(id) => void indicatorStore.toggleVisibility(id)}
+                      onOpenSettings={(id) => indicatorStore.openSettings(id)}
+                      onRemoveIndicator={(id) => void indicatorStore.removeIndicator(id)}
+                    />
                     <ChartOrderContextMenu
                       open={chartTrading.contextMenu.open}
                       x={chartTrading.contextMenu.x}
@@ -1991,6 +2187,42 @@ export function ChartPage({
           }}
         />
       )}
+
+      <IndicatorsModal
+        open={indicators.pickerOpen}
+        symbol={indicators.scope?.symbol ?? state.activeSymbol}
+        catalog={indicators.catalog}
+        instances={indicators.instances}
+        readOnly={indicators.readOnly}
+        busy={indicators.busy}
+        error={indicators.error}
+        onClose={() => indicatorStore.closePicker()}
+        onAddIndicator={async (type) => {
+          await indicatorStore.addIndicator(type);
+        }}
+        onToggleVisible={async (id) => {
+          await indicatorStore.toggleVisibility(id);
+        }}
+        onOpenSettings={(id) => {
+          indicatorStore.openSettings(id);
+        }}
+        onRemoveIndicator={async (id) => {
+          await indicatorStore.removeIndicator(id);
+        }}
+      />
+
+      <IndicatorSettingsModal
+        instance={settingsTargetInstance}
+        definition={settingsTargetDefinition}
+        readOnly={indicators.readOnly}
+        busy={indicators.busy}
+        error={indicators.error}
+        onClose={() => indicatorStore.closeSettings()}
+        onSave={async (id, patch) => {
+          await indicatorStore.updateIndicator(id, patch);
+        }}
+        onResetToDefaults={async (id) => indicatorStore.resetIndicatorToDefaults(id)}
+      />
     </div>
   );
 }

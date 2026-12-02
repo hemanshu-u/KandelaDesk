@@ -368,8 +368,8 @@ describe('Chart Viewer, Legend, Range Honesty, Paging & Themes', () => {
     expect(screen.getByLabelText('Stored native resolution coverage')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close coverage details' }));
 
-    // Toolbar placeholders & unbuilt Brush remain disabled while Phase 7 drawing tools are enabled
-    expect(screen.getByRole('button', { name: 'Indicators' })).toBeDisabled();
+    // Alerts placeholder & unbuilt Brush remain disabled while Phase 7 drawing tools & Phase 8 Indicators are enabled
+    expect(screen.getByRole('button', { name: 'Indicators' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Alerts' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Trendline' })).toBeEnabled();
     const brushTool = screen.getByRole('button', { name: 'Brush tool (Future phase)' });
