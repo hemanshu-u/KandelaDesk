@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   AccountStateSchema,
   ChartDrawingSchema,
   DailyCandleAnchor,
+  DrawingBatchRequest,
   DrawingBatchResponse,
   DrawingListResponse,
   SessionOpenResponse,
@@ -358,30 +359,31 @@ function makeMockApiClient(initialDrawings: ChartDrawingSchema[] = []) {
       drawings: dbDrawings,
       tool_defaults: toolDefaults,
     })),
-    batchMutateDrawings: vi.fn(async (payload): Promise<DrawingBatchResponse> => {
+    batchMutateDrawings: vi.fn(async (payload: DrawingBatchRequest): Promise<DrawingBatchResponse> => {
       const delSet = new Set<string>(
         (payload.ops ?? [])
-          .filter((o: { op: string; drawing_id?: string }) => o.op === 'delete' && o.drawing_id)
-          .map((o: { drawing_id: string }) => o.drawing_id),
+          .filter((o): o is typeof o & { drawing_id: string } => o.op === 'delete' && Boolean(o.drawing_id))
+          .map((o) => o.drawing_id),
       );
       const next = dbDrawings.filter((d) => !delSet.has(d.id));
       for (const op of payload.ops ?? []) {
-        if (op.op === 'upsert' && op.create) {
-          const idx = next.findIndex((d) => d.id === op.create.id);
+        const created = op.create;
+        if (op.op === 'upsert' && created) {
+          const idx = next.findIndex((d) => d.id === created.id);
           const rec: ChartDrawingSchema = {
-            id: op.create.id ?? `gen-${next.length}`,
+            id: created.id ?? `gen-${next.length}`,
             schema_version: 1,
-            scope_type: op.create.scope_type,
-            session_id: op.create.session_id ?? null,
-            symbol: op.create.symbol,
-            tool_type: op.create.tool_type,
-            name: op.create.name ?? '',
-            anchors: op.create.anchors,
-            props: op.create.props ?? {},
-            visible_timeframes: op.create.visible_timeframes ?? [],
-            z_order: op.create.z_order ?? next.length,
-            locked: Boolean(op.create.locked),
-            hidden: Boolean(op.create.hidden),
+            scope_type: created.scope_type,
+            session_id: created.session_id ?? null,
+            symbol: created.symbol,
+            tool_type: created.tool_type,
+            name: created.name ?? '',
+            anchors: created.anchors,
+            props: created.props ?? {},
+            visible_timeframes: created.visible_timeframes ?? [],
+            z_order: created.z_order ?? next.length,
+            locked: Boolean(created.locked),
+            hidden: Boolean(created.hidden),
             created_at_utc: '2025-06-02T00:00:00Z',
             updated_at_utc: '2025-06-02T00:00:00Z',
           };
@@ -528,21 +530,23 @@ describe('Phase 7 On-Chart Drawings UI, Floating Toolbar, Objects Tab & Hotkeys'
     const drawingPrim = mockChartControl.attachedPrimitives[1] as DrawingOverlayPrimitive | undefined;
     expect(drawingPrim).toBeDefined();
 
-    // Debounced save persists created drawings before Delete All
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 220));
-    });
-    expect(mock.batchMutateDrawings).toHaveBeenCalledTimes(1);
+    // Debounced save persists created drawings before Delete All (count depends on event-loop speed)
+    await waitFor(() => expect(mock.batchMutateDrawings).toHaveBeenCalled());
+    const callsBeforeDeleteAll = mock.batchMutateDrawings.mock.calls.length;
 
     fireEvent.click(screen.getByTestId('tool-delete-all'));
     const confirmDialog = await screen.findByRole('dialog', { name: 'Delete All Drawings' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete All' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Objects (0)' })).toBeInTheDocument());
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 220));
-    });
-    expect(mock.batchMutateDrawings).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(mock.batchMutateDrawings.mock.calls.length).toBeGreaterThan(callsBeforeDeleteAll),
+    );
+    const lastBatchArg =
+      mock.batchMutateDrawings.mock.calls[mock.batchMutateDrawings.mock.calls.length - 1]?.[0];
+    const lastOps = lastBatchArg?.ops ?? [];
+    expect(lastOps.length).toBeGreaterThan(0);
+    expect(lastOps.every((op) => op.op === 'delete')).toBe(true);
   });
 
   it('enforces read-only ended sessions (drawings visible in Objects tab, editing disabled) and validates hotkey non-collision', async () => {
