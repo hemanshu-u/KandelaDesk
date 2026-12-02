@@ -1,6 +1,7 @@
 import type {
   Candle,
   DailyCandleAnchor,
+  IndicatorTickPoint,
   ReplayEvent,
   ReplayLastPosition,
   ReplayState,
@@ -82,6 +83,8 @@ export class ReplayStore {
   };
 
   private readonly listeners = new Set<() => void>();
+  private readonly indicatorTickListeners = new Set<(updates: IndicatorTickPoint[]) => void>();
+  private readonly indicatorResyncListeners = new Set<() => void>();
   private apiClient: AstraApiClient | null = null;
   private readonly chartStore: ChartStore;
   private activeFeed: ReplayCandleFeed | null = null;
@@ -102,6 +105,35 @@ export class ReplayStore {
       this.listeners.delete(listener);
     };
   };
+
+  subscribeIndicatorUpdates = (
+    listener: (updates: IndicatorTickPoint[]) => void,
+  ): (() => void) => {
+    this.indicatorTickListeners.add(listener);
+    return () => {
+      this.indicatorTickListeners.delete(listener);
+    };
+  };
+
+  subscribeIndicatorResync = (listener: () => void): (() => void) => {
+    this.indicatorResyncListeners.add(listener);
+    return () => {
+      this.indicatorResyncListeners.delete(listener);
+    };
+  };
+
+  private notifyIndicatorUpdates(updates: IndicatorTickPoint[] | undefined): void {
+    if (!updates || updates.length === 0) return;
+    for (const listener of this.indicatorTickListeners) {
+      listener(updates);
+    }
+  }
+
+  private notifyIndicatorResync(): void {
+    for (const listener of this.indicatorResyncListeners) {
+      listener();
+    }
+  }
 
   setApiClient(client: AstraApiClient | null): void {
     this.apiClient = client;
@@ -400,7 +432,14 @@ export class ReplayStore {
         steps,
         next_day: false,
       });
-      await this.applyStepOutcome(res.state, res.revealed_bars ?? [], res.events ?? [], res.tail_candle ?? null, res.available_timeframes ?? []);
+      await this.applyStepOutcome(
+        res.state,
+        res.revealed_bars ?? [],
+        res.events ?? [],
+        res.tail_candle ?? null,
+        res.available_timeframes ?? [],
+        res.indicator_updates ?? [],
+      );
     } catch (err) {
       this.pushNotice('error', 'Step forward failed', this.formatError(err));
     }
@@ -644,6 +683,7 @@ export class ReplayStore {
         return;
       }
       this.pushBarsToFeed(p.state, p.revealed_bars ?? [], p.tail_candle ?? null);
+      this.notifyIndicatorUpdates(p.indicator_updates);
     } else if (envelope.channel === 'replay.event') {
       const p = envelope.payload as unknown as WsReplayEventPayload;
       if (p.replay_id !== activeId) return;
@@ -704,6 +744,7 @@ export class ReplayStore {
     events: ReplayEvent[],
     tailCandle: Candle | null,
     availableTimeframes: Timeframe[],
+    indicatorUpdates?: IndicatorTickPoint[],
   ): Promise<void> {
     const prevTf = this.state.replayState?.viewed_timeframe;
     this.activeFeed?.trackSeq(nextState.seq);
@@ -719,6 +760,7 @@ export class ReplayStore {
       return;
     }
     this.pushBarsToFeed(nextState, revealedBars, tailCandle);
+    this.notifyIndicatorUpdates(indicatorUpdates);
   }
 
   private async applyRewindOutcome(
@@ -755,6 +797,7 @@ export class ReplayStore {
     }
     if (kept.length > 0) {
       this.chartStore.replaceReplayBars(kept);
+      this.notifyIndicatorResync();
     } else {
       await this.reloadChartForCurrentReplay(nextState);
     }
@@ -795,6 +838,7 @@ export class ReplayStore {
       replayId: state.replay_id,
       externalFeed: feed ?? undefined,
     });
+    this.notifyIndicatorResync();
   }
 
   private surfaceEvents(events: ReplayEvent[], state: ReplayState): void {

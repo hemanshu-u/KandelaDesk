@@ -14,6 +14,7 @@ import type {
   DeleteInstrumentResponse,
   DeleteSymbolDataResponse,
   ChartDrawingSchema,
+  ChartIndicatorSchema,
   DrawingBatchRequest,
   DrawingBatchResponse,
   DrawingClearScopeResponse,
@@ -29,6 +30,14 @@ import type {
   ImportJobListResponse,
   ImportJobRequest,
   ImportJobSummary,
+  IndicatorCatalogResponse,
+  IndicatorComputeRequest,
+  IndicatorComputeResponse,
+  IndicatorCreateRequest,
+  IndicatorDeleteResponse,
+  IndicatorListResponse,
+  IndicatorScopeType,
+  IndicatorUpdateRequest,
   InspectFilesResponse,
   Instrument,
   InstrumentItemResponse,
@@ -916,6 +925,64 @@ export class AstraApiClient {
         body: JSON.stringify({ props }),
       },
     );
+  }
+
+  async getIndicatorCatalog(): Promise<IndicatorCatalogResponse> {
+    return this.requestJson<IndicatorCatalogResponse>('/api/v1/indicators/catalog');
+  }
+
+  async listIndicators(params: {
+    scopeType: IndicatorScopeType;
+    symbol: string;
+    sessionId?: string | null;
+    seedDefaults?: boolean;
+  }): Promise<IndicatorListResponse> {
+    const qs = new URLSearchParams();
+    qs.set('scope_type', params.scopeType);
+    qs.set('symbol', params.symbol);
+    if (params.sessionId) qs.set('session_id', params.sessionId);
+    if (params.seedDefaults !== undefined) {
+      qs.set('seed_defaults', String(params.seedDefaults));
+    }
+    return this.requestJson<IndicatorListResponse>(`/api/v1/indicators?${qs.toString()}`);
+  }
+
+  async createIndicator(payload: IndicatorCreateRequest): Promise<ChartIndicatorSchema> {
+    return this.requestJson<ChartIndicatorSchema>('/api/v1/indicators', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateIndicator(
+    indicatorId: string,
+    payload: IndicatorUpdateRequest,
+  ): Promise<ChartIndicatorSchema> {
+    return this.requestJson<ChartIndicatorSchema>(
+      `/api/v1/indicators/${encodeURIComponent(indicatorId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteIndicator(indicatorId: string): Promise<IndicatorDeleteResponse> {
+    return this.requestJson<IndicatorDeleteResponse>(
+      `/api/v1/indicators/${encodeURIComponent(indicatorId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  async computeIndicators(
+    payload: IndicatorComputeRequest,
+  ): Promise<IndicatorComputeResponse> {
+    return this.requestJson<IndicatorComputeResponse>('/api/v1/indicators/compute', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 
   async requestText(path: string, init?: RequestInit): Promise<string> {
