@@ -240,6 +240,24 @@ export type PositionSnapshot = components['schemas']['PositionSnapshot'];
 export type AccountSnapshot = components['schemas']['AccountSnapshot'];
 export type AlertConditionType = components['schemas']['AlertConditionType'];
 export type AlertRule = components['schemas']['AlertRule'];
+export type AlertScopeType = components['schemas']['AlertScopeType'];
+export type AlertSourceKind = components['schemas']['AlertSourceKind'];
+export type AlertTargetKind = components['schemas']['AlertTargetKind'];
+export type AlertPriceField = components['schemas']['AlertPriceField'];
+export type AlertTriggerMode = components['schemas']['AlertTriggerMode'];
+export type AlertSoundCue = components['schemas']['AlertSoundCue'];
+export type AlertRuleSchema = components['schemas']['AlertRuleSchema'];
+export type AlertEventSchema = components['schemas']['AlertEventSchema'];
+export type AlertListResponse = components['schemas']['AlertListResponse'];
+export type AlertCreateRequest = components['schemas']['AlertCreateRequest'];
+export type AlertUpdateRequest = components['schemas']['AlertUpdateRequest'];
+export type AlertDeleteResponse = components['schemas']['AlertDeleteResponse'];
+export type AlertEventsAckRequest = components['schemas']['AlertEventsAckRequest'];
+export type AlertEventsAckResponse = components['schemas']['AlertEventsAckResponse'];
+export type AlertEvaluateRequest = components['schemas']['AlertEvaluateRequest'];
+export type AlertEvaluateResponse = components['schemas']['AlertEvaluateResponse'];
+export type WsAlertTriggeredPayload = components['schemas']['WsAlertTriggeredPayload'];
+export type WsAlertStatePayload = components['schemas']['WsAlertStatePayload'];
 export type IndicatorScopeType = components['schemas']['IndicatorScopeType'];
 export type IndicatorPlacement = components['schemas']['IndicatorPlacement'];
 export type IndicatorParamKind = components['schemas']['IndicatorParamKind'];
@@ -297,4 +315,5 @@ export interface AstraDesktopBridge {
     content: string,
     filters?: Array<{ name: string; extensions: string[] }>,
   ) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  showNotification?: (title: string, body: string) => Promise<{ ok: boolean }>;
 }

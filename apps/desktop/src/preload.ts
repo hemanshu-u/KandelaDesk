@@ -38,6 +38,9 @@ const bridge: AstraDesktopBridge = {
       path?: string;
       error?: string;
     }>,
+
+  showNotification: (title: string, body: string) =>
+    ipcRenderer.invoke('desktop:notify', { title, body }) as Promise<{ ok: boolean }>,
 };
 
 contextBridge.exposeInMainWorld('astraDesktop', bridge);

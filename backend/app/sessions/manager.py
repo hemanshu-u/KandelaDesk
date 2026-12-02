@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.alerts.repository import AlertRepository
 from app.candles.service import CandleService
 from app.core.errors import ConflictError, NotFoundError, SessionReadOnlyError
 from app.core.timeframes import Timeframe, ensure_utc
@@ -103,6 +104,7 @@ class SessionManager:
         trading_manager: TradingManager,
         drawing_repo: DrawingRepository | None = None,
         indicator_repo: IndicatorRepository | None = None,
+        alert_repo: AlertRepository | None = None,
         autosave_interval_seconds: float = 15.0,
         on_session_state: SessionStateNotifyCallback | None = None,
         on_end_of_range: SessionEndOfRangeCallback | None = None,
@@ -118,6 +120,7 @@ class SessionManager:
         self._trading_manager = trading_manager
         self._drawing_repo = drawing_repo
         self._indicator_repo = indicator_repo
+        self._alert_repo = alert_repo
         self._autosave_interval_seconds = max(0.01, float(autosave_interval_seconds))
         self._on_session_state = on_session_state
         self._on_end_of_range = on_end_of_range
@@ -1103,6 +1106,7 @@ class SessionManager:
         copy_period: bool = True,
         copy_drawings: bool = True,
         copy_indicators: bool = True,
+        copy_alerts: bool = True,
         date_range_start_utc: datetime | None = None,
         date_range_end_utc: datetime | None = None,
         replay_start_utc: datetime | None = None,
@@ -1186,8 +1190,17 @@ class SessionManager:
         created, warnings = await self.create_session(req)
         if copy_drawings and self._drawing_repo is not None:
             self._drawing_repo.clone_session_drawings(source_session_id, created.id)
+        ind_id_map: dict[str, str] = {}
         if copy_indicators and self._indicator_repo is not None:
-            self._indicator_repo.clone_session_indicators(source_session_id, created.id)
+            ind_id_map = self._indicator_repo.clone_session_indicators_with_map(
+                source_session_id, created.id
+            )
+        if copy_alerts and self._alert_repo is not None:
+            self._alert_repo.clone_session_alerts(
+                source_session_id,
+                created.id,
+                indicator_id_map=ind_id_map,
+            )
         return created, warnings
 
     async def archive_session(self, session_id: str) -> SessionRecord:

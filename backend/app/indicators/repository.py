@@ -350,6 +350,12 @@ class IndicatorRepository:
 
     def clone_session_indicators(self, source_session_id: str, target_session_id: str) -> int:
         """Copy all indicators from one session into a duplicated target session."""
+        return len(self.clone_session_indicators_with_map(source_session_id, target_session_id))
+
+    def clone_session_indicators_with_map(
+        self, source_session_id: str, target_session_id: str
+    ) -> dict[str, str]:
+        """Copy session indicators and return `{source_id: target_id}` mapping."""
         now_iso = utc_now().isoformat().replace("+00:00", "Z")
         with self._conn_mgr.transaction() as conn:
             src_meta = conn.execute(
@@ -372,8 +378,9 @@ class IndicatorRepository:
                 """,
                 (source_session_id,),
             ).fetchall()
-            copied = 0
+            id_map: dict[str, str] = {}
             for r in rows:
+                old_id = str(r["id"])
                 new_id = f"ind_{uuid.uuid4().hex[:12]}"
                 conn.execute(
                     """
@@ -398,5 +405,5 @@ class IndicatorRepository:
                         now_iso,
                     ),
                 )
-                copied += 1
-            return copied
+                id_map[old_id] = new_id
+            return id_map

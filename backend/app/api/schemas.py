@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.alerts.schemas import AlertEventSchema
 from app.candles.models import Candle, TimeframeCoverageSummary
 from app.core.anchors import DailyCandleAnchor
 from app.core.timeframes import Timeframe, ensure_utc
@@ -72,6 +73,8 @@ class TradingSettingsSchema(BaseModel):
     sound_on_sl_tp: bool = False
     sound_on_stop_out: bool = False
     sound_volume: float = Field(default=0.6, ge=0.0, le=1.0)
+    alert_sound_enabled: bool = True
+    alert_desktop_enabled: bool = True
     hotkeys: dict[str, str] = Field(default_factory=dict)
     chart_show_trade_lines: bool = True
     chart_trade_label_mode: Literal["money", "pips", "both"] = "both"
@@ -92,6 +95,8 @@ class UpdateTradingSettingsRequest(BaseModel):
     sound_on_sl_tp: bool | None = None
     sound_on_stop_out: bool | None = None
     sound_volume: float | None = Field(default=None, ge=0.0, le=1.0)
+    alert_sound_enabled: bool | None = None
+    alert_desktop_enabled: bool | None = None
     hotkeys: dict[str, str] | None = None
     chart_show_trade_lines: bool | None = None
     chart_trade_label_mode: Literal["money", "pips", "both"] | None = None
@@ -488,6 +493,7 @@ class ReplayStepResponse(BaseModel):
     tail_candle: Candle | None = None
     available_timeframes: list[Timeframe] = Field(default_factory=list)
     indicator_updates: list[IndicatorTickPoint] = Field(default_factory=list)
+    alert_events: list[AlertEventSchema] = Field(default_factory=list)
 
 
 class ReplaySessionSnapshotResponse(BaseModel):

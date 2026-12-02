@@ -102,6 +102,9 @@ async def delete_indicator(request: Request, indicator_id: str) -> IndicatorDele
     runtime = _get_runtime(request)
     deleted = repo.delete_indicator(indicator_id)
     runtime.invalidate_replay_cache()
+    alert_runtime = getattr(request.app.state, "alert_runtime", None)
+    if deleted and alert_runtime is not None:
+        alert_runtime.invalidate_scope()
     return IndicatorDeleteResponse(id=indicator_id, deleted=deleted)
 
 

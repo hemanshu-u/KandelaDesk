@@ -14,6 +14,7 @@ class AlertConditionType(StrEnum):
 
     CROSS_ABOVE = "cross_above"
     CROSS_BELOW = "cross_below"
+    CROSSING = "crossing"
     GREATER_THAN = "greater_than"
     LESS_THAN = "less_than"
 

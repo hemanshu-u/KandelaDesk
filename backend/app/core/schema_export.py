@@ -10,6 +10,26 @@ from typing import Any
 
 from pydantic.json_schema import models_json_schema
 
+from app.alerts.schemas import (
+    AlertCreateRequest,
+    AlertDeleteResponse,
+    AlertEvaluateRequest,
+    AlertEvaluateResponse,
+    AlertEventsAckRequest,
+    AlertEventsAckResponse,
+    AlertEventSchema,
+    AlertListResponse,
+    AlertPriceField,
+    AlertRuleSchema,
+    AlertScopeType,
+    AlertSoundCue,
+    AlertSourceKind,
+    AlertTargetKind,
+    AlertTriggerMode,
+    AlertUpdateRequest,
+    WsAlertStatePayload,
+    WsAlertTriggeredPayload,
+)
 from app.api.schemas import TradingSettingsSchema
 from app.candles.models import (
     Candle,
@@ -322,6 +342,18 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         (IndicatorComputeRequest, "validation"),
         (IndicatorComputeResponse, "validation"),
         (IndicatorTickPoint, "validation"),
+        (AlertRuleSchema, "validation"),
+        (AlertEventSchema, "validation"),
+        (AlertListResponse, "validation"),
+        (AlertCreateRequest, "validation"),
+        (AlertUpdateRequest, "validation"),
+        (AlertDeleteResponse, "validation"),
+        (AlertEventsAckRequest, "validation"),
+        (AlertEventsAckResponse, "validation"),
+        (AlertEvaluateRequest, "validation"),
+        (AlertEvaluateResponse, "validation"),
+        (WsAlertTriggeredPayload, "validation"),
+        (WsAlertStatePayload, "validation"),
     ]
     _, top_level = models_json_schema(
         contract_models,  # type: ignore[arg-type]
@@ -371,6 +403,12 @@ def build_combined_openapi_schema() -> dict[str, Any]:
         "SessionEndReason": [r.value for r in SessionEndReason],
         "SessionSortField": [f.value for f in SessionSortField],
         "AlertConditionType": [c.value for c in AlertConditionType],
+        "AlertScopeType": [s.value for s in AlertScopeType],
+        "AlertSourceKind": [s.value for s in AlertSourceKind],
+        "AlertTargetKind": [t.value for t in AlertTargetKind],
+        "AlertPriceField": [f.value for f in AlertPriceField],
+        "AlertTriggerMode": [m.value for m in AlertTriggerMode],
+        "AlertSoundCue": [c.value for c in AlertSoundCue],
         "DrawingScopeType": [s.value for s in DrawingScopeType],
         "DrawingToolType": [t.value for t in DrawingToolType],
         "DrawingBatchOpKind": [k.value for k in DrawingBatchOpKind],

@@ -78,6 +78,8 @@ WS_CHANNEL_SESSION_STATE = "session.state"
 WS_CHANNEL_SESSION_SAVED = "session.saved"
 WS_CHANNEL_SESSION_END_OF_RANGE = "session.end_of_range"
 WS_CHANNEL_SESSION_FINISHED = "session.finished"
+WS_CHANNEL_ALERT_TRIGGERED = "alert.triggered"
+WS_CHANNEL_ALERT_STATE = "alert.state"
 
 # Reserved WebSocket channel namespaces for active and future phases
 RESERVED_WS_CHANNEL_PREFIXES: tuple[str, ...] = (

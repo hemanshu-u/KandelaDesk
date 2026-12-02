@@ -1732,6 +1732,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Alerts
+         * @description List persisted alert rules and triggered alert events for `(scope_type, session_id, symbol)`.
+         */
+        get: operations["list_alerts_api_v1_alerts_get"];
+        put?: never;
+        /**
+         * Create Alert
+         * @description Create and persist a new price or indicator alert rule.
+         */
+        post: operations["create_alert_api_v1_alerts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Alert
+         * @description Remove an alert rule by ID.
+         */
+        delete: operations["delete_alert_api_v1_alerts__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Alert
+         * @description Update alert rule threshold, conditions, delivery channels, or enabled status.
+         */
+        patch: operations["update_alert_api_v1_alerts__rule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/alerts/events/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge Alert Events
+         * @description Mark triggered alert events acknowledged or clear log for scope.
+         */
+        post: operations["acknowledge_alert_events_api_v1_alerts_events_ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Alert Bar
+         * @description Explicitly evaluate scoped alerts against a bar/tick (live feed or deterministic tests).
+         */
+        post: operations["evaluate_alert_bar_api_v1_alerts_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1835,6 +1923,442 @@ export interface components {
         AddPresetRequest: {
             /** Symbol */
             symbol: string;
+        };
+        /**
+         * AlertConditionType
+         * @description Supported alert evaluation conditions (Phase 9 implementation).
+         * @enum {string}
+         */
+        AlertConditionType: "cross_above" | "cross_below" | "crossing" | "greater_than" | "less_than";
+        /**
+         * AlertCreateRequest
+         * @description Create a new persistent alert rule for a session or Explorer symbol.
+         */
+        AlertCreateRequest: {
+            /** Id */
+            id?: string | null;
+            scope_type: components["schemas"]["AlertScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name?: string | null;
+            /** @default price */
+            source_kind: components["schemas"]["AlertSourceKind"];
+            /** @default close */
+            source_field: components["schemas"]["AlertPriceField"];
+            /** Source Indicator Id */
+            source_indicator_id?: string | null;
+            /**
+             * Source Output Key
+             * @default
+             */
+            source_output_key: string;
+            /** @default cross_above */
+            condition: components["schemas"]["AlertConditionType"];
+            /** @default value */
+            target_kind: components["schemas"]["AlertTargetKind"];
+            /**
+             * Threshold
+             * @default 0
+             */
+            threshold: string | number;
+            /** Target Indicator Id */
+            target_indicator_id?: string | null;
+            /**
+             * Target Output Key
+             * @default
+             */
+            target_output_key: string;
+            /**
+             * Timeframe
+             * @default current
+             */
+            timeframe: string;
+            /** @default once_only */
+            trigger_mode: components["schemas"]["AlertTriggerMode"];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Sound Enabled
+             * @default true
+             */
+            sound_enabled: boolean;
+            /** @default alert_ping */
+            sound_cue: components["schemas"]["AlertSoundCue"];
+            /**
+             * Desktop Notification
+             * @default true
+             */
+            desktop_notification: boolean;
+            /**
+             * Popup Toast
+             * @default true
+             */
+            popup_toast: boolean;
+            /**
+             * Color
+             * @default #f59e0b
+             */
+            color: string;
+            /** Expires At Utc */
+            expires_at_utc?: string | null;
+            /** Seed Price */
+            seed_price?: string | number | null;
+        };
+        /**
+         * AlertDeleteResponse
+         * @description Response confirming rule deletion.
+         */
+        AlertDeleteResponse: {
+            /** Id */
+            id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * AlertEvaluateRequest
+         * @description Explicit evaluation request useful for deterministic checks or live bar pushes.
+         */
+        AlertEvaluateRequest: {
+            scope_type: components["schemas"]["AlertScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /**
+             * Timeframe
+             * @default 1m
+             */
+            timeframe: string;
+            /**
+             * Bar Time Utc
+             * Format: date-time
+             */
+            bar_time_utc: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /**
+             * Forming
+             * @default false
+             */
+            forming: boolean;
+            /** Indicator Values */
+            indicator_values?: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
+            };
+        };
+        /**
+         * AlertEvaluateResponse
+         * @description Result of explicit bar evaluation.
+         */
+        AlertEvaluateResponse: {
+            /** Triggered */
+            triggered?: components["schemas"]["AlertEventSchema"][];
+        };
+        /**
+         * AlertEventSchema
+         * @description One recorded trigger firing in `alert_events` and streamed over `alert.triggered`.
+         */
+        AlertEventSchema: {
+            /** Id */
+            id: string;
+            /** Rule Id */
+            rule_id?: string | null;
+            scope_type: components["schemas"]["AlertScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Timeframe */
+            timeframe: string;
+            /** Rule Name */
+            rule_name: string;
+            condition: components["schemas"]["AlertConditionType"];
+            /** Source Label */
+            source_label: string;
+            /** Target Label */
+            target_label: string;
+            /** Trigger Price */
+            trigger_price: string;
+            /** Source Value */
+            source_value: string;
+            /** Target Value */
+            target_value: string;
+            /**
+             * Bar Time Utc
+             * Format: date-time
+             */
+            bar_time_utc: string;
+            /**
+             * Triggered At Utc
+             * Format: date-time
+             */
+            triggered_at_utc: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Acknowledged
+             * @default false
+             */
+            acknowledged: boolean;
+        };
+        /**
+         * AlertEventsAckRequest
+         * @description Mark all or specified alert events acknowledged or clear log.
+         */
+        AlertEventsAckRequest: {
+            scope_type: components["schemas"]["AlertScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Event Ids */
+            event_ids?: string[] | null;
+            /**
+             * Clear All
+             * @default false
+             */
+            clear_all: boolean;
+        };
+        /**
+         * AlertEventsAckResponse
+         * @description Updated unacknowledged count after ack/clear.
+         */
+        AlertEventsAckResponse: {
+            /** Acknowledged Count */
+            acknowledged_count: number;
+            /** Unacknowledged Count */
+            unacknowledged_count: number;
+            /**
+             * Cleared
+             * @default false
+             */
+            cleared: boolean;
+        };
+        /**
+         * AlertListResponse
+         * @description Combined scoped alert rules and recent trigger history.
+         */
+        AlertListResponse: {
+            /** Rules */
+            rules?: components["schemas"]["AlertRuleSchema"][];
+            /** Events */
+            events?: components["schemas"]["AlertEventSchema"][];
+            /**
+             * Unacknowledged Count
+             * @default 0
+             */
+            unacknowledged_count: number;
+        };
+        /**
+         * AlertPriceField
+         * @description Candle OHLC source extracted for price-based alerts.
+         * @enum {string}
+         */
+        AlertPriceField: "close" | "open" | "high" | "low" | "hl2" | "hlc3" | "ohlc4";
+        /**
+         * AlertRuleSchema
+         * @description Persisted alert rule stored in SQLite (`alert_rules`).
+         */
+        AlertRuleSchema: {
+            /** Id */
+            id: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            scope_type: components["schemas"]["AlertScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** @default price */
+            source_kind: components["schemas"]["AlertSourceKind"];
+            /** @default close */
+            source_field: components["schemas"]["AlertPriceField"];
+            /** Source Indicator Id */
+            source_indicator_id?: string | null;
+            /**
+             * Source Output Key
+             * @default
+             */
+            source_output_key: string;
+            condition: components["schemas"]["AlertConditionType"];
+            /** @default value */
+            target_kind: components["schemas"]["AlertTargetKind"];
+            /**
+             * Threshold
+             * @default 0
+             */
+            threshold: string;
+            /** Target Indicator Id */
+            target_indicator_id?: string | null;
+            /**
+             * Target Output Key
+             * @default
+             */
+            target_output_key: string;
+            /**
+             * Timeframe
+             * @default current
+             */
+            timeframe: string;
+            /** @default once_only */
+            trigger_mode: components["schemas"]["AlertTriggerMode"];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Triggered Count
+             * @default 0
+             */
+            triggered_count: number;
+            /** Last Triggered At Utc */
+            last_triggered_at_utc?: string | null;
+            /** Last Triggered Bar Utc */
+            last_triggered_bar_utc?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Sound Enabled
+             * @default true
+             */
+            sound_enabled: boolean;
+            /** @default alert_ping */
+            sound_cue: components["schemas"]["AlertSoundCue"];
+            /**
+             * Desktop Notification
+             * @default true
+             */
+            desktop_notification: boolean;
+            /**
+             * Popup Toast
+             * @default true
+             */
+            popup_toast: boolean;
+            /**
+             * Color
+             * @default #f59e0b
+             */
+            color: string;
+            /** Expires At Utc */
+            expires_at_utc?: string | null;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * AlertScopeType
+         * @description Persistence isolation scope matching drawings and indicators.
+         * @enum {string}
+         */
+        AlertScopeType: "session" | "explorer";
+        /**
+         * AlertSoundCue
+         * @description Available Web Audio alert tone cues.
+         * @enum {string}
+         */
+        AlertSoundCue: "alert_ping" | "alert_chime" | "alert_urgent";
+        /**
+         * AlertSourceKind
+         * @description Whether an alert monitors candle price or an indicator output series.
+         * @enum {string}
+         */
+        AlertSourceKind: "price" | "indicator";
+        /**
+         * AlertTargetKind
+         * @description Whether the trigger comparison target is a fixed threshold or another indicator line.
+         * @enum {string}
+         */
+        AlertTargetKind: "value" | "indicator";
+        /**
+         * AlertTriggerMode
+         * @description Evaluation firing cadence per bar and across triggers.
+         * @enum {string}
+         */
+        AlertTriggerMode: "once_only" | "once_per_bar" | "once_per_bar_close";
+        /**
+         * AlertUpdateRequest
+         * @description Patch alert rule configuration, threshold (e.g. chart drag), enabled/re-arm, or notes.
+         */
+        AlertUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            condition?: components["schemas"]["AlertConditionType"] | null;
+            /** Threshold */
+            threshold?: string | number | null;
+            source_kind?: components["schemas"]["AlertSourceKind"] | null;
+            source_field?: components["schemas"]["AlertPriceField"] | null;
+            /** Source Indicator Id */
+            source_indicator_id?: string | null;
+            /** Source Output Key */
+            source_output_key?: string | null;
+            target_kind?: components["schemas"]["AlertTargetKind"] | null;
+            /** Target Indicator Id */
+            target_indicator_id?: string | null;
+            /** Target Output Key */
+            target_output_key?: string | null;
+            /** Timeframe */
+            timeframe?: string | null;
+            trigger_mode?: components["schemas"]["AlertTriggerMode"] | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Message */
+            message?: string | null;
+            /** Sound Enabled */
+            sound_enabled?: boolean | null;
+            sound_cue?: components["schemas"]["AlertSoundCue"] | null;
+            /** Desktop Notification */
+            desktop_notification?: boolean | null;
+            /** Popup Toast */
+            popup_toast?: boolean | null;
+            /** Color */
+            color?: string | null;
+            /** Expires At Utc */
+            expires_at_utc?: string | null;
+            /**
+             * Clear Expiration
+             * @default false
+             */
+            clear_expiration: boolean;
+            /** Seed Price */
+            seed_price?: string | number | null;
         };
         /**
          * AppSettingsResponse
@@ -4379,6 +4903,8 @@ export interface components {
             available_timeframes?: components["schemas"]["Timeframe"][];
             /** Indicator Updates */
             indicator_updates?: components["schemas"]["IndicatorTickPoint"][];
+            /** Alert Events */
+            alert_events?: components["schemas"]["AlertEventSchema"][];
         };
         /**
          * ReplayStepUnitRequest
@@ -4916,6 +5442,11 @@ export interface components {
              * @default true
              */
             copy_indicators: boolean;
+            /**
+             * Copy Alerts
+             * @default true
+             */
+            copy_alerts: boolean;
             /** Date Range Start Utc */
             date_range_start_utc?: string | null;
             /** Date Range End Utc */
@@ -6428,6 +6959,16 @@ export interface components {
              * @default 0.6
              */
             sound_volume: number;
+            /**
+             * Alert Sound Enabled
+             * @default true
+             */
+            alert_sound_enabled: boolean;
+            /**
+             * Alert Desktop Enabled
+             * @default true
+             */
+            alert_desktop_enabled: boolean;
             /** Hotkeys */
             hotkeys?: {
                 [key: string]: string;
@@ -6724,6 +7265,10 @@ export interface components {
             sound_on_stop_out?: boolean | null;
             /** Sound Volume */
             sound_volume?: number | null;
+            /** Alert Sound Enabled */
+            alert_sound_enabled?: boolean | null;
+            /** Alert Desktop Enabled */
+            alert_desktop_enabled?: boolean | null;
             /** Hotkeys */
             hotkeys?: {
                 [key: string]: string;
@@ -6806,12 +7351,6 @@ export interface components {
              */
             updated_at_utc: string;
         };
-        /**
-         * AlertConditionType
-         * @description Supported alert evaluation conditions (Phase 9 implementation).
-         * @enum {string}
-         */
-        AlertConditionType: "cross_above" | "cross_below" | "greater_than" | "less_than";
         /**
          * AlertRule
          * @description Contract describing a price or indicator alert rule (implemented in Phase 9).
@@ -6963,6 +7502,60 @@ export interface components {
             speed_multiplier: number;
         };
         /**
+         * WsAlertStatePayload
+         * @description Payload broadcast on `alert.state` (e.g. rewind pruning or rule sync).
+         */
+        WsAlertStatePayload: {
+            scope_type: components["schemas"]["AlertScopeType"];
+            /**
+             * Session Id
+             * @default null
+             */
+            session_id: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Rules */
+            rules?: components["schemas"]["AlertRuleSchema"][];
+            /** Events */
+            events?: components["schemas"]["AlertEventSchema"][];
+            /**
+             * Unacknowledged Count
+             * @default 0
+             */
+            unacknowledged_count: number;
+            /**
+             * Reason
+             * @default sync
+             */
+            reason: string;
+        };
+        /**
+         * WsAlertTriggeredPayload
+         * @description Payload broadcast on `alert.triggered` whenever an alert fires.
+         */
+        WsAlertTriggeredPayload: {
+            /**
+             * Seq
+             * @default 0
+             */
+            seq: number;
+            /**
+             * Replay Id
+             * @default null
+             */
+            replay_id: string | null;
+            scope_type: components["schemas"]["AlertScopeType"];
+            /**
+             * Session Id
+             * @default null
+             */
+            session_id: string | null;
+            /** Symbol */
+            symbol: string;
+            event: components["schemas"]["AlertEventSchema"];
+            updated_rule: components["schemas"]["AlertRuleSchema"];
+        };
+        /**
          * WsDataImportProgressPayload
          * @description Payload streamed on `data.import.progress`.
          */
@@ -7076,6 +7669,8 @@ export interface components {
             available_timeframes?: components["schemas"]["Timeframe"][];
             /** Indicator Updates */
             indicator_updates?: components["schemas"]["IndicatorTickPoint"][];
+            /** Alert Events */
+            alert_events?: components["schemas"]["AlertEventSchema"][];
         };
         /**
          * WsSessionEndOfRangePayload
@@ -13196,6 +13791,366 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndicatorComputeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_alerts_api_v1_alerts_get: {
+        parameters: {
+            query: {
+                scope_type: components["schemas"]["AlertScopeType"];
+                symbol: string;
+                session_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_alert_api_v1_alerts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_alert_api_v1_alerts__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_alert_api_v1_alerts__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    acknowledge_alert_events_api_v1_alerts_events_ack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertEventsAckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEventsAckResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    evaluate_alert_bar_api_v1_alerts_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertEvaluateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEvaluateResponse"];
                 };
             };
             /** @description Unauthorized */

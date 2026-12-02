@@ -151,6 +151,7 @@ class SessionDuplicateRequest(BaseModel):
     copy_period: bool = True
     copy_drawings: bool = True
     copy_indicators: bool = True
+    copy_alerts: bool = True
     date_range_start_utc: datetime | None = None
     date_range_end_utc: datetime | None = None
     replay_start_utc: datetime | None = None

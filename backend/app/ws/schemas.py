@@ -7,6 +7,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.alerts.schemas import (
+    AlertEventSchema,
+    WsAlertStatePayload,
+    WsAlertTriggeredPayload,
+)
 from app.candles.models import Candle
 from app.core.timeframes import Timeframe, utc_now_ms
 from app.indicators.schemas import IndicatorTickPoint
@@ -25,6 +30,8 @@ from app.trading.schemas import (
 )
 
 __all__ = [
+    "WsAlertStatePayload",
+    "WsAlertTriggeredPayload",
     "WsDataImportProgressPayload",
     "WsEchoPayload",
     "WsEnvelope",
@@ -104,6 +111,7 @@ class WsReplayTickPayload(BaseModel):
     tail_candle: Candle | None = None
     available_timeframes: list[Timeframe] = Field(default_factory=list)
     indicator_updates: list[IndicatorTickPoint] = Field(default_factory=list)
+    alert_events: list[AlertEventSchema] = Field(default_factory=list)
 
 
 class WsReplayEventPayload(BaseModel):

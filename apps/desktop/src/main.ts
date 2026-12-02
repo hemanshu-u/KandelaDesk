@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { SidecarStatusSnapshot } from '@trading-astra/shared-types';
@@ -193,6 +193,32 @@ function registerIpcHandlers(): void {
           ok: false,
           error: error instanceof Error ? error.message : String(error),
         };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'desktop:notify',
+    async (_event, payload: { title?: string; body?: string }) => {
+      if (process.env.ASTRA_HEADLESS_TEST === '1' || !Notification.isSupported()) {
+        return { ok: false };
+      }
+      try {
+        const note = new Notification({
+          title: String(payload?.title || 'Trading Astra Alert'),
+          body: String(payload?.body || ''),
+          silent: true,
+        });
+        note.on('click', () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+          }
+        });
+        note.show();
+        return { ok: true };
+      } catch {
+        return { ok: false };
       }
     },
   );

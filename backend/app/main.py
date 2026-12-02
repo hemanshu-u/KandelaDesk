@@ -17,6 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.alerts import AlertRepository, AlertRuntime
+from app.api.alerts import router as alerts_router
 from app.api.chart import router as chart_router
 from app.api.data import router as data_router
 from app.api.drawings import router as drawings_router
@@ -175,6 +177,13 @@ def create_app(
         candle_service=candle_service,
     )
     replay_broadcaster.bind_indicator_runtime(indicator_runtime)
+    alert_repo = AlertRepository(sqlite_mgr)
+    alert_runtime = AlertRuntime(
+        repo=alert_repo,
+        ws_hub=ws_hub,
+        indicator_runtime=indicator_runtime,
+    )
+    replay_broadcaster.bind_alert_runtime(alert_runtime)
     session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
     session_broadcaster = SessionWsBroadcaster(ws_hub)
     session_manager = SessionManager(
@@ -188,10 +197,12 @@ def create_app(
         trading_manager=trading_manager,
         drawing_repo=drawing_repo,
         indicator_repo=indicator_repo,
+        alert_repo=alert_repo,
         on_session_state=session_broadcaster.on_session_state,
         on_end_of_range=session_broadcaster.on_end_of_range,
         on_session_finished=session_broadcaster.on_session_finished,
     )
+    alert_runtime.bind_session_manager(session_manager)
     replay_broadcaster.bind_session_manager(session_manager)
 
     logger.info(
@@ -255,6 +266,8 @@ def create_app(
     app.state.indicator_registry = indicator_registry
     app.state.indicator_repo = indicator_repo
     app.state.indicator_runtime = indicator_runtime
+    app.state.alert_repo = alert_repo
+    app.state.alert_runtime = alert_runtime
     app.state.session_repo = session_repo
     app.state.session_manager = session_manager
     app.state.started_monotonic = time.monotonic()
@@ -351,6 +364,7 @@ def create_app(
     app.include_router(session_templates_router, prefix=API_V1_PREFIX)
     app.include_router(drawings_router, prefix=API_V1_PREFIX)
     app.include_router(indicators_router, prefix=API_V1_PREFIX)
+    app.include_router(alerts_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app

@@ -6,12 +6,14 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, cast
 
 if TYPE_CHECKING:
+    from app.alerts.runtime import AlertRuntime
     from app.api.trading import TradingWsBroadcaster
     from app.indicators.runtime import IndicatorRuntime
     from app.sessions import SessionManager
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from app.alerts.schemas import AlertEventSchema
 from app.api.deps import require_auth
 from app.api.schemas import (
     ReplayLastPositionResponse,
@@ -136,6 +138,7 @@ class ReplayWsBroadcaster:
         self._trading_broadcaster: TradingWsBroadcaster | None = None
         self._session_manager: SessionManager | None = None
         self._indicator_runtime: IndicatorRuntime | None = None
+        self._alert_runtime: AlertRuntime | None = None
 
     def bind_manager(self, manager: ReplayManager) -> None:
         """Bind owning ReplayManager once constructed."""
@@ -152,6 +155,10 @@ class ReplayWsBroadcaster:
     def bind_indicator_runtime(self, indicator_runtime: IndicatorRuntime) -> None:
         """Attach IndicatorRuntime for O(1) incremental `replay.tick` updates."""
         self._indicator_runtime = indicator_runtime
+
+    def bind_alert_runtime(self, alert_runtime: AlertRuntime) -> None:
+        """Attach AlertRuntime for zero-look-ahead alert evaluation on revealed bars."""
+        self._alert_runtime = alert_runtime
 
     async def on_state(self, state: ReplayState) -> None:
         """Broadcast `replay.state` envelope."""
@@ -199,6 +206,17 @@ class ReplayWsBroadcaster:
             if self._indicator_runtime is not None
             else []
         )
+        alert_events = (
+            await self._alert_runtime.evaluate_replay_step(
+                replay_id=state.replay_id,
+                state=state,
+                revealed_bars=result.revealed_bars,
+                tail=tail,
+                indicator_updates=indicator_updates,
+            )
+            if self._alert_runtime is not None
+            else []
+        )
         payload = WsReplayTickPayload(
             seq=state.seq,
             state=state,
@@ -206,6 +224,7 @@ class ReplayWsBroadcaster:
             tail_candle=tail,
             available_timeframes=tfs,
             indicator_updates=indicator_updates,
+            alert_events=alert_events,
         ).model_dump(mode="json")
         await self._ws_hub.broadcast(
             {
@@ -222,11 +241,20 @@ class ReplayWsBroadcaster:
 
     async def on_event(self, replay_id: str, event: ReplayEvent) -> None:
         """Broadcast structured `replay.event` envelope."""
-        if self._indicator_runtime is not None and str(event.event_type) in (
-            "data_changed",
-            "rewound",
-        ):
-            self._indicator_runtime.invalidate_replay_cache(replay_id)
+        if str(event.event_type) in ("data_changed", "rewound"):
+            if self._indicator_runtime is not None:
+                self._indicator_runtime.invalidate_replay_cache(replay_id)
+            if self._alert_runtime is not None and self._manager is not None:
+                try:
+                    eng = self._manager.get_session(replay_id)
+                    snap = eng.snapshot()
+                    await self._alert_runtime.handle_replay_rewind(
+                        symbol=snap.symbol,
+                        replay_time_utc=snap.replay_time_utc,
+                        replay_id=replay_id,
+                    )
+                except Exception:
+                    self._alert_runtime.invalidate_scope()
         payload = WsReplayEventPayload(
             seq=event.seq,
             replay_id=replay_id,
@@ -367,6 +395,25 @@ async def step_replay(request: Request, payload: ReplayStepRequest) -> ReplaySte
                 revealed_bars=result.revealed_bars,
                 tail=tail,
             )
+    alert_runtime = cast(
+        "AlertRuntime | None", getattr(request.app.state, "alert_runtime", None)
+    )
+    alert_events: list[AlertEventSchema] = []
+    if alert_runtime is not None:
+        if payload.direction == "backward":
+            await alert_runtime.handle_replay_rewind(
+                symbol=result.state.symbol,
+                replay_time_utc=result.state.replay_time_utc,
+                replay_id=rid,
+            )
+        else:
+            alert_events = await alert_runtime.evaluate_replay_step(
+                replay_id=rid,
+                state=result.state,
+                revealed_bars=result.revealed_bars,
+                tail=tail,
+                indicator_updates=indicator_updates,
+            )
     return ReplayStepResponse(
         state=result.state,
         revealed_bars=result.revealed_bars,
@@ -374,6 +421,7 @@ async def step_replay(request: Request, payload: ReplayStepRequest) -> ReplaySte
         tail_candle=tail,
         available_timeframes=engine.available_timeframes(),
         indicator_updates=indicator_updates,
+        alert_events=alert_events,
     )
 
 
@@ -391,6 +439,15 @@ async def seek_replay(request: Request, payload: ReplaySeekRequest) -> ReplaySte
     )
     if ind_runtime is not None:
         ind_runtime.invalidate_replay_cache(rid)
+    alert_runtime = cast(
+        "AlertRuntime | None", getattr(request.app.state, "alert_runtime", None)
+    )
+    if alert_runtime is not None:
+        await alert_runtime.handle_replay_rewind(
+            symbol=result.state.symbol,
+            replay_time_utc=result.state.replay_time_utc,
+            replay_id=rid,
+        )
     tail = await compute_tail_candle(engine, candle_service, state=result.state)
     return ReplayStepResponse(
         state=result.state,
