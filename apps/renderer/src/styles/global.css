@@ -3403,6 +3403,8 @@ pre,
 
 /* Session Header inside Chart Workspace (Step 6) */
 .session-header-bar {
+  position: relative;
+  z-index: 35;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3413,7 +3415,7 @@ pre,
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .session-header-left,
@@ -3422,6 +3424,14 @@ pre,
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.session-header-left {
+  overflow: hidden;
+}
+
+.session-header-right {
+  flex-shrink: 0;
 }
 
 .session-header-name {
