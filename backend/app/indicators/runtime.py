@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.candles import CandleService
 from app.candles.models import Candle
@@ -90,12 +90,20 @@ class IndicatorRuntime:
             calcs_and_insts.append((calc, inst))
 
         fetch_limit = min(10_000, req.limit + min(1000, max_warmup))
+        eff_before = req.before_utc
+        if eff_before is None and req.from_utc is None:
+            bound = req.to_utc if req.to_utc is not None else as_of_utc
+            eff_before = (
+                bound + timedelta(microseconds=1)
+                if bound is not None
+                else datetime(2100, 1, 1, tzinfo=UTC)
+            )
         candles = await self._candle_service.get_candles(
             symbol=req.symbol,
             timeframe=req.timeframe,
-            from_utc=None,
+            from_utc=req.from_utc,
             to_utc=req.to_utc,
-            before_utc=req.before_utc,
+            before_utc=eff_before,
             limit=fetch_limit,
             min_utc=min_utc,
             as_of_utc=as_of_utc,

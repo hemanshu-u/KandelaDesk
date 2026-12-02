@@ -16,6 +16,7 @@ interface IndicatorLegendOverlayProps {
   ) => Record<string, number | null>;
   readOnly: boolean;
   hasOverlayTopPadding?: boolean;
+  hasQuickTradeOverlay?: boolean;
   onToggleVisible: (indicatorId: string) => void;
   onOpenSettings: (indicatorId: string) => void;
   onRemoveIndicator: (indicatorId: string) => void;
@@ -150,6 +151,7 @@ export function IndicatorLegendOverlay({
   getReadoutValuesAtTime,
   readOnly,
   hasOverlayTopPadding = true,
+  hasQuickTradeOverlay = false,
   onToggleVisible,
   onOpenSettings,
   onRemoveIndicator,
@@ -185,7 +187,9 @@ export function IndicatorLegendOverlay({
       {overlayInstances.length > 0 && (
         <div
           className="indicator-overlay-legend-stack"
-          style={{ top: hasOverlayTopPadding ? 42 : 10 }}
+          style={{
+            top: hasQuickTradeOverlay ? 84 : hasOverlayTopPadding ? 42 : 10,
+          }}
         >
           {overlayInstances.map((inst) => (
             <LegendRow

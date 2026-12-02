@@ -1604,6 +1604,7 @@ export function ChartPage({
                         indicatorStore.getReadoutValuesAtTime(id, t)
                       }
                       readOnly={indicators.readOnly}
+                      hasQuickTradeOverlay={trading.attached && trading.mode !== 'no_session'}
                       onToggleVisible={(id) => void indicatorStore.toggleVisibility(id)}
                       onOpenSettings={(id) => indicatorStore.openSettings(id)}
                       onRemoveIndicator={(id) => void indicatorStore.removeIndicator(id)}

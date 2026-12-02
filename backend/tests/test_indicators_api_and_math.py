@@ -429,13 +429,16 @@ def test_indicators_crud_autoseed_stay_deleted_duplicate_cascade_and_readonly(
                 "symbol": "XAUUSD",
                 "timeframe": "1m",
                 "replay_id": replay_id,
-                "limit": 500,
+                "limit": 15,
             },
         )
         assert comp.status_code == 200, comp.text
         comp_body = comp.json()
         replay_start_epoch = int((start + timedelta(minutes=30)).timestamp())
+        # Must return latest 15 bars ending at replay_start_epoch, not oldest 15 from start.
+        assert len(comp_body["time"]) == 15
         assert max(comp_body["time"]) == replay_start_epoch
+        assert min(comp_body["time"]) == replay_start_epoch - 14 * 60
         assert (replay_start_epoch + 60) not in comp_body["time"]
         assert len(comp_body["items"]) == 3
 
@@ -468,7 +471,8 @@ def test_indicators_crud_autoseed_stay_deleted_duplicate_cascade_and_readonly(
                 "limit": 500,
             },
         ).json()
-        assert len(comp_after_rewind["time"]) == len(comp_body["time"]) + 1
+        assert len(comp_after_rewind["time"]) == 32
+        assert comp_after_rewind["time"][-1] == replay_start_epoch + 60
 
         # 5. Duplicate session with copy_indicators=True vs False
         dup_copy = client.post(
