@@ -26,8 +26,17 @@ import {
 } from 'react';
 import { formatAxisPickLabel } from '../../replay/replayDateUtils';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
+import {
+  DrawingOverlayPrimitive,
+  type DrawingPerfStats,
+} from '../../chart/overlays/DrawingOverlayPrimitive';
 import { TradingChartOverlayPrimitive } from '../../chart/overlays/TradingChartOverlayPrimitive';
 import type { OverlayHitResult, TradingOverlaySnapshot } from '../../chart/overlays/overlayTypes';
+import type {
+  ChartTimeMetrics,
+  DrawingHitResult,
+  DrawingOverlaySnapshot,
+} from '../../drawings/types';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
 export interface ChartPaneHandle {
@@ -37,6 +46,10 @@ export interface ChartPaneHandle {
   zoomOut: () => void;
   setOverlaySnapshot: (snap: TradingOverlaySnapshot | null) => void;
   hitTestOverlay: (x: number, y: number) => OverlayHitResult | null;
+  setDrawingSnapshot: (snap: DrawingOverlaySnapshot | null) => void;
+  hitTestDrawing: (x: number, y: number) => DrawingHitResult | null;
+  getDrawingTimeMetrics: () => ChartTimeMetrics | null;
+  getLastDrawingPerf: () => DrawingPerfStats;
   yToPrice: (y: number) => number | null;
   priceToY: (price: number) => number | null;
   xToTimeSec: (x: number) => number | null;
@@ -53,6 +66,7 @@ interface ChartPaneProps {
   loadingMore: boolean;
   viewportCommand?: ViewportCommand | null;
   digits: number;
+  timeframeSeconds?: number;
   displayTimezone: string;
   theme: 'dark' | 'light';
   scaleMode: ChartScaleMode;
@@ -70,6 +84,7 @@ interface ChartPaneProps {
   onContextMenuChart?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onPointerMoveChart?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerLeaveChart?: () => void;
+  onDoubleClickChart?: (e: React.MouseEvent<HTMLDivElement>) => void;
   cursorOverride?: string | null;
   overlayChildren?: React.ReactNode;
 }
@@ -128,6 +143,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     loadingMore,
     viewportCommand = null,
     digits,
+    timeframeSeconds = 60,
     displayTimezone,
     theme,
     scaleMode,
@@ -145,6 +161,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     onContextMenuChart,
     onPointerMoveChart,
     onPointerLeaveChart,
+    onDoubleClickChart,
     cursorOverride = null,
     overlayChildren,
   },
@@ -155,7 +172,13 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const drawingPrimitiveRef = useRef<DrawingOverlayPrimitive>(new DrawingOverlayPrimitive());
   const overlayPrimitiveRef = useRef<TradingChartOverlayPrimitive>(new TradingChartOverlayPrimitive());
+  const timeframeSecondsRef = useRef<number>(timeframeSeconds);
+
+  useEffect(() => {
+    timeframeSecondsRef.current = timeframeSeconds;
+  }, [timeframeSeconds]);
 
   const barMapRef = useRef<Map<number, ChartBar>>(new Map());
   const prevMetaRef = useRef<{
@@ -314,6 +337,12 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         overlayPrimitiveRef.current.setState(snap);
       },
       hitTestOverlay: (x, y) => overlayPrimitiveRef.current.hitTestOverlay(x, y),
+      setDrawingSnapshot: (snap) => {
+        drawingPrimitiveRef.current.setSnapshot(snap);
+      },
+      hitTestDrawing: (x, y) => drawingPrimitiveRef.current.hitTestDrawing(x, y),
+      getDrawingTimeMetrics: () => drawingPrimitiveRef.current.getTimeMetrics(),
+      getLastDrawingPerf: () => drawingPrimitiveRef.current.getLastPerfStats(),
       yToPrice: (y) => overlayPrimitiveRef.current.yToPrice(y),
       priceToY: (price) => overlayPrimitiveRef.current.priceToY(price),
       xToTimeSec: (x) => {
@@ -432,6 +461,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     ).attachPrimitive;
     if (typeof attachFn === 'function') {
       attachFn.call(candleSeries, overlayPrimitiveRef.current);
+      attachFn.call(candleSeries, drawingPrimitiveRef.current);
     }
 
     const handleCrosshair = (param: {
@@ -696,6 +726,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       }
     }
     barMapRef.current = nextMap;
+    drawingPrimitiveRef.current.setBarsMeta(bars, timeframeSecondsRef.current);
 
     const prevMeta = prevMetaRef.current;
     const feedKey = feed?.key ?? '';
@@ -938,6 +969,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       onContextMenu={(e) => {
         if (onContextMenuChart && containerRef.current?.contains(e.target as Node)) {
           onContextMenuChart(e);
+        }
+      }}
+      onDoubleClick={(e) => {
+        if (onDoubleClickChart && containerRef.current?.contains(e.target as Node)) {
+          onDoubleClickChart(e);
         }
       }}
       onMouseLeave={() => {

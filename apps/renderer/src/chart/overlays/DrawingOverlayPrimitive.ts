@@ -1,0 +1,963 @@
+import type {
+  IChartApiBase,
+  IPrimitivePaneRenderer,
+  IPrimitivePaneView,
+  ISeriesApi,
+  ISeriesPrimitive,
+  PrimitiveHoveredItem,
+  SeriesAttachedParameter,
+  SeriesType,
+  Time,
+  UTCTimestamp,
+} from 'lightweight-charts';
+import type { CanvasRenderingTarget2D } from 'fancy-canvas';
+import type { ChartDrawingSchema, DrawingAnchorSchema } from '@trading-astra/shared-types';
+import type { ChartBar } from '../types';
+import {
+  anchorsToScreenPoints,
+  computeFibExtensionLevels,
+  computeFibRetracementLevels,
+  computeMeasureMetrics,
+  hitTestDrawings,
+  isDrawingVisibleOnTimeframe,
+  normalizeDrawingProps,
+  timeSecToX,
+  type ScreenPoint,
+} from '../../drawings/drawingMath';
+import type {
+  ChartTimeMetrics,
+  DrawingDashStyle,
+  DrawingHitResult,
+  DrawingOverlaySnapshot,
+  DrawingProps,
+  MeasureMetrics,
+} from '../../drawings/types';
+import { formatPrice } from '../../trading/decimalMath';
+
+export interface DrawingPerfStats {
+  durationMs: number;
+  drawnCount: number;
+}
+
+function applyDash(ctx: CanvasRenderingContext2D, dash: DrawingDashStyle, width: number): void {
+  if (dash === 'dashed') {
+    ctx.setLineDash([Math.max(5, width * 3), Math.max(4, width * 2)]);
+  } else if (dash === 'dotted') {
+    ctx.setLineDash([Math.max(1.5, width), Math.max(3, width * 2)]);
+  } else {
+    ctx.setLineDash([]);
+  }
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function hexOrCssWithAlpha(color: string, alpha: number): string {
+  const safeAlpha = Math.max(0, Math.min(1, alpha));
+  const cleaned = color.trim();
+  if (cleaned.startsWith('#')) {
+    let hex = cleaned.slice(1);
+    if (hex.length === 3) {
+      hex = hex
+        .split('')
+        .map((c) => c + c)
+        .join('');
+    }
+    if (hex.length === 6) {
+      const r = Number.parseInt(hex.slice(0, 2), 16);
+      const g = Number.parseInt(hex.slice(2, 4), 16);
+      const b = Number.parseInt(hex.slice(4, 6), 16);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return `rgba(${r}, ${g}, ${b}, ${safeAlpha})`;
+      }
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Compute clipped endpoints inside extended viewport `[ -32, width+32 ] x [ -32, height+32 ]`
+ * for rays or infinite lines so Canvas2D never receives huge offscreen coordinates.
+ */
+function clipInfiniteLineToViewport(
+  p1: ScreenPoint,
+  p2: ScreenPoint,
+  extendStart: boolean,
+  extendEnd: boolean,
+  width: number,
+  height: number,
+): [ScreenPoint, ScreenPoint] | null {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  if (Math.hypot(dx, dy) < 1e-3) {
+    return [p1, p2];
+  }
+
+  let tMin = extendStart ? -Infinity : 0;
+  let tMax = extendEnd ? Infinity : 1;
+
+  const minX = -32;
+  const maxX = width + 32;
+  const minY = -32;
+  const maxY = height + 32;
+
+  if (Math.abs(dx) > 1e-6) {
+    const tx1 = (minX - p1.x) / dx;
+    const tx2 = (maxX - p1.x) / dx;
+    tMin = Math.max(tMin, Math.min(tx1, tx2));
+    tMax = Math.min(tMax, Math.max(tx1, tx2));
+  } else if (p1.x < minX || p1.x > maxX) {
+    return null;
+  }
+
+  if (Math.abs(dy) > 1e-6) {
+    const ty1 = (minY - p1.y) / dy;
+    const ty2 = (maxY - p1.y) / dy;
+    tMin = Math.max(tMin, Math.min(ty1, ty2));
+    tMax = Math.min(tMax, Math.max(ty1, ty2));
+  } else if (p1.y < minY || p1.y > maxY) {
+    return null;
+  }
+
+  if (tMin > tMax) return null;
+  if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) return [p1, p2];
+
+  return [
+    { x: p1.x + dx * tMin, y: p1.y + dy * tMin },
+    { x: p1.x + dx * tMax, y: p1.y + dy * tMax },
+  ];
+}
+
+class DrawingPaneView implements IPrimitivePaneView {
+  private readonly owner: DrawingOverlayPrimitive;
+
+  constructor(owner: DrawingOverlayPrimitive) {
+    this.owner = owner;
+  }
+
+  zOrder(): 'normal' {
+    return 'normal';
+  }
+
+  renderer(): IPrimitivePaneRenderer | null {
+    return this.owner.getRenderer();
+  }
+}
+
+export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
+  private chart: IChartApiBase<Time> | null = null;
+  private series: ISeriesApi<SeriesType, Time> | null = null;
+  private requestUpdateFn: (() => void) | null = null;
+  private state: DrawingOverlaySnapshot | null = null;
+  private liveBars: readonly ChartBar[] = [];
+  private liveTimeframeSec = 60;
+  private lastPlotSize = { width: 800, height: 400 };
+  private lastPerf: DrawingPerfStats = { durationMs: 0, drawnCount: 0 };
+  private readonly view: DrawingPaneView;
+  private readonly paneViewsArr: readonly IPrimitivePaneView[];
+
+  constructor() {
+    this.view = new DrawingPaneView(this);
+    this.paneViewsArr = [this.view];
+  }
+
+  attached(param: SeriesAttachedParameter<Time>): void {
+    this.chart = param.chart;
+    this.series = param.series;
+    this.requestUpdateFn = param.requestUpdate;
+  }
+
+  detached(): void {
+    this.chart = null;
+    this.series = null;
+    this.requestUpdateFn = null;
+  }
+
+  setSnapshot(next: DrawingOverlaySnapshot | null): void {
+    this.state = next;
+    if (next) {
+      this.liveBars = next.bars;
+      this.liveTimeframeSec = next.timeframeSeconds;
+    }
+    this.requestUpdateFn?.();
+  }
+
+  /** Synchronously update bar reference from `ChartPane` incremental candle updates. */
+  setBarsMeta(bars: readonly ChartBar[], timeframeSeconds: number): void {
+    this.liveBars = bars;
+    this.liveTimeframeSec = timeframeSeconds;
+  }
+
+  getTimeMetrics(widthOverride?: number, heightOverride?: number): ChartTimeMetrics | null {
+    const chart = this.chart;
+    const series = this.series;
+    if (!chart || !series) return null;
+
+    const timeScale = chart.timeScale();
+    const bars = this.liveBars.length > 0 ? this.liveBars : (this.state?.bars ?? []);
+    const timeframeSeconds = this.liveTimeframeSec || this.state?.timeframeSeconds || 60;
+    const opts = timeScale.options() as { barSpacing?: number };
+    const barSpacing = typeof opts.barSpacing === 'number' && opts.barSpacing > 0 ? opts.barSpacing : 8;
+
+    const lastBar = bars[bars.length - 1] ?? null;
+    const lastBarTimeSec = lastBar ? lastBar.time : null;
+    const lastBarX =
+      lastBar !== null
+        ? (() => {
+            const coord = timeScale.timeToCoordinate(lastBar.time as UTCTimestamp);
+            return typeof coord === 'number' && Number.isFinite(coord) ? coord : null;
+          })()
+        : null;
+
+    return {
+      bars,
+      barSpacing,
+      lastBarTimeSec,
+      lastBarX,
+      timeframeSeconds,
+      plotWidth: widthOverride ?? this.lastPlotSize.width,
+      plotHeight: heightOverride ?? this.lastPlotSize.height,
+      timeToCoordinate: (sec: number) => {
+        const c = timeScale.timeToCoordinate(sec as UTCTimestamp);
+        return typeof c === 'number' && Number.isFinite(c) ? c : null;
+      },
+      coordinateToTime: (x: number) => {
+        const t = timeScale.coordinateToTime(x);
+        return typeof t === 'number' && Number.isFinite(t) ? t : null;
+      },
+      logicalToCoordinate: (logicalIdx: number) => {
+        const tsAny = timeScale as unknown as {
+          logicalToCoordinate?: (idx: number) => number | null;
+        };
+        if (typeof tsAny.logicalToCoordinate === 'function') {
+          const c = tsAny.logicalToCoordinate(logicalIdx);
+          return typeof c === 'number' && Number.isFinite(c) ? c : null;
+        }
+        const bar = bars[Math.round(logicalIdx)];
+        if (!bar) return null;
+        const c = timeScale.timeToCoordinate(bar.time as UTCTimestamp);
+        return typeof c === 'number' && Number.isFinite(c) ? c : null;
+      },
+      coordinateToLogical: (x: number) => {
+        const tsAny = timeScale as unknown as {
+          coordinateToLogical?: (coord: number) => number | null;
+        };
+        if (typeof tsAny.coordinateToLogical === 'function') {
+          const l = tsAny.coordinateToLogical(x);
+          return typeof l === 'number' && Number.isFinite(l) ? l : null;
+        }
+        return null;
+      },
+      priceToCoordinate: (price: number) => {
+        const c = series.priceToCoordinate(price);
+        return typeof c === 'number' && Number.isFinite(c) ? c : null;
+      },
+      coordinateToPrice: (y: number) => {
+        const p = series.coordinateToPrice(y);
+        return typeof p === 'number' && Number.isFinite(p) ? Number(p) : null;
+      },
+    };
+  }
+
+  hitTestDrawing(x: number, y: number): DrawingHitResult | null {
+    const snap = this.state;
+    if (!snap) return null;
+    const metrics = this.getTimeMetrics();
+    if (!metrics) return null;
+    return hitTestDrawings({
+      drawings: snap.drawings,
+      selectedIds: snap.selectedIds,
+      x,
+      y,
+      currentTimeframe: snap.currentTimeframe,
+      metrics,
+      digits: snap.digits,
+      tickSize: snap.tickSize,
+      readOnly: snap.readOnly,
+    });
+  }
+
+  getLastPerfStats(): DrawingPerfStats {
+    return this.lastPerf;
+  }
+
+  updateAllViews(): void {
+    // Live conversion runs directly during paint using live scales.
+  }
+
+  paneViews(): readonly IPrimitivePaneView[] {
+    return this.paneViewsArr;
+  }
+
+  hitTest(x: number, y: number): PrimitiveHoveredItem | null {
+    const hit = this.hitTestDrawing(x, y);
+    if (!hit) return null;
+    return {
+      cursorStyle: hit.cursor,
+      zOrder: 'top',
+      hitTestPriority: hit.kind === 'handle' ? 3 : 2,
+      externalId: hit.drawingId,
+    };
+  }
+
+  getRenderer(): IPrimitivePaneRenderer | null {
+    const snap = this.state;
+    if (!snap || !this.chart || !this.series) return null;
+    return {
+      draw: (target: CanvasRenderingTarget2D) => {
+        this.drawOverlay(target, snap);
+      },
+    };
+  }
+
+  private drawOverlay(target: CanvasRenderingTarget2D, snap: DrawingOverlaySnapshot): void {
+    target.useBitmapCoordinateSpace(({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }) => {
+      const width = mediaSize.width;
+      const height = mediaSize.height;
+      this.lastPlotSize = { width, height };
+      if (width < 20 || height < 20) return;
+
+      const metrics = this.getTimeMetrics(width, height);
+      if (!metrics) return;
+
+      const tStart = performance.now();
+      let drawnCount = 0;
+
+      context.save();
+      context.scale(horizontalPixelRatio, verticalPixelRatio);
+      context.beginPath();
+      context.rect(0, 0, width, height);
+      context.clip();
+      context.textBaseline = 'middle';
+
+      // 1. Render all persisted visible drawings in Z-order
+      for (let i = 0; i < snap.drawings.length; i += 1) {
+        const d = snap.drawings[i];
+        if (!d || !isDrawingVisibleOnTimeframe(d, snap.currentTimeframe)) continue;
+
+        const props = normalizeDrawingProps(d.tool_type, d.props);
+        const pts = anchorsToScreenPoints(d.anchors, metrics);
+        if (!pts || pts.length === 0) continue;
+
+        // Fast viewport cull for strictly bounded non-extended 2-point shapes
+        if (
+          pts.length >= 2 &&
+          !props.extendLeft &&
+          !props.extendRight &&
+          d.tool_type !== 'ray' &&
+          d.tool_type !== 'horizontal_line' &&
+          d.tool_type !== 'vertical_line'
+        ) {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          for (const pt of pts) {
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+          }
+          if (maxX < -48 || minX > width + 48) {
+            continue;
+          }
+        }
+
+        const isSelected = snap.selectedIds.has(d.id);
+        const isHovered = snap.hoveredDrawingId === d.id;
+
+        this.paintSingleDrawing({
+          ctx: context,
+          drawing: d,
+          props,
+          pts,
+          metrics,
+          digits: snap.digits,
+          tickSize: snap.tickSize,
+          width,
+          height,
+          theme: snap.theme,
+          isSelected,
+          isHovered,
+          hoveredHandleIndex: isHovered ? snap.hoveredHandleIndex : null,
+          readOnly: snap.readOnly,
+        });
+        drawnCount += 1;
+      }
+
+      // 2. Render active creation draft preview (or interactive measure draft)
+      if (snap.activeDraft) {
+        const draft = snap.activeDraft;
+        const previewAnchors = draft.previewAnchor
+          ? [...draft.anchors, draft.previewAnchor]
+          : [...draft.anchors];
+
+        if (draft.toolType === 'measure') {
+          if (previewAnchors.length >= 2 && previewAnchors[0] && previewAnchors[1]) {
+            const metricsOut = computeMeasureMetrics({
+              start: previewAnchors[0],
+              end: previewAnchors[1],
+              bars: metrics.bars,
+              timeframeSeconds: metrics.timeframeSeconds,
+              digits: snap.digits,
+              pipSize: snap.pipSize,
+            });
+            this.paintMeasureBox(
+              context,
+              previewAnchors[0],
+              previewAnchors[1],
+              metricsOut,
+              metrics,
+              snap.theme,
+              width,
+              height,
+            );
+          }
+        } else if (previewAnchors.length >= 1) {
+          const previewProps = normalizeDrawingProps(draft.toolType, undefined);
+          const pts = anchorsToScreenPoints(previewAnchors, metrics);
+          if (pts && pts.length >= 1) {
+            // If 3-point tool only has 2 points so far, show preliminary leg
+            if (
+              (draft.toolType === 'parallel_channel' || draft.toolType === 'fib_extension') &&
+              pts.length === 2 &&
+              pts[0] &&
+              pts[1]
+            ) {
+              context.save();
+              context.strokeStyle = previewProps.color;
+              context.lineWidth = previewProps.width;
+              context.setLineDash([5, 4]);
+              context.beginPath();
+              context.moveTo(pts[0].x, pts[0].y);
+              context.lineTo(pts[1].x, pts[1].y);
+              context.stroke();
+              context.restore();
+            } else {
+              const synthetic: ChartDrawingSchema = {
+                id: '__draft__',
+                schema_version: 1,
+                scope_type: 'explorer',
+                session_id: null,
+                symbol: '',
+                tool_type: draft.toolType,
+                name: '',
+                anchors: previewAnchors,
+                props: previewProps as unknown as Record<string, unknown>,
+                visible_timeframes: [],
+                z_order: 999999,
+                locked: false,
+                hidden: false,
+                created_at_utc: '',
+                updated_at_utc: '',
+              };
+              this.paintSingleDrawing({
+                ctx: context,
+                drawing: synthetic,
+                props: previewProps,
+                pts,
+                metrics,
+                digits: snap.digits,
+                tickSize: snap.tickSize,
+                width,
+                height,
+                theme: snap.theme,
+                isSelected: true,
+                isHovered: false,
+                hoveredHandleIndex: null,
+                readOnly: false,
+                isPreview: true,
+              });
+            }
+          }
+        }
+      } else if (snap.activeMeasureResult) {
+        this.paintMeasureBox(
+          context,
+          snap.activeMeasureResult.anchors[0],
+          snap.activeMeasureResult.anchors[1],
+          snap.activeMeasureResult.metrics,
+          metrics,
+          snap.theme,
+          width,
+          height,
+        );
+      }
+
+      // 3. Render Magnet Snap Target Halo
+      if (snap.magnetPreviewPoint) {
+        const mx = timeSecToX(snap.magnetPreviewPoint.timeSec, metrics);
+        const my = metrics.priceToCoordinate(snap.magnetPreviewPoint.price);
+        if (mx !== null && my !== null && mx >= -12 && mx <= width + 12 && my >= -12 && my <= height + 12) {
+          context.save();
+          context.strokeStyle = '#38bdf8';
+          context.fillStyle = 'rgba(56, 189, 248, 0.22)';
+          context.lineWidth = 1.75;
+          context.beginPath();
+          context.arc(mx, my, 6.5, 0, Math.PI * 2);
+          context.fill();
+          context.stroke();
+          context.restore();
+        }
+      }
+
+      context.restore();
+      this.lastPerf = {
+        durationMs: performance.now() - tStart,
+        drawnCount,
+      };
+    });
+  }
+
+  private paintSingleDrawing(params: {
+    ctx: CanvasRenderingContext2D;
+    drawing: ChartDrawingSchema;
+    props: DrawingProps;
+    pts: readonly ScreenPoint[];
+    metrics: ChartTimeMetrics;
+    digits: number;
+    tickSize: string;
+    width: number;
+    height: number;
+    theme: 'dark' | 'light';
+    isSelected: boolean;
+    isHovered: boolean;
+    hoveredHandleIndex: number | null;
+    readOnly: boolean;
+    isPreview?: boolean;
+  }): void {
+    const { ctx, drawing, props, pts, metrics, width, height, theme } = params;
+    const p1 = pts[0];
+    const p2 = pts[1];
+    const p3 = pts[2];
+    if (!p1) return;
+
+    ctx.save();
+    ctx.globalAlpha = params.isPreview ? props.opacity * 0.85 : props.opacity;
+    ctx.strokeStyle = props.color;
+    ctx.lineWidth = params.isHovered && !params.isSelected ? props.width + 0.75 : props.width;
+    applyDash(ctx, props.dash, props.width);
+
+    switch (drawing.tool_type) {
+      case 'horizontal_line': {
+        if (p1.y >= -20 && p1.y <= height + 20) {
+          ctx.beginPath();
+          ctx.moveTo(0, p1.y);
+          ctx.lineTo(width, p1.y);
+          ctx.stroke();
+
+          if (props.showPriceLabels) {
+            ctx.setLineDash([]);
+            const label = formatPrice(drawing.anchors[0]?.price ?? '0', params.digits);
+            ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+            const padW = ctx.measureText(label).width + 12;
+            const bx = Math.max(4, width - padW - 6);
+            const by = Math.max(4, Math.min(height - 20, p1.y - 9));
+            drawRoundedRect(ctx, bx, by, padW, 18, 3);
+            ctx.fillStyle = props.color;
+            ctx.fill();
+            ctx.fillStyle = '#0b1120';
+            ctx.fillText(label, bx + 6, by + 9.5);
+          }
+        }
+        break;
+      }
+      case 'vertical_line': {
+        if (p1.x >= -20 && p1.x <= width + 20) {
+          ctx.beginPath();
+          ctx.moveTo(p1.x, 0);
+          ctx.lineTo(p1.x, height);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'trendline': {
+        if (!p2) break;
+        const clipped = clipInfiniteLineToViewport(
+          p1,
+          p2,
+          props.extendLeft,
+          props.extendRight,
+          width,
+          height,
+        );
+        if (clipped) {
+          ctx.beginPath();
+          ctx.moveTo(clipped[0].x, clipped[0].y);
+          ctx.lineTo(clipped[1].x, clipped[1].y);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'ray': {
+        if (!p2) break;
+        const clipped = clipInfiniteLineToViewport(p1, p2, false, true, width, height);
+        if (clipped) {
+          ctx.beginPath();
+          ctx.moveTo(clipped[0].x, clipped[0].y);
+          ctx.lineTo(clipped[1].x, clipped[1].y);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'arrow': {
+        if (!p2) break;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const headLen = Math.max(9, props.width * 4.2);
+        const spread = Math.PI / 7;
+        ctx.setLineDash([]);
+        ctx.fillStyle = props.color;
+        ctx.beginPath();
+        ctx.moveTo(p2.x, p2.y);
+        ctx.lineTo(
+          p2.x - headLen * Math.cos(angle - spread),
+          p2.y - headLen * Math.sin(angle - spread),
+        );
+        ctx.lineTo(
+          p2.x - headLen * Math.cos(angle + spread),
+          p2.y - headLen * Math.sin(angle + spread),
+        );
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'rectangle': {
+        if (!p2) break;
+        const rx = Math.min(p1.x, p2.x);
+        const ry = Math.min(p1.y, p2.y);
+        const rw = Math.abs(p2.x - p1.x);
+        const rh = Math.abs(p2.y - p1.y);
+        if (props.fillOpacity > 0) {
+          ctx.fillStyle = hexOrCssWithAlpha(props.fillColor, props.fillOpacity);
+          ctx.fillRect(rx, ry, rw, rh);
+        }
+        ctx.strokeRect(rx, ry, rw, rh);
+        break;
+      }
+      case 'parallel_channel': {
+        if (!p2 || !p3) break;
+        const p4: ScreenPoint = { x: p3.x + (p2.x - p1.x), y: p3.y + (p2.y - p1.y) };
+        const clipped1 = clipInfiniteLineToViewport(
+          p1,
+          p2,
+          props.extendLeft,
+          props.extendRight,
+          width,
+          height,
+        );
+        const clipped2 = clipInfiniteLineToViewport(
+          p3,
+          p4,
+          props.extendLeft,
+          props.extendRight,
+          width,
+          height,
+        );
+        if (props.fillOpacity > 0 && clipped1 && clipped2) {
+          ctx.fillStyle = hexOrCssWithAlpha(props.fillColor, props.fillOpacity);
+          ctx.beginPath();
+          ctx.moveTo(clipped1[0].x, clipped1[0].y);
+          ctx.lineTo(clipped1[1].x, clipped1[1].y);
+          ctx.lineTo(clipped2[1].x, clipped2[1].y);
+          ctx.lineTo(clipped2[0].x, clipped2[0].y);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (clipped1) {
+          ctx.beginPath();
+          ctx.moveTo(clipped1[0].x, clipped1[0].y);
+          ctx.lineTo(clipped1[1].x, clipped1[1].y);
+          ctx.stroke();
+        }
+        if (clipped2) {
+          ctx.beginPath();
+          ctx.moveTo(clipped2[0].x, clipped2[0].y);
+          ctx.lineTo(clipped2[1].x, clipped2[1].y);
+          ctx.stroke();
+        }
+        const mid1: ScreenPoint = { x: (p1.x + p3.x) / 2, y: (p1.y + p3.y) / 2 };
+        const mid2: ScreenPoint = { x: (p2.x + p4.x) / 2, y: (p2.y + p4.y) / 2 };
+        const clippedMid = clipInfiniteLineToViewport(
+          mid1,
+          mid2,
+          props.extendLeft,
+          props.extendRight,
+          width,
+          height,
+        );
+        if (clippedMid) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.globalAlpha *= 0.72;
+          ctx.beginPath();
+          ctx.moveTo(clippedMid[0].x, clippedMid[0].y);
+          ctx.lineTo(clippedMid[1].x, clippedMid[1].y);
+          ctx.stroke();
+          ctx.restore();
+        }
+        break;
+      }
+      case 'fib_retracement': {
+        if (!p2 || !drawing.anchors[0] || !drawing.anchors[1]) break;
+        const lvls = computeFibRetracementLevels(
+          drawing.anchors[0].price,
+          drawing.anchors[1].price,
+          props.fibLevels,
+          params.digits,
+          params.tickSize,
+        );
+        const xLeft = Math.max(0, props.extendLeft ? 0 : Math.min(p1.x, p2.x));
+        const xRight = Math.min(width, props.extendRight ? width : Math.max(p1.x, p2.x));
+
+        // Base anchor diagonal
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.globalAlpha *= 0.65;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
+
+        this.paintFibLevels({
+          ctx,
+          levels: lvls,
+          xLeft,
+          xRight,
+          metrics,
+          props,
+          height,
+          theme,
+        });
+        break;
+      }
+      case 'fib_extension': {
+        if (!p2 || !p3 || !drawing.anchors[0] || !drawing.anchors[1] || !drawing.anchors[2]) {
+          break;
+        }
+        const lvls = computeFibExtensionLevels(
+          drawing.anchors[0].price,
+          drawing.anchors[1].price,
+          drawing.anchors[2].price,
+          props.fibLevels,
+          params.digits,
+          params.tickSize,
+        );
+        const xLeft = Math.max(0, props.extendLeft ? 0 : Math.min(p1.x, p2.x, p3.x));
+        const xRight = Math.min(width, props.extendRight ? width : Math.max(p1.x, p2.x, p3.x));
+
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.globalAlpha *= 0.65;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.stroke();
+        ctx.restore();
+
+        this.paintFibLevels({
+          ctx,
+          levels: lvls,
+          xLeft,
+          xRight,
+          metrics,
+          props,
+          height,
+          theme,
+        });
+        break;
+      }
+      case 'text': {
+        ctx.setLineDash([]);
+        ctx.font = `600 ${props.fontSize}px "Inter", "Segoe UI", system-ui, sans-serif`;
+        const lines = (props.text || 'Note').split('\n');
+        let maxW = 40;
+        for (const line of lines) {
+          const w = ctx.measureText(line).width;
+          if (w > maxW) maxW = w;
+        }
+        const lineH = props.fontSize + 5;
+        const boxW = maxW + 16;
+        const boxH = lines.length * lineH + 10;
+        const bx = p1.x;
+        const by = p1.y - boxH / 2;
+
+        drawRoundedRect(ctx, bx, by, boxW, boxH, 5);
+        ctx.fillStyle =
+          props.fillOpacity > 0
+            ? hexOrCssWithAlpha(props.fillColor, Math.max(0.18, props.fillOpacity))
+            : theme === 'light'
+              ? 'rgba(255, 255, 255, 0.92)'
+              : 'rgba(15, 23, 42, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = props.color;
+        ctx.lineWidth = params.isSelected ? 1.75 : 1;
+        ctx.stroke();
+
+        ctx.fillStyle = props.color;
+        for (let idx = 0; idx < lines.length; idx += 1) {
+          const line = lines[idx] ?? '';
+          ctx.fillText(line, bx + 8, by + 5 + lineH * idx + lineH / 2);
+        }
+        break;
+      }
+    }
+
+    // Selection or Hover Handles
+    if (params.isSelected || params.isHovered) {
+      ctx.setLineDash([]);
+      const handleFill = theme === 'light' ? '#ffffff' : '#0b1220';
+      for (let idx = 0; idx < pts.length; idx += 1) {
+        const pt = pts[idx];
+        if (!pt || pt.x < -16 || pt.x > width + 16 || pt.y < -16 || pt.y > height + 16) {
+          continue;
+        }
+        const activeHandle = params.hoveredHandleIndex === idx;
+        const radius = params.isSelected ? (activeHandle ? 6 : 4.75) : 3.5;
+        ctx.fillStyle = drawing.locked ? '#94a3b8' : handleFill;
+        ctx.strokeStyle = drawing.locked ? '#64748b' : props.color;
+        ctx.lineWidth = activeHandle ? 2.5 : 1.75;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private paintFibLevels(params: {
+    ctx: CanvasRenderingContext2D;
+    levels: ReturnType<typeof computeFibRetracementLevels>;
+    xLeft: number;
+    xRight: number;
+    metrics: ChartTimeMetrics;
+    props: DrawingProps;
+    height: number;
+    theme: 'dark' | 'light';
+  }): void {
+    const { ctx, levels, xLeft, xRight, metrics, props, height, theme } = params;
+    if (xRight <= xLeft) return;
+
+    const sortedLevels = levels
+      .map((lvl) => ({ lvl, y: metrics.priceToCoordinate(lvl.priceNum) }))
+      .filter((item): item is { lvl: (typeof levels)[number]; y: number } => item.y !== null)
+      .sort((a, b) => a.y - b.y);
+
+    // Subtle shaded bands between consecutive enabled Fib levels
+    for (let i = 0; i < sortedLevels.length - 1; i += 1) {
+      const top = sortedLevels[i];
+      const bot = sortedLevels[i + 1];
+      if (!top || !bot) continue;
+      if (bot.y < -20 || top.y > height + 20) continue;
+      ctx.fillStyle = hexOrCssWithAlpha(bot.lvl.color, i % 2 === 0 ? 0.06 : 0.03);
+      ctx.fillRect(xLeft, top.y, xRight - xLeft, bot.y - top.y);
+    }
+
+    ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+    for (const item of sortedLevels) {
+      if (item.y < -16 || item.y > height + 16) continue;
+      ctx.strokeStyle = item.lvl.color;
+      ctx.lineWidth = props.width * 0.85;
+      applyDash(ctx, props.dash, props.width);
+      ctx.beginPath();
+      ctx.moveTo(xLeft, item.y);
+      ctx.lineTo(xRight, item.y);
+      ctx.stroke();
+
+      if (props.showPercentLabels || props.showPriceLabels) {
+        const parts: string[] = [];
+        if (props.showPercentLabels) parts.push(`${item.lvl.ratio} (${item.lvl.percentLabel})`);
+        if (props.showPriceLabels) parts.push(item.lvl.priceStr);
+        const text = parts.join(' · ');
+        const tx = Math.max(4, Math.min(xRight - 140, xLeft + 6));
+        ctx.fillStyle = theme === 'light' ? 'rgba(255,255,255,0.75)' : 'rgba(11,18,32,0.72)';
+        const tw = ctx.measureText(text).width + 6;
+        ctx.fillRect(tx - 2, item.y - 12, tw, 13);
+        ctx.fillStyle = item.lvl.color;
+        ctx.fillText(text, tx + 1, item.y - 5.5);
+      }
+    }
+  }
+
+  private paintMeasureBox(
+    ctx: CanvasRenderingContext2D,
+    start: DrawingAnchorSchema,
+    end: DrawingAnchorSchema,
+    metricsOut: MeasureMetrics,
+    metrics: ChartTimeMetrics,
+    theme: 'dark' | 'light',
+    width: number,
+    height: number,
+  ): void {
+    const pts = anchorsToScreenPoints([start, end], metrics);
+    if (!pts || pts.length < 2 || !pts[0] || !pts[1]) return;
+    const p1 = pts[0];
+    const p2 = pts[1];
+
+    const rx = Math.min(p1.x, p2.x);
+    const ry = Math.min(p1.y, p2.y);
+    const rw = Math.max(1, Math.abs(p2.x - p1.x));
+    const rh = Math.max(1, Math.abs(p2.y - p1.y));
+    const accent = metricsOut.isPositive ? '#22c55e' : '#ef4444';
+
+    ctx.save();
+    ctx.fillStyle = metricsOut.isPositive
+      ? 'rgba(34, 197, 94, 0.14)'
+      : 'rgba(239, 68, 68, 0.14)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(rx, ry, rw, rh);
+
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const line1 = `${metricsOut.priceDeltaStr} (${metricsOut.percentDeltaStr}) · ${metricsOut.pipsDeltaStr}`;
+    const line2 = `${metricsOut.barCount} bars · ${metricsOut.durationLabel}`;
+    ctx.font = '600 11px "Inter", "Segoe UI", system-ui, sans-serif';
+    const boxW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 18;
+    const boxH = 38;
+    const bx = Math.max(8, Math.min(width - boxW - 8, (p1.x + p2.x) / 2 - boxW / 2));
+    const by = Math.max(8, Math.min(height - boxH - 8, p2.y + 12));
+
+    drawRoundedRect(ctx, bx, by, boxW, boxH, 5);
+    ctx.fillStyle = theme === 'light' ? 'rgba(255,255,255,0.96)' : 'rgba(15,23,42,0.96)';
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.fillText(line1, bx + 9, by + 13);
+    ctx.fillStyle = theme === 'light' ? '#334155' : '#cbd5e1';
+    ctx.fillText(line2, bx + 9, by + 27);
+    ctx.restore();
+  }
+}
