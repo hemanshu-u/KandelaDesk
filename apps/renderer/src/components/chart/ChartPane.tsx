@@ -9,6 +9,7 @@ import {
   type HistogramData,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesPrimitive,
   type LogicalRange,
   type TickMarkType,
   type Time,
@@ -25,6 +26,8 @@ import {
 } from 'react';
 import { formatAxisPickLabel } from '../../replay/replayDateUtils';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
+import { TradingChartOverlayPrimitive } from '../../chart/overlays/TradingChartOverlayPrimitive';
+import type { OverlayHitResult, TradingOverlaySnapshot } from '../../chart/overlays/overlayTypes';
 import { extractUtcEpochSeconds, formatChartTick, formatCrosshairTime } from '../../utils/chartTime';
 
 export interface ChartPaneHandle {
@@ -32,6 +35,14 @@ export interface ChartPaneHandle {
   fitAllLoaded: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
+  setOverlaySnapshot: (snap: TradingOverlaySnapshot | null) => void;
+  hitTestOverlay: (x: number, y: number) => OverlayHitResult | null;
+  yToPrice: (y: number) => number | null;
+  priceToY: (price: number) => number | null;
+  xToTimeSec: (x: number) => number | null;
+  scrollToPrice: (priceNum: number) => void;
+  setInteractionLocked: (locked: boolean) => void;
+  getPlotRect: () => DOMRect | null;
 }
 
 interface ChartPaneProps {
@@ -55,6 +66,12 @@ interface ChartPaneProps {
   pickReplayStartMode?: boolean;
   onPickReplayStart?: (epochSec: number) => void;
   autoFollow?: boolean;
+  onPointerDownChart?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onContextMenuChart?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onPointerMoveChart?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerLeaveChart?: () => void;
+  cursorOverride?: string | null;
+  overlayChildren?: React.ReactNode;
 }
 
 interface ThemeColors {
@@ -124,13 +141,21 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     pickReplayStartMode = false,
     onPickReplayStart,
     autoFollow = false,
+    onPointerDownChart,
+    onContextMenuChart,
+    onPointerMoveChart,
+    onPointerLeaveChart,
+    cursorOverride = null,
+    overlayChildren,
   },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const overlayPrimitiveRef = useRef<TradingChartOverlayPrimitive>(new TradingChartOverlayPrimitive());
 
   const barMapRef = useRef<Map<number, ChartBar>>(new Map());
   const prevMetaRef = useRef<{
@@ -285,6 +310,47 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         const nextHalf = (span * 1.38) / 2;
         ts.setVisibleLogicalRange({ from: mid - nextHalf, to: mid + nextHalf });
       },
+      setOverlaySnapshot: (snap) => {
+        overlayPrimitiveRef.current.setState(snap);
+      },
+      hitTestOverlay: (x, y) => overlayPrimitiveRef.current.hitTestOverlay(x, y),
+      yToPrice: (y) => overlayPrimitiveRef.current.yToPrice(y),
+      priceToY: (price) => overlayPrimitiveRef.current.priceToY(price),
+      xToTimeSec: (x) => {
+        const ts = chartRef.current?.timeScale() as
+          | { coordinateToTime?: (cx: number) => Parameters<typeof extractUtcEpochSeconds>[0] | null }
+          | undefined;
+        if (!ts || typeof ts.coordinateToTime !== 'function') return null;
+        const t = ts.coordinateToTime(x);
+        return t !== null && t !== undefined ? extractUtcEpochSeconds(t) : null;
+      },
+      scrollToPrice: (priceNum) => {
+        const chart = chartRef.current;
+        if (!chart || !Number.isFinite(priceNum)) return;
+        const ps = chart.priceScale('right') as {
+          getVisibleRange?: () => { from: number; to: number } | null;
+          setVisibleRange?: (range: { from: number; to: number }) => void;
+          applyOptions?: (opts: Record<string, unknown>) => void;
+        };
+        const cur = typeof ps.getVisibleRange === 'function' ? ps.getVisibleRange() : null;
+        if (cur && typeof ps.setVisibleRange === 'function') {
+          const span = Math.max(Math.abs(cur.to - cur.from), Math.abs(priceNum) * 0.005);
+          const half = span / 2;
+          const nextFrom = Math.min(cur.from, priceNum - half * 0.35);
+          const nextTo = Math.max(cur.to, priceNum + half * 0.35);
+          ps.applyOptions?.({ autoScale: false });
+          ps.setVisibleRange({ from: nextFrom, to: nextTo });
+        } else {
+          ps.applyOptions?.({ autoScale: true });
+        }
+      },
+      setInteractionLocked: (locked) => {
+        chartRef.current?.applyOptions({
+          handleScroll: !locked,
+          handleScale: !locked,
+        });
+      },
+      getPlotRect: () => containerRef.current?.getBoundingClientRect() ?? null,
     }),
     [],
   );
@@ -359,6 +425,14 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 
     chartRef.current = chart;
     candleSeriesRef.current = candleSeries;
+    const attachFn = (
+      candleSeries as unknown as {
+        attachPrimitive?: (p: ISeriesPrimitive<Time>) => void;
+      }
+    ).attachPrimitive;
+    if (typeof attachFn === 'function') {
+      attachFn.call(candleSeries, overlayPrimitiveRef.current);
+    }
 
     const handleCrosshair = (param: {
       time?: Parameters<typeof extractUtcEpochSeconds>[0];
@@ -846,10 +920,28 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 
   return (
     <div
+      ref={wrapRef}
       className={`chart-canvas-wrap ${pickReplayStartMode ? 'pick-start-cursor' : ''}`}
+      style={cursorOverride ? { cursor: cursorOverride } : undefined}
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onPointerDownCapture={(e) => {
+        if (onPointerDownChart && containerRef.current?.contains(e.target as Node)) {
+          onPointerDownChart(e);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (onPointerMoveChart && containerRef.current?.contains(e.target as Node)) {
+          onPointerMoveChart(e);
+        }
+      }}
+      onContextMenu={(e) => {
+        if (onContextMenuChart && containerRef.current?.contains(e.target as Node)) {
+          onContextMenuChart(e);
+        }
+      }}
       onMouseLeave={() => {
+        onPointerLeaveChart?.();
         if (hoverCutRef.current !== null) {
           hoverCutRef.current = null;
           setHoverCut(null);
@@ -858,6 +950,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       aria-label="Market candlestick chart"
     >
       <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
+      {overlayChildren}
       {pickReplayStartMode && hoverCut !== null && (
         <>
           <div
