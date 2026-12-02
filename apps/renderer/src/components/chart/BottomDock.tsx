@@ -149,7 +149,6 @@ export function BottomDock({
             quote={trading.quote}
             currency={currency}
             disabled={controlsDisabled}
-            displayTimezone={displayTimezone}
             storedWidths={columnWidths}
             onResizeColumn={onResizeColumn}
             onSelectPosition={onSelectPosition}

@@ -20,13 +20,11 @@ import type {
   TradingStateResponse,
 } from '@trading-astra/shared-types';
 import { AstraApiError, type AstraApiClient } from '../../../api/client';
-import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
 import {
   compareDecimalStrings,
   formatLots,
   formatMoney,
   formatPrice,
-  formatRMultiple,
   formatSignedPips,
   parseDecimal,
   stepDecimals,
@@ -43,21 +41,16 @@ import {
 } from './dockUtils';
 
 const POSITION_COLUMNS: readonly DockColumnDef[] = [
-  { id: 'id', label: 'ID', defaultWidth: 88 },
-  { id: 'side', label: 'Side', defaultWidth: 72 },
-  { id: 'lots', label: 'Lots', defaultWidth: 70, align: 'right' },
-  { id: 'entry', label: 'Entry', defaultWidth: 96, align: 'right' },
-  { id: 'sl', label: 'SL', defaultWidth: 112, align: 'right' },
-  { id: 'tp', label: 'TP', defaultWidth: 112, align: 'right' },
-  { id: 'current', label: 'Current', defaultWidth: 88, align: 'right' },
-  { id: 'pnl', label: 'Floating P&L', defaultWidth: 118, align: 'right' },
-  { id: 'pips', label: 'Pips', defaultWidth: 76, align: 'right' },
-  { id: 'r', label: 'R Mult', defaultWidth: 76, align: 'right' },
-  { id: 'swap', label: 'Swap', defaultWidth: 82, align: 'right' },
-  { id: 'comm', label: 'Comm', defaultWidth: 82, align: 'right' },
-  { id: 'open_time', label: 'Open Time', defaultWidth: 144 },
-  { id: 'tag', label: 'Tag', defaultWidth: 92 },
-  { id: 'actions', label: 'Actions', defaultWidth: 224 },
+  { id: 'id', label: 'ID', defaultWidth: 82 },
+  { id: 'side', label: 'Side', defaultWidth: 68 },
+  { id: 'lots', label: 'Lots', defaultWidth: 64, align: 'right' },
+  { id: 'entry', label: 'Entry', defaultWidth: 88, align: 'right' },
+  { id: 'sl', label: 'SL', defaultWidth: 96, align: 'right' },
+  { id: 'tp', label: 'TP', defaultWidth: 96, align: 'right' },
+  { id: 'current', label: 'Current', defaultWidth: 84, align: 'right' },
+  { id: 'pnl', label: 'Floating P&L', defaultWidth: 108, align: 'right' },
+  { id: 'pips', label: 'Pips', defaultWidth: 70, align: 'right' },
+  { id: 'actions', label: 'Actions', defaultWidth: 216 },
 ];
 
 interface PositionRowProps {
@@ -67,7 +60,6 @@ interface PositionRowProps {
   currency: string;
   digits: number;
   lotStep: string;
-  displayTimezone: string;
   disabled: boolean;
   busy: boolean;
   editingField: 'sl' | 'tp' | null;
@@ -94,7 +86,6 @@ const PositionRow = memo(function PositionRow({
   currency,
   digits,
   lotStep,
-  displayTimezone,
   disabled,
   busy,
   editingField,
@@ -232,11 +223,6 @@ const PositionRow = memo(function PositionRow({
         </span>
       </td>
       <td className="num tabular">{formatSignedPips(pos.floating_pips)}</td>
-      <td className="num tabular">{formatRMultiple(pos.r_multiple)}</td>
-      <td className="num tabular">{formatMoney(pos.swap, currency, { signed: true })}</td>
-      <td className="num tabular">{formatMoney(pos.commission, currency)}</td>
-      <td className="tabular">{formatReplayClockDisplay(pos.open_time, displayTimezone)}</td>
-      <td>{pos.tag || '—'}</td>
       <td>
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
           <button
@@ -304,7 +290,6 @@ interface PositionsTabProps {
   quote: TradingQuoteResponse | null;
   currency: string;
   disabled: boolean;
-  displayTimezone: string;
   storedWidths: Record<string, Record<string, number>>;
   onResizeColumn: (tableKey: string, columnKey: string, widthPx: number) => void;
   onSelectPosition: (id: string) => void;
@@ -323,7 +308,6 @@ export function PositionsTab({
   quote,
   currency,
   disabled,
-  displayTimezone,
   storedWidths,
   onResizeColumn,
   onSelectPosition,
@@ -617,11 +601,6 @@ export function PositionsTab({
     () => sumDecimalStrings(positions.map((p) => p.floating_pips), 1),
     [positions],
   );
-  const totalSwap = useMemo(() => sumDecimalStrings(positions.map((p) => p.swap), 2), [positions]);
-  const totalComm = useMemo(
-    () => sumDecimalStrings(positions.map((p) => p.commission), 2),
-    [positions],
-  );
 
   const winnersCount = positions.filter((p) => compareDecimalStrings(p.floating_pnl, '0') > 0).length;
   const losersCount = positions.filter((p) => compareDecimalStrings(p.floating_pnl, '0') < 0).length;
@@ -830,7 +809,6 @@ export function PositionsTab({
                   currency={currency}
                   digits={digits}
                   lotStep={lotStep}
-                  displayTimezone={displayTimezone}
                   disabled={disabled}
                   busy={busyId === pos.id}
                   editingField={editing?.id === pos.id ? editing.field : null}
@@ -875,9 +853,6 @@ export function PositionsTab({
                 </td>
                 <td className="num tabular">{formatSignedPips(totalPips)}</td>
                 <td />
-                <td className="num tabular">{formatMoney(totalSwap, currency, { signed: true })}</td>
-                <td className="num tabular">{formatMoney(totalComm, currency)}</td>
-                <td colSpan={3} />
               </tr>
             </tfoot>
           </table>
