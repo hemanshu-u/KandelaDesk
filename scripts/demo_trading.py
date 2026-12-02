@@ -39,7 +39,13 @@ from app.replay import ReplayEngine, ReplayPositionRepository  # noqa: E402
 from app.trading import TradingCommandType, TradingRuntime  # noqa: E402
 
 
-async def run_demo(*, data_dir: Path | None, symbol: str, start_iso: str) -> None:
+async def run_demo(
+    *,
+    data_dir: Path | None,
+    symbol: str,
+    start_iso: str,
+    starting_balance: Decimal = Decimal("10000.00"),
+) -> None:
     """Execute deterministic play -> trade -> Option A rewind -> branch -> verify pipeline."""
     paths = resolve_paths(data_dir_override=data_dir)
     if not paths.sqlite_path.exists():
@@ -77,7 +83,7 @@ async def run_demo(*, data_dir: Path | None, symbol: str, start_iso: str) -> Non
             instrument=inst,
         )
         cfg = AccountConfig(
-            starting_balance=Decimal("25000.00"),
+            starting_balance=starting_balance,
             currency="USD",
             leverage=100,
             margin_price_basis=MarginPriceBasis.OPEN_PRICE,
@@ -90,7 +96,10 @@ async def run_demo(*, data_dir: Path | None, symbol: str, start_iso: str) -> Non
             instruments=[inst],
         )
 
-        print(f"[DEMO] Attached {sym} runtime at {format_iso_utc(replay.snapshot().cursor_utc)}")
+        print(
+            f"[DEMO] Attached {sym} runtime at {format_iso_utc(replay.snapshot().cursor_utc)} "
+            f"start_bal={cfg.starting_balance} {cfg.currency}"
+        )
         # Advance 100 bars, place market + limit order, advance to 500 bars total.
         await replay.step_forward(100)
         q1 = runtime.get_quote(sym)
@@ -178,8 +187,16 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=None)
     parser.add_argument("--symbol", default="XAUUSD")
     parser.add_argument("--start", default="2023-06-01T00:00:00Z")
+    parser.add_argument("--starting-balance", type=Decimal, default=Decimal("10000.00"))
     args = parser.parse_args()
-    asyncio.run(run_demo(data_dir=args.data_dir, symbol=args.symbol, start_iso=args.start))
+    asyncio.run(
+        run_demo(
+            data_dir=args.data_dir,
+            symbol=args.symbol,
+            start_iso=args.start,
+            starting_balance=args.starting_balance,
+        )
+    )
 
 
 if __name__ == "__main__":
