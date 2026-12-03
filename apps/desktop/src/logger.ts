@@ -9,6 +9,7 @@ const MAX_LOG_BYTES = 5 * 1024 * 1024;
 export interface DesktopPaths {
   dataDir: string;
   logsDir: string;
+  exportsDir: string;
   electronLogPath: string;
 }
 
@@ -29,9 +30,11 @@ export function resolveDesktopPaths(): DesktopPaths {
 
   const envLogsDir = process.env.ASTRA_LOG_DIR?.trim();
   const logsDir = envLogsDir ? resolve(envLogsDir) : resolve(join(dataDir, 'logs'));
+  const exportsDir = resolve(join(dataDir, 'exports'));
   return {
     dataDir,
     logsDir,
+    exportsDir,
     electronLogPath: join(logsDir, 'electron.log'),
   };
 }

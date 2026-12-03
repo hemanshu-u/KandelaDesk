@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { SidecarStatusSnapshot } from '@trading-astra/shared-types';
 import { DesktopLogger, resolveDesktopPaths } from './logger.js';
 import { BackendSidecarManager } from './sidecar.js';
@@ -174,9 +174,31 @@ function registerIpcHandlers(): void {
       content: string,
       filters?: Array<{ name: string; extensions: string[] }>,
     ) => {
+      const safeDefault = basename(String(defaultName || 'export_report.txt')).replace(
+        /[^A-Za-z0-9._-]+/g,
+        '_',
+      );
+      const headlessSkipDialog =
+        process.env.ASTRA_HEADLESS_TEST === '1' &&
+        process.env.ASTRA_ALLOW_NATIVE_DIALOGS !== '1';
+      mkdirSync(paths.exportsDir, { recursive: true });
+
+      if (headlessSkipDialog) {
+        const directPath = join(paths.exportsDir, safeDefault);
+        try {
+          writeFileSync(directPath, content, 'utf-8');
+          return { ok: true, path: directPath, exportsCopyPath: directPath };
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }
+
       const opts = {
         title: 'Save Exported Report',
-        defaultPath: defaultName,
+        defaultPath: safeDefault,
         filters: filters ?? [{ name: 'All Files', extensions: ['*'] }],
       };
       const res = mainWindow
@@ -187,12 +209,169 @@ function registerIpcHandlers(): void {
       }
       try {
         writeFileSync(res.filePath, content, 'utf-8');
-        return { ok: true, path: res.filePath };
+        const chosenLeaf = basename(res.filePath).replace(/[^A-Za-z0-9._-]+/g, '_') || safeDefault;
+        const exportsCopyPath = join(paths.exportsDir, chosenLeaf);
+        if (resolve(exportsCopyPath) !== resolve(res.filePath)) {
+          writeFileSync(exportsCopyPath, content, 'utf-8');
+        }
+        return { ok: true, path: res.filePath, exportsCopyPath };
       } catch (error) {
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),
         };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'export:copy-to-folder',
+    async (
+      _event,
+      filename: string,
+      contentBase64?: string,
+      contentText?: string,
+    ) => {
+      const safeName =
+        basename(String(filename || 'export_report.txt')).replace(/[^A-Za-z0-9._-]+/g, '_') ||
+        'export_report.txt';
+      try {
+        mkdirSync(paths.exportsDir, { recursive: true });
+        const target = join(paths.exportsDir, safeName);
+        if (typeof contentBase64 === 'string') {
+          writeFileSync(target, Buffer.from(contentBase64, 'base64'));
+        } else {
+          writeFileSync(target, String(contentText ?? ''), 'utf-8');
+        }
+        return { ok: true, path: target };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'chart:capture-page',
+    async (
+      _event,
+      rect?: { x: number; y: number; width: number; height: number },
+    ) => {
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        return { ok: false, error: 'Main window unavailable.' };
+      }
+      try {
+        const bounds =
+          rect && rect.width >= 10 && rect.height >= 10
+            ? {
+                x: Math.max(0, Math.round(rect.x)),
+                y: Math.max(0, Math.round(rect.y)),
+                width: Math.max(10, Math.round(rect.width)),
+                height: Math.max(10, Math.round(rect.height)),
+              }
+            : undefined;
+        let image = await mainWindow.webContents.capturePage(bounds);
+        let size = image.getSize();
+        let pngBuf = image.toPNG();
+        const MAX_PNG_BYTES = 1_400_000;
+        for (let attempt = 0; attempt < 4 && pngBuf.length > MAX_PNG_BYTES; attempt += 1) {
+          const nextW = Math.max(320, Math.round(size.width * 0.78));
+          image = image.resize({ width: nextW });
+          size = image.getSize();
+          pngBuf = image.toPNG();
+        }
+        return {
+          ok: true,
+          imageBase64: pngBuf.toString('base64'),
+          mime: 'image/png' as const,
+          width: size.width,
+          height: size.height,
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'export:pdf-report',
+    async (_event, defaultName: string, htmlContent: string) => {
+      const safeDefault =
+        basename(String(defaultName || 'session_report.pdf')).replace(
+          /[^A-Za-z0-9._-]+/g,
+          '_',
+        ) || 'session_report.pdf';
+      const headlessSkipDialog =
+        process.env.ASTRA_HEADLESS_TEST === '1' &&
+        process.env.ASTRA_ALLOW_NATIVE_DIALOGS !== '1';
+      mkdirSync(paths.exportsDir, { recursive: true });
+
+      let targetPath = join(paths.exportsDir, safeDefault);
+      if (!headlessSkipDialog) {
+        const opts = {
+          title: 'Export Session Analytics PDF Report',
+          defaultPath: safeDefault,
+          filters: [{ name: 'PDF Documents', extensions: ['pdf'] }],
+        };
+        const res = mainWindow
+          ? await dialog.showSaveDialog(mainWindow, opts)
+          : await dialog.showSaveDialog(opts);
+        if (res.canceled || !res.filePath) {
+          return { ok: false };
+        }
+        targetPath = res.filePath;
+      }
+
+      const tempHtmlPath = join(
+        app.getPath('temp'),
+        `trading_astra_print_${Date.now()}_${Math.random().toString(16).slice(2)}.html`,
+      );
+      let printWin: BrowserWindow | null = null;
+      try {
+        writeFileSync(tempHtmlPath, htmlContent, 'utf-8');
+        printWin = new BrowserWindow({
+          show: false,
+          width: 1024,
+          height: 1400,
+          backgroundColor: '#ffffff',
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        });
+        await printWin.loadFile(tempHtmlPath);
+        await new Promise<void>((r) => setTimeout(r, 120));
+        const pdfBuf = await printWin.webContents.printToPDF({
+          printBackground: true,
+          preferCSSPageSize: true,
+        });
+        writeFileSync(targetPath, pdfBuf);
+        const copyLeaf = basename(targetPath).replace(/[^A-Za-z0-9._-]+/g, '_') || safeDefault;
+        const exportsCopyPath = join(paths.exportsDir, copyLeaf);
+        if (resolve(exportsCopyPath) !== resolve(targetPath)) {
+          writeFileSync(exportsCopyPath, pdfBuf);
+        }
+        return { ok: true, path: targetPath, exportsCopyPath };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      } finally {
+        if (printWin && !printWin.isDestroyed()) {
+          printWin.destroy();
+        }
+        try {
+          unlinkSync(tempHtmlPath);
+        } catch {
+          // ignore cleanup failure
+        }
       }
     },
   );

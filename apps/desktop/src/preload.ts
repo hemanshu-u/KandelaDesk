@@ -36,11 +36,37 @@ const bridge: AstraDesktopBridge = {
     ipcRenderer.invoke('dialog:save-file', defaultName, content, filters) as Promise<{
       ok: boolean;
       path?: string;
+      exportsCopyPath?: string;
       error?: string;
     }>,
 
   showNotification: (title: string, body: string) =>
     ipcRenderer.invoke('desktop:notify', { title, body }) as Promise<{ ok: boolean }>,
+
+  captureChartPage: (rect?: { x: number; y: number; width: number; height: number }) =>
+    ipcRenderer.invoke('chart:capture-page', rect) as Promise<{
+      ok: boolean;
+      imageBase64?: string;
+      mime?: 'image/png' | 'image/webp';
+      width?: number;
+      height?: number;
+      error?: string;
+    }>,
+
+  exportPdfReport: (defaultName: string, htmlContent: string) =>
+    ipcRenderer.invoke('export:pdf-report', defaultName, htmlContent) as Promise<{
+      ok: boolean;
+      path?: string;
+      exportsCopyPath?: string;
+      error?: string;
+    }>,
+
+  copyToExportsFolder: (filename: string, contentBase64?: string, contentText?: string) =>
+    ipcRenderer.invoke('export:copy-to-folder', filename, contentBase64, contentText) as Promise<{
+      ok: boolean;
+      path?: string;
+      error?: string;
+    }>,
 };
 
 contextBridge.exposeInMainWorld('astraDesktop', bridge);
