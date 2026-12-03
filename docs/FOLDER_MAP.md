@@ -19,7 +19,7 @@ TradingAstra/
 │       ├── src/alerts/           Phase 9 AlertStore (scoped CRUD, `(seenEventIds)` batched WS/step dedupe, audio/desktop notification triggers, rewind refresh) & types
 │       ├── src/replay/           ReplayStore state machine & display-TZ DD-MM-YYYY HH:MM <-> UTC helpers
 │       ├── src/trading/          TradingStore (~15fps throttled row reconciliation & windowed marker cache), decimal.js helpers, chartOverlayMath, Web Audio chimes & alert cues, hotkey matcher
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, chart/ (ChartToolbar, LeftToolRail, DrawingFloatingToolbar, OhlcLegend, ChartPane, ChartOrderContextMenu, useChartTradingController, useChartDrawingController, BottomDock), data/, alerts/ (AlertsModal), indicators/ (IndicatorsModal, IndicatorSettingsModal, IndicatorLegendOverlay), replay/, sessions/, trading/ (QuickTradeOverlay, TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/ + ObjectsTab + AlertsTab)
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, analytics/ (SessionResultsView, CompareSessionsView, TradeJournalDrawer, AnalyticsCanvasCharts, MarkdownLitePreview, printReportHtml), chart/ (ChartToolbar, LeftToolRail, DrawingFloatingToolbar, OhlcLegend, ChartPane, ChartOrderContextMenu, useChartTradingController, useChartDrawingController, BottomDock), data/, alerts/ (AlertsModal), indicators/ (IndicatorsModal, IndicatorSettingsModal, IndicatorLegendOverlay), replay/, sessions/, trading/ (QuickTradeOverlay, TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/ + ObjectsTab + AlertsTab)
 │       ├── src/pages/            ChartPage, DashboardPage, DataPage, SettingsPage, SystemPage
 │       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, layoutPrefs persistence, export helpers
 │       ├── src/styles/           Dark + Light CSS tokens (tokens.css) + layout (global.css)
@@ -30,9 +30,11 @@ TradingAstra/
 │   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
 │   │   ├── core/                 Config/paths, logging, errors, timeframes (1m..1M + 2H), daily anchor helpers, watchdog, AlertRule
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
-│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay, /trading, /sessions, /drawings, /indicators, /alerts)
+│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /replay, /trading, /sessions, /drawings, /indicators, /alerts, /analytics, /journal)
+│   │   ├── analytics/            Phase 10 headless Decimal metrics, risk, 8 breakdowns, downsampled series, cache & streamed CSV/JSON exports
+│   │   ├── journal/              Phase 10 SQLite trade journal & session review repository + size/magic-byte validated screenshot storage
 │   │   ├── ws/                   WebSocket hub (/ws) with broadcast, envelope schemas, heartbeat/echo, data.import.*, replay.*, trading.*, alert.*
-│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0010 *.sql migrations
+│   │   ├── db/                   SQLite WAL manager, repositories, migration runner + 0001..0011 *.sql migrations
 │   │   ├── drawings/             Phase 7 SQLite drawing repository & Pydantic CRUD/batch/defaults schemas
 │   │   ├── indicators/           Phase 8 headless calculators (Volume, EMA, RSI), extensible registry, SQLite repository & O(1) replay runtime
 │   │   ├── alerts/               Phase 9 headless Decimal alert evaluator (`AlertEvaluatorEngine`), SQLite repository, and replay/WS runtime (`AlertRuntime`)
@@ -45,13 +47,13 @@ TradingAstra/
 │   │   ├── replay/               Headless ReplayEngine, ReplayManager, bounded ReplayWindowStore, ReplayRuntimeHook & CheckpointProvider, SQLite repo
 │   │   ├── sessions/             Phase 5 backtest SessionManager, repository, atomic gzip blobs, Decimal validation & summary/equity curves
 │   │   └── trading/              Headless Phase 4C TradingRuntime, TradingManager, shared config_builder, thinned checkpoints, command journal, REST Pydantic schemas
-│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay, Phase 4A/4B/4C engine/runtime/API, Phase 5 sessions, Phase 7 drawings CRUD, Phase 8 indicators math/API/streaming, Phase 9 alerts evaluator/API/rewind)
+│   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay, Phase 4A/4B/4C engine/runtime/API, Phase 5 sessions, Phase 7 drawings CRUD, Phase 8 indicators math/API/streaming, Phase 9 alerts evaluator/API/rewind, Phase 10 analytics metrics/risk/breakdowns/10k-perf/journal/API)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
 │   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON
-├── docs/                         Architecture, UI layout contract, coding rules, data discovery, decisions, phases, phase reports & screenshots (docs/ui/)
-├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle benchmark, UI/Phase 6B/Phase 7/Phase 8/Phase 9 E2E verifiers, demo_trading.py
+├── docs/                         Architecture, UI layout contract, coding rules, data discovery, decisions, metrics formulas (METRICS.md), phases, phase reports & screenshots (docs/ui/)
+├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle benchmark, UI/Phase 6B/Phase 7/Phase 8/Phase 9/Phase 10 E2E verifiers, demo_trading.py
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide
 ```

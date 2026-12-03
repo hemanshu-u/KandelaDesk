@@ -201,7 +201,7 @@ export function SessionHeader({
                   <Pencil size={13} aria-hidden="true" />
                   <span>Rename</span>
                 </button>
-                {readOnly && onViewResultsClick && (
+                {onViewResultsClick && (
                   <button
                     type="button"
                     role="menuitem"

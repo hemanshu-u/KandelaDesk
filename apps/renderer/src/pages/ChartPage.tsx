@@ -2508,7 +2508,7 @@ export function ChartPage({
         />
       )}
 
-      {journalModal && activeSession && apiClient && !journalHideForCapture && (
+      {journalModal && activeSession && apiClient && (
         <TradeJournalDrawer
           sessionId={activeSession.id}
           positionId={journalModal.positionId}
@@ -2521,6 +2521,7 @@ export function ChartPage({
           apiClient={apiClient}
           bridge={bridge}
           onCaptureChartRect={captureChartStageRect}
+          hiddenForCapture={journalHideForCapture}
           onSaved={(saved) =>
             setJournalModal((prev) => (prev ? { ...prev, entry: saved } : null))
           }

@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   AstraDesktopBridge,
   JournalTagSuggestionsResponse,
@@ -49,6 +49,7 @@ export interface TradeJournalDrawerProps {
     height?: number;
     error?: string;
   }>;
+  hiddenForCapture?: boolean;
   onSaved: (entry: TradeJournalEntry) => void;
   onDeleted?: (positionId: string) => void;
   onClose: () => void;
@@ -66,6 +67,7 @@ export function TradeJournalDrawer({
   apiClient,
   bridge,
   onCaptureChartRect,
+  hiddenForCapture = false,
   onSaved,
   onDeleted,
   onClose,
@@ -88,18 +90,25 @@ export function TradeJournalDrawer({
   const [busySave, setBusySave] = useState(false);
   const [busyShot, setBusyShot] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const syncedPosRef = useRef<string | null>(positionId);
+  const isDirtyRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
+      const switchedPos = syncedPosRef.current !== positionId;
+      syncedPosRef.current = positionId;
       setEntry(initialEntry ?? null);
-      setNote(initialEntry?.note ?? '');
-      setTags(initialEntry?.tags ?? []);
-      setEmotion(initialEntry?.emotion ?? '');
-      setRating(initialEntry?.confidence_rating ?? null);
-      setSetupLabel(initialEntry?.setup_label ?? '');
-      setMistakes(initialEntry?.mistakes ?? []);
+      if (switchedPos || !isDirtyRef.current) {
+        isDirtyRef.current = false;
+        setNote(initialEntry?.note ?? '');
+        setTags(initialEntry?.tags ?? []);
+        setEmotion(initialEntry?.emotion ?? '');
+        setRating(initialEntry?.confidence_rating ?? null);
+        setSetupLabel(initialEntry?.setup_label ?? '');
+        setMistakes(initialEntry?.mistakes ?? []);
+      }
     });
     return () => {
       cancelled = true;
@@ -137,6 +146,7 @@ export function TradeJournalDrawer({
   const addTag = () => {
     const cleaned = tagDraft.trim();
     if (!cleaned) return;
+    isDirtyRef.current = true;
     if (!tags.some((t) => t.toLowerCase() === cleaned.toLowerCase())) {
       setTags((prev) => [...prev, cleaned]);
     }
@@ -144,6 +154,7 @@ export function TradeJournalDrawer({
   };
 
   const toggleMistake = (item: string) => {
+    isDirtyRef.current = true;
     setMistakes((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item],
     );
@@ -243,6 +254,7 @@ export function TradeJournalDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={`Trade Journal ${positionId}`}
+      style={hiddenForCapture ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}
     >
       <div className="modal-card modal-card-lg journal-drawer-card">
         <div className="modal-header">
@@ -289,7 +301,10 @@ export function TradeJournalDrawer({
                 className="text-input"
                 list={datalistSetupsId}
                 value={setupLabel}
-                onChange={(e) => setSetupLabel(e.target.value)}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setSetupLabel(e.target.value);
+                }}
                 placeholder="e.g. London Breakout, VWAP Pullback"
               />
               <datalist id={datalistSetupsId}>
@@ -304,7 +319,10 @@ export function TradeJournalDrawer({
               <select
                 className="select-input"
                 value={emotion}
-                onChange={(e) => setEmotion(e.target.value)}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setEmotion(e.target.value);
+                }}
               >
                 <option value="">Select emotion...</option>
                 {EMOTION_PRESETS.map((em) => (
@@ -333,7 +351,10 @@ export function TradeJournalDrawer({
                     type="button"
                     className={`icon-btn star-btn ${(rating ?? 0) >= star ? 'active' : ''}`}
                     aria-label={`Rate ${star} out of 5`}
-                    onClick={() => setRating((prev) => (prev === star ? null : star))}
+                    onClick={() => {
+                      isDirtyRef.current = true;
+                      setRating((prev) => (prev === star ? null : star));
+                    }}
                   >
                     <Star
                       size={16}
@@ -381,7 +402,10 @@ export function TradeJournalDrawer({
                         type="button"
                         className="chip-x"
                         aria-label={`Remove tag ${t}`}
-                        onClick={() => setTags((prev) => prev.filter((x) => x !== t))}
+                        onClick={() => {
+                          isDirtyRef.current = true;
+                          setTags((prev) => prev.filter((x) => x !== t));
+                        }}
                       >
                         ×
                       </button>
@@ -437,7 +461,10 @@ export function TradeJournalDrawer({
                 className="text-input journal-textarea"
                 rows={4}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setNote(e.target.value);
+                }}
                 placeholder="Document entry thesis, execution discipline, context, and takeaways..."
               />
             )}

@@ -339,27 +339,28 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const handleSelectPage = useCallback(
     (page: NavPage) => {
       if (page === 'dashboard') {
+        const fromAnalytics = resultsSessionId !== null || compareState !== null;
         setResultsSessionId(null);
         setCompareState(null);
-      }
-      if (page === 'dashboard' && activeSessionId && apiClient) {
-        setActivePage('dashboard');
-        void apiClient
-          .openSession(activeSessionId)
-          .then((res) => {
-            setActiveSessionOpenData(res);
-          })
-          .catch((err: unknown) => {
-            if (err instanceof AstraApiError && err.status === 404) {
-              setActiveSessionId(null);
-              setActiveSessionOpenData(null);
-            }
-          });
-        return;
+        if (!fromAnalytics && activeSessionId && apiClient) {
+          setActivePage('dashboard');
+          void apiClient
+            .openSession(activeSessionId)
+            .then((res) => {
+              setActiveSessionOpenData(res);
+            })
+            .catch((err: unknown) => {
+              if (err instanceof AstraApiError && err.status === 404) {
+                setActiveSessionId(null);
+                setActiveSessionOpenData(null);
+              }
+            });
+          return;
+        }
       }
       setActivePage(page);
     },
-    [activeSessionId, apiClient],
+    [activeSessionId, apiClient, compareState, resultsSessionId],
   );
 
   const refreshSystemData = useCallback(async () => {
@@ -777,7 +778,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               initialSessionOpenData={activeSessionOpenData}
               pendingSessionToasts={appToasts}
               onDismissPendingToast={handleDismissAppToast}
-              onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
+              onSessionUpdated={(updated) =>
+                setActiveSessionId(updated.status === 'ended' ? null : updated.id)
+              }
               onReturnToDashboard={handleReturnToDashboard}
               onOpenSessionResults={handleOpenSessionResults}
               onOpenSettings={() => handleSelectPage('settings')}

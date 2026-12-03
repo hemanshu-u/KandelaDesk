@@ -653,9 +653,7 @@ export function DashboardPage({
                     displayTimezone={displayTimezone}
                     busyAction={busySessionId === session.id ? 'open' : null}
                     onOpen={(s) => void handleOpenSession(s)}
-                    onViewResults={
-                      session.status === 'ended' ? (s) => void handleViewResults(s) : undefined
-                    }
+                    onViewResults={(s) => void handleViewResults(s)}
                     onRename={handleRename}
                     onDuplicate={(s) => {
                       setDuplicateError(null);
