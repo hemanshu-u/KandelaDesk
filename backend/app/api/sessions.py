@@ -374,6 +374,8 @@ async def duplicate_session(
         copy_drawings=req.copy_drawings,
         copy_indicators=req.copy_indicators,
         copy_alerts=req.copy_alerts,
+        copy_journal=req.copy_journal,
+        copy_journal_screenshots=req.copy_journal_screenshots,
         date_range_start_utc=req.date_range_start_utc,
         date_range_end_utc=req.date_range_end_utc,
         replay_start_utc=req.replay_start_utc,

@@ -260,6 +260,11 @@ class TradingRuntime:
         """True when bound to an ended read-only backtest session."""
         return self._read_only
 
+    @property
+    def runtime_seq(self) -> int:
+        """Monotonic runtime history/state sequence number invalidated on trades and rewinds."""
+        return self._runtime_seq
+
     def set_read_only(self, read_only: bool) -> None:
         """Mark runtime as permanently frozen/read-only (ended session inspection)."""
         self._read_only = read_only

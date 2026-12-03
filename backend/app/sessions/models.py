@@ -68,6 +68,9 @@ class SessionTradeRecord(BaseModel):
     r_multiple: str | None = None
     mae_money: str | None = None
     mfe_money: str | None = None
+    spread_cost: str = "0.00"
+    slippage_cost: str = "0.00"
+    ambiguous: bool = False
 
 
 class SessionSummary(BaseModel):

@@ -142,6 +142,11 @@ class TradingWsBroadcaster:
     def __init__(self, ws_hub: WebSocketHub, manager: TradingManager) -> None:
         self._ws_hub = ws_hub
         self._manager = manager
+        self._session_manager: Any | None = None
+
+    def bind_session_manager(self, session_manager: Any) -> None:
+        """Bind SessionManager to sync journals & analytics cache cleanly on rewind."""
+        self._session_manager = session_manager
 
     async def on_state(self, state_payload: dict[str, Any]) -> None:
         """Broadcast `trading.state` envelope."""
@@ -205,6 +210,8 @@ class TradingWsBroadcaster:
                 "payload": parsed.model_dump(mode="json"),
             }
         )
+        if self._session_manager is not None:
+            await self._session_manager.handle_trading_rewound(summary.replay_id)
 
     async def on_progress(self, prog: TradingProgressUpdate) -> None:
         """Broadcast `trading.progress` envelope during long forward jumps."""

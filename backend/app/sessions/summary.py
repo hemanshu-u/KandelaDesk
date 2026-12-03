@@ -60,6 +60,9 @@ def extract_closed_trades(session_id: str, runtime: TradingRuntime) -> list[Sess
                     if enriched.get("mfe_money") is not None
                     else None
                 ),
+                spread_cost=str(decimal_to_str(pos.closed_spread_cost) or "0.00"),
+                slippage_cost=str(decimal_to_str(pos.closed_slippage_cost) or "0.00"),
+                ambiguous=bool(pos.ambiguous),
             )
         )
     return records

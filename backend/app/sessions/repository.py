@@ -543,9 +543,10 @@ class SessionRepository:
                         id, session_id, position_id, symbol, side, volume,
                         open_time_utc, close_time_utc, open_price, close_price,
                         gross_pnl, commission, swap, net_pnl, close_reason,
-                        r_multiple, mae_money, mfe_money
+                        r_multiple, mae_money, mfe_money,
+                        spread_cost, slippage_cost, ambiguous
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
                     [
                         (
@@ -567,6 +568,9 @@ class SessionRepository:
                             t.r_multiple,
                             t.mae_money,
                             t.mfe_money,
+                            t.spread_cost,
+                            t.slippage_cost,
+                            1 if t.ambiguous else 0,
                         )
                         for t in trades
                     ],
@@ -731,29 +735,43 @@ class SessionRepository:
                 """,
                 (session_id,),
             ).fetchall()
-        return [
-            SessionTradeRecord(
-                id=str(r["id"]),
-                session_id=str(r["session_id"]),
-                position_id=str(r["position_id"]),
-                symbol=str(r["symbol"]),
-                side=str(r["side"]),
-                volume=str(r["volume"]),
-                open_time_utc=parse_iso_utc(str(r["open_time_utc"])),
-                close_time_utc=parse_iso_utc(str(r["close_time_utc"])),
-                open_price=str(r["open_price"]),
-                close_price=str(r["close_price"]),
-                gross_pnl=str(r["gross_pnl"]),
-                commission=str(r["commission"]),
-                swap=str(r["swap"]),
-                net_pnl=str(r["net_pnl"]),
-                close_reason=str(r["close_reason"]),
-                r_multiple=str(r["r_multiple"]) if r["r_multiple"] is not None else None,
-                mae_money=str(r["mae_money"]) if r["mae_money"] is not None else None,
-                mfe_money=str(r["mfe_money"]) if r["mfe_money"] is not None else None,
+        out: list[SessionTradeRecord] = []
+        for r in rows:
+            cols = set(r.keys())
+            out.append(
+                SessionTradeRecord(
+                    id=str(r["id"]),
+                    session_id=str(r["session_id"]),
+                    position_id=str(r["position_id"]),
+                    symbol=str(r["symbol"]),
+                    side=str(r["side"]),
+                    volume=str(r["volume"]),
+                    open_time_utc=parse_iso_utc(str(r["open_time_utc"])),
+                    close_time_utc=parse_iso_utc(str(r["close_time_utc"])),
+                    open_price=str(r["open_price"]),
+                    close_price=str(r["close_price"]),
+                    gross_pnl=str(r["gross_pnl"]),
+                    commission=str(r["commission"]),
+                    swap=str(r["swap"]),
+                    net_pnl=str(r["net_pnl"]),
+                    close_reason=str(r["close_reason"]),
+                    r_multiple=str(r["r_multiple"]) if r["r_multiple"] is not None else None,
+                    mae_money=str(r["mae_money"]) if r["mae_money"] is not None else None,
+                    mfe_money=str(r["mfe_money"]) if r["mfe_money"] is not None else None,
+                    spread_cost=(
+                        str(r["spread_cost"])
+                        if "spread_cost" in cols and r["spread_cost"] is not None
+                        else "0.00"
+                    ),
+                    slippage_cost=(
+                        str(r["slippage_cost"])
+                        if "slippage_cost" in cols and r["slippage_cost"] is not None
+                        else "0.00"
+                    ),
+                    ambiguous=bool(r["ambiguous"]) if "ambiguous" in cols else False,
+                )
             )
-            for r in rows
-        ]
+        return out
 
     def list_equity_points(self, session_id: str) -> list[SessionEquityPoint]:
         """List downsampled equity curve samples for `session_id`."""

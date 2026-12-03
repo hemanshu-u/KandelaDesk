@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.alerts import AlertRepository, AlertRuntime
+from app.analytics import AnalyticsService, AnalyticsSettingsRepository
 from app.api.alerts import router as alerts_router
 from app.api.chart import router as chart_router
 from app.api.data import router as data_router
@@ -51,6 +52,7 @@ from app.indicators import (
 )
 from app.ingestion.importer import ImportJobManager, clean_orphaned_staging_dirs
 from app.instruments.registry import SqliteInstrumentRegistry
+from app.journal import JournalRepository
 from app.market.duckdb_store import DuckDBMarketStore
 from app.providers.file_provider import FileProvider
 from app.replay import ReplayManager, ReplayPositionRepository
@@ -185,6 +187,8 @@ def create_app(
     )
     replay_broadcaster.bind_alert_runtime(alert_runtime)
     session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
+    journal_repo = JournalRepository(sqlite_mgr, paths.sessions_dir)
+    analytics_settings_repo = AnalyticsSettingsRepository(sqlite_mgr)
     session_broadcaster = SessionWsBroadcaster(ws_hub)
     session_manager = SessionManager(
         repo=session_repo,
@@ -198,10 +202,20 @@ def create_app(
         drawing_repo=drawing_repo,
         indicator_repo=indicator_repo,
         alert_repo=alert_repo,
+        journal_repo=journal_repo,
         on_session_state=session_broadcaster.on_session_state,
         on_end_of_range=session_broadcaster.on_end_of_range,
         on_session_finished=session_broadcaster.on_session_finished,
     )
+    analytics_service = AnalyticsService(
+        session_repo=session_repo,
+        session_manager=session_manager,
+        journal_repo=journal_repo,
+        analytics_settings_repo=analytics_settings_repo,
+        settings_repo=settings_repo,
+    )
+    session_manager.bind_analytics_service(analytics_service)
+    trading_broadcaster.bind_session_manager(session_manager)
     alert_runtime.bind_session_manager(session_manager)
     replay_broadcaster.bind_session_manager(session_manager)
 
@@ -270,6 +284,9 @@ def create_app(
     app.state.alert_runtime = alert_runtime
     app.state.session_repo = session_repo
     app.state.session_manager = session_manager
+    app.state.journal_repo = journal_repo
+    app.state.analytics_settings_repo = analytics_settings_repo
+    app.state.analytics_service = analytics_service
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 

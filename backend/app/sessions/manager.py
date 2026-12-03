@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.alerts.repository import AlertRepository
 from app.candles.service import CandleService
@@ -30,6 +30,7 @@ from app.engine.calculations import compute_pip_value_account
 from app.engine.models import InstrumentSpec, coerce_decimal
 from app.indicators.repository import IndicatorRepository
 from app.instruments.registry import SqliteInstrumentRegistry
+from app.journal.repository import JournalRepository
 from app.providers.base import DataProvider
 from app.replay import ReplayEngine, ReplayManager, ReplayState, ReplayStatus, ReplayStepResult
 from app.replay.window_store import bar_close_utc
@@ -65,6 +66,9 @@ from app.trading.schemas import (
     SwapConfigInput,
     TradingAttachRequest,
 )
+
+if TYPE_CHECKING:
+    from app.analytics.service import AnalyticsService
 
 logger = logging.getLogger("trading_astra.sessions.manager")
 
@@ -105,6 +109,7 @@ class SessionManager:
         drawing_repo: DrawingRepository | None = None,
         indicator_repo: IndicatorRepository | None = None,
         alert_repo: AlertRepository | None = None,
+        journal_repo: JournalRepository | None = None,
         autosave_interval_seconds: float = 15.0,
         on_session_state: SessionStateNotifyCallback | None = None,
         on_end_of_range: SessionEndOfRangeCallback | None = None,
@@ -121,6 +126,9 @@ class SessionManager:
         self._drawing_repo = drawing_repo
         self._indicator_repo = indicator_repo
         self._alert_repo = alert_repo
+        self._journal_repo = journal_repo
+        self._analytics_service: AnalyticsService | None = None
+        self._journal_last_pos_ids: frozenset[str] | None = None
         self._autosave_interval_seconds = max(0.01, float(autosave_interval_seconds))
         self._on_session_state = on_session_state
         self._on_end_of_range = on_end_of_range
@@ -156,6 +164,50 @@ class SessionManager:
         self._on_session_state = on_session_state
         self._on_end_of_range = on_end_of_range
         self._on_session_finished = on_session_finished
+
+    def bind_analytics_service(self, analytics_service: AnalyticsService) -> None:
+        """Bind AnalyticsService for instant cache invalidation on trade/rewind changes."""
+        self._analytics_service = analytics_service
+
+    def get_optional_active_runtime(self, session_id: str) -> TradingRuntime | None:
+        """Return live `TradingRuntime` when `session_id` is currently active in memory."""
+        if self._active_session_id != session_id or self._active_replay_id is None:
+            return None
+        return self._trading_manager.get_optional_runtime(self._active_replay_id)
+
+    def get_optional_active_replay(self, session_id: str) -> ReplayEngine | None:
+        """Return live `ReplayEngine` when `session_id` is currently active in memory."""
+        if self._active_session_id != session_id or self._active_replay_id is None:
+            return None
+        try:
+            return self._replay_manager.get_session(self._active_replay_id)
+        except NotFoundError:
+            return None
+
+    def sync_active_journal_and_analytics(self, *, force: bool = False) -> None:
+        """Public hook syncing journal visibility & analytics cache for active session."""
+        self._sync_journal_and_analytics_for_active(force=force)
+
+    def _sync_journal_and_analytics_for_active(self, *, force: bool = False) -> None:
+        sid = self._active_session_id
+        rid = self._active_replay_id
+        if sid is None or rid is None:
+            return
+        if self._journal_repo is not None and not self._active_read_only:
+            rt = self._trading_manager.get_optional_runtime(rid)
+            if rt is not None:
+                pos_ids = frozenset(
+                    [p.id for p in rt.engine.get_open_positions()]
+                    + [p.id for p in rt.engine.get_closed_positions()]
+                )
+                if force or pos_ids != self._journal_last_pos_ids:
+                    self._journal_repo.sync_active_positions(sid, set(pos_ids))
+                    self._journal_last_pos_ids = pos_ids
+                    if self._analytics_service is not None:
+                        self._analytics_service.invalidate_session(sid)
+                    return
+        if force and self._analytics_service is not None:
+            self._analytics_service.invalidate_session(sid)
 
     # ------------------------------------------------------------------
     # Properties & Consistency Guards
@@ -757,6 +809,8 @@ class SessionManager:
             self._end_of_range_notified_for_seq = None
             self._prev_replay_status = eng.snapshot().status
             self._dirty = False
+            self._journal_last_pos_ids = None
+            self._sync_journal_and_analytics_for_active(force=True)
 
             if not is_read_only:
                 updated = self._repo.update_lifecycle(
@@ -977,6 +1031,10 @@ class SessionManager:
             eng.set_session_read_only(True)
             eng.set_runtime_hook(None)
             self._active_read_only = True
+            if self._journal_repo is not None:
+                self._journal_repo.purge_hidden_entries(session_id)
+            if self._analytics_service is not None:
+                self._analytics_service.invalidate_session(session_id)
             trades = self._repo.list_trades(session_id)
             equity = self._repo.list_equity_points(session_id)
 
@@ -1107,6 +1165,8 @@ class SessionManager:
         copy_drawings: bool = True,
         copy_indicators: bool = True,
         copy_alerts: bool = True,
+        copy_journal: bool = False,
+        copy_journal_screenshots: bool = False,
         date_range_start_utc: datetime | None = None,
         date_range_end_utc: datetime | None = None,
         replay_start_utc: datetime | None = None,
@@ -1201,6 +1261,13 @@ class SessionManager:
                 created.id,
                 indicator_id_map=ind_id_map,
             )
+        if (copy_journal or copy_journal_screenshots) and self._journal_repo is not None:
+            self._journal_repo.clone_session_journal(
+                source_session_id,
+                created.id,
+                copy_notes=copy_journal,
+                copy_screenshots=copy_journal_screenshots,
+            )
         return created, warnings
 
     async def archive_session(self, session_id: str) -> SessionRecord:
@@ -1252,7 +1319,11 @@ class SessionManager:
                 self._active_range_end_utc = None
                 self._active_chart_state = {}
                 self._dirty = False
-            return self._repo.delete_session(session_id)
+                self._journal_last_pos_ids = None
+            deleted = self._repo.delete_session(session_id)
+            if self._analytics_service is not None:
+                self._analytics_service.invalidate_session(session_id)
+            return deleted
 
     # ------------------------------------------------------------------
     # Background Autosave, Tick Rules & Shutdown Hooks
@@ -1307,6 +1378,7 @@ class SessionManager:
         if self._active_read_only:
             return
         self._prev_replay_status = result.state.status
+        self._sync_journal_and_analytics_for_active(force=False)
         self._schedule_debounced_autosave()
         await self._check_auto_finish_or_end_of_range(result.state)
 
@@ -1318,11 +1390,23 @@ class SessionManager:
             return
         prev = self._prev_replay_status
         self._prev_replay_status = state.status
+        self._sync_journal_and_analytics_for_active(force=True)
         if prev == ReplayStatus.PLAYING and state.status == ReplayStatus.PAUSED:
             await self.trigger_immediate_autosave()
         else:
             self._schedule_debounced_autosave()
         await self._check_auto_finish_or_end_of_range(state)
+
+    async def handle_trading_rewound(self, replay_id: str) -> None:
+        """Hook called after Option A rewind completes (hide undone entries, invalidate cache)."""
+        if (
+            self._active_session_id is None
+            or replay_id != self._active_replay_id
+            or self._active_read_only
+        ):
+            return
+        self._sync_journal_and_analytics_for_active(force=True)
+        self._schedule_debounced_autosave()
 
     async def handle_trading_mutation(self, replay_id: str) -> None:
         """Hook called after any state-changing trading command or reset."""
@@ -1332,6 +1416,7 @@ class SessionManager:
             or self._active_read_only
         ):
             return
+        self._sync_journal_and_analytics_for_active(force=True)
         eng = self._replay_manager.get_session(replay_id)
         await self.trigger_immediate_autosave()
         await self._check_auto_finish_or_end_of_range(eng.snapshot())

@@ -414,6 +414,9 @@ async def step_replay(request: Request, payload: ReplayStepRequest) -> ReplaySte
                 tail=tail,
                 indicator_updates=indicator_updates,
             )
+    sm = getattr(request.app.state, "session_manager", None)
+    if sm is not None:
+        sm.sync_active_journal_and_analytics(force=(payload.direction == "backward"))
     return ReplayStepResponse(
         state=result.state,
         revealed_bars=result.revealed_bars,
@@ -448,6 +451,9 @@ async def seek_replay(request: Request, payload: ReplaySeekRequest) -> ReplaySte
             replay_time_utc=result.state.replay_time_utc,
             replay_id=rid,
         )
+    sm = getattr(request.app.state, "session_manager", None)
+    if sm is not None:
+        sm.sync_active_journal_and_analytics(force=True)
     tail = await compute_tail_candle(engine, candle_service, state=result.state)
     return ReplayStepResponse(
         state=result.state,

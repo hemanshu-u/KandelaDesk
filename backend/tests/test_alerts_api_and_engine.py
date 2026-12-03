@@ -98,14 +98,14 @@ def test_migration_0010_upgrade_from_0009_and_constraints(tmp_path: Path) -> Non
     pre_dir = tmp_path / "m_0009"
     pre_dir.mkdir()
     for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
-        if not path.name.startswith("0010_"):
+        if not path.name.startswith(("0010_", "0011_")):
             shutil.copy2(path, pre_dir / path.name)
 
     mgr = SQLiteConnectionManager(tmp_path / "alerts_upgrade.db")
     assert run_migrations(mgr, migrations_dir=pre_dir) == 9
-    assert run_migrations(mgr) == 10
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    assert run_migrations(mgr) == 10
+    assert run_migrations(mgr) == 11
+    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert run_migrations(mgr) == 11
 
     with mgr.connect() as conn:
         tables = {
