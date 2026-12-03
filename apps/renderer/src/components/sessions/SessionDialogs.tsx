@@ -36,6 +36,8 @@ export function DuplicateSessionModal({
   const [copyDrawings, setCopyDrawings] = useState(true);
   const [copyIndicators, setCopyIndicators] = useState(true);
   const [copyAlerts, setCopyAlerts] = useState(true);
+  const [copyJournal, setCopyJournal] = useState(true);
+  const [copyJournalScreenshots, setCopyJournalScreenshots] = useState(false);
   const [startText, setStartText] = useState(() =>
     utcIsoToDisplayDateTimeInput(session.date_range_start_utc, displayTimezone),
   );
@@ -73,6 +75,8 @@ export function DuplicateSessionModal({
         copy_drawings: copyDrawings,
         copy_indicators: copyIndicators,
         copy_alerts: copyAlerts,
+        copy_journal: copyJournal,
+        copy_journal_screenshots: copyJournal && copyJournalScreenshots,
         date_range_start_utc: sParsed.isoUtc,
         date_range_end_utc: eParsed.isoUtc,
         replay_start_utc: sParsed.isoUtc,
@@ -87,6 +91,8 @@ export function DuplicateSessionModal({
       copy_drawings: copyDrawings,
       copy_indicators: copyIndicators,
       copy_alerts: copyAlerts,
+      copy_journal: copyJournal,
+      copy_journal_screenshots: copyJournal && copyJournalScreenshots,
     });
   };
 
@@ -159,6 +165,24 @@ export function DuplicateSessionModal({
             />
             <span>Copy price &amp; indicator alerts</span>
           </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={copyJournal}
+              onChange={(e) => setCopyJournal(e.target.checked)}
+            />
+            <span>Copy trade journal notes &amp; session review</span>
+          </label>
+          {copyJournal && (
+            <label className="checkbox-row" style={{ paddingLeft: 20 }}>
+              <input
+                type="checkbox"
+                checked={copyJournalScreenshots}
+                onChange={(e) => setCopyJournalScreenshots(e.target.checked)}
+              />
+              <span>Also copy trade screenshots</span>
+            </label>
+          )}
           {!copyPeriod && (
             <div className="form-grid-2">
               <label className="field-label">

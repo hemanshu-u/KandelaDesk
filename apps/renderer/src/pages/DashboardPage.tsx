@@ -1,6 +1,7 @@
 import {
   Archive,
   ChevronDown,
+  GitCompare,
   Layers,
   Play,
   Plus,
@@ -15,6 +16,7 @@ import type {
   SessionStatus,
   SessionSummary,
   SessionValidationWarningSchema,
+  StrategyListAnalyticsResponse,
   WsEnvelope,
 } from '@trading-astra/shared-types';
 import { AstraApiClient } from '../api/client';
@@ -37,6 +39,8 @@ interface DashboardPageProps {
   onSessionDeleted?: (sessionId: string) => void;
   onResumeActiveChart: () => void;
   onGoToData: () => void;
+  onOpenSessionResults?: (sessionId: string) => void;
+  onOpenCompare?: (sessionIds?: string[], strategyName?: string | null) => void;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
   onNotify: (variant: 'info' | 'warning' | 'error', title: string, detail?: string) => void;
 }
@@ -51,9 +55,14 @@ export function DashboardPage({
   onSessionDeleted,
   onResumeActiveChart,
   onGoToData,
+  onOpenSessionResults,
+  onOpenCompare,
   onSubscribeWs,
   onNotify,
 }: DashboardPageProps) {
+  const [dashboardTab, setDashboardTab] = useState<'sessions' | 'strategies'>('sessions');
+  const [strategyAggregates, setStrategyAggregates] =
+    useState<StrategyListAnalyticsResponse | null>(null);
   const [items, setItems] = useState<SessionRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -237,6 +246,10 @@ export function DashboardPage({
   };
 
   const handleViewResults = async (session: SessionRecord) => {
+    if (onOpenSessionResults) {
+      onOpenSessionResults(session.id);
+      return;
+    }
     if (!apiClient) return;
     setBusySessionId(session.id);
     try {
@@ -257,6 +270,11 @@ export function DashboardPage({
       setBusySessionId(null);
     }
   };
+
+  useEffect(() => {
+    if (dashboardTab !== 'strategies' || !apiClient) return;
+    void apiClient.getStrategyAggregates().then(setStrategyAggregates).catch(() => undefined);
+  }, [apiClient, dashboardTab]);
 
   const handleRename = async (sessionId: string, newName: string) => {
     if (!apiClient) return;
@@ -318,6 +336,37 @@ export function DashboardPage({
           </p>
         </div>
         <div className="dashboard-header-actions">
+          <div className="unit-toggle-group" role="tablist" aria-label="Dashboard View">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dashboardTab === 'sessions'}
+              className={`btn btn-sm ${dashboardTab === 'sessions' ? 'btn-primary' : ''}`}
+              onClick={() => setDashboardTab('sessions')}
+            >
+              Sessions
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dashboardTab === 'strategies'}
+              className={`btn btn-sm ${dashboardTab === 'strategies' ? 'btn-primary' : ''}`}
+              onClick={() => setDashboardTab('strategies')}
+            >
+              Strategies
+            </button>
+          </div>
+          {onOpenCompare && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={items.length < 2}
+              onClick={() => onOpenCompare()}
+            >
+              <GitCompare size={14} aria-hidden="true" />
+              <span>Compare</span>
+            </button>
+          )}
           {activeSessionId && (
             <button type="button" className="btn" onClick={onResumeActiveChart}>
               <Play size={14} aria-hidden="true" />
@@ -374,6 +423,88 @@ export function DashboardPage({
         </div>
       </section>
 
+      {dashboardTab === 'strategies' ? (
+        <section className="card form-stack" data-testid="dashboard-strategies-view">
+          <div className="journal-note-header">
+            <div>
+              <h2 className="card-title">Strategies Rollup</h2>
+              <p className="muted-copy">
+                Portfolio summary across all strategies. Global Net P&amp;L:{' '}
+                <strong>{strategyAggregates?.all_sessions_summary.net_pnl ?? '0.00'}</strong> ·
+                Win Rate:{' '}
+                <strong>{strategyAggregates?.all_sessions_summary.win_rate_percent ?? '0.00'}%</strong>{' '}
+                · PF:{' '}
+                <strong>{strategyAggregates?.all_sessions_summary.profit_factor_display ?? 'n/a'}</strong>
+              </p>
+            </div>
+          </div>
+          {!strategyAggregates ? (
+            <div className="muted-copy">Loading strategy rollups...</div>
+          ) : (strategyAggregates.strategies ?? []).length === 0 ? (
+            <div className="empty-state-box">No strategies recorded yet.</div>
+          ) : (
+            <table className="analytics-mini-table tabular">
+              <thead>
+                <tr>
+                  <th>Strategy</th>
+                  <th>Sessions</th>
+                  <th>Ended</th>
+                  <th>Trades</th>
+                  <th>Win Rate</th>
+                  <th>Profit Factor</th>
+                  <th>Net P&amp;L</th>
+                  <th>Avg DD %</th>
+                  <th>Max DD %</th>
+                  <th>Symbols</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(strategyAggregates.strategies ?? []).map((st) => (
+                  <tr key={st.strategy_name}>
+                    <td><strong>{st.strategy_name}</strong></td>
+                    <td>{st.sessions_count}</td>
+                    <td>{st.ended_sessions_count}</td>
+                    <td>{st.total_trades}</td>
+                    <td>{st.win_rate_percent}%</td>
+                    <td>{st.profit_factor_display}</td>
+                    <td className={Number(st.net_pnl) >= 0 ? 'pnl-pos' : 'pnl-neg'}>
+                      {st.net_pnl}
+                    </td>
+                    <td className="pnl-neg">-{st.avg_drawdown_percent}%</td>
+                    <td className="pnl-neg">-{st.max_drawdown_percent}%</td>
+                    <td>{(st.symbols ?? []).join(', ')}</td>
+                    <td>
+                      <div className="actions-row">
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          disabled={st.sessions_count < 2 || !onOpenCompare}
+                          onClick={() => onOpenCompare?.(st.session_ids, st.strategy_name)}
+                        >
+                          <GitCompare size={12} aria-hidden="true" />
+                          <span>Compare ({st.sessions_count})</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          onClick={() => {
+                            setStrategyFilter(st.strategy_name);
+                            setDashboardTab('sessions');
+                          }}
+                        >
+                          Filter Sessions
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ) : (
+      <>
       <section className="dashboard-toolbar" aria-label="Session Filters">
         <div className="search-input-wrap">
           <Search size={14} aria-hidden="true" />
@@ -597,6 +728,7 @@ export function DashboardPage({
                   displayTimezone={displayTimezone}
                   busyAction={busySessionId === session.id ? 'open' : null}
                   onOpen={(s) => void handleOpenSession(s)}
+                  onViewResults={(s) => void handleViewResults(s)}
                   onRename={handleRename}
                   onDuplicate={(s) => {
                     setDuplicateError(null);
@@ -613,6 +745,8 @@ export function DashboardPage({
             </div>
           )}
         </section>
+      )}
+      </>
       )}
 
       {wizardOpen && apiClient && (

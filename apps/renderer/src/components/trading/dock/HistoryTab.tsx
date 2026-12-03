@@ -2,6 +2,7 @@ import {
   ArrowDownRight,
   ArrowDownUp,
   ArrowUpRight,
+  BookOpen,
   Columns,
   Download,
   Hand,
@@ -20,6 +21,7 @@ import type {
   TradingHistoryTotalsSchema,
   TradingQuoteResponse,
 } from '@trading-astra/shared-types';
+import type { AstraApiClient } from '../../../api/client';
 import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
 import {
   compareDecimalStrings,
@@ -192,6 +194,13 @@ const HISTORY_COLUMNS: readonly HistoryColMeta[] = [
     defaultVisible: false,
     getCsvValue: (pos) => pos.mfe_money,
   },
+  {
+    id: 'journal',
+    label: 'Journal',
+    defaultWidth: 74,
+    defaultVisible: true,
+    getCsvValue: () => '',
+  },
 ];
 
 const DEFAULT_HISTORY_COLUMNS = HISTORY_COLUMNS.filter((c) => c.defaultVisible);
@@ -241,6 +250,7 @@ interface HistoryRowProps {
   digits: number;
   lotStep: string;
   displayTimezone: string;
+  onOpenJournal?: (pos: PositionSchema) => void;
 }
 
 const HistoryRow = memo(function HistoryRow({
@@ -250,6 +260,7 @@ const HistoryRow = memo(function HistoryRow({
   digits,
   lotStep,
   displayTimezone,
+  onOpenJournal,
 }: HistoryRowProps) {
   const isBuy = pos.side === 'buy';
   const netCmp = compareDecimalStrings(pos.net_realized_pnl, '0');
@@ -373,6 +384,23 @@ const HistoryRow = memo(function HistoryRow({
                 {formatMoney(pos.mfe_money, currency, { signed: true })}
               </td>
             );
+          case 'journal':
+            return (
+              <td key={col.id}>
+                {onOpenJournal && (
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => onOpenJournal(pos)}
+                    title="Edit Trade Journal Note & Screenshots"
+                    aria-label={`Journal closed trade ${pos.id}`}
+                  >
+                    <BookOpen size={11} aria-hidden="true" />
+                    <span>Note</span>
+                  </button>
+                )}
+              </td>
+            );
           default:
             return <td key={col.id}>—</td>;
         }
@@ -383,6 +411,8 @@ const HistoryRow = memo(function HistoryRow({
 
 interface HistoryTabProps {
   bridge?: AstraDesktopBridge;
+  apiClient?: AstraApiClient | null;
+  sessionId?: string | null;
   symbol: string;
   closedPositions: readonly PositionSchema[];
   totals: TradingHistoryTotalsSchema | null;
@@ -398,10 +428,13 @@ interface HistoryTabProps {
   onResizeColumn: (tableKey: string, columnKey: string, widthPx: number) => void;
   onChangeVisibleColumns: (cols: string[] | null) => void;
   onChangeHistoryQuery: (partial: Partial<TradingHistoryQuery>) => void;
+  onOpenJournal?: (pos: PositionSchema) => void;
 }
 
 export function HistoryTab({
   bridge,
+  apiClient = null,
+  sessionId = null,
   symbol,
   closedPositions,
   totals,
@@ -417,6 +450,7 @@ export function HistoryTab({
   onResizeColumn,
   onChangeVisibleColumns,
   onChangeHistoryQuery,
+  onOpenJournal,
 }: HistoryTabProps) {
   const digits = quote?.digits ?? 2;
   const lotStep = quote?.lot_step ?? '0.01';
@@ -470,15 +504,26 @@ export function HistoryTab({
   };
 
   const handleExportCsv = useCallback(async () => {
-    // Export full 18-column telemetry even when optional columns stay unchecked in the dock table.
-    const headers = HISTORY_COLUMNS.map((c) => escapeCsvCell(c.label)).join(',');
+    const filename = `trading-history-${(symbol || 'session').toLowerCase()}.csv`;
+    if (sessionId && apiClient) {
+      const fullCsv = await apiClient.exportSessionTradesCsv(sessionId);
+      const saved = await saveTextReport(bridge, filename, fullCsv, 'csv');
+      if (saved.ok && !saved.exportsCopyPath) {
+        await apiClient.copyExportToAppFolder({ filename, content_text: fullCsv });
+      }
+      return;
+    }
+    const headers = HISTORY_COLUMNS.filter((c) => c.id !== 'journal')
+      .map((c) => escapeCsvCell(c.label))
+      .join(',');
     const lines = closedPositions.map((pos) =>
-      HISTORY_COLUMNS.map((col) => escapeCsvCell(col.getCsvValue(pos, displayTimezone))).join(','),
+      HISTORY_COLUMNS.filter((c) => c.id !== 'journal')
+        .map((col) => escapeCsvCell(col.getCsvValue(pos, displayTimezone)))
+        .join(','),
     );
     const csv = [headers, ...lines].join('\n');
-    const filename = `trading-history-${(symbol || 'session').toLowerCase()}.csv`;
     await saveTextReport(bridge, filename, csv, 'csv');
-  }, [closedPositions, displayTimezone, symbol, bridge]);
+  }, [apiClient, bridge, closedPositions, displayTimezone, sessionId, symbol]);
 
   const currentPage = Math.floor(historyQuery.offset / historyQuery.limit) + 1;
   const totalPages = Math.max(1, Math.ceil(totalCount / historyQuery.limit));
@@ -692,6 +737,7 @@ export function HistoryTab({
                   digits={digits}
                   lotStep={lotStep}
                   displayTimezone={displayTimezone}
+                  onOpenJournal={onOpenJournal}
                 />
               ))}
               {bottomSpacerHeight > 0 && (

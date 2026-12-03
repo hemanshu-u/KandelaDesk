@@ -3,7 +3,9 @@ import type {
   AstraDesktopBridge,
   DailyCandleAnchor,
   HealthResponse,
+  SessionDuplicateRequest,
   SessionOpenResponse,
+  SessionRecord,
   SessionValidationWarningSchema,
   SidecarStatusSnapshot,
   SystemInfoResponse,
@@ -22,6 +24,9 @@ import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
+import { CompareSessionsView } from './components/analytics/CompareSessionsView';
+import { SessionResultsView } from './components/analytics/SessionResultsView';
+import { DuplicateSessionModal } from './components/sessions/SessionDialogs';
 import { StatusBar } from './components/StatusBar';
 import { ChartPage } from './pages/ChartPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -104,6 +109,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [activeSessionOpenData, setActiveSessionOpenData] = useState<SessionOpenResponse | null>(
     null,
   );
+  const [resultsSessionId, setResultsSessionId] = useState<string | null>(null);
+  const [compareState, setCompareState] = useState<{
+    sessionIds?: string[];
+    strategyName?: string | null;
+  } | null>(null);
+  const [dupTarget, setDupTarget] = useState<SessionRecord | null>(null);
+  const [dupBusy, setDupBusy] = useState(false);
+  const [dupError, setDupError] = useState<string | null>(null);
   const [appToasts, setAppToasts] = useState<ToastItem[]>([]);
 
   const pushAppToast = useCallback(
@@ -137,8 +150,27 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     setActivePage('dashboard');
   }, []);
 
+  const handleOpenSessionResults = useCallback((sid: string) => {
+    setActiveSessionOpenData(null);
+    setCompareState(null);
+    setResultsSessionId(sid);
+    setActivePage('dashboard');
+  }, []);
+
+  const handleOpenCompare = useCallback(
+    (sessionIds?: string[], strategyName?: string | null) => {
+      setActiveSessionOpenData(null);
+      setResultsSessionId(null);
+      setCompareState({ sessionIds, strategyName: strategyName ?? null });
+      setActivePage('dashboard');
+    },
+    [],
+  );
+
   const handleSessionOpened = useCallback(
     (openRes: SessionOpenResponse, warnings: SessionValidationWarningSchema[]) => {
+      setResultsSessionId(null);
+      setCompareState(null);
       setActiveSessionOpenData(openRes);
       setActiveSessionId(openRes.session.id);
       setActivePage('dashboard');
@@ -306,6 +338,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const handleSelectPage = useCallback(
     (page: NavPage) => {
+      if (page === 'dashboard') {
+        setResultsSessionId(null);
+        setCompareState(null);
+      }
       if (page === 'dashboard' && activeSessionId && apiClient) {
         setActivePage('dashboard');
         void apiClient
@@ -571,6 +607,42 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     [handleUpdateTradingSettings],
   );
 
+  const handleOpenSessionById = useCallback(
+    async (sid: string) => {
+      if (!apiClient) return;
+      try {
+        const openRes = await apiClient.openSession(sid);
+        handleSessionOpened(openRes, openRes.warnings ?? []);
+      } catch (err) {
+        pushAppToast(
+          'error',
+          'Unable to open session chart',
+          err instanceof Error ? err.message : undefined,
+        );
+      }
+    },
+    [apiClient, handleSessionOpened, pushAppToast],
+  );
+
+  const handleConfirmDuplicate = useCallback(
+    async (payload: SessionDuplicateRequest) => {
+      if (!apiClient || !dupTarget) return;
+      setDupBusy(true);
+      setDupError(null);
+      try {
+        const created = await apiClient.duplicateSession(dupTarget.id, payload);
+        setDupTarget(null);
+        const openRes = await apiClient.openSession(created.session.id);
+        handleSessionOpened(openRes, openRes.warnings ?? []);
+      } catch (err) {
+        setDupError(err instanceof Error ? err.message : 'Unable to duplicate session.');
+      } finally {
+        setDupBusy(false);
+      }
+    },
+    [apiClient, dupTarget, handleSessionOpened],
+  );
+
   if (!hasEverConnected && sidecarStatus.state !== 'ready') {
     return (
       <StartupScreen
@@ -582,7 +654,11 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   }
 
   const appVersion = activeConfig?.appVersion ?? health?.app_version ?? '0.1.0';
-  const sessionWorkspaceActive = activePage === 'dashboard' && activeSessionOpenData !== null;
+  const sessionWorkspaceActive =
+    activePage === 'dashboard' &&
+    activeSessionOpenData !== null &&
+    !resultsSessionId &&
+    !compareState;
   const showFullBleedChart = activePage === 'chart' || sessionWorkspaceActive;
 
   return (
@@ -703,6 +779,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               onDismissPendingToast={handleDismissAppToast}
               onSessionUpdated={(updated) => setActiveSessionId(updated.id)}
               onReturnToDashboard={handleReturnToDashboard}
+              onOpenSessionResults={handleOpenSessionResults}
               onOpenSettings={() => handleSelectPage('settings')}
               onTogglePinTimeframe={handleTogglePinTimeframe}
               onSelectDockTab={handleSelectBottomDockTab}
@@ -724,8 +801,44 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             />
           )}
 
-          {activePage === 'dashboard' && !activeSessionOpenData && (
-            <DashboardPage
+          {activePage === 'dashboard' && !activeSessionOpenData && resultsSessionId && apiClient && (
+            <SessionResultsView
+              sessionId={resultsSessionId}
+              apiClient={apiClient}
+              bridge={bridge}
+              displayTimezone={displayTimezone}
+              uiTheme={uiTheme}
+              activeReplayId={null}
+              isActiveSessionInChart={false}
+              onBack={() => setResultsSessionId(null)}
+              onOpenChart={(sid) => void handleOpenSessionById(sid)}
+              onDuplicate={(sess) => {
+                setDupError(null);
+                setDupTarget(sess);
+              }}
+              onCompareSession={(sid, strat) => handleOpenCompare([sid], strat)}
+              onNotify={pushAppToast}
+            />
+          )}
+          {activePage === 'dashboard' &&
+            !activeSessionOpenData &&
+            !resultsSessionId &&
+            compareState &&
+            apiClient && (
+              <CompareSessionsView
+                apiClient={apiClient}
+                initialSessionIds={compareState.sessionIds}
+                initialStrategyName={compareState.strategyName}
+                uiTheme={uiTheme}
+                onBack={() => setCompareState(null)}
+                onOpenResults={(sid) => handleOpenSessionResults(sid)}
+              />
+            )}
+          {activePage === 'dashboard' &&
+            !activeSessionOpenData &&
+            !resultsSessionId &&
+            !compareState && (
+              <DashboardPage
               apiClient={apiClient}
               displayTimezone={displayTimezone}
               activeSessionId={activeSessionId}
@@ -751,6 +864,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
                   });
               }}
               onGoToData={() => setActivePage('data')}
+              onOpenSessionResults={handleOpenSessionResults}
+              onOpenCompare={handleOpenCompare}
               onSubscribeWs={subscribeWsMessage}
               onNotify={pushAppToast}
             />
@@ -767,6 +882,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
           {activePage === 'settings' && (
             <SettingsPage
+              apiClient={apiClient}
               uiTheme={uiTheme}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
@@ -792,6 +908,22 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         onChangeDisplayTimezone={handleChangeDisplayTimezone}
         onToggleUtc={handleToggleUtc}
       />
+
+      {dupTarget && (
+        <DuplicateSessionModal
+          session={dupTarget}
+          displayTimezone={displayTimezone}
+          busy={dupBusy}
+          error={dupError}
+          onConfirm={handleConfirmDuplicate}
+          onClose={() => {
+            if (!dupBusy) {
+              setDupTarget(null);
+              setDupError(null);
+            }
+          }}
+        />
+      )}
 
       {!showFullBleedChart && <ToastContainer toasts={appToasts} />}
     </div>

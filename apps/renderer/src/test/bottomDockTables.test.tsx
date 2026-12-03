@@ -434,17 +434,17 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
     expect(screen.getByText('Totals (5000)')).toBeInTheDocument();
     expect(screen.getByText('+75,000.00 USD')).toBeInTheDocument();
 
-    // Only 6 default columns render initially, while Columns chooser exposes all 18 (12 unchecked)
+    // Only 7 default columns render initially, while Columns chooser exposes all 19 (12 unchecked)
     const headerTexts = Array.from(document.querySelectorAll('.dock-table thead th')).map(
       (th) => th.textContent?.trim() ?? '',
     );
-    expect(headerTexts).toEqual(['ID', 'Side', 'Lots', 'Open Px', 'Close Px', 'Net P&L']);
+    expect(headerTexts).toEqual(['ID', 'Side', 'Lots', 'Open Px', 'Close Px', 'Net P&L', 'Journal']);
 
     fireEvent.click(screen.getByRole('button', { name: /Columns/i }));
     const chooser = await screen.findByRole('dialog', { name: 'Choose History Columns' });
     const chooserBoxes = Array.from(chooser.querySelectorAll('input[type="checkbox"]'));
-    expect(chooserBoxes).toHaveLength(18);
-    expect(chooserBoxes.filter((el) => (el as HTMLInputElement).checked)).toHaveLength(6);
+    expect(chooserBoxes).toHaveLength(19);
+    expect(chooserBoxes.filter((el) => (el as HTMLInputElement).checked)).toHaveLength(7);
 
     const maeCheckbox = screen.getByLabelText('MAE') as HTMLInputElement;
     expect(maeCheckbox.checked).toBe(false);
@@ -457,6 +457,7 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
       'close_price',
       'net',
       'mae',
+      'journal',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Reset Default' }));
     expect(onChangeVisibleColumns).toHaveBeenLastCalledWith(null);

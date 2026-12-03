@@ -3,6 +3,7 @@ import {
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  BookOpen,
   Check,
   Edit3,
   Info,
@@ -77,6 +78,7 @@ interface PositionRowProps {
   onReverse: (id: string) => void;
   onBreakEven: (id: string) => void;
   onOpenTrail: (pos: PositionSchema) => void;
+  onOpenJournal?: (pos: PositionSchema) => void;
 }
 
 const PositionRow = memo(function PositionRow({
@@ -103,6 +105,7 @@ const PositionRow = memo(function PositionRow({
   onReverse,
   onBreakEven,
   onOpenTrail,
+  onOpenJournal,
 }: PositionRowProps) {
   const isBuy = pos.side === 'buy';
   const pnlCmp = compareDecimalStrings(pos.floating_pnl, '0');
@@ -273,6 +276,17 @@ const PositionRow = memo(function PositionRow({
           >
             <Sliders size={11} aria-hidden="true" />
           </button>
+          {onOpenJournal && (
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => onOpenJournal(pos)}
+              title="Edit Trade Journal Note & Screenshots"
+              aria-label={`Journal position ${pos.id}`}
+            >
+              <BookOpen size={11} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </td>
     </tr>
@@ -295,6 +309,7 @@ interface PositionsTabProps {
   onSelectPosition: (id: string) => void;
   onMutationState: (state: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) => void;
   onActionError: (err: unknown, title?: string) => void;
+  onOpenJournal?: (pos: PositionSchema) => void;
 }
 
 export function PositionsTab({
@@ -313,6 +328,7 @@ export function PositionsTab({
   onSelectPosition,
   onMutationState,
   onActionError,
+  onOpenJournal,
 }: PositionsTabProps) {
   const digits = quote?.digits ?? 2;
   const lotStep = quote?.lot_step ?? '0.01';
@@ -836,6 +852,7 @@ export function PositionsTab({
                     setTrailPos(p);
                     setTrailErr(null);
                   }}
+                  onOpenJournal={onOpenJournal}
                 />
               ))}
             </tbody>

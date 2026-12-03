@@ -5,7 +5,7 @@ export async function saveTextReport(
   defaultName: string,
   content: string,
   format: 'json' | 'csv',
-): Promise<{ ok: boolean; path?: string; error?: string }> {
+): Promise<{ ok: boolean; path?: string; exportsCopyPath?: string; error?: string }> {
   const filters =
     format === 'csv'
       ? [{ name: 'CSV Report', extensions: ['csv'] }]

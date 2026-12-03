@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { useCallback } from 'react';
 import type {
   AstraDesktopBridge,
+  PositionSchema,
   TradingSettingsSchema,
   TradingStateResponse,
   UpdateTradingSettingsRequest,
@@ -63,6 +64,8 @@ interface BottomDockProps {
   onToggleAlertRule?: (ruleId: string) => void;
   onDeleteAlertRule?: (ruleId: string) => void;
   onAckAllAlertEvents?: (clearAll?: boolean) => void;
+  sessionId?: string | null;
+  onOpenTradeJournal?: (positionId: string, pos?: PositionSchema | null) => void;
 }
 
 export function BottomDock({
@@ -106,6 +109,8 @@ export function BottomDock({
   onToggleAlertRule,
   onDeleteAlertRule,
   onAckAllAlertEvents,
+  sessionId = null,
+  onOpenTradeJournal,
 }: BottomDockProps) {
   const handleStartResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -275,6 +280,9 @@ export function BottomDock({
             onSelectPosition={onSelectPosition}
             onMutationState={onMutationState}
             onActionError={onActionError}
+            onOpenJournal={
+              onOpenTradeJournal ? (pos) => onOpenTradeJournal(pos.id, pos) : undefined
+            }
           />
         ) : activeTab === 'orders' ? (
           <OrdersTab
@@ -294,6 +302,8 @@ export function BottomDock({
         ) : activeTab === 'history' ? (
           <HistoryTab
             bridge={bridge}
+            apiClient={apiClient}
+            sessionId={sessionId}
             symbol={trading.symbol}
             closedPositions={trading.closedPositions}
             totals={trading.historyTotals}
@@ -309,6 +319,9 @@ export function BottomDock({
             onResizeColumn={onResizeColumn}
             onChangeVisibleColumns={onChangeVisibleColumns}
             onChangeHistoryQuery={onChangeHistoryQuery}
+            onOpenJournal={
+              onOpenTradeJournal ? (pos) => onOpenTradeJournal(pos.id, pos) : undefined
+            }
           />
         ) : (
           <AccountTab

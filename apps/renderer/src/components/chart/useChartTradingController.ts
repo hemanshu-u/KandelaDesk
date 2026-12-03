@@ -121,6 +121,7 @@ interface UseChartTradingControllerParams {
   }) => void;
   alertsReadOnly?: boolean;
   onRequestCreateAlertAtPrice?: (priceStr: string) => void;
+  onOpenTradeJournal?: (positionId: string) => void;
 }
 
 export function useChartTradingController({
@@ -141,6 +142,7 @@ export function useChartTradingController({
   onPrefillTicketFromChart,
   alertsReadOnly = false,
   onRequestCreateAlertAtPrice,
+  onOpenTradeJournal,
 }: UseChartTradingControllerParams) {
   const digits = trading.quote?.digits ?? 2;
   const tickSize = trading.quote?.tick_size ?? '0.01';
@@ -1372,6 +1374,13 @@ export function useChartTradingController({
           tradingStore.selectPosition(hit.positionId);
           return;
         }
+        if (hit.type === 'hover-marker') {
+          if (hit.marker.positionId && onOpenTradeJournal) {
+            e.stopPropagation();
+            onOpenTradeJournal(hit.marker.positionId);
+            return;
+          }
+        }
         if (hit.type === 'drag-line') {
           e.preventDefault();
           e.stopPropagation();
@@ -1428,6 +1437,7 @@ export function useChartTradingController({
       toolRiskPct,
       openContextMenuAt,
       setActivePlanningTool,
+      onOpenTradeJournal,
     ],
   );
 

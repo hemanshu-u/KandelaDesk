@@ -7,15 +7,19 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type {
+  AnalyticsSettingsSchema,
   AstraDesktopBridge,
   ChartDrawingSchema,
   DailyCandleAnchor,
   DrawingToolType,
+  JournalTagSuggestionsResponse,
+  PositionSchema,
   SessionOpenResponse,
   SessionRecord,
   SessionSummary,
   Timeframe,
   TimeframeCoverageSummary,
+  TradeJournalEntry,
   TradingSettingsSchema,
   TradingStateResponse,
   UpdateDailyCandleAnchorRequest,
@@ -51,6 +55,7 @@ import type { RailDrawingTool } from '../drawings/types';
 import { IndicatorLegendOverlay } from '../components/indicators/IndicatorLegendOverlay';
 import { IndicatorSettingsModal } from '../components/indicators/IndicatorSettingsModal';
 import { IndicatorsModal } from '../components/indicators/IndicatorsModal';
+import { TradeJournalDrawer } from '../components/analytics/TradeJournalDrawer';
 import { AlertStore } from '../alerts/alertStore';
 import { AlertsModal } from '../components/alerts/AlertsModal';
 import { IndicatorStore } from '../indicators/indicatorStore';
@@ -121,6 +126,7 @@ interface ChartPageProps {
   onDismissPendingToast?: (id: string) => void;
   onSessionUpdated?: (session: SessionRecord) => void;
   onReturnToDashboard?: () => void;
+  onOpenSessionResults?: (sessionId: string) => void;
   onOpenSettings?: () => void;
   onTogglePinTimeframe?: (tf: Timeframe) => void;
   onSelectDockTab?: (tab: BottomDockTab) => void;
@@ -162,6 +168,7 @@ export function ChartPage({
   onDismissPendingToast,
   onSessionUpdated,
   onReturnToDashboard,
+  onOpenSessionResults,
   onOpenSettings,
   onTogglePinTimeframe,
   onSelectDockTab,
@@ -217,6 +224,7 @@ export function ChartPage({
   const alertDragCleanupRef = useRef<(() => void) | null>(null);
   const [indicatorPaneLayouts, setIndicatorPaneLayouts] = useState<IndicatorPaneLayout[]>([]);
   const paneRef = useRef<ChartPaneHandle | null>(null);
+  const chartStageRef = useRef<HTMLDivElement | null>(null);
   const tradePanelRef = useRef<TradePanelHandle | null>(null);
   const [draftOrder, setDraftOrder] = useState<TicketDraftOverlayState | null>(null);
   const [textModalTarget, setTextModalTarget] = useState<ChartDrawingSchema | null>(null);
@@ -276,6 +284,9 @@ export function ChartPage({
         threshold: priceStr,
       });
     },
+    onOpenTradeJournal: (positionId) => {
+      void handleOpenTradeJournal(positionId);
+    },
   });
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
@@ -300,6 +311,119 @@ export function ChartPage({
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [bulkHotkeyModal, setBulkHotkeyModal] = useState<BulkConfirmRequest | null>(null);
   const [bulkHotkeyBusy, setBulkHotkeyBusy] = useState(false);
+
+  // Phase 10 Trade Journal drawer + unobstructed chart capture state
+  const [journalModal, setJournalModal] = useState<{
+    positionId: string;
+    trade: PositionSchema | null;
+    entry: TradeJournalEntry | null;
+  } | null>(null);
+  const [journalHideForCapture, setJournalHideForCapture] = useState(false);
+  const [journalSuggestions, setJournalSuggestions] = useState<JournalTagSuggestionsResponse>({
+    tags: [],
+    setups: [],
+    emotions: [],
+  });
+  const [journalAnalyticsCfg, setJournalAnalyticsCfg] = useState<AnalyticsSettingsSchema>({
+    session_windows: [],
+    mistakes_checklist: [],
+    risk_free_rate_annual: '0',
+  });
+  const autoShotEventIdsRef = useRef<Set<string>>(new Set());
+
+  const captureChartStageRect = useCallback(async () => {
+    if (!bridge || typeof bridge.captureChartPage !== 'function') {
+      return { ok: false, error: 'Desktop chart capture is unavailable.' };
+    }
+    setJournalHideForCapture(true);
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+    });
+    try {
+      const elRect = chartStageRef.current?.getBoundingClientRect();
+      const box =
+        elRect && elRect.width >= 40 && elRect.height >= 40
+          ? {
+              x: elRect.left,
+              y: elRect.top,
+              width: elRect.width,
+              height: elRect.height,
+            }
+          : undefined;
+      return await bridge.captureChartPage(box);
+    } finally {
+      setJournalHideForCapture(false);
+    }
+  }, [bridge]);
+
+  const handleOpenTradeJournal = async (
+    positionId: string,
+    passedPos?: PositionSchema | null,
+  ) => {
+    if (!apiClient || !activeSession) return;
+    const tradeObj =
+      passedPos ??
+      trading.openPositions.find((p) => p.id === positionId) ??
+      trading.closedPositions.find((p) => p.id === positionId) ??
+      trading.chartMarkerClosed.find((p) => p.id === positionId) ??
+      null;
+    setJournalModal({ positionId, trade: tradeObj, entry: null });
+    try {
+      const [jRes, sugg, cfg] = await Promise.all([
+        apiClient.listSessionJournal(activeSession.id),
+        apiClient.getJournalTagSuggestions(),
+        apiClient.getAnalyticsSettings(),
+      ]);
+      const found = (jRes.entries ?? []).find((e) => e.position_id === positionId) ?? null;
+      setJournalSuggestions(sugg);
+      setJournalAnalyticsCfg(cfg);
+      setJournalModal((prev) =>
+        prev && prev.positionId === positionId ? { ...prev, entry: found } : prev,
+      );
+    } catch {
+      // leave modal editable cleanly even if prefetch had transient error
+    }
+  };
+
+  // Optional auto-capture screenshot at trade close (strictly current on-screen canvas)
+  useEffect(() => {
+    if (!apiClient || !activeSession || sessionReadOnly) return;
+    const autoEnabled =
+      typeof window !== 'undefined' &&
+      window.localStorage?.getItem('astra:autoCaptureOnClose') === '1';
+    if (!autoEnabled || typeof bridge?.captureChartPage !== 'function') return;
+
+    const closeTypes = new Set(['position_closed', 'sl_hit', 'tp_hit', 'stop_out']);
+    for (const ev of trading.events) {
+      if (!closeTypes.has(ev.type)) continue;
+      const evKey = `${ev.seq}:${ev.type}:${ev.bar_close_utc}`;
+      if (autoShotEventIdsRef.current.has(evKey)) continue;
+      autoShotEventIdsRef.current.add(evKey);
+      const pid = typeof ev.payload?.position_id === 'string' ? ev.payload.position_id : '';
+      if (!pid) continue;
+      window.requestAnimationFrame(() => {
+        void (async () => {
+          const elRect = chartStageRef.current?.getBoundingClientRect();
+          const cap = await bridge.captureChartPage?.(
+            elRect && elRect.width >= 40 && elRect.height >= 40
+              ? { x: elRect.left, y: elRect.top, width: elRect.width, height: elRect.height }
+              : undefined,
+          );
+          if (cap?.ok && cap.imageBase64) {
+            await apiClient
+              .uploadTradeScreenshot(activeSession.id, pid, {
+                image_base64: cap.imageBase64,
+                mime: cap.mime ?? 'image/png',
+                width: cap.width,
+                height: cap.height,
+                caption: `Auto-capture on ${ev.type.replace('_', ' ')}`,
+              })
+              .catch(() => undefined);
+          }
+        })();
+      });
+    }
+  }, [activeSession, apiClient, bridge, sessionReadOnly, trading.events]);
 
   const sessionAccount =
     trading.account ?? initialSessionOpenData?.trading_state?.account ?? null;
@@ -444,12 +568,16 @@ export function ChartPage({
           tradingStore.setReadOnly(true);
           alertStore.setReadOnly(true);
           setEndOfRangeOpenCount(null);
-          setSessionResults({ session: p.session, summary: p.summary });
+          if (onOpenSessionResults) {
+            onOpenSessionResults(p.session.id);
+          } else {
+            setSessionResults({ session: p.session, summary: p.summary });
+          }
           onSessionUpdated?.(p.session);
         }
       }
     });
-  }, [activeSession, alertStore, onSessionUpdated, onSubscribeWs, replayStore, tradingStore]);
+  }, [activeSession, alertStore, onOpenSessionResults, onSessionUpdated, onSubscribeWs, replayStore, tradingStore]);
 
   useEffect(() => {
     replayStore.handleWsStateChange(wsState);
@@ -1332,7 +1460,11 @@ export function ChartPage({
       tradingStore.dismissChallengeResultModal();
       setEndOfRangeOpenCount(null);
       setEndConfirmOpen(false);
-      setSessionResults({ session: ended.session, summary: ended.summary });
+      if (onOpenSessionResults) {
+        onOpenSessionResults(ended.session.id);
+      } else {
+        setSessionResults({ session: ended.session, summary: ended.summary });
+      }
       onSessionUpdated?.(ended.session);
     } catch (err) {
       replayStore.pushNotice(
@@ -1590,6 +1722,9 @@ export function ChartPage({
           onRename={handleRenameSession}
           onEndSessionClick={() => setEndConfirmOpen(true)}
           onViewResultsClick={(() => {
+            if (onOpenSessionResults) {
+              return () => onOpenSessionResults(activeSession.id);
+            }
             const activeSummary = activeSession.summary;
             return activeSummary
               ? () => setSessionResults({ session: activeSession, summary: activeSummary })
@@ -1714,7 +1849,7 @@ export function ChartPage({
         />
 
         <div className="chart-main-column">
-          <div className="chart-stage">
+          <div className="chart-stage" ref={chartStageRef}>
             <OhlcLegend
               symbol={state.activeSymbol}
               timeframe={state.activeTimeframe}
@@ -2228,6 +2363,8 @@ export function ChartPage({
             onToggleAlertRule={(id) => void alertStore.toggleRuleEnabled(id)}
             onDeleteAlertRule={(id) => void alertStore.deleteRule(id)}
             onAckAllAlertEvents={(clearAll) => void alertStore.acknowledgeAll(clearAll)}
+            sessionId={activeSession?.id ?? null}
+            onOpenTradeJournal={(pid, pos) => void handleOpenTradeJournal(pid, pos)}
           />
         </div>
 
@@ -2368,6 +2505,27 @@ export function ChartPage({
             setSessionResults(null);
             void handleBackToDashboard();
           }}
+        />
+      )}
+
+      {journalModal && activeSession && apiClient && !journalHideForCapture && (
+        <TradeJournalDrawer
+          sessionId={activeSession.id}
+          positionId={journalModal.positionId}
+          trade={journalModal.trade}
+          currency={sessionAccount?.currency ?? 'USD'}
+          displayTimezone={displayTimezone}
+          initialEntry={journalModal.entry}
+          mistakesChecklist={journalAnalyticsCfg.mistakes_checklist ?? []}
+          suggestions={journalSuggestions}
+          apiClient={apiClient}
+          bridge={bridge}
+          onCaptureChartRect={captureChartStageRect}
+          onSaved={(saved) =>
+            setJournalModal((prev) => (prev ? { ...prev, entry: saved } : null))
+          }
+          onDeleted={() => setJournalModal(null)}
+          onClose={() => setJournalModal(null)}
         />
       )}
 

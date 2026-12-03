@@ -1,11 +1,14 @@
-import { RotateCcw, Volume2 } from 'lucide-react';
+import { Plus, RotateCcw, Trash2, Volume2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
+  AnalyticsSettingsSchema,
   DailyCandleAnchor,
+  SessionWindowConfig,
   TradingSettingsSchema,
   UpdateDailyCandleAnchorRequest,
   UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
+import type { AstraApiClient } from '../api/client';
 import { AnchorControl } from '../components/AnchorControl';
 import { parseDecimal } from '../trading/decimalMath';
 import {
@@ -24,6 +27,7 @@ import {
 } from '../utils/timezone';
 
 interface SettingsPageProps {
+  apiClient?: AstraApiClient | null;
   uiTheme: 'dark' | 'light';
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
@@ -36,6 +40,7 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({
+  apiClient = null,
   uiTheme,
   displayTimezone,
   dailyCandleAnchor,
@@ -57,6 +62,61 @@ export function SettingsPage({
   const [capturingAction, setCapturingAction] = useState<TradingHotkeyAction | null>(null);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
   const [savingTrading, setSavingTrading] = useState(false);
+  const [analyticsCfg, setAnalyticsCfg] = useState<AnalyticsSettingsSchema>({
+    session_windows: [
+      { name: 'Asia', start_utc: '00:00', end_utc: '07:00' },
+      { name: 'London', start_utc: '07:00', end_utc: '13:00' },
+      { name: 'New York', start_utc: '13:00', end_utc: '21:00' },
+    ],
+    mistakes_checklist: [],
+    risk_free_rate_annual: '0',
+  });
+  const [mistakeDraft, setMistakeDraft] = useState('');
+  const [savingAnalytics, setSavingAnalytics] = useState(false);
+  const [analyticsMsg, setAnalyticsMsg] = useState<string | null>(null);
+  const [analyticsErr, setAnalyticsErr] = useState<string | null>(null);
+  const [autoCaptureOnClose, setAutoCaptureOnClose] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    window.localStorage?.getItem('astra:autoCaptureOnClose') === '1',
+  );
+
+  useEffect(() => {
+    if (!apiClient) return;
+    void apiClient.getAnalyticsSettings().then(setAnalyticsCfg).catch(() => undefined);
+  }, [apiClient]);
+
+  const handleSaveAnalyticsCfg = async () => {
+    if (!apiClient) return;
+    setSavingAnalytics(true);
+    setAnalyticsErr(null);
+    setAnalyticsMsg(null);
+    try {
+      const saved = await apiClient.updateAnalyticsSettings({
+        session_windows: analyticsCfg.session_windows,
+        mistakes_checklist: analyticsCfg.mistakes_checklist,
+        risk_free_rate_annual: analyticsCfg.risk_free_rate_annual,
+      });
+      setAnalyticsCfg(saved);
+      setAnalyticsMsg('Analytics & journal settings saved.');
+    } catch (err) {
+      setAnalyticsErr(err instanceof Error ? err.message : 'Failed to save analytics settings.');
+    } finally {
+      setSavingAnalytics(false);
+    }
+  };
+
+  const updateWindowField = (
+    idx: number,
+    field: keyof SessionWindowConfig,
+    val: string,
+  ) => {
+    setAnalyticsCfg((prev) => ({
+      ...prev,
+      session_windows: (prev.session_windows ?? []).map((w, i) =>
+        i === idx ? { ...w, [field]: val } : w,
+      ),
+    }));
+  };
 
   const displayedLot = lotDraft ?? tradingSettings.default_lot ?? '0.01';
   const resolvedHotkeys = resolveTradingHotkeys(tradingSettings.hotkeys);
@@ -413,12 +473,195 @@ export function SettingsPage({
         <AnchorControl value={dailyCandleAnchor} onChange={onChangeDailyAnchor} />
       </section>
 
+      <section className="card form-stack">
+        <h2 className="card-title">Analytics &amp; Trade Journal</h2>
+        <p className="muted-note">
+          Configure UTC trading session breakdown windows, custom journal mistake tags, annual
+          risk-free rate, and optional screenshot capture at trade close.
+        </p>
+
+        <div className="analytics-windows-table">
+          {(analyticsCfg.session_windows ?? []).map((w, idx) => (
+            <div key={`${idx}-${w.name}`} className="analytics-window-row">
+              <input
+                type="text"
+                className="text-input"
+                aria-label={`Session ${idx + 1} name`}
+                value={w.name}
+                onChange={(e) => updateWindowField(idx, 'name', e.target.value)}
+              />
+              <input
+                type="text"
+                className="text-input tabular"
+                aria-label={`Session ${w.name} start UTC`}
+                value={w.start_utc}
+                onChange={(e) => updateWindowField(idx, 'start_utc', e.target.value)}
+                placeholder="HH:MM"
+              />
+              <input
+                type="text"
+                className="text-input tabular"
+                aria-label={`Session ${w.name} end UTC`}
+                value={w.end_utc}
+                onChange={(e) => updateWindowField(idx, 'end_utc', e.target.value)}
+                placeholder="HH:MM"
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`Remove session window ${w.name}`}
+                disabled={(analyticsCfg.session_windows ?? []).length <= 1}
+                onClick={() =>
+                  setAnalyticsCfg((prev) => ({
+                    ...prev,
+                    session_windows: (prev.session_windows ?? []).filter((_, i) => i !== idx),
+                  }))
+                }
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() =>
+              setAnalyticsCfg((prev) => {
+                const currWins = prev.session_windows ?? [];
+                return {
+                  ...prev,
+                  session_windows: [
+                    ...currWins,
+                    { name: `Session ${currWins.length + 1}`, start_utc: '21:00', end_utc: '23:59' },
+                  ],
+                };
+              })
+            }
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>Add UTC Session Window</span>
+          </button>
+        </div>
+
+        <div className="field-label">
+          <span>Mistakes Checklist Options</span>
+          <div className="tag-input-row">
+            <input
+              type="text"
+              className="text-input"
+              value={mistakeDraft}
+              onChange={(e) => setMistakeDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const c = mistakeDraft.trim();
+                  const currList = analyticsCfg.mistakes_checklist ?? [];
+                  if (c && !currList.includes(c)) {
+                    setAnalyticsCfg((prev) => ({
+                      ...prev,
+                      mistakes_checklist: [...(prev.mistakes_checklist ?? []), c],
+                    }));
+                    setMistakeDraft('');
+                  }
+                }
+              }}
+              placeholder="Add custom mistake item + Enter"
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                const c = mistakeDraft.trim();
+                const currList = analyticsCfg.mistakes_checklist ?? [];
+                if (c && !currList.includes(c)) {
+                  setAnalyticsCfg((prev) => ({
+                    ...prev,
+                    mistakes_checklist: [...(prev.mistakes_checklist ?? []), c],
+                  }));
+                  setMistakeDraft('');
+                }
+              }}
+            >
+              Add
+            </button>
+          </div>
+          <div className="journal-tags-chips">
+            {(analyticsCfg.mistakes_checklist ?? []).map((m) => (
+              <span key={m} className="session-tag journal-tag-chip">
+                {m}
+                <button
+                  type="button"
+                  className="chip-x"
+                  aria-label={`Remove mistake ${m}`}
+                  onClick={() =>
+                    setAnalyticsCfg((prev) => ({
+                      ...prev,
+                      mistakes_checklist: (prev.mistakes_checklist ?? []).filter((x) => x !== m),
+                    }))
+                  }
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="form-grid-2">
+          <label className="field-label">
+            <span>Annual Risk-Free Rate (decimal, e.g. 0.04 for 4%)</span>
+            <input
+              type="text"
+              className="text-input tabular"
+              value={analyticsCfg.risk_free_rate_annual ?? '0'}
+              onChange={(e) =>
+                setAnalyticsCfg((prev) => ({ ...prev, risk_free_rate_annual: e.target.value }))
+              }
+            />
+          </label>
+          <label className="checkbox-row" style={{ alignSelf: 'end', paddingBottom: 6 }}>
+            <input
+              type="checkbox"
+              checked={autoCaptureOnClose}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoCaptureOnClose(next);
+                try {
+                  window.localStorage?.setItem('astra:autoCaptureOnClose', next ? '1' : '0');
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+            />
+            <span>Auto-capture chart screenshot on trade close</span>
+          </label>
+        </div>
+
+        {analyticsErr && <div className="banner banner-error">{analyticsErr}</div>}
+        {analyticsMsg && <div className="banner banner-ok">{analyticsMsg}</div>}
+
+        <div className="actions-row">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!apiClient || savingAnalytics}
+            onClick={() => void handleSaveAnalyticsCfg()}
+          >
+            {savingAnalytics ? 'Saving...' : 'Save Analytics Settings'}
+          </button>
+        </div>
+      </section>
+
       <section className="card">
         <h2 className="card-title">Open-Source Library Attribution</h2>
         <ul className="muted-note" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
           <li>
             <strong>TradingView Lightweight Charts™ (v5.3.0)</strong> — Apache-2.0 License.
-            Interactive HTML5 canvas financial charts.
+            Interactive HTML5 canvas financial, equity, and drawdown curves.
+          </li>
+          <li>
+            <strong>Analytics Breakdown &amp; Histogram Canvas2D Renderers</strong> — Internal MIT
+            project components rendered with native HTML5 Canvas 2D (zero external dependencies).
           </li>
           <li>
             <strong>decimal.js (v10.6.0)</strong> — MIT License. Arbitrary-precision decimal arithmetic

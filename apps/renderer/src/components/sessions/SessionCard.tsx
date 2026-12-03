@@ -245,7 +245,7 @@ export function SessionCard({
             <span>{isEnded ? 'View Chart' : isOpenSession ? 'Resume' : 'Open'}</span>
           </button>
         )}
-        {isEnded && onViewResults && (
+        {!isArchived && onViewResults && (
           <button
             type="button"
             className="btn btn-sm"

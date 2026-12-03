@@ -9,22 +9,25 @@ import type {
   AlertRuleSchema,
   AlertScopeType,
   AlertUpdateRequest,
+  AnalyticsSettingsSchema,
   ApiErrorResponse,
   AppSettingsResponse,
   BackendConnectionConfig,
   CancelAllOrdersRequest,
   CancelImportResponse,
   ChartCoverageResponse,
+  ChartDrawingSchema,
+  ChartIndicatorSchema,
   ChartSymbolPrefsResponse,
   CloseAllPositionsRequest,
   ClosePositionRequest,
   ColumnarCandles,
+  CompareSessionsRequest,
+  CompareSessionsResponse,
   DailyCandleAnchorSettingsResponse,
   DataLibraryListResponse,
   DeleteInstrumentResponse,
   DeleteSymbolDataResponse,
-  ChartDrawingSchema,
-  ChartIndicatorSchema,
   DrawingBatchRequest,
   DrawingBatchResponse,
   DrawingClearScopeResponse,
@@ -36,6 +39,8 @@ import type {
   DrawingToolDefaultsResponse,
   DrawingToolType,
   DrawingUpdateRequest,
+  ExportCopyRequest,
+  ExportCopyResponse,
   HealthResponse,
   ImportJobListResponse,
   ImportJobRequest,
@@ -52,6 +57,10 @@ import type {
   Instrument,
   InstrumentItemResponse,
   InstrumentListResponse,
+  JournalDeleteResponse,
+  JournalListResponse,
+  JournalScreenshotUploadRequest,
+  JournalTagSuggestionsResponse,
   LinkOrdersRequest,
   ModifyOrderRequest,
   ModifyPositionRequest,
@@ -75,6 +84,7 @@ import type {
   RiskCalcResponse,
   ScanFolderResponse,
   SessionActiveResponse,
+  SessionAnalyticsResponse,
   SessionChartStateUpdateRequest,
   SessionCreateRequest,
   SessionCreateResponse,
@@ -88,6 +98,9 @@ import type {
   SessionRangeCheckRequest,
   SessionRangeCheckResponse,
   SessionRecord,
+  SessionReviewRecord,
+  SessionReviewResponse,
+  SessionReviewUpsertRequest,
   SessionSaveResponse,
   SessionSortField,
   SessionStatus,
@@ -98,11 +111,14 @@ import type {
   SessionTemplateUpdateRequest,
   SessionUpdateRequest,
   StartImportResponse,
+  StrategyListAnalyticsResponse,
   SymbolLibraryDetailResponse,
   SymbolRangeInfo,
   SystemInfoResponse,
   Timeframe,
   TimezoneVerificationReport,
+  TradeJournalEntry,
+  TradeJournalUpsertRequest,
   TradingActionResponse,
   TradingEquityResponse,
   TradingEventsResponse,
@@ -113,6 +129,7 @@ import type {
   TradingSlTpConvertRequest,
   TradingSlTpConvertResponse,
   TradingStateResponse,
+  UpdateAnalyticsSettingsRequest,
   UpdateChartSymbolPrefsRequest,
   UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
@@ -1048,6 +1065,214 @@ export class AstraApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Phase 10 Analytics, Compare & Streamed Exports
+  // ------------------------------------------------------------------
+  async getAnalyticsSettings(): Promise<AnalyticsSettingsSchema> {
+    return this.requestJson<AnalyticsSettingsSchema>('/api/v1/analytics/settings');
+  }
+
+  async updateAnalyticsSettings(
+    payload: UpdateAnalyticsSettingsRequest,
+  ): Promise<AnalyticsSettingsSchema> {
+    return this.requestJson<AnalyticsSettingsSchema>('/api/v1/analytics/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getSessionAnalytics(
+    sessionId: string,
+    maxPoints = 600,
+  ): Promise<SessionAnalyticsResponse> {
+    return this.requestJson<SessionAnalyticsResponse>(
+      `/api/v1/analytics/sessions/${encodeURIComponent(sessionId)}?max_points=${maxPoints}`,
+    );
+  }
+
+  async getStrategyAggregates(
+    includeArchived = false,
+  ): Promise<StrategyListAnalyticsResponse> {
+    return this.requestJson<StrategyListAnalyticsResponse>(
+      `/api/v1/analytics/strategies?include_archived=${includeArchived ? 'true' : 'false'}`,
+    );
+  }
+
+  async getStrategyAnalytics(
+    strategyName: string,
+    includeArchived = false,
+  ): Promise<SessionAnalyticsResponse> {
+    return this.requestJson<SessionAnalyticsResponse>(
+      `/api/v1/analytics/strategies/${encodeURIComponent(strategyName)}?include_archived=${
+        includeArchived ? 'true' : 'false'
+      }`,
+    );
+  }
+
+  async getAllSessionsAnalytics(
+    includeArchived = false,
+  ): Promise<SessionAnalyticsResponse> {
+    return this.requestJson<SessionAnalyticsResponse>(
+      `/api/v1/analytics/all?include_archived=${includeArchived ? 'true' : 'false'}`,
+    );
+  }
+
+  async compareSessions(
+    payload: CompareSessionsRequest,
+  ): Promise<CompareSessionsResponse> {
+    return this.requestJson<CompareSessionsResponse>('/api/v1/analytics/compare', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async exportSessionTradesCsv(sessionId: string): Promise<string> {
+    return this.requestText(
+      `/api/v1/analytics/sessions/${encodeURIComponent(sessionId)}/export/trades.csv`,
+    );
+  }
+
+  async exportSessionEquityCsv(sessionId: string): Promise<string> {
+    return this.requestText(
+      `/api/v1/analytics/sessions/${encodeURIComponent(sessionId)}/export/equity.csv`,
+    );
+  }
+
+  async exportSessionResultsJson(sessionId: string): Promise<string> {
+    return this.requestText(
+      `/api/v1/analytics/sessions/${encodeURIComponent(sessionId)}/export/results.json`,
+    );
+  }
+
+  async copyExportToAppFolder(payload: ExportCopyRequest): Promise<ExportCopyResponse> {
+    return this.requestJson<ExportCopyResponse>('/api/v1/analytics/exports/copy', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Phase 10 Trade Journal, Tags, Screenshots & Session Reviews
+  // ------------------------------------------------------------------
+  async getJournalTagSuggestions(
+    sessionId?: string,
+  ): Promise<JournalTagSuggestionsResponse> {
+    const q = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+    return this.requestJson<JournalTagSuggestionsResponse>(`/api/v1/journal/tags/suggestions${q}`);
+  }
+
+  async listSessionJournal(
+    sessionId: string,
+    params?: { includeHidden?: boolean; tag?: string; emotion?: string; search?: string },
+  ): Promise<JournalListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.includeHidden) qs.set('include_hidden', 'true');
+    if (params?.tag) qs.set('tag', params.tag);
+    if (params?.emotion) qs.set('emotion', params.emotion);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<JournalListResponse>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}${suffix}`,
+    );
+  }
+
+  async upsertTradeJournal(
+    sessionId: string,
+    positionId: string,
+    payload: TradeJournalUpsertRequest,
+  ): Promise<TradeJournalEntry> {
+    return this.requestJson<TradeJournalEntry>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/positions/${encodeURIComponent(
+        positionId,
+      )}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteTradeJournal(
+    sessionId: string,
+    positionId: string,
+  ): Promise<JournalDeleteResponse> {
+    return this.requestJson<JournalDeleteResponse>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/positions/${encodeURIComponent(
+        positionId,
+      )}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async uploadTradeScreenshot(
+    sessionId: string,
+    positionId: string,
+    payload: JournalScreenshotUploadRequest,
+  ): Promise<TradeJournalEntry> {
+    return this.requestJson<TradeJournalEntry>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/positions/${encodeURIComponent(
+        positionId,
+      )}/screenshots`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteTradeScreenshot(
+    sessionId: string,
+    positionId: string,
+    screenshotId: string,
+  ): Promise<TradeJournalEntry> {
+    return this.requestJson<TradeJournalEntry>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/positions/${encodeURIComponent(
+        positionId,
+      )}/screenshots/${encodeURIComponent(screenshotId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async fetchScreenshotDataUrl(
+    sessionId: string,
+    positionId: string,
+    screenshotId: string,
+  ): Promise<string> {
+    const response = await this.performFetch(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/positions/${encodeURIComponent(
+        positionId,
+      )}/screenshots/${encodeURIComponent(screenshotId)}`,
+    );
+    const buf = await response.arrayBuffer();
+    const contentType = response.headers.get('content-type') ?? 'image/png';
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return `data:${contentType};base64,${btoa(binary)}`;
+  }
+
+  async getSessionReview(sessionId: string): Promise<SessionReviewResponse> {
+    return this.requestJson<SessionReviewResponse>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/review`,
+    );
+  }
+
+  async upsertSessionReview(
+    sessionId: string,
+    payload: SessionReviewUpsertRequest,
+  ): Promise<SessionReviewRecord> {
+    return this.requestJson<SessionReviewRecord>(
+      `/api/v1/journal/sessions/${encodeURIComponent(sessionId)}/review`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   async requestText(path: string, init?: RequestInit): Promise<string> {
