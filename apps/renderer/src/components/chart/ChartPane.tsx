@@ -21,6 +21,7 @@ import {
   type UTCTimestamp,
   type WhitespaceData,
 } from 'lightweight-charts';
+import { Plus } from 'lucide-react';
 import {
   forwardRef,
   useEffect,
@@ -30,6 +31,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { snapPriceToTick } from '../../trading/decimalMath';
 import { formatAxisPickLabel } from '../../replay/replayDateUtils';
 import type { CandleFeed, ChartBar, ChartScaleMode, ViewportCommand } from '../../chart/types';
 import {
@@ -137,6 +139,9 @@ interface ChartPaneProps {
   allowLegacyVolumeFallback?: boolean;
   indicatorSeries?: ComputedIndicatorSeries[];
   onIndicatorPaneLayoutsChange?: (layouts: IndicatorPaneLayout[]) => void;
+  quickAlertEnabled?: boolean;
+  quickAlertTickSize?: string;
+  onQuickCreateAlert?: (priceStr: string) => void;
 }
 
 function pruneEmptySubPanes(chart: IChartApi): void {
@@ -317,6 +322,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     allowLegacyVolumeFallback = false,
     indicatorSeries = EMPTY_INDICATOR_SERIES,
     onIndicatorPaneLayoutsChange,
+    quickAlertEnabled = false,
+    quickAlertTickSize = '0.01',
+    onQuickCreateAlert,
   },
   ref,
 ) {
@@ -335,6 +343,64 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
   const timeframeSecondsRef = useRef<number>(timeframeSeconds);
   const drawingCursorRef = useRef<string | null>(null);
   const cursorOverrideRef = useRef<string | null | undefined>(cursorOverride);
+  const [quickPlusHover, setQuickPlusHover] = useState<{
+    left: number;
+    y: number;
+    priceStr: string;
+  } | null>(null);
+  const quickPlusPinnedRef = useRef(false);
+
+  const visibleQuickPlus =
+    quickAlertEnabled && !pickReplayStartMode && bars.length > 0 ? quickPlusHover : null;
+
+  const updateQuickPlusAtClient = (clientX: number, clientY: number) => {
+    if (!quickAlertEnabled || pickReplayStartMode || bars.length === 0) {
+      setQuickPlusHover((prev) => (prev === null ? prev : null));
+      return;
+    }
+    if (quickPlusPinnedRef.current) return;
+
+    const host = containerRef.current;
+    const chart = chartRef.current;
+    if (!host || !chart) return;
+    const rect = host.getBoundingClientRect();
+    const chartApi = chart as unknown as {
+      paneSize?: (idx?: number) => { width?: number; height?: number };
+      panes?: () => Array<{ getHeight?: () => number }>;
+    };
+    const paneSz = typeof chartApi.paneSize === 'function' ? chartApi.paneSize(0) : null;
+    const mainH =
+      typeof paneSz?.height === 'number' && paneSz.height > 0
+        ? paneSz.height
+        : (chartApi.panes?.()[0]?.getHeight?.() ?? Math.max(0, rect.height - 28));
+    const plotW =
+      typeof paneSz?.width === 'number' && paneSz.width > 0
+        ? paneSz.width
+        : Math.max(80, rect.width - 56);
+
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    if (localX < 0 || localX > plotW + 2 || localY < 14 || localY > mainH - 14) {
+      setQuickPlusHover((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const rawPrice = overlayPrimitiveRef.current.yToPrice(localY);
+    if (rawPrice === null || !Number.isFinite(rawPrice)) {
+      setQuickPlusHover((prev) => (prev === null ? prev : null));
+      return;
+    }
+    const snapped = snapPriceToTick(rawPrice, quickAlertTickSize, digits);
+    if (!snapped) return;
+
+    const roundedY = Math.round(localY);
+    const nextLeft = Math.max(8, Math.round(plotW - 26));
+    setQuickPlusHover((prev) =>
+      prev && prev.y === roundedY && prev.left === nextLeft && prev.priceStr === snapped
+        ? prev
+        : { left: nextLeft, y: roundedY, priceStr: snapped },
+    );
+  };
 
   useEffect(() => {
     timeframeSecondsRef.current = timeframeSeconds;
@@ -1489,6 +1555,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         if (onPointerMoveChart && containerRef.current?.contains(e.target as Node)) {
           onPointerMoveChart(e);
         }
+        updateQuickPlusAtClient(e.clientX, e.clientY);
       }}
       onContextMenu={(e) => {
         if (onContextMenuChart && containerRef.current?.contains(e.target as Node)) {
@@ -1501,6 +1568,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         }
       }}
       onMouseLeave={() => {
+        quickPlusPinnedRef.current = false;
+        setQuickPlusHover(null);
         onPointerLeaveChart?.();
         if (hoverCutRef.current !== null) {
           hoverCutRef.current = null;
@@ -1511,6 +1580,38 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     >
       <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
       {overlayChildren}
+      {visibleQuickPlus && onQuickCreateAlert && (
+        <button
+          type="button"
+          className="chart-quick-alert-plus"
+          data-testid="chart-quick-alert-plus"
+          aria-label={`Quick add alert at ${visibleQuickPlus.priceStr}`}
+          title={`Add alert @ ${visibleQuickPlus.priceStr}`}
+          style={{
+            left: `${visibleQuickPlus.left}px`,
+            top: `${visibleQuickPlus.y}px`,
+          }}
+          onMouseEnter={() => {
+            quickPlusPinnedRef.current = true;
+          }}
+          onMouseLeave={(e) => {
+            quickPlusPinnedRef.current = false;
+            updateQuickPlusAtClient(e.clientX, e.clientY);
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onQuickCreateAlert(visibleQuickPlus.priceStr);
+          }}
+        >
+          <span className="chart-quick-alert-plus-circle" aria-hidden="true">
+            <Plus size={10} strokeWidth={2.4} />
+          </span>
+        </button>
+      )}
       {pickReplayStartMode && hoverCut !== null && (
         <>
           <div

@@ -569,6 +569,44 @@ async function run() {
       return found && found.threshold !== beforeDrag.threshold ? found : null;
     }, 'Canvas vertical alert drag updated threshold', 8_000);
 
+    // 2b. Hover chart plot to verify right-axis (+) quick-add button creates alert in 1 click with NO modal
+    const quickHoverY = Math.max(Math.round(paneRect.top + 36), dragYStart - 44);
+    await active.cdp.mouseMove(dragX, quickHoverY, 0);
+    const plusBtnRect = await waitUntil(
+      () =>
+        active.cdp.eval(`(() => {
+          const btn = document.querySelector('[data-testid="chart-quick-alert-plus"]');
+          if (!btn) return null;
+          const r = btn.getBoundingClientRect();
+          return r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height, label: btn.getAttribute('aria-label') } : null;
+        })()`),
+      'Crosshair right-axis (+) quick-alert button appeared',
+      5_000,
+    );
+    const plusClickX = Math.round(plusBtnRect.left + plusBtnRect.width / 2);
+    const plusClickY = Math.round(plusBtnRect.top + plusBtnRect.height / 2);
+    await active.cdp.mouseMove(plusClickX, plusClickY, 0);
+    await sleep(50);
+    await active.cdp.mouseDown(plusClickX, plusClickY, 'left');
+    await active.cdp.mouseUp(plusClickX, plusClickY, 'left');
+
+    const quickCreatedRule = await waitUntil(async () => {
+      const list = await apiJson(
+        config.baseUrl,
+        config.token,
+        `/api/v1/alerts?scope_type=session&session_id=${encodeURIComponent(sessionId)}&symbol=XAUUSD`,
+      );
+      return list.rules.find((r) => r.id !== beforeDrag.id) ?? null;
+    }, 'Instant alert created from (+) click with zero modal', 8_000);
+    const modalOpenedOnQuickClick = await active.cdp.eval(
+      `Boolean(document.querySelector('[role="dialog"][aria-label="Alerts"]'))`,
+    );
+    if (modalOpenedOnQuickClick) {
+      throw new Error('Quick (+) click unexpectedly opened Alerts modal!');
+    }
+    await apiJson(config.baseUrl, config.token, `/api/v1/alerts/${encodeURIComponent(quickCreatedRule.id)}`, 'DELETE');
+    await sleep(180);
+
     // 3. Create Breakout Price Alert (via toolbar button) & RSI Indicator Alert
     await active.cdp.eval(`document.querySelector('button[aria-label="Alerts"]')?.click()`);
     await waitUntil(
@@ -928,6 +966,11 @@ async function run() {
           ok: true,
           sessionId,
           dragReprice: { before: beforeDrag.threshold, after: afterDrag.threshold },
+          quickPlusAlert: {
+            label: plusBtnRect.label,
+            createdThreshold: quickCreatedRule.threshold,
+            condition: quickCreatedRule.condition,
+          },
           breakoutAlert: { condition: realCond, threshold: breakoutThreshold },
           initialTriggeredEvents: firedList.events.length,
           rewindReArmedRules: afterRewind.rules.length,

@@ -231,6 +231,17 @@ export function ChartPage({
     Boolean(initialSessionOpenData?.read_only),
   );
 
+  const resolveSmartPriceAlertCondition = useCallback(
+    (priceStr: string): 'cross_above' | 'cross_below' => {
+      const lastBar = state.bars[state.bars.length - 1];
+      const latestCloseStr = lastBar ? String(lastBar.close) : null;
+      const targetDec = parseDecimal(priceStr);
+      const closeDec = parseDecimal(latestCloseStr);
+      return targetDec && closeDec && targetDec.lt(closeDec) ? 'cross_below' : 'cross_above';
+    },
+    [state.bars],
+  );
+
   const chartTrading = useChartTradingController({
     apiClient,
     paneRef,
@@ -259,14 +270,9 @@ export function ChartPage({
     },
     alertsReadOnly: Boolean(sessionReadOnly),
     onRequestCreateAlertAtPrice: (priceStr) => {
-      const latestCloseStr = state.bars[state.bars.length - 1]?.close ?? null;
-      const targetDec = parseDecimal(priceStr);
-      const closeDec = parseDecimal(latestCloseStr);
-      const condition =
-        targetDec && closeDec && targetDec.lt(closeDec) ? 'cross_below' : 'cross_above';
       alertStore.openModal('create', {
         sourceKind: 'price',
-        condition,
+        condition: resolveSmartPriceAlertCondition(priceStr),
         threshold: priceStr,
       });
     },
@@ -1516,6 +1522,49 @@ export function ChartPage({
     ],
   );
 
+  const handleQuickCreateAlert = useCallback(
+    async (priceStr: string) => {
+      if (sessionReadOnly || !alertState.scope) return;
+      const lastBar = state.bars[state.bars.length - 1];
+      const latestCloseStr = lastBar ? String(lastBar.close) : undefined;
+      const condition = resolveSmartPriceAlertCondition(priceStr);
+      const sym = alertState.scope.symbol || state.activeSymbol;
+      const condWord = condition === 'cross_below' ? 'Crossing Down' : 'Crossing Up';
+      const created = await alertStore.createRule({
+        name: `${sym} ${condWord} ${priceStr}`,
+        timeframe: state.activeTimeframe,
+        source_kind: 'price',
+        source_field: 'close',
+        source_output_key: '',
+        condition,
+        target_kind: 'value',
+        threshold: priceStr,
+        target_output_key: '',
+        trigger_mode: 'once_only',
+        enabled: true,
+        message: `${sym} ${condWord.toLowerCase()} ${priceStr}`,
+        sound_enabled: true,
+        sound_cue: 'alert_ping',
+        desktop_notification: true,
+        popup_toast: true,
+        color: '#f59e0b',
+        seed_price: latestCloseStr,
+      });
+      if (created) {
+        alertStore.pushQuickSetNotice(created);
+      }
+    },
+    [
+      alertState.scope,
+      alertStore,
+      resolveSmartPriceAlertCondition,
+      sessionReadOnly,
+      state.activeSymbol,
+      state.activeTimeframe,
+      state.bars,
+    ],
+  );
+
   return (
     <div className="chart-page">
       {activeSession && (
@@ -1739,6 +1788,16 @@ export function ChartPage({
                 allowLegacyVolumeFallback={indicators.legacyFallbackMode}
                 indicatorSeries={orderedIndicatorSeries}
                 onIndicatorPaneLayoutsChange={setIndicatorPaneLayouts}
+                quickAlertEnabled={Boolean(
+                  !sessionReadOnly &&
+                    !replay.pickStartMode &&
+                    drawing.activeTool === 'cursor' &&
+                    !chartTrading.activePlanningTool &&
+                    !alertHoveredCursor &&
+                    !chartTrading.hoveredCursor,
+                )}
+                quickAlertTickSize={drawingTickSize}
+                onQuickCreateAlert={(priceStr) => void handleQuickCreateAlert(priceStr)}
                 onPointerDownChart={(e) => {
                   if (!replay.pickStartMode) {
                     const rect = paneRef.current?.getPlotRect();
@@ -2052,7 +2111,7 @@ export function ChartPage({
                     actionLabel: 'Alerts',
                     onAction: () => alertStore.openModal('log'),
                     onDismiss: () => alertStore.dismissNotice(aNotice.id),
-                    autoDismissMs: 7000,
+                    autoDismissMs: aNotice.autoDismissMs ?? 7000,
                   });
                 }
                 return items;

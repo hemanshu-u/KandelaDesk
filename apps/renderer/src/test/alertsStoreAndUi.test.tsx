@@ -803,7 +803,24 @@ describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
     expect(await screen.findByText('Edit Alert')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    // 4. Right-click Set Alert @ <price> pre-fills smart direction (below last close 2310.50 -> cross_below)
+    // 3b. Moving crosshair over plot reveals right-axis (+) quick-add button -> 1 click sets alert with ZERO modal
+    fireEvent.pointerMove(chartCanvasHost, { clientX: 400, clientY: 80 }); // 2350 - 80*0.25 = 2330.00 (> last close 2310.50 -> cross_above)
+    const quickPlusBtn = await screen.findByTestId('chart-quick-alert-plus');
+    expect(quickPlusBtn).toHaveAttribute('aria-label', 'Quick add alert at 2330.00');
+    fireEvent.click(quickPlusBtn);
+
+    await waitFor(() => {
+      expect(mock.createAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          threshold: '2330.00',
+          condition: 'cross_above',
+          trigger_mode: 'once_only',
+        }),
+      );
+    });
+    expect(screen.queryByRole('dialog', { name: 'Alerts' })).not.toBeInTheDocument();
+
+    // 4. Right-click Set Alert @ <price> still opens advanced AlertsModal prefilled (below last close 2310.50 -> cross_below)
     fireEvent.contextMenu(chartCanvasHost, { clientX: 260, clientY: 180 }); // 2350 - 180*0.25 = 2305.00
     const setAlertMenu = await screen.findByTestId('ctx-order-set_alert');
     expect(setAlertMenu).toBeEnabled();
@@ -912,6 +929,11 @@ describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
     expect(screen.getByLabelText('Dock pause Ended Alert')).toBeDisabled();
     expect(screen.getByLabelText('Dock delete Ended Alert')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'New Alert' })).toBeDisabled();
+
+    // Ended session hides the crosshair (+) quick-alert button
+    const endedHost = screen.getByTestId('chart-canvas-host');
+    fireEvent.pointerMove(endedHost, { clientX: 400, clientY: 80 });
+    expect(screen.queryByTestId('chart-quick-alert-plus')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
     expect(await screen.findByText(/Session is ended and read-only/i)).toBeInTheDocument();

@@ -142,6 +142,21 @@ export class AlertStore {
     }
   }
 
+  pushQuickSetNotice(rule: AlertRuleSchema): void {
+    const arrow = rule.condition === 'cross_below' ? '↘' : '↗';
+    const next = [
+      ...this.state.notices.filter((n) => n.dedupeKey !== 'alert-quick-set').slice(-1),
+      {
+        id: `alrt-set-${rule.id}`,
+        dedupeKey: 'alert-quick-set',
+        title: `Alert Set @ ${rule.threshold}`,
+        detail: `${rule.symbol} ${arrow} ${rule.threshold} (${rule.trigger_mode === 'once_only' ? 'Once' : rule.trigger_mode})`,
+        autoDismissMs: 2600,
+      },
+    ];
+    this.setState({ notices: next });
+  }
+
   async setScope(scope: AlertScopeRef | null, readOnly: boolean): Promise<void> {
     const prev = this.state.scope;
     const sameScope =

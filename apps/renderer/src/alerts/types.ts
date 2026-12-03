@@ -57,7 +57,8 @@ export interface AlertToastNotice {
   dedupeKey: string;
   title: string;
   detail: string;
-  event: AlertEventSchema;
+  event?: AlertEventSchema;
+  autoDismissMs?: number;
 }
 
 export interface AlertStoreState {
