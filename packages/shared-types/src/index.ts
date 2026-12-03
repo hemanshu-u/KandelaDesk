@@ -279,6 +279,47 @@ export type IndicatorComputeRequest = components['schemas']['IndicatorComputeReq
 export type IndicatorComputeResponse = components['schemas']['IndicatorComputeResponse'];
 export type IndicatorTickPoint = components['schemas']['IndicatorTickPoint'];
 
+// Phase 10 Analytics & Journal schemas
+export type SessionWindowConfig = components['schemas']['SessionWindowConfig'];
+export type AnalyticsSettingsSchema = components['schemas']['AnalyticsSettingsSchema'];
+export type UpdateAnalyticsSettingsRequest = components['schemas']['UpdateAnalyticsSettingsRequest'];
+export type SideSplitStats = components['schemas']['SideSplitStats'];
+export type CostsBreakdown = components['schemas']['CostsBreakdown'];
+export type MaeMfeStats = components['schemas']['MaeMfeStats'];
+export type RiskMetrics = components['schemas']['RiskMetrics'];
+export type AnalyticsSummary = components['schemas']['AnalyticsSummary'];
+export type BreakdownBucket = components['schemas']['BreakdownBucket'];
+export type AnalyticsBreakdowns = components['schemas']['AnalyticsBreakdowns'];
+export type EquityCurveChartPoint = components['schemas']['EquityCurveChartPoint'];
+export type AnalyticsTradeMarker = components['schemas']['AnalyticsTradeMarker'];
+export type RollingStatPoint = components['schemas']['RollingStatPoint'];
+export type PnlDistributionBin = components['schemas']['PnlDistributionBin'];
+export type PeriodPnlRow = components['schemas']['PeriodPnlRow'];
+export type MonthlyGridCell = components['schemas']['MonthlyGridCell'];
+export type MonthlyGridYearRow = components['schemas']['MonthlyGridYearRow'];
+export type AnalyticsSeries = components['schemas']['AnalyticsSeries'];
+export type JournalCountsSummary = components['schemas']['JournalCountsSummary'];
+export type SessionAnalyticsResponse = components['schemas']['SessionAnalyticsResponse'];
+export type StrategyAggregateRow = components['schemas']['StrategyAggregateRow'];
+export type StrategyListAnalyticsResponse = components['schemas']['StrategyListAnalyticsResponse'];
+export type CompareMetricCell = components['schemas']['CompareMetricCell'];
+export type CompareMetricRow = components['schemas']['CompareMetricRow'];
+export type CompareSessionCurve = components['schemas']['CompareSessionCurve'];
+export type CompareSessionsResponse = components['schemas']['CompareSessionsResponse'];
+export type CompareSessionsRequest = components['schemas']['CompareSessionsRequest'];
+export type ExportCopyRequest = components['schemas']['ExportCopyRequest'];
+export type ExportCopyResponse = components['schemas']['ExportCopyResponse'];
+export type JournalScreenshotRef = components['schemas']['JournalScreenshotRef'];
+export type TradeJournalEntry = components['schemas']['TradeJournalEntry'];
+export type SessionReviewRecord = components['schemas']['SessionReviewRecord'];
+export type SessionReviewResponse = components['schemas']['SessionReviewResponse'];
+export type TradeJournalUpsertRequest = components['schemas']['TradeJournalUpsertRequest'];
+export type SessionReviewUpsertRequest = components['schemas']['SessionReviewUpsertRequest'];
+export type JournalScreenshotUploadRequest = components['schemas']['JournalScreenshotUploadRequest'];
+export type JournalListResponse = components['schemas']['JournalListResponse'];
+export type JournalTagSuggestionsResponse = components['schemas']['JournalTagSuggestionsResponse'];
+export type JournalDeleteResponse = components['schemas']['JournalDeleteResponse'];
+
 export type SidecarLifecycleState =
   | 'starting'
   | 'ready'
@@ -314,6 +355,37 @@ export interface AstraDesktopBridge {
     defaultName: string,
     content: string,
     filters?: Array<{ name: string; extensions: string[] }>,
-  ) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  ) => Promise<{ ok: boolean; path?: string; exportsCopyPath?: string; error?: string }>;
   showNotification?: (title: string, body: string) => Promise<{ ok: boolean }>;
+  captureChartPage?: (rect?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => Promise<{
+    ok: boolean;
+    imageBase64?: string;
+    mime?: 'image/png' | 'image/webp';
+    width?: number;
+    height?: number;
+    error?: string;
+  }>;
+  exportPdfReport?: (
+    defaultName: string,
+    htmlContent: string,
+  ) => Promise<{
+    ok: boolean;
+    path?: string;
+    exportsCopyPath?: string;
+    error?: string;
+  }>;
+  copyToExportsFolder?: (
+    filename: string,
+    contentBase64?: string,
+    contentText?: string,
+  ) => Promise<{
+    ok: boolean;
+    path?: string;
+    error?: string;
+  }>;
 }

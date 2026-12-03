@@ -1741,7 +1741,7 @@ export interface paths {
         };
         /**
          * List Alerts
-         * @description List persisted alert rules and triggered alert events for `(scope_type, session_id, symbol)`.
+         * @description List persisted alert rules and trigger events for a session or Explorer scope.
          */
         get: operations["list_alerts_api_v1_alerts_get"];
         put?: never;
@@ -1814,6 +1814,346 @@ export interface paths {
          * @description Explicitly evaluate scoped alerts against a bar/tick (live feed or deterministic tests).
          */
         post: operations["evaluate_alert_bar_api_v1_alerts_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analytics Settings
+         * @description Return configured UTC trading session windows, mistakes checklist, and RF rate.
+         */
+        get: operations["get_analytics_settings_api_v1_analytics_settings_get"];
+        /**
+         * Update Analytics Settings
+         * @description Update analytics session windows, mistakes checklist, or risk-free rate.
+         */
+        put: operations["update_analytics_settings_api_v1_analytics_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Analytics
+         * @description Return complete Decimal analytics, risk metrics, breakdowns, and series for a session.
+         */
+        get: operations["get_session_analytics_api_v1_analytics_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategy Aggregates
+         * @description Return per-strategy rollup metrics and all-sessions portfolio totals.
+         */
+        get: operations["get_strategy_aggregates_api_v1_analytics_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/strategies/{strategy_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategy Analytics
+         * @description Return aggregated analytics report across all sessions of `strategy_name`.
+         */
+        get: operations["get_strategy_analytics_api_v1_analytics_strategies__strategy_name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get All Sessions Analytics
+         * @description Return portfolio analytics across all non-archived sessions.
+         */
+        get: operations["get_all_sessions_analytics_api_v1_analytics_all_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Sessions
+         * @description Compare 2+ sessions (or all of a strategy) with normalized equity curves & highlights.
+         */
+        post: operations["compare_sessions_api_v1_analytics_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/sessions/{session_id}/export/trades.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Session Trades Csv
+         * @description Stream ALL closed trades (not just paged UI rows) with exact Decimal strings as CSV.
+         */
+        get: operations["export_session_trades_csv_api_v1_analytics_sessions__session_id__export_trades_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/sessions/{session_id}/export/equity.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Session Equity Csv
+         * @description Stream full equity, balance, drawdown, and return curve points as CSV.
+         */
+        get: operations["export_session_equity_csv_api_v1_analytics_sessions__session_id__export_equity_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/sessions/{session_id}/export/results.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Session Results Json
+         * @description Export complete JSON results including analytics, ALL trades, journals & review.
+         */
+        get: operations["export_session_results_json_api_v1_analytics_sessions__session_id__export_results_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/exports/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Export To App Folder
+         * @description Write a verified copy of an exported report cleanly into `%APPDATA%/TradingAstra/exports`.
+         */
+        post: operations["copy_export_to_app_folder_api_v1_analytics_exports_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/tags/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Journal Tag Suggestions
+         * @description Return distinct tags, setup labels, and emotions for autocomplete.
+         */
+        get: operations["list_journal_tag_suggestions_api_v1_journal_tags_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Session Journal
+         * @description List trade journal annotations and session review (filterable by tag/emotion/search).
+         */
+        get: operations["list_session_journal_api_v1_journal_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trade Journal Entry
+         * @description Fetch a single visible trade journal annotation.
+         */
+        get: operations["get_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__get"];
+        /**
+         * Upsert Trade Journal Entry
+         * @description Create or update trade journal annotations (allowed on ended read-only sessions).
+         */
+        put: operations["upsert_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__put"];
+        post?: never;
+        /**
+         * Delete Trade Journal Entry
+         * @description Delete a trade journal entry and its screenshot files (allowed on ended sessions).
+         */
+        delete: operations["delete_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}/screenshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Trade Screenshot
+         * @description Attach a size-capped compressed PNG/WebP chart screenshot to a journal entry.
+         */
+        post: operations["upload_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}/screenshots/{screenshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trade Screenshot File
+         * @description Serve stored screenshot image bytes cleanly with token auth.
+         */
+        get: operations["get_trade_screenshot_file_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Trade Screenshot
+         * @description Remove a screenshot reference and unlink its file from the session folder.
+         */
+        delete: operations["delete_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journal/sessions/{session_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Review
+         * @description Fetch session-level review note and rating if any.
+         */
+        get: operations["get_session_review_api_v1_journal_sessions__session_id__review_get"];
+        /**
+         * Upsert Session Review
+         * @description Save or update session-level review note & rating (allowed on ended sessions).
+         */
+        put: operations["upsert_session_review_api_v1_journal_sessions__session_id__review_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2361,6 +2701,276 @@ export interface components {
             seed_price?: string | number | null;
         };
         /**
+         * AnalyticsBreakdowns
+         * @description All eight dimensional performance breakdowns.
+         */
+        AnalyticsBreakdowns: {
+            /** By Hour */
+            by_hour?: components["schemas"]["BreakdownBucket"][];
+            /** By Weekday */
+            by_weekday?: components["schemas"]["BreakdownBucket"][];
+            /** By Month */
+            by_month?: components["schemas"]["BreakdownBucket"][];
+            /** By Trading Session */
+            by_trading_session?: components["schemas"]["BreakdownBucket"][];
+            /** By Side */
+            by_side?: components["schemas"]["BreakdownBucket"][];
+            /** By Close Reason */
+            by_close_reason?: components["schemas"]["BreakdownBucket"][];
+            /** By Lot Bucket */
+            by_lot_bucket?: components["schemas"]["BreakdownBucket"][];
+            /** By Holding Bucket */
+            by_holding_bucket?: components["schemas"]["BreakdownBucket"][];
+        };
+        /**
+         * AnalyticsSeries
+         * @description Chart-ready time series and histograms.
+         */
+        AnalyticsSeries: {
+            /** Equity Curve */
+            equity_curve?: components["schemas"]["EquityCurveChartPoint"][];
+            /** Trade Markers */
+            trade_markers?: components["schemas"]["AnalyticsTradeMarker"][];
+            /** Rolling Metrics */
+            rolling_metrics?: components["schemas"]["RollingStatPoint"][];
+            /** Pnl Distribution */
+            pnl_distribution?: components["schemas"]["PnlDistributionBin"][];
+            /** Daily Pnl */
+            daily_pnl?: components["schemas"]["PeriodPnlRow"][];
+            /** Weekly Pnl */
+            weekly_pnl?: components["schemas"]["PeriodPnlRow"][];
+            /** Monthly Pnl */
+            monthly_pnl?: components["schemas"]["PeriodPnlRow"][];
+            /** Monthly Grid */
+            monthly_grid?: components["schemas"]["MonthlyGridYearRow"][];
+            /**
+             * Equity Downsampled
+             * @default false
+             */
+            equity_downsampled: boolean;
+            /**
+             * Equity Total Points
+             * @default 0
+             */
+            equity_total_points: number;
+        };
+        /**
+         * AnalyticsSettingsSchema
+         * @description Persisted analytics configuration (UTC session windows & journal mistakes checklist).
+         */
+        AnalyticsSettingsSchema: {
+            /** Session Windows */
+            session_windows?: components["schemas"]["SessionWindowConfig"][];
+            /** Mistakes Checklist */
+            mistakes_checklist?: string[];
+            /**
+             * Risk Free Rate Annual
+             * @default 0
+             */
+            risk_free_rate_annual: string;
+        };
+        /**
+         * AnalyticsSummary
+         * @description Headline statistical metrics computed strictly in Python `Decimal`.
+         */
+        AnalyticsSummary: {
+            /**
+             * Starting Balance
+             * @default 0.00
+             */
+            starting_balance: string;
+            /**
+             * Final Balance
+             * @default 0.00
+             */
+            final_balance: string;
+            /**
+             * Final Equity
+             * @default 0.00
+             */
+            final_equity: string;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Net Pnl
+             * @default 0.00
+             */
+            net_pnl: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /**
+             * Return Percent
+             * @default 0.00
+             */
+            return_percent: string;
+            /**
+             * Total Trades
+             * @default 0
+             */
+            total_trades: number;
+            /**
+             * Winning Trades
+             * @default 0
+             */
+            winning_trades: number;
+            /**
+             * Losing Trades
+             * @default 0
+             */
+            losing_trades: number;
+            /**
+             * Breakeven Trades
+             * @default 0
+             */
+            breakeven_trades: number;
+            /**
+             * Open Trades Count
+             * @default 0
+             */
+            open_trades_count: number;
+            /**
+             * Win Rate Percent
+             * @default 0.00
+             */
+            win_rate_percent: string;
+            /** Profit Factor */
+            profit_factor?: string | null;
+            /**
+             * Profit Factor Display
+             * @default n/a
+             */
+            profit_factor_display: string;
+            /**
+             * Profit Factor Infinite
+             * @default false
+             */
+            profit_factor_infinite: boolean;
+            /**
+             * Expectancy Money
+             * @default 0.00
+             */
+            expectancy_money: string;
+            /** Expectancy R */
+            expectancy_r?: string | null;
+            /** Avg Win */
+            avg_win?: string | null;
+            /** Avg Loss */
+            avg_loss?: string | null;
+            /** Payoff Ratio */
+            payoff_ratio?: string | null;
+            /**
+             * Payoff Ratio Display
+             * @default n/a
+             */
+            payoff_ratio_display: string;
+            /** Avg R */
+            avg_r?: string | null;
+            /** Best R */
+            best_r?: string | null;
+            /** Worst R */
+            worst_r?: string | null;
+            /**
+             * R Trades Count
+             * @default 0
+             */
+            r_trades_count: number;
+            /** Best Trade Net */
+            best_trade_net?: string | null;
+            /** Best Trade Position Id */
+            best_trade_position_id?: string | null;
+            /** Worst Trade Net */
+            worst_trade_net?: string | null;
+            /** Worst Trade Position Id */
+            worst_trade_position_id?: string | null;
+            /**
+             * Max Consecutive Wins
+             * @default 0
+             */
+            max_consecutive_wins: number;
+            /**
+             * Max Consecutive Losses
+             * @default 0
+             */
+            max_consecutive_losses: number;
+            /**
+             * Avg Hold Seconds
+             * @default 0
+             */
+            avg_hold_seconds: number;
+            /**
+             * Min Hold Seconds
+             * @default 0
+             */
+            min_hold_seconds: number;
+            /**
+             * Max Hold Seconds
+             * @default 0
+             */
+            max_hold_seconds: number;
+            /**
+             * Time In Market Seconds
+             * @default 0
+             */
+            time_in_market_seconds: number;
+            /**
+             * Total Elapsed Seconds
+             * @default 0
+             */
+            total_elapsed_seconds: number;
+            /**
+             * Exposure Percent
+             * @default 0.00
+             */
+            exposure_percent: string;
+            long_split?: components["schemas"]["SideSplitStats"];
+            short_split?: components["schemas"]["SideSplitStats"];
+            costs?: components["schemas"]["CostsBreakdown"];
+            mae_mfe?: components["schemas"]["MaeMfeStats"];
+            /**
+             * Ambiguous Fill Count
+             * @default 0
+             */
+            ambiguous_fill_count: number;
+        };
+        /**
+         * AnalyticsTradeMarker
+         * @description Clickable equity-curve marker mapping directly to a closed position.
+         */
+        AnalyticsTradeMarker: {
+            /** Position Id */
+            position_id: string;
+            /**
+             * Open Time Utc
+             * Format: date-time
+             */
+            open_time_utc: string;
+            /**
+             * Close Time Utc
+             * Format: date-time
+             */
+            close_time_utc: string;
+            /** Time Sec */
+            time_sec: number;
+            /** Side */
+            side: string;
+            /** Volume */
+            volume: string;
+            /** Net Pnl */
+            net_pnl: string;
+            /** Return Percent */
+            return_percent: string;
+            /** R Multiple */
+            r_multiple?: string | null;
+            /** Close Reason */
+            close_reason: string;
+        };
+        /**
          * AppSettingsResponse
          * @description Persisted display/application settings returned by `/api/v1/settings`.
          */
@@ -2377,6 +2987,7 @@ export interface components {
              */
             ui_theme: "dark" | "light";
             trading?: components["schemas"]["TradingSettingsSchema"];
+            analytics?: components["schemas"]["AnalyticsSettingsSchema"];
             /** Values */
             values?: {
                 [key: string]: string;
@@ -2464,6 +3075,58 @@ export interface components {
              * @default false
              */
             account_for_costs: boolean;
+        };
+        /**
+         * BreakdownBucket
+         * @description Uniform metric row for hour, weekday, month, session, side, reason, lot, hold.
+         */
+        BreakdownBucket: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Trades
+             * @default 0
+             */
+            trades: number;
+            /**
+             * Winning Trades
+             * @default 0
+             */
+            winning_trades: number;
+            /**
+             * Losing Trades
+             * @default 0
+             */
+            losing_trades: number;
+            /**
+             * Win Rate Percent
+             * @default 0.00
+             */
+            win_rate_percent: string;
+            /**
+             * Net Pnl
+             * @default 0.00
+             */
+            net_pnl: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /** Profit Factor */
+            profit_factor?: string | null;
+            /**
+             * Profit Factor Display
+             * @default n/a
+             */
+            profit_factor_display: string;
+            /**
+             * Expectancy Money
+             * @default 0.00
+             */
+            expectancy_money: string;
         };
         /**
          * CancelAllOrdersRequest
@@ -2939,6 +3602,88 @@ export interface components {
          */
         CommissionMode: "per_lot_per_side" | "per_lot_round_turn" | "percent_of_notional";
         /**
+         * CompareMetricCell
+         * @description One session's metric value inside a comparison row.
+         */
+        CompareMetricCell: {
+            /** Session Id */
+            session_id: string;
+            /** Value */
+            value: string;
+            /**
+             * Is Best
+             * @default false
+             */
+            is_best: boolean;
+            /**
+             * Is Worst
+             * @default false
+             */
+            is_worst: boolean;
+        };
+        /**
+         * CompareMetricRow
+         * @description One statistic compared side-by-side across selected sessions.
+         */
+        CompareMetricRow: {
+            /** Metric Key */
+            metric_key: string;
+            /** Label */
+            label: string;
+            /**
+             * Higher Is Better
+             * @default true
+             */
+            higher_is_better: boolean;
+            /** Cells */
+            cells?: components["schemas"]["CompareMetricCell"][];
+        };
+        /**
+         * CompareSessionCurve
+         * @description Normalized equity curve and metadata for a single compared session.
+         */
+        CompareSessionCurve: {
+            /** Session Id */
+            session_id: string;
+            /** Session Name */
+            session_name: string;
+            /** Strategy Name */
+            strategy_name: string;
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Status */
+            status: string;
+            /** Normalized Points */
+            normalized_points?: components["schemas"]["EquityCurveChartPoint"][];
+        };
+        /**
+         * CompareSessionsRequest
+         * @description Compare either 2+ explicit session IDs or all sessions of one strategy.
+         */
+        CompareSessionsRequest: {
+            /** Session Ids */
+            session_ids?: string[] | null;
+            /** Strategy Name */
+            strategy_name?: string | null;
+        };
+        /**
+         * CompareSessionsResponse
+         * @description Multi-session overlay comparison payload.
+         */
+        CompareSessionsResponse: {
+            /** Sessions */
+            sessions?: components["schemas"]["CompareSessionCurve"][];
+            /** Comparison Rows */
+            comparison_rows?: components["schemas"]["CompareMetricRow"][];
+            /**
+             * Display Timezone
+             * @default Asia/Kolkata
+             */
+            display_timezone: string;
+        };
+        /**
          * ConsistencyHookInput
          * @description Built-in challenge consistency constraint config.
          */
@@ -2951,6 +3696,71 @@ export interface components {
             type: "max_single_day_share";
             /** Max Share Percent */
             max_share_percent: string | number;
+        };
+        /**
+         * CostsBreakdown
+         * @description Cost decomposition and share relative to gross P&L / gross profit.
+         */
+        CostsBreakdown: {
+            /**
+             * Commission
+             * @default 0.00
+             */
+            commission: string;
+            /**
+             * Swap
+             * @default 0.00
+             */
+            swap: string;
+            /**
+             * Spread
+             * @default 0.00
+             */
+            spread: string;
+            /**
+             * Slippage
+             * @default 0.00
+             */
+            slippage: string;
+            /**
+             * Total Costs
+             * @default 0.00
+             */
+            total_costs: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /**
+             * Gross Profit
+             * @default 0.00
+             */
+            gross_profit: string;
+            /** Share Of Gross Pnl Percent */
+            share_of_gross_pnl_percent?: string | null;
+            /** Share Of Gross Profit Percent */
+            share_of_gross_profit_percent?: string | null;
+            /**
+             * Commission Share Percent
+             * @default 0.00
+             */
+            commission_share_percent: string;
+            /**
+             * Swap Share Percent
+             * @default 0.00
+             */
+            swap_share_percent: string;
+            /**
+             * Spread Share Percent
+             * @default 0.00
+             */
+            spread_share_percent: string;
+            /**
+             * Slippage Share Percent
+             * @default 0.00
+             */
+            slippage_share_percent: string;
         };
         /**
          * CoverageSpan
@@ -3356,6 +4166,29 @@ export interface components {
             hidden?: boolean | null;
         };
         /**
+         * EquityCurveChartPoint
+         * @description Time-aligned equity, balance & drawdown sample (downsampled when long).
+         */
+        EquityCurveChartPoint: {
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /** Time Sec */
+            time_sec: number;
+            /** Balance */
+            balance: string;
+            /** Equity */
+            equity: string;
+            /** Return Percent */
+            return_percent: string;
+            /** Drawdown Money */
+            drawdown_money: string;
+            /** Drawdown Percent */
+            drawdown_percent: string;
+        };
+        /**
          * EquityPointItem
          * @description Serialized EquityPoint with added `bar_close_utc` projection.
          */
@@ -3399,6 +4232,35 @@ export interface components {
          */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * ExportCopyRequest
+         * @description Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`.
+         */
+        ExportCopyRequest: {
+            /** Filename */
+            filename: string;
+            /** Content Base64 */
+            content_base64?: string | null;
+            /** Content Text */
+            content_text?: string | null;
+        };
+        /**
+         * ExportCopyResponse
+         * @description Result returned after saving an export copy into the app's exports directory.
+         */
+        ExportCopyResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Filename */
+            filename: string;
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /**
          * FileInspectionResult
@@ -3978,6 +4840,127 @@ export interface components {
          */
         IntrabarPolicy: "pessimistic" | "optimistic" | "ohlc_path";
         /**
+         * JournalCountsSummary
+         * @description Quick journal coverage counters attached to a session analytics response.
+         */
+        JournalCountsSummary: {
+            /**
+             * Annotated Trades
+             * @default 0
+             */
+            annotated_trades: number;
+            /**
+             * Hidden Entries
+             * @default 0
+             */
+            hidden_entries: number;
+            /**
+             * Has Review
+             * @default false
+             */
+            has_review: boolean;
+            /** Review Rating */
+            review_rating?: number | null;
+        };
+        /**
+         * JournalDeleteResponse
+         * @description Delete response for journal entries or screenshots.
+         */
+        JournalDeleteResponse: {
+            /** Deleted */
+            deleted: boolean;
+            /** Session Id */
+            session_id: string;
+            /** Position Id */
+            position_id: string;
+            /** Screenshot Id */
+            screenshot_id?: string | null;
+        };
+        /**
+         * JournalListResponse
+         * @description All visible journal entries and optional session review for a session.
+         */
+        JournalListResponse: {
+            /** Session Id */
+            session_id: string;
+            /** Entries */
+            entries?: components["schemas"]["TradeJournalEntry"][];
+            review?: components["schemas"]["SessionReviewRecord"] | null;
+            /**
+             * Hidden Count
+             * @default 0
+             */
+            hidden_count: number;
+        };
+        /**
+         * JournalScreenshotRef
+         * @description Metadata referencing a compressed chart screenshot stored in the session folder.
+         */
+        JournalScreenshotRef: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Mime
+             * @enum {string}
+             */
+            mime: "image/png" | "image/webp";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /**
+             * Captured At Utc
+             * Format: date-time
+             */
+            captured_at_utc: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
+        /**
+         * JournalScreenshotUploadRequest
+         * @description Upload a size-capped compressed PNG/WebP chart screenshot for a position.
+         */
+        JournalScreenshotUploadRequest: {
+            /** Image Base64 */
+            image_base64: string;
+            /**
+             * Mime
+             * @default image/png
+             * @enum {string}
+             */
+            mime: "image/png" | "image/webp";
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Captured At Utc */
+            captured_at_utc?: string | null;
+        };
+        /**
+         * JournalTagSuggestionsResponse
+         * @description Autocomplete suggestions collected from persisted journal entries.
+         */
+        JournalTagSuggestionsResponse: {
+            /** Tags */
+            tags?: string[];
+            /** Setups */
+            setups?: string[];
+            /** Emotions */
+            emotions?: string[];
+        };
+        /**
          * LinkOrdersRequest
          * @description Link resting pending orders as OCO (`POST /trading/orders/link`).
          */
@@ -3991,6 +4974,33 @@ export interface components {
              * @default false
              */
             cancel_on_manual_cancel: boolean;
+        };
+        /**
+         * MaeMfeStats
+         * @description Maximum Adverse/Favorable Excursion summary across closed trades.
+         */
+        MaeMfeStats: {
+            /**
+             * Trades With Excursion
+             * @default 0
+             */
+            trades_with_excursion: number;
+            /** Avg Mae Money */
+            avg_mae_money?: string | null;
+            /** Max Mae Money */
+            max_mae_money?: string | null;
+            /** Avg Mfe Money */
+            avg_mfe_money?: string | null;
+            /** Max Mfe Money */
+            max_mfe_money?: string | null;
+            /** Avg Mae Winners */
+            avg_mae_winners?: string | null;
+            /** Avg Mae Losers */
+            avg_mae_losers?: string | null;
+            /** Avg Mfe Winners */
+            avg_mfe_winners?: string | null;
+            /** Avg Mfe Losers */
+            avg_mfe_losers?: string | null;
         };
         /**
          * MarginCallConfigInput
@@ -4081,6 +5091,48 @@ export interface components {
              * @default false
              */
             clear_break_even: boolean;
+        };
+        /**
+         * MonthlyGridCell
+         * @description Single month cell inside a year row of the monthly returns heatmap.
+         */
+        MonthlyGridCell: {
+            /** Month */
+            month: number;
+            /** Net Pnl */
+            net_pnl?: string | null;
+            /** Return Percent */
+            return_percent?: string | null;
+            /**
+             * Trades
+             * @default 0
+             */
+            trades: number;
+        };
+        /**
+         * MonthlyGridYearRow
+         * @description Calendar year row holding months 1..12 and YTD totals.
+         */
+        MonthlyGridYearRow: {
+            /** Year */
+            year: number;
+            /** Months */
+            months?: components["schemas"]["MonthlyGridCell"][];
+            /**
+             * Ytd Pnl
+             * @default 0.00
+             */
+            ytd_pnl: string;
+            /**
+             * Ytd Return Percent
+             * @default 0.00
+             */
+            ytd_return_percent: string;
+            /**
+             * Trades
+             * @default 0
+             */
+            trades: number;
         };
         /**
          * MonthlyTimezoneMatch
@@ -4257,6 +5309,28 @@ export interface components {
          */
         OrderType: "market" | "limit" | "stop" | "stop_limit";
         /**
+         * PeriodPnlRow
+         * @description Daily, weekly, or monthly realized & equity P&L summary row.
+         */
+        PeriodPnlRow: {
+            /** Period */
+            period: string;
+            /** Net Pnl */
+            net_pnl: string;
+            /** Return Percent */
+            return_percent: string;
+            /**
+             * Trades
+             * @default 0
+             */
+            trades: number;
+            /**
+             * Equity End
+             * @default 0.00
+             */
+            equity_end: string;
+        };
+        /**
          * PlaceOrderRequest
          * @description Order placement request (`POST /trading/orders`).
          */
@@ -4310,6 +5384,33 @@ export interface components {
         PlaceOrderResponse: {
             order: components["schemas"]["OrderSchema"];
             state: components["schemas"]["TradingStateResponse"];
+        };
+        /**
+         * PnlDistributionBin
+         * @description Histogram bucket of closed-trade net P&L.
+         */
+        PnlDistributionBin: {
+            /** Bin Start */
+            bin_start: string;
+            /** Bin End */
+            bin_end: string;
+            /** Label */
+            label: string;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Winners
+             * @default 0
+             */
+            winners: number;
+            /**
+             * Losers
+             * @default 0
+             */
+            losers: number;
         };
         /**
          * PositionSchema
@@ -5117,6 +6218,88 @@ export interface components {
             daily_anchor?: components["schemas"]["DailyCandleAnchor"] | null;
         };
         /**
+         * RiskMetrics
+         * @description Drawdown depth/duration/recovery, Sharpe/Sortino & best/worst trading day.
+         */
+        RiskMetrics: {
+            /**
+             * Max Drawdown Money
+             * @default 0.00
+             */
+            max_drawdown_money: string;
+            /**
+             * Max Drawdown Percent
+             * @default 0.00
+             */
+            max_drawdown_percent: string;
+            /** Max Drawdown Peak Utc */
+            max_drawdown_peak_utc?: string | null;
+            /** Max Drawdown Trough Utc */
+            max_drawdown_trough_utc?: string | null;
+            /** Max Drawdown Recovery Utc */
+            max_drawdown_recovery_utc?: string | null;
+            /**
+             * Max Drawdown Duration Seconds
+             * @default 0
+             */
+            max_drawdown_duration_seconds: number;
+            /** Max Drawdown Recovery Seconds */
+            max_drawdown_recovery_seconds?: number | null;
+            /**
+             * Longest Drawdown Duration Seconds
+             * @default 0
+             */
+            longest_drawdown_duration_seconds: number;
+            /**
+             * Is Recovered
+             * @default true
+             */
+            is_recovered: boolean;
+            /** Sharpe Ratio */
+            sharpe_ratio?: string | null;
+            /** Sortino Ratio */
+            sortino_ratio?: string | null;
+            /**
+             * Sharpe Display
+             * @default n/a
+             */
+            sharpe_display: string;
+            /**
+             * Sortino Display
+             * @default n/a
+             */
+            sortino_display: string;
+            /**
+             * Sharpe Sortino Method
+             * @default daily_simple_returns_sample_ddof1_annualized_sqrt252
+             */
+            sharpe_sortino_method: string;
+            /**
+             * Sharpe Sortino Days
+             * @default 0
+             */
+            sharpe_sortino_days: number;
+            /**
+             * Sharpe Sortino Approximate
+             * @default true
+             */
+            sharpe_sortino_approximate: boolean;
+            /** Sharpe Sortino Note */
+            sharpe_sortino_note?: string | null;
+            /** Best Day Date */
+            best_day_date?: string | null;
+            /** Best Day Pnl */
+            best_day_pnl?: string | null;
+            /** Best Day Return Percent */
+            best_day_return_percent?: string | null;
+            /** Worst Day Date */
+            worst_day_date?: string | null;
+            /** Worst Day Pnl */
+            worst_day_pnl?: string | null;
+            /** Worst Day Return Percent */
+            worst_day_return_percent?: string | null;
+        };
+        /**
          * RiskRulesStateSchema
          * @description Active risk rule thresholds and live consumption.
          */
@@ -5170,6 +6353,27 @@ export interface components {
              * @default close_all_and_lock
              */
             breach_response: string;
+        };
+        /**
+         * RollingStatPoint
+         * @description Rolling win-rate and expectancy sample over consecutive closed trades.
+         */
+        RollingStatPoint: {
+            /** Trade Index */
+            trade_index: number;
+            /**
+             * Close Time Utc
+             * Format: date-time
+             */
+            close_time_utc: string;
+            /** Window Size */
+            window_size: number;
+            /** Win Rate Percent */
+            win_rate_percent: string;
+            /** Expectancy Money */
+            expectancy_money: string;
+            /** Expectancy R */
+            expectancy_r?: string | null;
         };
         /**
          * RoundTurnTiming
@@ -5246,6 +6450,74 @@ export interface components {
             chart_state?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * SessionAnalyticsResponse
+         * @description Complete headless analytics report for one session, strategy, or all sessions.
+         */
+        SessionAnalyticsResponse: {
+            /**
+             * Scope
+             * @default session
+             * @enum {string}
+             */
+            scope: "session" | "strategy" | "all";
+            /** Session Id */
+            session_id?: string | null;
+            /** Session Name */
+            session_name?: string | null;
+            /** Strategy Name */
+            strategy_name?: string | null;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /** Status */
+            status?: string | null;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Is Live
+             * @default false
+             */
+            is_live: boolean;
+            /**
+             * History Version
+             * @default 0
+             */
+            history_version: number;
+            /**
+             * Display Timezone
+             * @default Asia/Kolkata
+             */
+            display_timezone: string;
+            /** Period Start Utc */
+            period_start_utc?: string | null;
+            /** Period End Utc */
+            period_end_utc?: string | null;
+            /** Cursor Utc */
+            cursor_utc?: string | null;
+            /**
+             * Computed At Utc
+             * Format: date-time
+             */
+            computed_at_utc: string;
+            /**
+             * Cache Hit
+             * @default false
+             */
+            cache_hit: boolean;
+            summary: components["schemas"]["AnalyticsSummary"];
+            risk: components["schemas"]["RiskMetrics"];
+            breakdowns: components["schemas"]["AnalyticsBreakdowns"];
+            series: components["schemas"]["AnalyticsSeries"];
+            journal_summary?: components["schemas"]["JournalCountsSummary"];
         };
         /**
          * SessionChartStateUpdateRequest
@@ -5447,6 +6719,16 @@ export interface components {
              * @default true
              */
             copy_alerts: boolean;
+            /**
+             * Copy Journal
+             * @default false
+             */
+            copy_journal: boolean;
+            /**
+             * Copy Journal Screenshots
+             * @default false
+             */
+            copy_journal_screenshots: boolean;
             /** Date Range Start Utc */
             date_range_start_utc?: string | null;
             /** Date Range End Utc */
@@ -5727,6 +7009,59 @@ export interface components {
             summary?: components["schemas"]["SessionSummary"];
         };
         /**
+         * SessionReviewRecord
+         * @description Session-level review note and overall rating.
+         */
+        SessionReviewRecord: {
+            /** Session Id */
+            session_id: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Rating */
+            rating?: number | null;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * SessionReviewResponse
+         * @description Session-level review wrapper (nullable when no review note written yet).
+         */
+        SessionReviewResponse: {
+            /** Session Id */
+            session_id: string;
+            review?: components["schemas"]["SessionReviewRecord"] | null;
+        };
+        /**
+         * SessionReviewUpsertRequest
+         * @description Create or update a session-level review (allowed on ended sessions).
+         */
+        SessionReviewUpsertRequest: {
+            /** Note */
+            note?: string | null;
+            /** Rating */
+            rating?: number | null;
+            /**
+             * Clear Rating
+             * @default false
+             */
+            clear_rating: boolean;
+            /** Tags */
+            tags?: string[] | null;
+        };
+        /**
          * SessionSaveResponse
          * @description Explicit or debounced save acknowledgement.
          */
@@ -5998,6 +7333,21 @@ export interface components {
             mae_money?: string | null;
             /** Mfe Money */
             mfe_money?: string | null;
+            /**
+             * Spread Cost
+             * @default 0.00
+             */
+            spread_cost: string;
+            /**
+             * Slippage Cost
+             * @default 0.00
+             */
+            slippage_cost: string;
+            /**
+             * Ambiguous
+             * @default false
+             */
+            ambiguous: boolean;
         };
         /**
          * SessionUpdateRequest
@@ -6028,12 +7378,79 @@ export interface components {
             };
         };
         /**
+         * SessionWindowConfig
+         * @description Configurable UTC trading session window (`[start_utc, end_utc)`).
+         */
+        SessionWindowConfig: {
+            /** Name */
+            name: string;
+            /** Start Utc */
+            start_utc: string;
+            /** End Utc */
+            end_utc: string;
+        };
+        /**
          * ShutdownResponse
          * @description Payload returned by `POST /api/v1/system/shutdown`.
          */
         ShutdownResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * SideSplitStats
+         * @description Side-specific performance split (`long` or `short`).
+         */
+        SideSplitStats: {
+            /**
+             * Trades
+             * @default 0
+             */
+            trades: number;
+            /**
+             * Winning Trades
+             * @default 0
+             */
+            winning_trades: number;
+            /**
+             * Losing Trades
+             * @default 0
+             */
+            losing_trades: number;
+            /**
+             * Breakeven Trades
+             * @default 0
+             */
+            breakeven_trades: number;
+            /**
+             * Win Rate Percent
+             * @default 0.00
+             */
+            win_rate_percent: string;
+            /**
+             * Net Pnl
+             * @default 0.00
+             */
+            net_pnl: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /** Profit Factor */
+            profit_factor?: string | null;
+            /**
+             * Profit Factor Display
+             * @default n/a
+             */
+            profit_factor_display: string;
+            /**
+             * Expectancy Money
+             * @default 0.00
+             */
+            expectancy_money: string;
+            /** Avg R */
+            avg_r?: string | null;
         };
         /**
          * SlippageConfigInput
@@ -6203,6 +7620,95 @@ export interface components {
          * @enum {string}
          */
         StopOutOrder: "largest_loss_first" | "most_recent_first";
+        /**
+         * StrategyAggregateRow
+         * @description Per-strategy rollup row for the Dashboard Strategies view.
+         */
+        StrategyAggregateRow: {
+            /** Strategy Name */
+            strategy_name: string;
+            /**
+             * Sessions Count
+             * @default 0
+             */
+            sessions_count: number;
+            /**
+             * Ended Sessions Count
+             * @default 0
+             */
+            ended_sessions_count: number;
+            /**
+             * Total Trades
+             * @default 0
+             */
+            total_trades: number;
+            /**
+             * Winning Trades
+             * @default 0
+             */
+            winning_trades: number;
+            /**
+             * Losing Trades
+             * @default 0
+             */
+            losing_trades: number;
+            /**
+             * Win Rate Percent
+             * @default 0.00
+             */
+            win_rate_percent: string;
+            /**
+             * Net Pnl
+             * @default 0.00
+             */
+            net_pnl: string;
+            /**
+             * Gross Pnl
+             * @default 0.00
+             */
+            gross_pnl: string;
+            /** Profit Factor */
+            profit_factor?: string | null;
+            /**
+             * Profit Factor Display
+             * @default n/a
+             */
+            profit_factor_display: string;
+            /**
+             * Avg Drawdown Percent
+             * @default 0.00
+             */
+            avg_drawdown_percent: string;
+            /**
+             * Avg Drawdown Money
+             * @default 0.00
+             */
+            avg_drawdown_money: string;
+            /**
+             * Max Drawdown Percent
+             * @default 0.00
+             */
+            max_drawdown_percent: string;
+            /** Symbols */
+            symbols?: string[];
+            /** Session Ids */
+            session_ids?: string[];
+        };
+        /**
+         * StrategyListAnalyticsResponse
+         * @description All strategies rollup alongside global portfolio totals.
+         */
+        StrategyListAnalyticsResponse: {
+            /** Strategies */
+            strategies?: components["schemas"]["StrategyAggregateRow"][];
+            all_sessions_summary: components["schemas"]["AnalyticsSummary"];
+            all_sessions_risk: components["schemas"]["RiskMetrics"];
+            /**
+             * Display Timezone
+             * @default Asia/Kolkata
+             */
+            display_timezone: string;
+        };
         /**
          * SwapConfigInput
          * @description REST overnight swap rollover schedule configuration.
@@ -6417,6 +7923,79 @@ export interface components {
             monthly_results?: components["schemas"]["MonthlyTimezoneMatch"][];
             /** Notes */
             notes?: string[];
+        };
+        /**
+         * TradeJournalEntry
+         * @description User-authored trade annotation keyed by `(session_id, position_id)`.
+         */
+        TradeJournalEntry: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id: string;
+            /** Position Id */
+            position_id: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Emotion
+             * @default
+             */
+            emotion: string;
+            /** Confidence Rating */
+            confidence_rating?: number | null;
+            /**
+             * Setup Label
+             * @default
+             */
+            setup_label: string;
+            /** Mistakes */
+            mistakes?: string[];
+            /** Screenshots */
+            screenshots?: components["schemas"]["JournalScreenshotRef"][];
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * TradeJournalUpsertRequest
+         * @description Create or update a trade journal annotation (allowed on ended sessions).
+         */
+        TradeJournalUpsertRequest: {
+            /** Note */
+            note?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Emotion */
+            emotion?: string | null;
+            /** Confidence Rating */
+            confidence_rating?: number | null;
+            /**
+             * Clear Rating
+             * @default false
+             */
+            clear_rating: boolean;
+            /** Setup Label */
+            setup_label?: string | null;
+            /** Mistakes */
+            mistakes?: string[] | null;
         };
         /**
          * TradingActionResponse
@@ -7164,6 +8743,18 @@ export interface components {
             /** Reason */
             reason: string;
             finest_available_resolution?: components["schemas"]["Timeframe"] | null;
+        };
+        /**
+         * UpdateAnalyticsSettingsRequest
+         * @description Partial or full update to persisted analytics settings.
+         */
+        UpdateAnalyticsSettingsRequest: {
+            /** Session Windows */
+            session_windows?: components["schemas"]["SessionWindowConfig"][] | null;
+            /** Mistakes Checklist */
+            mistakes_checklist?: string[] | null;
+            /** Risk Free Rate Annual */
+            risk_free_rate_annual?: string | null;
         };
         /**
          * UpdateChartSymbolPrefsRequest
@@ -14151,6 +15742,1259 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertEvaluateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_analytics_settings_api_v1_analytics_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsSettingsSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_analytics_settings_api_v1_analytics_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAnalyticsSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsSettingsSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_session_analytics_api_v1_analytics_sessions__session_id__get: {
+        parameters: {
+            query?: {
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAnalyticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_strategy_aggregates_api_v1_analytics_strategies_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyListAnalyticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_strategy_analytics_api_v1_analytics_strategies__strategy_name__get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                strategy_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAnalyticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_all_sessions_analytics_api_v1_analytics_all_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+                max_points?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAnalyticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    compare_sessions_api_v1_analytics_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareSessionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareSessionsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_session_trades_csv_api_v1_analytics_sessions__session_id__export_trades_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_session_equity_csv_api_v1_analytics_sessions__session_id__export_equity_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_session_results_json_api_v1_analytics_sessions__session_id__export_results_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    copy_export_to_app_folder_api_v1_analytics_exports_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportCopyResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_journal_tag_suggestions_api_v1_journal_tags_suggestions_get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalTagSuggestionsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_session_journal_api_v1_journal_sessions__session_id__get: {
+        parameters: {
+            query?: {
+                include_hidden?: boolean;
+                tag?: string | null;
+                emotion?: string | null;
+                search?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeJournalEntry"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upsert_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradeJournalUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeJournalEntry"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalScreenshotUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeJournalEntry"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trade_screenshot_file_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+                screenshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                position_id: string;
+                screenshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeJournalEntry"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_session_review_api_v1_journal_sessions__session_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upsert_session_review_api_v1_journal_sessions__session_id__review_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionReviewUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReviewRecord"];
                 };
             };
             /** @description Unauthorized */

@@ -419,6 +419,30 @@ class CompareSessionsResponse(BaseModel):
     display_timezone: str = "Asia/Kolkata"
 
 
+class CompareSessionsRequest(BaseModel):
+    """Compare either 2+ explicit session IDs or all sessions of one strategy."""
+
+    session_ids: list[str] | None = None
+    strategy_name: str | None = None
+
+
+class ExportCopyRequest(BaseModel):
+    """Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`."""
+
+    filename: str
+    content_base64: str | None = None
+    content_text: str | None = None
+
+
+class ExportCopyResponse(BaseModel):
+    """Result returned after saving an export copy into the app's exports directory."""
+
+    ok: bool = True
+    filename: str
+    path: str
+    size_bytes: int
+
+
 # ------------------------------------------------------------------
 # Fast internal Decimal records (avoid Pydantic overhead inside 10k loops)
 # ------------------------------------------------------------------

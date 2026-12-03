@@ -6,6 +6,9 @@ from typing import cast
 
 from fastapi import APIRouter, Depends, Request
 
+from app.analytics.models import AnalyticsSettingsSchema
+from app.analytics.service import AnalyticsService
+from app.analytics.settings_repo import AnalyticsSettingsRepository
 from app.api.deps import require_auth
 from app.api.schemas import (
     AppSettingsResponse,
@@ -28,14 +31,23 @@ from app.db.repositories import SettingsRepository
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(require_auth)])
 
 
-def _build_settings_response(repo: SettingsRepository) -> AppSettingsResponse:
+def _build_settings_response(
+    repo: SettingsRepository,
+    analytics_repo: AnalyticsSettingsRepository | None = None,
+) -> AppSettingsResponse:
     anchor = repo.get_daily_candle_anchor()
+    analytics_cfg = (
+        analytics_repo.get_settings()
+        if analytics_repo is not None
+        else AnalyticsSettingsSchema()
+    )
     return AppSettingsResponse(
         display_timezone=repo.get_display_timezone(),
         daily_candle_anchor=anchor,
         daily_candle_anchor_label=anchor.display_label,
         ui_theme=repo.get_ui_theme(),
         trading=TradingSettingsSchema.model_validate(repo.get_trading_settings()),
+        analytics=analytics_cfg,
         values=repo.get_all(),
     )
 
@@ -44,7 +56,11 @@ def _build_settings_response(repo: SettingsRepository) -> AppSettingsResponse:
 async def get_settings(request: Request) -> AppSettingsResponse:
     """Return persisted application settings including active display timezone and anchor."""
     repo = cast(SettingsRepository, request.app.state.settings_repo)
-    return _build_settings_response(repo)
+    arepo = cast(
+        AnalyticsSettingsRepository | None,
+        getattr(request.app.state, "analytics_settings_repo", None),
+    )
+    return _build_settings_response(repo, arepo)
 
 
 @router.put("/display-timezone", response_model=AppSettingsResponse)
@@ -54,8 +70,18 @@ async def update_display_timezone(
 ) -> AppSettingsResponse:
     """Validate and persist the user's preferred IANA display timezone."""
     repo = cast(SettingsRepository, request.app.state.settings_repo)
+    arepo = cast(
+        AnalyticsSettingsRepository | None,
+        getattr(request.app.state, "analytics_settings_repo", None),
+    )
     repo.set_display_timezone(payload.display_timezone)
-    return _build_settings_response(repo)
+    asvc = cast(
+        AnalyticsService | None,
+        getattr(request.app.state, "analytics_service", None),
+    )
+    if asvc is not None:
+        asvc.invalidate_all()
+    return _build_settings_response(repo, arepo)
 
 
 @router.get("/daily-candle-anchor", response_model=DailyCandleAnchorSettingsResponse)
@@ -103,7 +129,13 @@ async def update_daily_candle_anchor(
     replay_manager = getattr(request.app.state, "replay_manager", None)
     if replay_manager is not None:
         await replay_manager.notify_anchor_changed(saved)
-    return _build_settings_response(repo)
+    return _build_settings_response(
+        repo,
+        cast(
+            AnalyticsSettingsRepository | None,
+            getattr(request.app.state, "analytics_settings_repo", None),
+        ),
+    )
 
 
 @router.put("/theme", response_model=AppSettingsResponse)
@@ -114,7 +146,13 @@ async def update_ui_theme(
     """Validate and persist the global UI color theme (`dark` or `light`)."""
     repo = cast(SettingsRepository, request.app.state.settings_repo)
     repo.set_ui_theme(payload.ui_theme)
-    return _build_settings_response(repo)
+    return _build_settings_response(
+        repo,
+        cast(
+            AnalyticsSettingsRepository | None,
+            getattr(request.app.state, "analytics_settings_repo", None),
+        ),
+    )
 
 
 @router.put("/trading", response_model=AppSettingsResponse)
@@ -125,7 +163,13 @@ async def update_trading_settings(
     """Validate and persist trading UX, sound alert, and hotkey settings."""
     repo = cast(SettingsRepository, request.app.state.settings_repo)
     repo.set_trading_settings(payload.model_dump(exclude_none=True))
-    return _build_settings_response(repo)
+    return _build_settings_response(
+        repo,
+        cast(
+            AnalyticsSettingsRepository | None,
+            getattr(request.app.state, "analytics_settings_repo", None),
+        ),
+    )
 
 
 @router.get("/chart-prefs/{symbol}", response_model=ChartSymbolPrefsResponse)

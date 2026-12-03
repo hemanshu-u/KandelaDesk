@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.alerts.schemas import AlertEventSchema
+from app.analytics.models import AnalyticsSettingsSchema
 from app.candles.models import Candle, TimeframeCoverageSummary
 from app.core.anchors import DailyCandleAnchor
 from app.core.timeframes import Timeframe, ensure_utc
@@ -113,6 +114,7 @@ class AppSettingsResponse(BaseModel):
     daily_candle_anchor_label: str
     ui_theme: Literal["dark", "light"] = "dark"
     trading: TradingSettingsSchema = Field(default_factory=TradingSettingsSchema)
+    analytics: AnalyticsSettingsSchema = Field(default_factory=AnalyticsSettingsSchema)
     values: dict[str, str] = Field(default_factory=dict)
 
 

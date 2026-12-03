@@ -7985,7 +7985,7 @@
           "alerts"
         ],
         "summary": "List Alerts",
-        "description": "List persisted alert rules and triggered alert events for `(scope_type, session_id, symbol)`.",
+        "description": "List persisted alert rules and trigger events for a session or Explorer scope.",
         "operationId": "list_alerts_api_v1_alerts_get",
         "parameters": [
           {
@@ -8441,6 +8441,1722 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/settings": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Analytics Settings",
+        "description": "Return configured UTC trading session windows, mistakes checklist, and RF rate.",
+        "operationId": "get_analytics_settings_api_v1_analytics_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSettingsSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Update Analytics Settings",
+        "description": "Update analytics session windows, mistakes checklist, or risk-free rate.",
+        "operationId": "update_analytics_settings_api_v1_analytics_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAnalyticsSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSettingsSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Session Analytics",
+        "description": "Return complete Decimal analytics, risk metrics, breakdowns, and series for a session.",
+        "operationId": "get_session_analytics_api_v1_analytics_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "max_points",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 20,
+              "default": 600,
+              "title": "Max Points"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/strategies": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Strategy Aggregates",
+        "description": "Return per-strategy rollup metrics and all-sessions portfolio totals.",
+        "operationId": "get_strategy_aggregates_api_v1_analytics_strategies_get",
+        "parameters": [
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyListAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/strategies/{strategy_name}": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Strategy Analytics",
+        "description": "Return aggregated analytics report across all sessions of `strategy_name`.",
+        "operationId": "get_strategy_analytics_api_v1_analytics_strategies__strategy_name__get",
+        "parameters": [
+          {
+            "name": "strategy_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Name"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          },
+          {
+            "name": "max_points",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 20,
+              "default": 600,
+              "title": "Max Points"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/all": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get All Sessions Analytics",
+        "description": "Return portfolio analytics across all non-archived sessions.",
+        "operationId": "get_all_sessions_analytics_api_v1_analytics_all_get",
+        "parameters": [
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          },
+          {
+            "name": "max_points",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 20,
+              "default": 600,
+              "title": "Max Points"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/compare": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Compare Sessions",
+        "description": "Compare 2+ sessions (or all of a strategy) with normalized equity curves & highlights.",
+        "operationId": "compare_sessions_api_v1_analytics_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareSessionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/sessions/{session_id}/export/trades.csv": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Export Session Trades Csv",
+        "description": "Stream ALL closed trades (not just paged UI rows) with exact Decimal strings as CSV.",
+        "operationId": "export_session_trades_csv_api_v1_analytics_sessions__session_id__export_trades_csv_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/sessions/{session_id}/export/equity.csv": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Export Session Equity Csv",
+        "description": "Stream full equity, balance, drawdown, and return curve points as CSV.",
+        "operationId": "export_session_equity_csv_api_v1_analytics_sessions__session_id__export_equity_csv_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/sessions/{session_id}/export/results.json": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Export Session Results Json",
+        "description": "Export complete JSON results including analytics, ALL trades, journals & review.",
+        "operationId": "export_session_results_json_api_v1_analytics_sessions__session_id__export_results_json_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/exports/copy": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Copy Export To App Folder",
+        "description": "Write a verified copy of an exported report cleanly into `%APPDATA%/TradingAstra/exports`.",
+        "operationId": "copy_export_to_app_folder_api_v1_analytics_exports_copy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCopyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportCopyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/journal/tags/suggestions": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "List Journal Tag Suggestions",
+        "description": "Return distinct tags, setup labels, and emotions for autocomplete.",
+        "operationId": "list_journal_tag_suggestions_api_v1_journal_tags_suggestions_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalTagSuggestionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/journal/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "List Session Journal",
+        "description": "List trade journal annotations and session review (filterable by tag/emotion/search).",
+        "operationId": "list_session_journal_api_v1_journal_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "include_hidden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Hidden"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "emotion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emotion"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Get Trade Journal Entry",
+        "description": "Fetch a single visible trade journal annotation.",
+        "operationId": "get_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeJournalEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Upsert Trade Journal Entry",
+        "description": "Create or update trade journal annotations (allowed on ended read-only sessions).",
+        "operationId": "upsert_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__put",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradeJournalUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeJournalEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Delete Trade Journal Entry",
+        "description": "Delete a trade journal entry and its screenshot files (allowed on ended sessions).",
+        "operationId": "delete_trade_journal_entry_api_v1_journal_sessions__session_id__positions__position_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}/screenshots": {
+      "post": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Upload Trade Screenshot",
+        "description": "Attach a size-capped compressed PNG/WebP chart screenshot to a journal entry.",
+        "operationId": "upload_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalScreenshotUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeJournalEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/journal/sessions/{session_id}/positions/{position_id}/screenshots/{screenshot_id}": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Get Trade Screenshot File",
+        "description": "Serve stored screenshot image bytes cleanly with token auth.",
+        "operationId": "get_trade_screenshot_file_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          },
+          {
+            "name": "screenshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screenshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Delete Trade Screenshot",
+        "description": "Remove a screenshot reference and unlink its file from the session folder.",
+        "operationId": "delete_trade_screenshot_api_v1_journal_sessions__session_id__positions__position_id__screenshots__screenshot_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Position Id"
+            }
+          },
+          {
+            "name": "screenshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screenshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeJournalEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/journal/sessions/{session_id}/review": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Get Session Review",
+        "description": "Fetch session-level review note and rating if any.",
+        "operationId": "get_session_review_api_v1_journal_sessions__session_id__review_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionReviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "journal"
+        ],
+        "summary": "Upsert Session Review",
+        "description": "Save or update session-level review note & rating (allowed on ended sessions).",
+        "operationId": "upsert_session_review_api_v1_journal_sessions__session_id__review_put",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionReviewUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionReviewRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           }
         }
       }
@@ -9636,6 +11352,521 @@
         "title": "AlertUpdateRequest",
         "description": "Patch alert rule configuration, threshold (e.g. chart drag), enabled/re-arm, or notes."
       },
+      "AnalyticsBreakdowns": {
+        "properties": {
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Hour"
+          },
+          "by_weekday": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Weekday"
+          },
+          "by_month": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Month"
+          },
+          "by_trading_session": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Trading Session"
+          },
+          "by_side": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Side"
+          },
+          "by_close_reason": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Close Reason"
+          },
+          "by_lot_bucket": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Lot Bucket"
+          },
+          "by_holding_bucket": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownBucket"
+            },
+            "type": "array",
+            "title": "By Holding Bucket"
+          }
+        },
+        "type": "object",
+        "title": "AnalyticsBreakdowns",
+        "description": "All eight dimensional performance breakdowns."
+      },
+      "AnalyticsSeries": {
+        "properties": {
+          "equity_curve": {
+            "items": {
+              "$ref": "#/components/schemas/EquityCurveChartPoint"
+            },
+            "type": "array",
+            "title": "Equity Curve"
+          },
+          "trade_markers": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsTradeMarker"
+            },
+            "type": "array",
+            "title": "Trade Markers"
+          },
+          "rolling_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/RollingStatPoint"
+            },
+            "type": "array",
+            "title": "Rolling Metrics"
+          },
+          "pnl_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/PnlDistributionBin"
+            },
+            "type": "array",
+            "title": "Pnl Distribution"
+          },
+          "daily_pnl": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodPnlRow"
+            },
+            "type": "array",
+            "title": "Daily Pnl"
+          },
+          "weekly_pnl": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodPnlRow"
+            },
+            "type": "array",
+            "title": "Weekly Pnl"
+          },
+          "monthly_pnl": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodPnlRow"
+            },
+            "type": "array",
+            "title": "Monthly Pnl"
+          },
+          "monthly_grid": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyGridYearRow"
+            },
+            "type": "array",
+            "title": "Monthly Grid"
+          },
+          "equity_downsampled": {
+            "type": "boolean",
+            "title": "Equity Downsampled",
+            "default": false
+          },
+          "equity_total_points": {
+            "type": "integer",
+            "title": "Equity Total Points",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "AnalyticsSeries",
+        "description": "Chart-ready time series and histograms."
+      },
+      "AnalyticsSettingsSchema": {
+        "properties": {
+          "session_windows": {
+            "items": {
+              "$ref": "#/components/schemas/SessionWindowConfig"
+            },
+            "type": "array",
+            "title": "Session Windows"
+          },
+          "mistakes_checklist": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mistakes Checklist"
+          },
+          "risk_free_rate_annual": {
+            "type": "string",
+            "title": "Risk Free Rate Annual",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "title": "AnalyticsSettingsSchema",
+        "description": "Persisted analytics configuration (UTC session windows & journal mistakes checklist)."
+      },
+      "AnalyticsSummary": {
+        "properties": {
+          "starting_balance": {
+            "type": "string",
+            "title": "Starting Balance",
+            "default": "0.00"
+          },
+          "final_balance": {
+            "type": "string",
+            "title": "Final Balance",
+            "default": "0.00"
+          },
+          "final_equity": {
+            "type": "string",
+            "title": "Final Equity",
+            "default": "0.00"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "return_percent": {
+            "type": "string",
+            "title": "Return Percent",
+            "default": "0.00"
+          },
+          "total_trades": {
+            "type": "integer",
+            "title": "Total Trades",
+            "default": 0
+          },
+          "winning_trades": {
+            "type": "integer",
+            "title": "Winning Trades",
+            "default": 0
+          },
+          "losing_trades": {
+            "type": "integer",
+            "title": "Losing Trades",
+            "default": 0
+          },
+          "breakeven_trades": {
+            "type": "integer",
+            "title": "Breakeven Trades",
+            "default": 0
+          },
+          "open_trades_count": {
+            "type": "integer",
+            "title": "Open Trades Count",
+            "default": 0
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent",
+            "default": "0.00"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "profit_factor_display": {
+            "type": "string",
+            "title": "Profit Factor Display",
+            "default": "n/a"
+          },
+          "profit_factor_infinite": {
+            "type": "boolean",
+            "title": "Profit Factor Infinite",
+            "default": false
+          },
+          "expectancy_money": {
+            "type": "string",
+            "title": "Expectancy Money",
+            "default": "0.00"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          },
+          "avg_win": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Win"
+          },
+          "avg_loss": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Loss"
+          },
+          "payoff_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payoff Ratio"
+          },
+          "payoff_ratio_display": {
+            "type": "string",
+            "title": "Payoff Ratio Display",
+            "default": "n/a"
+          },
+          "avg_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg R"
+          },
+          "best_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best R"
+          },
+          "worst_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst R"
+          },
+          "r_trades_count": {
+            "type": "integer",
+            "title": "R Trades Count",
+            "default": 0
+          },
+          "best_trade_net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Trade Net"
+          },
+          "best_trade_position_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Trade Position Id"
+          },
+          "worst_trade_net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Trade Net"
+          },
+          "worst_trade_position_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Trade Position Id"
+          },
+          "max_consecutive_wins": {
+            "type": "integer",
+            "title": "Max Consecutive Wins",
+            "default": 0
+          },
+          "max_consecutive_losses": {
+            "type": "integer",
+            "title": "Max Consecutive Losses",
+            "default": 0
+          },
+          "avg_hold_seconds": {
+            "type": "integer",
+            "title": "Avg Hold Seconds",
+            "default": 0
+          },
+          "min_hold_seconds": {
+            "type": "integer",
+            "title": "Min Hold Seconds",
+            "default": 0
+          },
+          "max_hold_seconds": {
+            "type": "integer",
+            "title": "Max Hold Seconds",
+            "default": 0
+          },
+          "time_in_market_seconds": {
+            "type": "integer",
+            "title": "Time In Market Seconds",
+            "default": 0
+          },
+          "total_elapsed_seconds": {
+            "type": "integer",
+            "title": "Total Elapsed Seconds",
+            "default": 0
+          },
+          "exposure_percent": {
+            "type": "string",
+            "title": "Exposure Percent",
+            "default": "0.00"
+          },
+          "long_split": {
+            "$ref": "#/components/schemas/SideSplitStats"
+          },
+          "short_split": {
+            "$ref": "#/components/schemas/SideSplitStats"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/CostsBreakdown"
+          },
+          "mae_mfe": {
+            "$ref": "#/components/schemas/MaeMfeStats"
+          },
+          "ambiguous_fill_count": {
+            "type": "integer",
+            "title": "Ambiguous Fill Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "AnalyticsSummary",
+        "description": "Headline statistical metrics computed strictly in Python `Decimal`."
+      },
+      "AnalyticsTradeMarker": {
+        "properties": {
+          "position_id": {
+            "type": "string",
+            "title": "Position Id"
+          },
+          "open_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Open Time Utc"
+          },
+          "close_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Close Time Utc"
+          },
+          "time_sec": {
+            "type": "integer",
+            "title": "Time Sec"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl"
+          },
+          "return_percent": {
+            "type": "string",
+            "title": "Return Percent"
+          },
+          "r_multiple": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Multiple"
+          },
+          "close_reason": {
+            "type": "string",
+            "title": "Close Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_id",
+          "open_time_utc",
+          "close_time_utc",
+          "time_sec",
+          "side",
+          "volume",
+          "net_pnl",
+          "return_percent",
+          "close_reason"
+        ],
+        "title": "AnalyticsTradeMarker",
+        "description": "Clickable equity-curve marker mapping directly to a closed position."
+      },
       "AppSettingsResponse": {
         "properties": {
           "display_timezone": {
@@ -9660,6 +11891,9 @@
           },
           "trading": {
             "$ref": "#/components/schemas/TradingSettingsSchema"
+          },
+          "analytics": {
+            "$ref": "#/components/schemas/AnalyticsSettingsSchema"
           },
           "values": {
             "additionalProperties": {
@@ -9930,6 +12164,76 @@
         ],
         "title": "BreakEvenInput",
         "description": "Auto break-even rule attachment/default config."
+      },
+      "BreakdownBucket": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "default": 0
+          },
+          "winning_trades": {
+            "type": "integer",
+            "title": "Winning Trades",
+            "default": 0
+          },
+          "losing_trades": {
+            "type": "integer",
+            "title": "Losing Trades",
+            "default": 0
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent",
+            "default": "0.00"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "profit_factor_display": {
+            "type": "string",
+            "title": "Profit Factor Display",
+            "default": "n/a"
+          },
+          "expectancy_money": {
+            "type": "string",
+            "title": "Expectancy Money",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "BreakdownBucket",
+        "description": "Uniform metric row for hour, weekday, month, session, side, reason, lot, hold."
       },
       "CancelAllOrdersRequest": {
         "properties": {
@@ -11136,6 +13440,170 @@
         "title": "CommissionMode",
         "description": "Supported commission fee structures."
       },
+      "CompareMetricCell": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "is_best": {
+            "type": "boolean",
+            "title": "Is Best",
+            "default": false
+          },
+          "is_worst": {
+            "type": "boolean",
+            "title": "Is Worst",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "value"
+        ],
+        "title": "CompareMetricCell",
+        "description": "One session's metric value inside a comparison row."
+      },
+      "CompareMetricRow": {
+        "properties": {
+          "metric_key": {
+            "type": "string",
+            "title": "Metric Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "higher_is_better": {
+            "type": "boolean",
+            "title": "Higher Is Better",
+            "default": true
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/CompareMetricCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metric_key",
+          "label"
+        ],
+        "title": "CompareMetricRow",
+        "description": "One statistic compared side-by-side across selected sessions."
+      },
+      "CompareSessionCurve": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "session_name": {
+            "type": "string",
+            "title": "Session Name"
+          },
+          "strategy_name": {
+            "type": "string",
+            "title": "Strategy Name"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "normalized_points": {
+            "items": {
+              "$ref": "#/components/schemas/EquityCurveChartPoint"
+            },
+            "type": "array",
+            "title": "Normalized Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "session_name",
+          "strategy_name",
+          "symbol",
+          "currency",
+          "status"
+        ],
+        "title": "CompareSessionCurve",
+        "description": "Normalized equity curve and metadata for a single compared session."
+      },
+      "CompareSessionsRequest": {
+        "properties": {
+          "session_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Ids"
+          },
+          "strategy_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Name"
+          }
+        },
+        "type": "object",
+        "title": "CompareSessionsRequest",
+        "description": "Compare either 2+ explicit session IDs or all sessions of one strategy."
+      },
+      "CompareSessionsResponse": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/CompareSessionCurve"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "comparison_rows": {
+            "items": {
+              "$ref": "#/components/schemas/CompareMetricRow"
+            },
+            "type": "array",
+            "title": "Comparison Rows"
+          },
+          "display_timezone": {
+            "type": "string",
+            "title": "Display Timezone",
+            "default": "Asia/Kolkata"
+          }
+        },
+        "type": "object",
+        "title": "CompareSessionsResponse",
+        "description": "Multi-session overlay comparison payload."
+      },
       "ConsistencyHookInput": {
         "properties": {
           "type": {
@@ -11165,6 +13633,90 @@
         ],
         "title": "ConsistencyHookInput",
         "description": "Built-in challenge consistency constraint config."
+      },
+      "CostsBreakdown": {
+        "properties": {
+          "commission": {
+            "type": "string",
+            "title": "Commission",
+            "default": "0.00"
+          },
+          "swap": {
+            "type": "string",
+            "title": "Swap",
+            "default": "0.00"
+          },
+          "spread": {
+            "type": "string",
+            "title": "Spread",
+            "default": "0.00"
+          },
+          "slippage": {
+            "type": "string",
+            "title": "Slippage",
+            "default": "0.00"
+          },
+          "total_costs": {
+            "type": "string",
+            "title": "Total Costs",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "gross_profit": {
+            "type": "string",
+            "title": "Gross Profit",
+            "default": "0.00"
+          },
+          "share_of_gross_pnl_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Gross Pnl Percent"
+          },
+          "share_of_gross_profit_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Gross Profit Percent"
+          },
+          "commission_share_percent": {
+            "type": "string",
+            "title": "Commission Share Percent",
+            "default": "0.00"
+          },
+          "swap_share_percent": {
+            "type": "string",
+            "title": "Swap Share Percent",
+            "default": "0.00"
+          },
+          "spread_share_percent": {
+            "type": "string",
+            "title": "Spread Share Percent",
+            "default": "0.00"
+          },
+          "slippage_share_percent": {
+            "type": "string",
+            "title": "Slippage Share Percent",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "title": "CostsBreakdown",
+        "description": "Cost decomposition and share relative to gross P&L / gross profit."
       },
       "CoverageSpan": {
         "properties": {
@@ -12019,6 +14571,51 @@
         "title": "DrawingUpdateRequest",
         "description": "Patch drawing anchors, appearance props, visibility, lock state, name, or z-order."
       },
+      "EquityCurveChartPoint": {
+        "properties": {
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "time_sec": {
+            "type": "integer",
+            "title": "Time Sec"
+          },
+          "balance": {
+            "type": "string",
+            "title": "Balance"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "return_percent": {
+            "type": "string",
+            "title": "Return Percent"
+          },
+          "drawdown_money": {
+            "type": "string",
+            "title": "Drawdown Money"
+          },
+          "drawdown_percent": {
+            "type": "string",
+            "title": "Drawdown Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_utc",
+          "time_sec",
+          "balance",
+          "equity",
+          "return_percent",
+          "drawdown_money",
+          "drawdown_percent"
+        ],
+        "title": "EquityCurveChartPoint",
+        "description": "Time-aligned equity, balance & drawdown sample (downsampled when long)."
+      },
       "EquityPointItem": {
         "properties": {
           "time_utc": {
@@ -12096,6 +14693,71 @@
         ],
         "title": "ErrorResponse",
         "description": "Top-level REST error envelope: `{ \"error\": { \"code\", \"message\", \"details\" } }`."
+      },
+      "ExportCopyRequest": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "content_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Base64"
+          },
+          "content_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename"
+        ],
+        "title": "ExportCopyRequest",
+        "description": "Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`."
+      },
+      "ExportCopyResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "path",
+          "size_bytes"
+        ],
+        "title": "ExportCopyResponse",
+        "description": "Result returned after saving an export copy into the app's exports directory."
       },
       "FileInspectionResult": {
         "properties": {
@@ -13488,6 +16150,270 @@
         "title": "IntrabarPolicy",
         "description": "Policy used when a single bar hits multiple price triggers."
       },
+      "JournalCountsSummary": {
+        "properties": {
+          "annotated_trades": {
+            "type": "integer",
+            "title": "Annotated Trades",
+            "default": 0
+          },
+          "hidden_entries": {
+            "type": "integer",
+            "title": "Hidden Entries",
+            "default": 0
+          },
+          "has_review": {
+            "type": "boolean",
+            "title": "Has Review",
+            "default": false
+          },
+          "review_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Rating"
+          }
+        },
+        "type": "object",
+        "title": "JournalCountsSummary",
+        "description": "Quick journal coverage counters attached to a session analytics response."
+      },
+      "JournalDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "position_id": {
+            "type": "string",
+            "title": "Position Id"
+          },
+          "screenshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshot Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "session_id",
+          "position_id"
+        ],
+        "title": "JournalDeleteResponse",
+        "description": "Delete response for journal entries or screenshots."
+      },
+      "JournalListResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/TradeJournalEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionReviewRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hidden_count": {
+            "type": "integer",
+            "title": "Hidden Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "JournalListResponse",
+        "description": "All visible journal entries and optional session review for a session."
+      },
+      "JournalScreenshotRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/webp"
+            ],
+            "title": "Mime"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "captured_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At Utc"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "mime",
+          "size_bytes",
+          "captured_at_utc"
+        ],
+        "title": "JournalScreenshotRef",
+        "description": "Metadata referencing a compressed chart screenshot stored in the session folder."
+      },
+      "JournalScreenshotUploadRequest": {
+        "properties": {
+          "image_base64": {
+            "type": "string",
+            "title": "Image Base64"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/webp"
+            ],
+            "title": "Mime",
+            "default": "image/png"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 16384.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 16384.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption",
+            "default": ""
+          },
+          "captured_at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_base64"
+        ],
+        "title": "JournalScreenshotUploadRequest",
+        "description": "Upload a size-capped compressed PNG/WebP chart screenshot for a position."
+      },
+      "JournalTagSuggestionsResponse": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "setups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Setups"
+          },
+          "emotions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Emotions"
+          }
+        },
+        "type": "object",
+        "title": "JournalTagSuggestionsResponse",
+        "description": "Autocomplete suggestions collected from persisted journal entries."
+      },
       "LinkOrdersRequest": {
         "properties": {
           "replay_id": {
@@ -13521,6 +16447,106 @@
         ],
         "title": "LinkOrdersRequest",
         "description": "Link resting pending orders as OCO (`POST /trading/orders/link`)."
+      },
+      "MaeMfeStats": {
+        "properties": {
+          "trades_with_excursion": {
+            "type": "integer",
+            "title": "Trades With Excursion",
+            "default": 0
+          },
+          "avg_mae_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mae Money"
+          },
+          "max_mae_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Mae Money"
+          },
+          "avg_mfe_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mfe Money"
+          },
+          "max_mfe_money": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Mfe Money"
+          },
+          "avg_mae_winners": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mae Winners"
+          },
+          "avg_mae_losers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mae Losers"
+          },
+          "avg_mfe_winners": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mfe Winners"
+          },
+          "avg_mfe_losers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Mfe Losers"
+          }
+        },
+        "type": "object",
+        "title": "MaeMfeStats",
+        "description": "Maximum Adverse/Favorable Excursion summary across closed trades."
       },
       "MarginCallConfigInput": {
         "properties": {
@@ -13770,6 +16796,83 @@
         "type": "object",
         "title": "ModifyPositionRequest",
         "description": "Edit SL/TP/trailing/break-even on an open position."
+      },
+      "MonthlyGridCell": {
+        "properties": {
+          "month": {
+            "type": "integer",
+            "title": "Month"
+          },
+          "net_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Pnl"
+          },
+          "return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Percent"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "title": "MonthlyGridCell",
+        "description": "Single month cell inside a year row of the monthly returns heatmap."
+      },
+      "MonthlyGridYearRow": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyGridCell"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "ytd_pnl": {
+            "type": "string",
+            "title": "Ytd Pnl",
+            "default": "0.00"
+          },
+          "ytd_return_percent": {
+            "type": "string",
+            "title": "Ytd Return Percent",
+            "default": "0.00"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "year"
+        ],
+        "title": "MonthlyGridYearRow",
+        "description": "Calendar year row holding months 1..12 and YTD totals."
       },
       "MonthlyTimezoneMatch": {
         "properties": {
@@ -14201,6 +17304,40 @@
         "title": "OrderType",
         "description": "Supported order execution types."
       },
+      "PeriodPnlRow": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl"
+          },
+          "return_percent": {
+            "type": "string",
+            "title": "Return Percent"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "default": 0
+          },
+          "equity_end": {
+            "type": "string",
+            "title": "Equity End",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "net_pnl",
+          "return_percent"
+        ],
+        "title": "PeriodPnlRow",
+        "description": "Daily, weekly, or monthly realized & equity P&L summary row."
+      },
       "PlaceOrderRequest": {
         "properties": {
           "replay_id": {
@@ -14418,6 +17555,45 @@
         ],
         "title": "PlaceOrderResponse",
         "description": "Response for `POST /trading/orders`."
+      },
+      "PnlDistributionBin": {
+        "properties": {
+          "bin_start": {
+            "type": "string",
+            "title": "Bin Start"
+          },
+          "bin_end": {
+            "type": "string",
+            "title": "Bin End"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 0
+          },
+          "winners": {
+            "type": "integer",
+            "title": "Winners",
+            "default": 0
+          },
+          "losers": {
+            "type": "integer",
+            "title": "Losers",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "bin_start",
+          "bin_end",
+          "label"
+        ],
+        "title": "PnlDistributionBin",
+        "description": "Histogram bucket of closed-trade net P&L."
       },
       "PositionSchema": {
         "properties": {
@@ -16558,6 +19734,209 @@
         "title": "RiskConfigInput",
         "description": "Account risk management caps and drawdown policy."
       },
+      "RiskMetrics": {
+        "properties": {
+          "max_drawdown_money": {
+            "type": "string",
+            "title": "Max Drawdown Money",
+            "default": "0.00"
+          },
+          "max_drawdown_percent": {
+            "type": "string",
+            "title": "Max Drawdown Percent",
+            "default": "0.00"
+          },
+          "max_drawdown_peak_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Peak Utc"
+          },
+          "max_drawdown_trough_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Trough Utc"
+          },
+          "max_drawdown_recovery_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Recovery Utc"
+          },
+          "max_drawdown_duration_seconds": {
+            "type": "integer",
+            "title": "Max Drawdown Duration Seconds",
+            "default": 0
+          },
+          "max_drawdown_recovery_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Recovery Seconds"
+          },
+          "longest_drawdown_duration_seconds": {
+            "type": "integer",
+            "title": "Longest Drawdown Duration Seconds",
+            "default": 0
+          },
+          "is_recovered": {
+            "type": "boolean",
+            "title": "Is Recovered",
+            "default": true
+          },
+          "sharpe_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Ratio"
+          },
+          "sortino_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sortino Ratio"
+          },
+          "sharpe_display": {
+            "type": "string",
+            "title": "Sharpe Display",
+            "default": "n/a"
+          },
+          "sortino_display": {
+            "type": "string",
+            "title": "Sortino Display",
+            "default": "n/a"
+          },
+          "sharpe_sortino_method": {
+            "type": "string",
+            "title": "Sharpe Sortino Method",
+            "default": "daily_simple_returns_sample_ddof1_annualized_sqrt252"
+          },
+          "sharpe_sortino_days": {
+            "type": "integer",
+            "title": "Sharpe Sortino Days",
+            "default": 0
+          },
+          "sharpe_sortino_approximate": {
+            "type": "boolean",
+            "title": "Sharpe Sortino Approximate",
+            "default": true
+          },
+          "sharpe_sortino_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Sortino Note"
+          },
+          "best_day_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Date"
+          },
+          "best_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Pnl"
+          },
+          "best_day_return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Return Percent"
+          },
+          "worst_day_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Date"
+          },
+          "worst_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Pnl"
+          },
+          "worst_day_return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Return Percent"
+          }
+        },
+        "type": "object",
+        "title": "RiskMetrics",
+        "description": "Drawdown depth/duration/recovery, Sharpe/Sortino & best/worst trading day."
+      },
       "RiskRulesStateSchema": {
         "properties": {
           "enabled": {
@@ -16676,6 +20055,52 @@
         "type": "object",
         "title": "RiskRulesStateSchema",
         "description": "Active risk rule thresholds and live consumption."
+      },
+      "RollingStatPoint": {
+        "properties": {
+          "trade_index": {
+            "type": "integer",
+            "title": "Trade Index"
+          },
+          "close_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Close Time Utc"
+          },
+          "window_size": {
+            "type": "integer",
+            "title": "Window Size"
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent"
+          },
+          "expectancy_money": {
+            "type": "string",
+            "title": "Expectancy Money"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_index",
+          "close_time_utc",
+          "window_size",
+          "win_rate_percent",
+          "expectancy_money"
+        ],
+        "title": "RollingStatPoint",
+        "description": "Rolling win-rate and expectancy sample over consecutive closed trades."
       },
       "RoundTurnTiming": {
         "type": "string",
@@ -16834,6 +20259,171 @@
         "type": "object",
         "title": "SessionActiveResponse",
         "description": "Currently open active session lookup (`GET /sessions/active`)."
+      },
+      "SessionAnalyticsResponse": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "session",
+              "strategy",
+              "all"
+            ],
+            "title": "Scope",
+            "default": "session"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "session_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Name"
+          },
+          "strategy_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Name"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "default": false
+          },
+          "is_live": {
+            "type": "boolean",
+            "title": "Is Live",
+            "default": false
+          },
+          "history_version": {
+            "type": "integer",
+            "title": "History Version",
+            "default": 0
+          },
+          "display_timezone": {
+            "type": "string",
+            "title": "Display Timezone",
+            "default": "Asia/Kolkata"
+          },
+          "period_start_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start Utc"
+          },
+          "period_end_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End Utc"
+          },
+          "cursor_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor Utc"
+          },
+          "computed_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Computed At Utc"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AnalyticsSummary"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskMetrics"
+          },
+          "breakdowns": {
+            "$ref": "#/components/schemas/AnalyticsBreakdowns"
+          },
+          "series": {
+            "$ref": "#/components/schemas/AnalyticsSeries"
+          },
+          "journal_summary": {
+            "$ref": "#/components/schemas/JournalCountsSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "computed_at_utc",
+          "summary",
+          "risk",
+          "breakdowns",
+          "series"
+        ],
+        "title": "SessionAnalyticsResponse",
+        "description": "Complete headless analytics report for one session, strategy, or all sessions."
       },
       "SessionChartStateUpdateRequest": {
         "properties": {
@@ -17319,6 +20909,16 @@
             "type": "boolean",
             "title": "Copy Alerts",
             "default": true
+          },
+          "copy_journal": {
+            "type": "boolean",
+            "title": "Copy Journal",
+            "default": false
+          },
+          "copy_journal_screenshots": {
+            "type": "boolean",
+            "title": "Copy Journal Screenshots",
+            "default": false
           },
           "date_range_start_utc": {
             "anyOf": [
@@ -17905,6 +21505,131 @@
         "title": "SessionRecord",
         "description": "Full persistent metadata row from SQLite `sessions`."
       },
+      "SessionReviewRecord": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "SessionReviewRecord",
+        "description": "Session-level review note and overall rating."
+      },
+      "SessionReviewResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionReviewRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "SessionReviewResponse",
+        "description": "Session-level review wrapper (nullable when no review note written yet)."
+      },
+      "SessionReviewUpsertRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "clear_rating": {
+            "type": "boolean",
+            "title": "Clear Rating",
+            "default": false
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "title": "SessionReviewUpsertRequest",
+        "description": "Create or update a session-level review (allowed on ended sessions)."
+      },
       "SessionSaveResponse": {
         "properties": {
           "session": {
@@ -18350,6 +22075,21 @@
               }
             ],
             "title": "Mfe Money"
+          },
+          "spread_cost": {
+            "type": "string",
+            "title": "Spread Cost",
+            "default": "0.00"
+          },
+          "slippage_cost": {
+            "type": "string",
+            "title": "Slippage Cost",
+            "default": "0.00"
+          },
+          "ambiguous": {
+            "type": "boolean",
+            "title": "Ambiguous",
+            "default": false
           }
         },
         "type": "object",
@@ -18451,6 +22191,30 @@
         "title": "SessionValidationWarningSchema",
         "description": "Non-blocking warning describing short range, gaps, or data changes."
       },
+      "SessionWindowConfig": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_utc": {
+            "type": "string",
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "type": "string",
+            "title": "End Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "start_utc",
+          "end_utc"
+        ],
+        "title": "SessionWindowConfig",
+        "description": "Configurable UTC trading session window (`[start_utc, end_utc)`)."
+      },
       "ShutdownResponse": {
         "properties": {
           "status": {
@@ -18464,6 +22228,80 @@
         ],
         "title": "ShutdownResponse",
         "description": "Payload returned by `POST /api/v1/system/shutdown`."
+      },
+      "SideSplitStats": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades",
+            "default": 0
+          },
+          "winning_trades": {
+            "type": "integer",
+            "title": "Winning Trades",
+            "default": 0
+          },
+          "losing_trades": {
+            "type": "integer",
+            "title": "Losing Trades",
+            "default": 0
+          },
+          "breakeven_trades": {
+            "type": "integer",
+            "title": "Breakeven Trades",
+            "default": 0
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent",
+            "default": "0.00"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "profit_factor_display": {
+            "type": "string",
+            "title": "Profit Factor Display",
+            "default": "n/a"
+          },
+          "expectancy_money": {
+            "type": "string",
+            "title": "Expectancy Money",
+            "default": "0.00"
+          },
+          "avg_r": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg R"
+          }
+        },
+        "type": "object",
+        "title": "SideSplitStats",
+        "description": "Side-specific performance split (`long` or `short`)."
       },
       "SlippageConfigInput": {
         "properties": {
@@ -18859,6 +22697,134 @@
         ],
         "title": "StopOutOrder",
         "description": "Selection order when liquidating positions upon stop-out."
+      },
+      "StrategyAggregateRow": {
+        "properties": {
+          "strategy_name": {
+            "type": "string",
+            "title": "Strategy Name"
+          },
+          "sessions_count": {
+            "type": "integer",
+            "title": "Sessions Count",
+            "default": 0
+          },
+          "ended_sessions_count": {
+            "type": "integer",
+            "title": "Ended Sessions Count",
+            "default": 0
+          },
+          "total_trades": {
+            "type": "integer",
+            "title": "Total Trades",
+            "default": 0
+          },
+          "winning_trades": {
+            "type": "integer",
+            "title": "Winning Trades",
+            "default": 0
+          },
+          "losing_trades": {
+            "type": "integer",
+            "title": "Losing Trades",
+            "default": 0
+          },
+          "win_rate_percent": {
+            "type": "string",
+            "title": "Win Rate Percent",
+            "default": "0.00"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl",
+            "default": "0.00"
+          },
+          "gross_pnl": {
+            "type": "string",
+            "title": "Gross Pnl",
+            "default": "0.00"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "profit_factor_display": {
+            "type": "string",
+            "title": "Profit Factor Display",
+            "default": "n/a"
+          },
+          "avg_drawdown_percent": {
+            "type": "string",
+            "title": "Avg Drawdown Percent",
+            "default": "0.00"
+          },
+          "avg_drawdown_money": {
+            "type": "string",
+            "title": "Avg Drawdown Money",
+            "default": "0.00"
+          },
+          "max_drawdown_percent": {
+            "type": "string",
+            "title": "Max Drawdown Percent",
+            "default": "0.00"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "session_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Session Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy_name"
+        ],
+        "title": "StrategyAggregateRow",
+        "description": "Per-strategy rollup row for the Dashboard Strategies view."
+      },
+      "StrategyListAnalyticsResponse": {
+        "properties": {
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyAggregateRow"
+            },
+            "type": "array",
+            "title": "Strategies"
+          },
+          "all_sessions_summary": {
+            "$ref": "#/components/schemas/AnalyticsSummary"
+          },
+          "all_sessions_risk": {
+            "$ref": "#/components/schemas/RiskMetrics"
+          },
+          "display_timezone": {
+            "type": "string",
+            "title": "Display Timezone",
+            "default": "Asia/Kolkata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "all_sessions_summary",
+          "all_sessions_risk"
+        ],
+        "title": "StrategyListAnalyticsResponse",
+        "description": "All strategies rollup alongside global portfolio totals."
       },
       "SwapConfigInput": {
         "properties": {
@@ -19441,6 +23407,182 @@
         ],
         "title": "TimezoneVerificationReport",
         "description": "Full overlap verification report recommending the best source timezone."
+      },
+      "TradeJournalEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "position_id": {
+            "type": "string",
+            "title": "Position Id"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "emotion": {
+            "type": "string",
+            "title": "Emotion",
+            "default": ""
+          },
+          "confidence_rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Rating"
+          },
+          "setup_label": {
+            "type": "string",
+            "title": "Setup Label",
+            "default": ""
+          },
+          "mistakes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mistakes"
+          },
+          "screenshots": {
+            "items": {
+              "$ref": "#/components/schemas/JournalScreenshotRef"
+            },
+            "type": "array",
+            "title": "Screenshots"
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "default": false
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "session_id",
+          "position_id",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "TradeJournalEntry",
+        "description": "User-authored trade annotation keyed by `(session_id, position_id)`."
+      },
+      "TradeJournalUpsertRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "emotion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emotion"
+          },
+          "confidence_rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Rating"
+          },
+          "clear_rating": {
+            "type": "boolean",
+            "title": "Clear Rating",
+            "default": false
+          },
+          "setup_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Label"
+          },
+          "mistakes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mistakes"
+          }
+        },
+        "type": "object",
+        "title": "TradeJournalUpsertRequest",
+        "description": "Create or update a trade journal annotation (allowed on ended sessions)."
       },
       "TradingActionResponse": {
         "properties": {
@@ -21423,6 +25565,52 @@
         ],
         "title": "UnavailableRange",
         "description": "Explicit gap/window where `timeframe` cannot be constructed without fabrication."
+      },
+      "UpdateAnalyticsSettingsRequest": {
+        "properties": {
+          "session_windows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SessionWindowConfig"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Windows"
+          },
+          "mistakes_checklist": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mistakes Checklist"
+          },
+          "risk_free_rate_annual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Free Rate Annual"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAnalyticsSettingsRequest",
+        "description": "Partial or full update to persisted analytics settings."
       },
       "UpdateChartSymbolPrefsRequest": {
         "properties": {

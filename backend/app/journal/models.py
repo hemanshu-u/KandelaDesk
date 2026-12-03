@@ -106,3 +106,10 @@ class JournalDeleteResponse(BaseModel):
     session_id: str
     position_id: str
     screenshot_id: str | None = None
+
+
+class SessionReviewResponse(BaseModel):
+    """Session-level review wrapper (nullable when no review note written yet)."""
+
+    session_id: str
+    review: SessionReviewRecord | None = None

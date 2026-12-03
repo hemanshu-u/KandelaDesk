@@ -20,12 +20,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.alerts import AlertRepository, AlertRuntime
 from app.analytics import AnalyticsService, AnalyticsSettingsRepository
 from app.api.alerts import router as alerts_router
+from app.api.analytics import router as analytics_router
 from app.api.chart import router as chart_router
 from app.api.data import router as data_router
 from app.api.drawings import router as drawings_router
 from app.api.health import router as health_router
 from app.api.indicators import router as indicators_router
 from app.api.instruments import router as instruments_router
+from app.api.journal import router as journal_router
 from app.api.replay import ReplayWsBroadcaster
 from app.api.replay import router as replay_router
 from app.api.sessions import SessionWsBroadcaster
@@ -382,6 +384,8 @@ def create_app(
     app.include_router(drawings_router, prefix=API_V1_PREFIX)
     app.include_router(indicators_router, prefix=API_V1_PREFIX)
     app.include_router(alerts_router, prefix=API_V1_PREFIX)
+    app.include_router(analytics_router, prefix=API_V1_PREFIX)
+    app.include_router(journal_router, prefix=API_V1_PREFIX)
     app.include_router(ws_router)
 
     return app
