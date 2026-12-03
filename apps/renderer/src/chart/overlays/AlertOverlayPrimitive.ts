@@ -24,6 +24,7 @@ export interface AlertHitResult {
   ruleId: string;
   priceNum: number;
   draggable: boolean;
+  action: 'line' | 'delete';
 }
 
 interface HitRect {
@@ -39,6 +40,7 @@ interface RenderedAlertHit {
   priceNum: number;
   draggable: boolean;
   pillRect: HitRect;
+  closeRect: HitRect | null;
 }
 
 function drawRoundedRect(
@@ -115,6 +117,7 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
   private attachedParam: SeriesAttachedParameter<Time> | null = null;
   private snapshot: AlertOverlaySnapshot | null = null;
   private transientDrag: { ruleId: string; priceNum: number } | null = null;
+  private hoveredDeleteRuleId: string | null = null;
   private hitItems: RenderedAlertHit[] = [];
   private readonly view = new AlertOverlayPaneView(this);
 
@@ -154,6 +157,12 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
     this.attachedParam?.requestUpdate();
   }
 
+  setHoveredDelete(ruleId: string | null): void {
+    if (this.hoveredDeleteRuleId === ruleId) return;
+    this.hoveredDeleteRuleId = ruleId;
+    this.attachedParam?.requestUpdate();
+  }
+
   getChart(): IChartApiBase<Time> | null {
     return this.attachedParam?.chart ?? null;
   }
@@ -166,12 +175,22 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
     for (let i = this.hitItems.length - 1; i >= 0; i -= 1) {
       const item = this.hitItems[i];
       if (!item) continue;
+      const c = item.closeRect;
+      if (c && x >= c.x - 1 && x <= c.x + c.w + 3 && y >= c.y - 4 && y <= c.y + c.h + 4) {
+        return {
+          ruleId: item.ruleId,
+          priceNum: item.priceNum,
+          draggable: false,
+          action: 'delete',
+        };
+      }
       const r = item.pillRect;
       if (x >= r.x - 4 && x <= r.x + r.w + 4 && y >= r.y - 4 && y <= r.y + r.h + 4) {
         return {
           ruleId: item.ruleId,
           priceNum: item.priceNum,
           draggable: item.draggable,
+          action: 'line',
         };
       }
     }
@@ -183,6 +202,7 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
           ruleId: item.ruleId,
           priceNum: item.priceNum,
           draggable: item.draggable,
+          action: 'line',
         };
       }
     }
@@ -238,9 +258,11 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
         const glyph = conditionGlyph(rule.condition);
         const label = `${rule.enabled ? '⏰' : '⏸'} ${glyph} ${pxText}`;
         const textW = Math.ceil(ctx.measureText(label).width);
-        const pillW = textW + 14;
+        const showDelete = !snap.readOnly;
+        const closeW = showDelete ? 18 : 0;
+        const pillW = textW + 14 + closeW;
         const pillH = 18;
-        const pillX = Math.max(8, width - pillW - 10);
+        const pillX = Math.max(8, width - pillW - 30);
         const pillY = Math.max(4, Math.min(height - pillH - 4, Math.round(y - pillH / 2)));
 
         ctx.save();
@@ -248,6 +270,52 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
         drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
         ctx.fillStyle = isDark ? 'rgba(14, 19, 27, 0.92)' : 'rgba(255, 255, 255, 0.94)';
         ctx.fill();
+
+        let closeRect: HitRect | null = null;
+        if (showDelete) {
+          const divX = pillX + pillW - closeW;
+          closeRect = { x: divX, y: pillY, w: closeW, h: pillH };
+          const isDeleteHovered = this.hoveredDeleteRuleId === rule.id;
+
+          if (isDeleteHovered) {
+            ctx.save();
+            drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
+            ctx.clip();
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+            ctx.fillRect(divX, pillY, closeW, pillH);
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = (rule.enabled ? 0.96 : 0.55) * 0.42;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(divX) + 0.5, pillY + 3);
+          ctx.lineTo(Math.round(divX) + 0.5, pillY + pillH - 3);
+          ctx.stroke();
+          ctx.restore();
+
+          const cx = divX + closeW / 2;
+          const cy = pillY + pillH / 2;
+          ctx.save();
+          ctx.strokeStyle = isDeleteHovered
+            ? '#ef4444'
+            : isDark
+              ? 'rgba(226, 232, 240, 0.88)'
+              : 'rgba(51, 65, 85, 0.84)';
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - 3, cy - 3);
+          ctx.lineTo(cx + 3, cy + 3);
+          ctx.moveTo(cx + 3, cy - 3);
+          ctx.lineTo(cx - 3, cy + 3);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
         ctx.lineWidth = isSelected ? 1.5 : 1;
         ctx.strokeStyle = color;
         ctx.stroke();
@@ -262,6 +330,7 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
           priceNum,
           draggable: !snap.readOnly,
           pillRect: { x: pillX, y: pillY, w: pillW, h: pillH },
+          closeRect,
         });
       }
 

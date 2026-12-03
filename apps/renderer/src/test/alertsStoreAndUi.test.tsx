@@ -696,8 +696,34 @@ describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
       ruleId: 'alrt-1',
       priceNum: 2325,
       draggable: true,
+      action: 'line',
+    });
+    // Inline cut (x) zone: width=800, textW=58, pillW=90, pillX=680, closeRect=752..770
+    const deleteHit = primitive.hitTestAlert(761, 100);
+    expect(deleteHit).toEqual({
+      ruleId: 'alrt-1',
+      priceNum: 2325,
+      draggable: false,
+      action: 'delete',
     });
     expect(primitive.hitTestAlert(200, 220)).toBeNull();
+
+    // Read-only disables inline delete button
+    primitive.setSnapshot({
+      rules: [makeAlertRule({ threshold: '2325.00' })],
+      selectedRuleId: 'alrt-1',
+      digits: 2,
+      theme: 'dark',
+      readOnly: true,
+    });
+    primitive.renderToTarget({
+      useMediaCoordinateSpace: (
+        fn: (scope: { context: typeof fakeCtx; mediaSize: { width: number; height: number } }) => void,
+      ) => {
+        fn({ context: fakeCtx as unknown as typeof fakeCtx, mediaSize: { width: 800, height: 400 } });
+      },
+    } as unknown as CanvasRenderingTarget2D);
+    expect(primitive.hitTestAlert(776, 100)?.action).toBe('line');
   });
 
   it('supports toolbar create/edit/delete, right-click Set Alert @ price, canvas drag reprice, WS toast/log & Alt+Shift+A', async () => {
@@ -819,6 +845,15 @@ describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
       );
     });
     expect(screen.queryByRole('dialog', { name: 'Alerts' })).not.toBeInTheDocument();
+
+    // 3c. Clicking the inline (x) cut button on the canvas alert pill (width=900 -> close center=861, y=80) deletes it in 1 click
+    act(() => {
+      mockAlertChart.triggerRenderAll();
+    });
+    fireEvent.pointerDown(chartCanvasHost, { button: 0, clientX: 861, clientY: 80 });
+    await waitFor(() => {
+      expect(mock.deleteAlert).toHaveBeenCalledTimes(1);
+    });
 
     // 4. Right-click Set Alert @ <price> still opens advanced AlertsModal prefilled (below last close 2310.50 -> cross_below)
     fireEvent.contextMenu(chartCanvasHost, { clientX: 260, clientY: 180 }); // 2350 - 180*0.25 = 2305.00

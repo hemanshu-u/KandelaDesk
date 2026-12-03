@@ -95,6 +95,7 @@ export interface ChartPaneHandle {
   getLastDrawingPerf: () => DrawingPerfStats;
   setAlertSnapshot: (snap: AlertOverlaySnapshot | null) => void;
   setTransientAlertDrag: (ruleId: string | null, priceNum: number | null) => void;
+  setHoveredAlertDelete: (ruleId: string | null) => void;
   hitTestAlert: (x: number, y: number) => AlertHitResult | null;
   yToPrice: (y: number) => number | null;
   priceToY: (price: number) => number | null;
@@ -648,6 +649,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       },
       setTransientAlertDrag: (ruleId, priceNum) => {
         alertPrimitiveRef.current.setTransientDrag(ruleId, priceNum);
+      },
+      setHoveredAlertDelete: (ruleId) => {
+        alertPrimitiveRef.current.setHoveredDelete(ruleId);
       },
       hitTestAlert: (x, y) => alertPrimitiveRef.current.hitTestAlert(x, y),
       yToPrice: (y) => overlayPrimitiveRef.current.yToPrice(y),

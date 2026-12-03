@@ -604,7 +604,23 @@ async function run() {
     if (modalOpenedOnQuickClick) {
       throw new Error('Quick (+) click unexpectedly opened Alerts modal!');
     }
-    await apiJson(config.baseUrl, config.token, `/api/v1/alerts/${encodeURIComponent(quickCreatedRule.id)}`, 'DELETE');
+    await sleep(220);
+
+    // 2c. Click the inline (x) cut button right inside the quick-alert pill -> 1-click delete without modal
+    const closeBtnX = Math.round(plusBtnRect.left - 13);
+    const closeBtnY = Math.round(quickHoverY);
+    await active.cdp.mouseMove(closeBtnX, closeBtnY, 0);
+    await sleep(60);
+    await active.cdp.mouseDown(closeBtnX, closeBtnY, 'left');
+    await active.cdp.mouseUp(closeBtnX, closeBtnY, 'left');
+    await waitUntil(async () => {
+      const list = await apiJson(
+        config.baseUrl,
+        config.token,
+        `/api/v1/alerts?scope_type=session&session_id=${encodeURIComponent(sessionId)}&symbol=XAUUSD`,
+      );
+      return !list.rules.some((r) => r.id === quickCreatedRule.id);
+    }, '1-click canvas pill (x) deleted alert rule', 8_000);
     await sleep(180);
 
     // 3. Create Breakout Price Alert (via toolbar button) & RSI Indicator Alert

@@ -1468,6 +1468,15 @@ export function ChartPage({
       const resolved = resolveAlertHitAtEvent(e);
       if (!resolved) return false;
       const { pane, rect, hit } = resolved;
+      if (hit.action === 'delete') {
+        if (!alertState.readOnly) {
+          e.preventDefault();
+          pane.setHoveredAlertDelete(null);
+          setAlertHoveredCursor(null);
+          void alertStore.deleteRule(hit.ruleId);
+        }
+        return true;
+      }
       alertStore.selectRule(hit.ruleId);
       if (!hit.draggable || alertState.readOnly) {
         return true;
@@ -1815,12 +1824,20 @@ export function ChartPage({
                   if (drawing.activeTool === 'cursor' && !drawing.draft) {
                     if (!alertDragCleanupRef.current) {
                       const hitInfo = resolveAlertHitAtEvent(e);
+                      paneRef.current?.setHoveredAlertDelete(
+                        hitInfo?.hit.action === 'delete' ? hitInfo.hit.ruleId : null,
+                      );
                       setAlertHoveredCursor(
-                        hitInfo ? (hitInfo.hit.draggable ? 'ns-resize' : 'pointer') : null,
+                        hitInfo
+                          ? hitInfo.hit.action === 'delete' || !hitInfo.hit.draggable
+                            ? 'pointer'
+                            : 'ns-resize'
+                          : null,
                       );
                     }
                     chartTrading.handlePointerMoveChart(e);
                   } else if (alertHoveredCursor !== null && !alertDragCleanupRef.current) {
+                    paneRef.current?.setHoveredAlertDelete(null);
                     setAlertHoveredCursor(null);
                   }
                 }}
@@ -1828,6 +1845,7 @@ export function ChartPage({
                   chartDrawing.handlePointerLeaveChart();
                   chartTrading.handlePointerLeaveChart();
                   if (!alertDragCleanupRef.current) {
+                    paneRef.current?.setHoveredAlertDelete(null);
                     setAlertHoveredCursor(null);
                   }
                 }}
@@ -1835,6 +1853,7 @@ export function ChartPage({
                   if (drawing.activeTool === 'cursor' && !replay.pickStartMode) {
                     const hitInfo = resolveAlertHitAtEvent(e);
                     if (hitInfo) {
+                      if (hitInfo.hit.action === 'delete') return;
                       alertStore.openEditRule(hitInfo.hit.ruleId);
                       return;
                     }
