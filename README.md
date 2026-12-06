@@ -1,14 +1,20 @@
 # KandelaDesk
 
-**KandelaDesk - Offline Bar Replay & Backtesting Workstation**
+**KandelaDesk — Offline Bar Replay & Backtesting Workstation**
 
 An offline-first Windows desktop application for practicing and backtesting trades on historical market data with bar-by-bar replay, deterministic execution simulation, charting, analytics, and trade journaling.
 
-> **Current Stage:** Phase 11.1 Complete — Data Manager, Candle Engine (`1m..1M`), Deterministic Replay & Trading Engine, Drawing Tools, Indicators, Alerts, Analytics & Journal, Chart Templates, Explorer Watchlist, 11-Section Settings, Brand Rename (`KandelaDesk`), Safe Data Migration (`%APPDATA%\TradingAstra\` -> `%APPDATA%\KandelaDesk\`), and `GPL-3.0-or-later` licensing. MT5 live integration and strategy automation belong to Phases 13–14.
+> **Current Stage:** **Phase 12 Complete (v0.1.0)** — Ready-to-install Windows NSIS installer (`KandelaDesk-Setup-0.1.0.exe` with bundled Python sidecar), zero bundled real market data (+ 3-step import guide & deterministic `SAMPLE_XAUUSD` synthetic demo), atomic daily/pre-migration backups, crash reporting & session autosave recovery, startup integrity checks & Health repairs, full GPLv3 license audit, and installed-build E2E QA. MT5 live integration and strategy automation belong to Phases 13–14.
 
 ---
 
-## Prerequisites (Windows 10/11)
+## End-User Installation (Windows 10/11)
+
+End users **do not** need Python, Node.js, or Git. Download `KandelaDesk-Setup-<version>.exe` from GitHub Releases and follow [`INSTALL.md`](INSTALL.md) (including SHA-256 verification and Windows SmartScreen guidance for unsigned open-source builds).
+
+---
+
+## Developer Prerequisites (Building from Source on Windows 10/11)
 
 - **Node.js** 20+ (verified on Node `v26.3.0` / `npm 11.16.0`)
 - **Python** 3.11+ (verified on Python `3.13.18`)
@@ -16,7 +22,7 @@ An offline-first Windows desktop application for practicing and backtesting trad
 
 ---
 
-## Setup & Installation
+## Developer Setup & Running from Source
 
 1. **Install JavaScript workspace dependencies:**
    ```powershell
@@ -30,76 +36,43 @@ An offline-first Windows desktop application for practicing and backtesting trad
    backend\.venv\Scripts\pip.exe install -r backend\requirements.txt
    ```
 
-3. **Generate shared TypeScript contracts from backend OpenAPI schema:**
+3. **Generate shared TypeScript contracts from backend OpenAPI schema & run dev mode:**
    ```powershell
    npm run generate:types
+   npm run dev
    ```
 
----
-
-## Running in Development Mode
-
-Starts the Vite React dev server (with Fast Refresh), watches Electron main/preload TypeScript builds, and launches Electron which spawns and supervises the Python FastAPI sidecar (`--reload` enabled):
-
-```powershell
-npm run dev
-```
+> **Note on Market Data & Screenshots:** KandelaDesk ships **zero real market data** (HistData, Exness, or broker CSVs). Use **Load sample data** (`SAMPLE_XAUUSD`, labeled *Synthetic, not real prices*) on the empty **Data** screen for demos, onboarding, and documentation screenshots, or import your own CSV/MT5 exports using the 3-step in-app guide.
 
 ---
 
-## Testing, Linting & Type Checking
+## Testing, Linting & Packaging
 
-- **Run all unit & component tests (backend pytest + frontend Vitest):**
-  ```powershell
-  npm test
-  ```
-- **Run backend tests only:**
-  ```powershell
-  npm run test:backend
-  ```
-- **Run frontend tests only:**
-  ```powershell
-  npm run test:frontend
-  ```
-- **Run linters (`eslint` + `ruff`):**
-  ```powershell
-  npm run lint
-  ```
-- **Run strict type checks (`tsc --noEmit` across all TS packages + `mypy` strict):**
-  ```powershell
-  npm run typecheck
-  ```
-- **Run Windows sidecar lifecycle integration test** (launches the app, verifies `/health` auth & readiness, closes normally, then relaunches and force-kills Electron with `taskkill /F` to confirm **zero** `python.exe` processes remain):
-  ```powershell
-  npm run test:integration
-  ```
-
----
-
-## Building the Desktop App
-
-- **Build all workspaces (`shared-types`, `renderer`, `desktop`):**
-  ```powershell
-  npm run build
-  ```
-- **Build unpacked Windows desktop executable (`apps/desktop/release/win-unpacked/KandelaDesk.exe`):**
-  ```powershell
-  npm run build:app
-  ```
+- **Run all unit & component tests (backend `pytest` + frontend `Vitest`):** `npm test`
+- **Run strict type checks (`tsc --noEmit` + `mypy --strict`):** `npm run typecheck`
+- **Run linters (`eslint .` + `ruff check`):** `npm run lint`
+- **Run Windows sidecar integration tests:** `npm run test:integration`
+- **Build unpacked desktop app (`apps/desktop/release/win-unpacked/`):** `npm run build:app`
+- **Build Windows NSIS Installer (`apps/desktop/release/KandelaDesk-Setup-<version>.exe` + SHA-256):** `npm run dist:win`
+- **Run license & bundle audit:** `node scripts/audit_licenses_and_bundle.mjs`
+- **Run automated installed-build E2E test (clean temp profile, no Python/Node on `PATH`):** `npm run test:e2e:installed`
 
 ---
 
 ## License
 
-KandelaDesk is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE) for the full license text and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for open-source dependency attributions (including TradingView Lightweight Charts™, Apache License 2.0). Note that any future proprietary broker connectors (such as the optional MetaTrader5 Python package planned for Phase 13) are not bundled and must be installed separately by the user.
+KandelaDesk is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE) for the full license text and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for audited open-source dependency attributions (including TradingView Lightweight Charts™, Apache License 2.0). Proprietary broker connectors (such as the optional `MetaTrader5` package planned for Phase 13) are **never** bundled and remain user-installed.
 
 ---
 
 ## Documentation
 
+- [Installation Guide](INSTALL.md)
+- [User Guide](docs/USER_GUIDE.md)
+- [Release Checklist](RELEASE_CHECKLIST.md)
+- [Clean-PC Manual QA Checklist](docs/CLEAN_PC_TEST.md)
+- [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Coding Rules](docs/CODING_RULES.md)
-- [Folder Map](docs/FOLDER_MAP.md)
-- [Data Folder Discovery Notes](docs/DATA_NOTES.md)
 - [Architecture Decisions](docs/DECISIONS.md)
+- [Folder Map](docs/FOLDER_MAP.md)
 - [Phase Roadmap](docs/PHASES.md)

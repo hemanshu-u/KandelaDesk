@@ -4,13 +4,22 @@
 
 ```text
 KandelaDesk/
+├── VERSION                       Single authoritative semver string synced across JS & Python
+├── LICENSE                       GNU General Public License v3.0+
+├── THIRD_PARTY_LICENSES.md       Full npm + Python dependency inventory & Phase 12 bundle audit
+├── INSTALL.md                    Windows installer, SHA-256 verification & SmartScreen guide
+├── RELEASE_CHECKLIST.md          Ordered pre-release verification, build, audit & GitHub steps
+├── CHANGELOG.md                  Versioned release history
 ├── data/                         Read-only XAUUSD HistData M1 source folder (git-ignored; never modify/write into)
 ├── apps/
-│   ├── desktop/                  Electron main + preload (TypeScript -> bundled CJS)
-│   │   ├── src/main.ts           Window creation, IPC handlers, crash logging
-│   │   ├── src/sidecar.ts        Python sidecar spawn, port/token, health watch, tree kill
+│   ├── desktop/                  Electron main + preload + NSIS packaging (TypeScript -> bundled CJS)
+│   │   ├── src/main.ts           Window creation, single-instance lock, IPC handlers, recovery sentinel
+│   │   ├── src/sidecar.ts        Bundled/dev Python sidecar resolution, port/token, health watch, tree kill
+│   │   ├── src/crashHandler.ts   Electron/renderer local crash JSON reports & unexpected-exit sentinel
+│   │   ├── src/migration.ts      Verified first-launch TradingAstra -> KandelaDesk migration
 │   │   ├── src/preload.ts        Context-isolated window.kandelaDesktop bridge
-│   │   └── src/logger.ts         Electron rotating file logger & path resolver
+│   │   ├── src/logger.ts         Electron rotating file logger & path resolver
+│   │   └── packaging/installer.nsh  Custom NSIS uninstaller hook (unchecked delete-data option)
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
 │       ├── src/api/              HTTP client (KandelaApiClient) & WS client (KandelaWebSocketClient)
 │       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets, overlays/ (TradingChartOverlayPrimitive, DrawingOverlayPrimitive, AlertOverlayPrimitive & types)
@@ -19,7 +28,7 @@ KandelaDesk/
 │       ├── src/alerts/           Phase 9 AlertStore (scoped CRUD, `(seenEventIds)` batched WS/step dedupe, audio/desktop notification triggers, rewind refresh) & types
 │       ├── src/replay/           ReplayStore state machine & display-TZ DD-MM-YYYY HH:MM <-> UTC helpers
 │       ├── src/trading/          TradingStore (~15fps throttled row reconciliation & windowed marker cache), decimal.js helpers, chartOverlayMath, Web Audio chimes & alert cues, hotkey matcher
-│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, analytics/ (SessionResultsView, CompareSessionsView, TradeJournalDrawer, AnalyticsCanvasCharts, MarkdownLitePreview, printReportHtml), chart/ (ChartToolbar, LeftToolRail, DrawingFloatingToolbar, OhlcLegend, ChartPane, ChartOrderContextMenu, ChartTemplatesPopover, WatchlistPanel, useChartTradingController, useChartDrawingController, BottomDock), data/, help/ (OnboardingTourModal, HelpModals, tourSteps), alerts/ (AlertsModal), indicators/ (IndicatorsModal, IndicatorSettingsModal, IndicatorLegendOverlay), replay/, sessions/, trading/ (QuickTradeOverlay, TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/ + ObjectsTab + AlertsTab)
+│       ├── src/components/       ErrorBoundary, StartupScreen, Sidebar, StatusBar, AnchorControl, common/, analytics/ (SessionResultsView, CompareSessionsView, TradeJournalDrawer, AnalyticsCanvasCharts, MarkdownLitePreview, printReportHtml), chart/ (ChartToolbar, LeftToolRail, DrawingFloatingToolbar, OhlcLegend, ChartPane, ChartOrderContextMenu, ChartTemplatesPopover, WatchlistPanel, useChartTradingController, useChartDrawingController, BottomDock), data/ (+ ImportGuideCard), help/ (OnboardingTourModal, HelpModals, tourSteps), settings/ (BackupsSettingsPanel, HealthDiagnosticsPanel), alerts/ (AlertsModal), indicators/ (IndicatorsModal, IndicatorSettingsModal, IndicatorLegendOverlay), replay/, sessions/, trading/ (QuickTradeOverlay, TradePanel, OrderTicket, AccountStrip, QuoteBar, OpenPositionsMiniList, OrderConfirmModal, TradingShortcutsPopover, dock/ + ObjectsTab + AlertsTab)
 │       ├── src/pages/            ChartPage, DashboardPage, DataPage, SettingsPage, SystemPage
 │       ├── src/utils/            Display timezone formatter, DST-aware chart axis/crosshair formatter, layoutPrefs, settingsMigration, wizardPrefs, exportDownload
 │       ├── src/watchlist/        Phase 11 Explorer Watchlist sorting, formatting, and Phase 13 live quote feed extension types
@@ -27,11 +36,13 @@ KandelaDesk/
 │       └── src/test/             Vitest unit/component tests
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               FastAPI app factory, lifespan, middleware, error handlers, startup staging cleanup
-│   │   ├── run_sidecar.py        Sidecar entrypoint + Windows Job Object / parent watchdog
-│   │   ├── core/                 Config/paths, logging, errors, timeframes (1m..1M + 2H), daily anchor helpers, watchdog, AlertRule
+│   │   ├── main.py               FastAPI app factory, lifespan, pre-migration/daily backups, background integrity task
+│   │   ├── run_sidecar.py        Sidecar entrypoint, `--verify-migration` frozen CLI mode, crash hooks & Windows Job Object
+│   │   ├── core/                 Config/paths, `_version.py`, logging, `crash_reports.py`, `migration_verify.py`, errors, timeframes, watchdog
+│   │   ├── backups/              Phase 12 atomic verified ZIP backups, retention pruning, safety-backup restore & export/import
+│   │   ├── health/               Phase 12 SQLite/session-checksum/Parquet/file integrity verification & non-destructive repairs
 │   │   ├── candles/              Headless DuckDB/Parquet candle engine (alignment, planner, resampler, Parquet cache, CandleService)
-│   │   ├── api/                  REST v1 routers (/health, /system, /settings, /instruments, /data, /chart, /chart-templates, /replay, /trading, /sessions, /drawings, /indicators, /alerts, /analytics, /journal)
+│   │   ├── api/                  REST v1 routers (/health, /backups, /system, /settings, /instruments, /data (+ /sample), /chart, /chart-templates, /replay, /trading, /sessions, /drawings, /indicators, /alerts, /analytics, /journal)
 │   │   ├── chart_templates/      Phase 11 appearance-only Chart Templates SQLite repository & Pydantic schemas
 │   │   ├── analytics/            Phase 10 headless Decimal metrics, risk, 8 breakdowns, downsampled series, cache & streamed CSV/JSON exports
 │   │   ├── journal/              Phase 10 SQLite trade journal & session review repository + size/magic-byte validated screenshot storage
@@ -42,7 +53,7 @@ KandelaDesk/
 │   │   ├── alerts/               Phase 9 headless Decimal alert evaluator (`AlertEvaluatorEngine`), SQLite repository, and replay/WS runtime (`AlertRuntime`)
 │   │   ├── market/               DuckDB connection + resolution-aware Parquet store & glob query helper
 │   │   ├── providers/            DataProvider ABC, Bar/Capabilities/Coverage models, FileProvider
-│   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer
+│   │   ├── ingestion/            Format detector, DST converter, gap-txt parser, TZ verifier, NFP verifier, reconciler, importer, `sample_data.py` (`SAMPLE_XAUUSD`)
 │   │   ├── validation/           10-check streaming validator, asset-class/holiday gap rules, quality scorer, exports
 │   │   ├── instruments/          Instrument model (`margin_mode`), presets.json, SqliteInstrumentRegistry (with delete guard)
 │   │   ├── engine/               Headless Phase 4A/4B/4C TradingEngineCore (models, pricing, costs, risk, conversion, margin, orders, fills, account, events, calculations, scenarios)
@@ -50,12 +61,13 @@ KandelaDesk/
 │   │   ├── sessions/             Phase 5 backtest SessionManager, repository, atomic gzip blobs, Decimal validation & summary/equity curves
 │   │   └── trading/              Headless Phase 4C TradingRuntime, TradingManager, shared config_builder, thinned checkpoints, command journal, REST Pydantic schemas
 │   ├── tests/                    pytest suite (unit, ingestion, NFP proof, candles, replay, Phase 4A/4B/4C engine/runtime/API, Phase 5 sessions, Phase 7 drawings CRUD, Phase 8 indicators math/API/streaming, Phase 9 alerts evaluator/API/rewind, Phase 10 analytics metrics/risk/breakdowns/10k-perf/journal/API)
+│   ├── kandeladesk_sidecar.spec  PyInstaller `--onedir` spec (excludes dev tooling, `pyarrow.tests`, `MetaTrader5`)
 │   ├── pyproject.toml            Python packaging, ruff, mypy, pytest configuration
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
-│   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON
-├── docs/                         Architecture, UI layout contract, coding rules, data discovery, decisions, metrics formulas (METRICS.md), USER_GUIDE.md, phases, phase reports & screenshots (docs/ui/)
-├── scripts/                      Dev runner, schema/type generator, sidecar integration test, initial import, NFP verifier, candle/Phase 11 benchmark, UI/Phase 6B..11 E2E verifiers, demo_trading.py
+│   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON & branding metadata
+├── docs/                         Architecture, UI layout contract, coding rules, CLEAN_PC_TEST.md, decisions, metrics, USER_GUIDE.md, phases, phase reports & screenshots
+├── scripts/                      Dev runner, schema/type generator, version sync, sidecar builder, checksums, license/bundle audit, installed-build E2E QA, benchmark & integration runners
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide
 ```

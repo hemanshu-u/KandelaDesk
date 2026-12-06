@@ -11,11 +11,13 @@ KandelaDesk is an offline-first single-chart desktop trading replay, paper execu
 
 ---
 
-## 2. Importing Market Data (Data Library)
+## 2. Importing Market Data, 3-Step Guide & Synthetic Sample
 
-1. Open **Data** from the left navigation rail.
-2. Add CSV or Parquet files via **Import Market Data**. Source files are **never modified**; KandelaDesk reads them read-only and stores normalized UTC Parquet partitions in its app data folder.
-3. Review **Verify Timezone** when broker source offsets or DST switches are uncertain (for example, HistData EST/EDT vs UTC), inspect dual-timezone previews, and check the 10-point **Validation Report** & quality score.
+- **3-Step In-App Import Guide:** Displayed automatically on the empty **Data** screen and inside **Import Wizard Help**:
+  1. Download free 1-minute historical CSV bars from providers such as HistData (personal use) or export historical bars directly from your broker / MetaTrader 5. **You download external data yourself and remain responsible for complying with your data provider's terms.**
+  2. Use **Import Market Data** to inspect columns, normalize timestamps, run the 10-check quality validator, and convert bars into local UTC Parquet partitions (source files are read-only and never altered).
+  3. **Timezone Verification Tip:** In our checks, HistData `XAUUSD` CSVs used **`America/New_York`** for `2016–2018` and **`EST5EDT_EU`** for `2019–2026`. Both presets are built into the Import Wizard, and the month-by-month **Timezone Verifier** confirms DST alignment cleanly.
+- **Deterministic Synthetic Sample (`SAMPLE_XAUUSD`):** Click **"Load sample data"** on the empty **Data** screen (or **Settings -> Data**) to generate ~3 months (`Jan–Mar 2025`, >80,000 bars) of deterministic, seeded synthetic 1m bars with zero external files. Everywhere `SAMPLE_XAUUSD` appears (Watchlist, Chart Legend, Session Cards, New Session Wizard, and Session Results), it is explicitly labeled **"Synthetic, not real prices"**. Remove it cleanly anytime from **Settings -> Data -> Remove Sample Data**; KandelaDesk works normally even with zero data loaded.
 
 ---
 
@@ -89,9 +91,15 @@ KandelaDesk is an offline-first single-chart desktop trading replay, paper execu
 
 ---
 
-## 9. Settings, Help & Shortcuts Reference
+## 9. Settings, Backups, Help & Shortcuts Reference
 
-Open **Settings** from the left rail to filter all **11 sections** by keyword (`General`, `Chart`, `Replay`, `Trading`, `Drawings`, `Indicators`, `Alerts`, `Journal / Analytics`, `Data`, `Shortcuts`, `Advanced`) or click **Reset section to defaults** on any card.
+Open **Settings** from the left rail to filter all **12 sections** by keyword (`General`, `Chart`, `Replay`, `Trading`, `Drawings`, `Indicators`, `Alerts`, `Journal / Analytics`, `Data`, `Backups`, `Shortcuts`, `Advanced`) or click **Reset section to defaults** on any card.
+
+### Automatic Backups & Restore (**Settings -> Backups**)
+
+- KandelaDesk automatically creates a verified backup archive once per UTC day on launch (configurable) and before applying SQLite database migrations, keeping the newest `7` archives (adjustable from `1` to `90`).
+- Backups include **sessions, trade journals & screenshots, drawings, templates, alert rules/events, settings, and SQLite databases** — imported market Parquet files and derived candle caches are excluded to keep backups fast and compact.
+- Click **Back up now** for an immediate snapshot, **Export / Import Backup...** to move archives safely across machines, or **Restore** on any verified backup: KandelaDesk first verifies ZIP CRCs, SHA-256 file hashes, and SQLite integrity, asks for confirmation, automatically captures a **safety backup** of your live workspace, atomically restores the snapshot, and reloads cleanly without ever overwriting a healthy backup with a corrupt one.
 
 ### Complete Keyboard Shortcuts (Cross-Area Conflict Checked)
 
@@ -122,8 +130,10 @@ View live conflict status anytime under **Help (?) -> Shortcuts Cheat Sheet** or
 
 ---
 
-## 10. Troubleshooting & Logs
+## 10. Troubleshooting, Crash Recovery, Health & Updates
 
-- **Open Logs:** Click the **Folder** icon in the bottom-left sidebar or **Help (?) -> Open Logs Folder** to inspect rotating Electron and Python sidecar logs.
-- **Automatic Backend Recovery:** If the local Python sidecar unexpectedly exits while a session is open, KandelaDesk automatically shows a reconnecting banner, restarts the backend process cleanly, and resumes your open session and state without data loss.
+- **Open Logs & Crash Reports:** Click **Help (?) -> Open Logs Folder** (or the sidebar folder icon) to open `%APPDATA%\KandelaDesk\logs`. Unhandled errors in Electron, the React UI, or the Python sidecar write local JSON crash reports (`logs/crashes/`) containing stack trace, version details, and recent log lines (strictly offline; zero network or telemetry).
+- **Unexpected-Exit Recovery:** If KandelaDesk shuts down unexpectedly (power loss or process kill), the next launch displays a **Recovery Banner** with **Open logs**, **Health Diagnostics**, and automatically resumes the last active session from autosave.
+- **Startup Integrity Checks & Safe Repairs (**Settings -> Advanced -> Health & Data Integrity**):** Each launch checks SQLite `PRAGMA integrity_check`, foreign keys, session state SHA-256 checksums, Parquet file readability, and missing journal attachments in the background without ever deleting user data. If an anomaly appears, run **Rebuild Candle Caches**, **Re-index & Recover Session Blobs** (promoting verified backup blobs), or jump to **Restore from Backup...**.
+- **Manual Updates (**Help (?) -> Check for Updates**):** Opens the official GitHub Releases page in your browser — KandelaDesk never connects automatically in the background.
 - **Scale & Display Options:** Switch **Dark / Light Theme**, **Display Timezone** (`IST`, `UTC`, or any IANA zone), and **Daily Candle Anchor** (`NY 17:00`, `UTC 00:00`, `IST 00:00`, or custom) via Chart Settings or **Settings -> General**.
