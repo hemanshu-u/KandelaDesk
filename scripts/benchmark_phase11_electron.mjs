@@ -329,7 +329,7 @@ async function run() {
   const opts = parseArgs(process.argv.slice(2));
   ensureFixture(opts.fixtureDir, opts.rebuildFixture);
 
-  const runTmp = mkdtempSync(join(tmpdir(), `astra-p11-${opts.mode}-`));
+  const runTmp = mkdtempSync(join(tmpdir(), `kandela-p11-${opts.mode}-`));
   const runDataDir = join(runTmp, 'data');
   const userDataDir = join(runTmp, 'user-data');
   cpSync(opts.fixtureDir, runDataDir, { recursive: true });
@@ -387,14 +387,14 @@ async function run() {
 
     // Install longtask observer inside renderer before opening chart
     await cdp.eval(`(() => {
-      window.__astraBench = {
+      window.__kandelaBench = {
         longTasks: [],
         resetLongTasks() { this.longTasks.length = 0; },
       };
       if (typeof PerformanceObserver !== 'undefined') {
         const po = new PerformanceObserver((list) => {
           for (const e of list.getEntries()) {
-            window.__astraBench.longTasks.push({
+            window.__kandelaBench.longTasks.push({
               startTime: Math.round(e.startTime),
               duration: Math.round(e.duration * 100) / 100,
             });
@@ -406,7 +406,7 @@ async function run() {
     })()`);
 
     // 2. Heavy Session Open (< 2 s target)
-    await cdp.eval(`window.__astraBench.resetLongTasks()`);
+    await cdp.eval(`window.__kandelaBench.resetLongTasks()`);
     const tOpen0 = performance.now();
     await cdp.eval(`(() => {
       const cards = [...document.querySelectorAll('.session-card')];
@@ -431,7 +431,7 @@ async function run() {
     );
     await cdp.eval(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     const sessionOpenMs = Math.round((performance.now() - tOpen0) * 10) / 10;
-    const sessionOpenLongTasks = await cdp.eval(`window.__astraBench.longTasks.slice()`);
+    const sessionOpenLongTasks = await cdp.eval(`window.__kandelaBench.longTasks.slice()`);
 
     // Wait briefly for quiet stabilization & check dock counts
     await sleep(600);
@@ -511,7 +511,7 @@ async function run() {
         25,
       );
     } catch (err) {
-      const diag = await cdp.eval(`({ clock: document.querySelector('[data-testid="replay-clock"]')?.textContent ?? null, errors: window.__astraBenchErrors ?? [] })`);
+      const diag = await cdp.eval(`({ clock: document.querySelector('[data-testid="replay-clock"]')?.textContent ?? null, errors: window.__kandelaBenchErrors ?? [] })`);
       console.error('[bench-diag] rewind timeout diag:', JSON.stringify(diag));
       throw err;
     }
@@ -520,18 +520,18 @@ async function run() {
 
     // 6. Heavy 60 bars/s Replay Benchmark / Soak
     await cdp.eval(`(() => {
-      window.__astraBench.resetLongTasks();
-      window.__astraBench.paintDeltas = [];
+      window.__kandelaBench.resetLongTasks();
+      window.__kandelaBench.paintDeltas = [];
       const clock = document.querySelector('[data-testid="replay-clock"]');
-      if (window.__astraBench.obs) window.__astraBench.obs.disconnect();
+      if (window.__kandelaBench.obs) window.__kandelaBench.obs.disconnect();
       const obs = new MutationObserver(() => {
         const tObs = performance.now();
         requestAnimationFrame(() => {
-          window.__astraBench.paintDeltas.push(Math.round((performance.now() - tObs) * 100) / 100);
+          window.__kandelaBench.paintDeltas.push(Math.round((performance.now() - tObs) * 100) / 100);
         });
       });
       if (clock) obs.observe(clock, { childList: true, characterData: true, subtree: true });
-      window.__astraBench.obs = obs;
+      window.__kandelaBench.obs = obs;
 
       const sel = document.querySelector('select[aria-label="Replay speed"]');
       if (sel) {
@@ -556,7 +556,7 @@ async function run() {
       const heap = await cdp.getJsHeapMb();
       const osMem = await sampleProcessMemoryMb(electronChild.pid);
       const batchStats = await cdp.eval(`(() => {
-        const arr = window.__astraBench.paintDeltas.splice(0, window.__astraBench.paintDeltas.length);
+        const arr = window.__kandelaBench.paintDeltas.splice(0, window.__kandelaBench.paintDeltas.length);
         return arr;
       })()`);
       const s = summarize(batchStats);
@@ -579,9 +579,9 @@ async function run() {
     await cdp.eval(`document.querySelector('button[aria-label="Pause replay"]')?.click()`);
     await sleep(300);
 
-    const leftoverDeltas = await cdp.eval(`window.__astraBench.paintDeltas.slice()`);
-    const replayLongTasks = await cdp.eval(`window.__astraBench.longTasks.slice()`);
-    await cdp.eval(`window.__astraBench.obs?.disconnect()`);
+    const leftoverDeltas = await cdp.eval(`window.__kandelaBench.paintDeltas.slice()`);
+    const replayLongTasks = await cdp.eval(`window.__kandelaBench.longTasks.slice()`);
+    await cdp.eval(`window.__kandelaBench.obs?.disconnect()`);
 
     // Aggregate per-window paint stats cleanly
     const allMedians = memorySamples.filter((m) => m.windowPaintSamples > 0).map((m) => m.windowMedianMs);

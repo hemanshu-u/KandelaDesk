@@ -672,7 +672,7 @@ function makeMockBridge(): KandelaDesktopBridge {
     saveExportFile: vi.fn().mockResolvedValue({
       ok: true,
       path: 'C:/Users/test/Downloads/export.csv',
-      exportsCopyPath: 'C:/AppData/TradingAstra/exports/export.csv',
+      exportsCopyPath: 'C:/AppData/KandelaDesk/exports/export.csv',
     }),
     captureChartPage: vi.fn().mockResolvedValue({
       ok: true,
@@ -684,7 +684,7 @@ function makeMockBridge(): KandelaDesktopBridge {
     exportPdfReport: vi.fn().mockResolvedValue({
       ok: true,
       path: 'C:/Users/test/Downloads/report.pdf',
-      exportsCopyPath: 'C:/AppData/TradingAstra/exports/report.pdf',
+      exportsCopyPath: 'C:/AppData/KandelaDesk/exports/report.pdf',
     }),
     copyToExportsFolder: vi.fn(),
   };

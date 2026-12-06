@@ -1194,14 +1194,14 @@ export function NewSessionWizard({
                       <span>Strategy name *</span>
                       <input
                         type="text"
-                        list="astra-strategies-list"
+                        list="kandela-strategies-list"
                         className={`text-input ${fieldErrors.strategy_name ? 'input-error' : ''}`}
                         value={strategyName}
                         onChange={(e) => setStrategyName(e.target.value)}
                         placeholder="e.g. London Breakout"
                         autoFocus
                       />
-                      <datalist id="astra-strategies-list">
+                      <datalist id="kandela-strategies-list">
                         {existingStrategies.map((st) => (
                           <option key={st} value={st} />
                         ))}

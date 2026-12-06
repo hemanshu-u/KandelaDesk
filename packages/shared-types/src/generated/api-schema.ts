@@ -2187,7 +2187,7 @@ export interface paths {
         put?: never;
         /**
          * Copy Export To App Folder
-         * @description Write a verified copy of an exported report cleanly into `%APPDATA%/TradingAstra/exports`.
+         * @description Write a verified copy of an exported report cleanly into `%APPDATA%/KandelaDesk/exports`.
          */
         post: operations["copy_export_to_app_folder_api_v1_analytics_exports_copy_post"];
         delete?: never;
@@ -3897,7 +3897,7 @@ export interface components {
         CloseReason: "manual" | "sl" | "tp" | "reverse" | "closed_by_netting" | "end_of_data" | "stop_out" | "risk_rule" | "challenge";
         /**
          * ColumnMapping
-         * @description Maps source file column names or 0-based positional indices (`col_0`) to Astra fields.
+         * @description Maps source file column names or 0-based positional indices (`col_0`) to KandelaDesk fields.
          */
         ColumnMapping: {
             /** Time Column */

@@ -234,7 +234,7 @@ def copy_export_to_app_folder(
     request: Request,
     payload: ExportCopyRequest,
 ) -> ExportCopyResponse:
-    """Write a verified copy of an exported report cleanly into `%APPDATA%/TradingAstra/exports`."""
+    """Write a verified copy of an exported report cleanly into `%APPDATA%/KandelaDesk/exports`."""
     exports_dir = _get_exports_dir(request)
     safe_name = _sanitize_export_filename(payload.filename, "export_report.txt")
     target = (exports_dir / safe_name).resolve()

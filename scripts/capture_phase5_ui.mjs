@@ -339,7 +339,7 @@ async function seedDemoData(baseUrl, token, tmpBase) {
 
 async function run() {
   mkdirSync(uiDocsDir, { recursive: true });
-  const tmpBase = mkdtempSync(join(tmpdir(), 'astra-phase5-ui-'));
+  const tmpBase = mkdtempSync(join(tmpdir(), 'kandela-phase5-ui-'));
   const dataDir = join(tmpBase, 'data');
   mkdirSync(dataDir, { recursive: true });
   const cdpPort = await getFreePort();

@@ -260,7 +260,7 @@ async function run() {
   mkdirSync(uiDocsDir, { recursive: true });
   const cdpPort = await getFreePort();
 
-  // Record existing %APPDATA%\TradingAstra\db settings/theme first if needed via sidecar API later
+  // Record existing %APPDATA%\KandelaDesk\db settings/theme first if needed via sidecar API later
   let child = null;
   let cdp = null;
   let originalTheme = 'dark';

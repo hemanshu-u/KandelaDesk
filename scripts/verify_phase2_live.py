@@ -1,4 +1,4 @@
-"""Live Windows sidecar + Electron verification over real %APPDATA% TradingAstra market data."""
+"""Live Windows sidecar + Electron verification over real %APPDATA% KandelaDesk (or legacy TradingAstra) market data."""
 
 from __future__ import annotations
 

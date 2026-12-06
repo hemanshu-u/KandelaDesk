@@ -409,7 +409,7 @@ async function run() {
   if (existsSync(beforeDark)) copyFileSync(beforeDark, join(uiDocsDir, 'phase6a-before-dark.png'));
   if (existsSync(beforeLight)) copyFileSync(beforeLight, join(uiDocsDir, 'phase6a-before-light.png'));
 
-  const tmpBase = mkdtempSync(join(tmpdir(), 'astra-phase6a-'));
+  const tmpBase = mkdtempSync(join(tmpdir(), 'kandela-phase6a-'));
   const dataDir = join(tmpBase, 'appdata');
   mkdirSync(dataDir, { recursive: true });
   const cdpPort = await getFreePort();

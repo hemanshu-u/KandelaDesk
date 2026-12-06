@@ -10015,7 +10015,7 @@
           "analytics"
         ],
         "summary": "Copy Export To App Folder",
-        "description": "Write a verified copy of an exported report cleanly into `%APPDATA%/TradingAstra/exports`.",
+        "description": "Write a verified copy of an exported report cleanly into `%APPDATA%/KandelaDesk/exports`.",
         "operationId": "copy_export_to_app_folder_api_v1_analytics_exports_copy_post",
         "requestBody": {
           "content": {
@@ -14479,7 +14479,7 @@
         },
         "type": "object",
         "title": "ColumnMapping",
-        "description": "Maps source file column names or 0-based positional indices (`col_0`) to Astra fields."
+        "description": "Maps source file column names or 0-based positional indices (`col_0`) to KandelaDesk fields."
       },
       "ColumnarCandles": {
         "properties": {

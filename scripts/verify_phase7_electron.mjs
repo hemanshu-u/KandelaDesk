@@ -462,7 +462,7 @@ async function openSessionCardByName(cdp, name) {
 
 async function run() {
   mkdirSync(uiDocsDir, { recursive: true });
-  const tmpBase = mkdtempSync(join(tmpdir(), 'astra-phase7-'));
+  const tmpBase = mkdtempSync(join(tmpdir(), 'kandela-phase7-'));
   const dataDir = join(tmpBase, 'appdata');
   const userDir1 = join(tmpBase, 'electron-user-1');
   const userDir2 = join(tmpBase, 'electron-user-2');
