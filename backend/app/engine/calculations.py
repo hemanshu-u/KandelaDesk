@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
@@ -13,6 +14,7 @@ from app.engine.conversion import ConversionProvider
 from app.engine.errors import EngineConfigError, EngineError, EngineErrorCode
 from app.engine.fills import BarQuotes
 from app.engine.models import (
+    MARGIN_LEVEL_QUANT,
     ZERO,
     ZERO_MONEY,
     ChallengeStatus,
@@ -579,4 +581,93 @@ def calculate_position_size_by_risk(
         pip_value_at_volume=pip_val_vol,
         clamped=clamped,
         clamp_note=clamp_note,
+    )
+
+
+def adjust_snapshot_for_deleted_position(
+    snapshot: LightEngineSnapshot,
+    *,
+    deleted_idx: int,
+    pos: Position,
+    close_time_utc: datetime,
+    balance_delta: Decimal,
+    ambiguous_delta: int,
+    removed_events_count: int,
+    daily_deltas: dict[date, Decimal],
+    high_water_mark_equity: Decimal,
+    quantize_money: Callable[[Decimal], Decimal],
+    margin_call_level: Decimal | None = None,
+) -> LightEngineSnapshot:
+    """Reconcile a post-close LightEngineSnapshot deterministically after position deletion."""
+    new_balance = quantize_money(snapshot.balance - balance_delta)
+    new_equity = new_balance + snapshot.floating_pnl
+    new_mc = snapshot.margin_call_active
+    if new_mc and margin_call_level is not None:
+        if snapshot.used_margin <= ZERO:
+            new_mc = False
+        else:
+            ml = (new_equity / snapshot.used_margin).quantize(MARGIN_LEVEL_QUANT)
+            if ml > margin_call_level:
+                new_mc = False
+
+    risk_day = snapshot.risk_day_date
+    prior_day_delta = (
+        sum(
+            (amt for d, amt in daily_deltas.items() if risk_day is not None and d < risk_day),
+            ZERO_MONEY,
+        )
+        if risk_day is not None
+        else ZERO_MONEY
+    )
+
+    last_eq = snapshot.last_equity_point
+    if last_eq is not None and last_eq.time_utc >= close_time_utc:
+        last_eq = EquityPoint(
+            time_utc=last_eq.time_utc,
+            balance=quantize_money(last_eq.balance - balance_delta),
+            equity=quantize_money(last_eq.equity - balance_delta),
+            floating_pnl=last_eq.floating_pnl,
+            used_margin=last_eq.used_margin,
+        )
+
+    adjusted_daily: list[tuple[date, Decimal]] = []
+    for d, amt in snapshot.daily_realized_pnl:
+        diff = daily_deltas.get(d)
+        updated_amt = quantize_money(amt - diff) if diff is not None else amt
+        if updated_amt != ZERO_MONEY:
+            adjusted_daily.append((d, updated_amt))
+
+    shifted_open = tuple(
+        ((p_idx - 1 if p_idx > deleted_idx else p_idx), open_pos)
+        for p_idx, open_pos in snapshot.open_positions
+    )
+
+    return replace(
+        snapshot,
+        balance=new_balance,
+        realized_pnl=quantize_money(snapshot.realized_pnl - pos.realized_pnl),
+        ambiguous_fills=max(0, snapshot.ambiguous_fills - ambiguous_delta),
+        commission_total=quantize_money(snapshot.commission_total - pos.commission),
+        swap_total=quantize_money(snapshot.swap_total - pos.swap),
+        spread_cost_total=quantize_money(snapshot.spread_cost_total - pos.spread_cost),
+        slippage_cost_total=quantize_money(snapshot.slippage_cost_total - pos.slippage_cost),
+        closed_spread_cost_total=quantize_money(
+            snapshot.closed_spread_cost_total - pos.closed_spread_cost
+        ),
+        closed_slippage_cost_total=quantize_money(
+            snapshot.closed_slippage_cost_total - pos.closed_slippage_cost
+        ),
+        gross_realized_pnl=quantize_money(
+            snapshot.gross_realized_pnl - pos.gross_realized_pnl
+        ),
+        net_realized_pnl=quantize_money(snapshot.net_realized_pnl - pos.net_realized_pnl),
+        margin_call_active=new_mc,
+        risk_day_start_balance=quantize_money(snapshot.risk_day_start_balance - prior_day_delta),
+        risk_day_start_equity=quantize_money(snapshot.risk_day_start_equity - prior_day_delta),
+        high_water_mark_equity=high_water_mark_equity,
+        daily_realized_pnl=tuple(adjusted_daily),
+        event_count=max(0, snapshot.event_count - removed_events_count),
+        last_equity_point=last_eq,
+        position_history_count=max(0, snapshot.position_history_count - 1),
+        open_positions=shifted_open,
     )

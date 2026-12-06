@@ -12,7 +12,7 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { SpeedMode, StepUnit, Timeframe } from '@trading-astra/shared-types';
 import {
   formatReplayClockDisplay,
@@ -48,7 +48,7 @@ interface ReplayControlsBarProps {
 
 type ReplayPopover = 'select_menu' | 'date_start' | 'jump' | null;
 
-export function ReplayControlsBar({
+export const ReplayControlsBar = memo(function ReplayControlsBar({
   symbol,
   viewedTimeframe,
   displayTimezone,
@@ -582,4 +582,4 @@ export function ReplayControlsBar({
       </div>
     </div>
   );
-}
+});

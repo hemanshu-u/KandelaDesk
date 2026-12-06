@@ -1002,7 +1002,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Closed Position
+         * @description Delete a closed trade from history and reconcile account, equity & analytics.
+         */
+        delete: operations["delete_closed_position_api_v1_trading_positions__position_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -9448,7 +9452,7 @@ export interface components {
         /** @enum {string} */
         IssueType: "duplicate_exact" | "duplicate_conflict" | "out_of_order" | "invalid_ohlc" | "invalid_price" | "zero_range_streak" | "price_jump_outlier" | "extreme_range_outlier" | "gap_expected_weekend" | "gap_expected_holiday" | "gap_known_source" | "gap_unexplained" | "all_zero_volume" | "missing_volume" | "spread_missing" | "spread_all_zero" | "spread_partial_zero" | "spread_negative" | "spread_implausible" | "mixed_resolution_split" | "dst_ambiguous_time" | "dst_nonexistent_time" | "source_seam";
         /** @enum {string} */
-        EngineErrorCode: "UNKNOWN_SYMBOL" | "INVALID_CONFIG" | "INVALID_VOLUME" | "INVALID_PRICE" | "INVALID_STOP_LOSS" | "INVALID_TAKE_PROFIT" | "INVALID_ORDER" | "ORDER_NOT_FOUND" | "ORDER_NOT_PENDING" | "POSITION_NOT_FOUND" | "POSITION_NOT_OPEN" | "MISSING_CONVERSION_RATE" | "MISSING_MARKET_PRICE" | "INSUFFICIENT_MARGIN" | "ACCOUNT_LOCKED" | "RISK_RULE_REJECTED" | "OCO_CONFLICT" | "NON_MONOTONIC_BAR" | "UNSUPPORTED_MARGIN_MODE" | "UNSUPPORTED_OPERATION" | "SERIALIZATION_ERROR";
+        EngineErrorCode: "UNKNOWN_SYMBOL" | "INVALID_CONFIG" | "INVALID_VOLUME" | "INVALID_PRICE" | "INVALID_STOP_LOSS" | "INVALID_TAKE_PROFIT" | "INVALID_ORDER" | "ORDER_NOT_FOUND" | "ORDER_NOT_PENDING" | "POSITION_NOT_FOUND" | "POSITION_NOT_OPEN" | "POSITION_NOT_CLOSED" | "MISSING_CONVERSION_RATE" | "MISSING_MARKET_PRICE" | "INSUFFICIENT_MARGIN" | "ACCOUNT_LOCKED" | "RISK_RULE_REJECTED" | "OCO_CONFLICT" | "NON_MONOTONIC_BAR" | "UNSUPPORTED_MARGIN_MODE" | "UNSUPPORTED_OPERATION" | "SERIALIZATION_ERROR";
         /** @enum {string} */
         IndicatorSourceField: "close" | "open" | "high" | "low" | "hl2" | "hlc3" | "ohlc4";
     };
@@ -12680,6 +12684,66 @@ export interface operations {
                 "application/json": components["schemas"]["ReversePositionRequest"] | null;
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradingActionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_closed_position_api_v1_trading_positions__position_id__delete: {
+        parameters: {
+            query?: {
+                replay_id?: string | null;
+            };
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

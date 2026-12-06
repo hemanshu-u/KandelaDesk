@@ -378,6 +378,18 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     }
   }, [apiClient]);
 
+  const activeSessionIdRef = useRef<string | null>(null);
+  const activeSessionOpenDataRef = useRef<SessionOpenResponse | null>(null);
+  const hasConnectedOnceRef = useRef(false);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    activeSessionOpenDataRef.current = activeSessionOpenData;
+  }, [activeSessionOpenData]);
+
   useEffect(() => {
     if (!apiClient) return;
     let active = true;
@@ -414,13 +426,65 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         }
         return apiClient.getActiveSession().catch(() => null);
       })
-      .then((activeRes) => {
+      .then(async (activeRes) => {
         if (!active || !activeRes) return;
+        const wasConnected = hasConnectedOnceRef.current;
+        hasConnectedOnceRef.current = true;
+        const openSnap = activeSessionOpenDataRef.current;
         if (activeRes.active && activeRes.session) {
           setActiveSessionId(activeRes.session.id);
-        } else {
-          setActiveSessionId(null);
+          if (
+            openSnap &&
+            openSnap.session.id === activeRes.session.id &&
+            activeRes.replay_id &&
+            openSnap.replay_state.state.replay_id !== activeRes.replay_id
+          ) {
+            try {
+              const reopened = await apiClient.openSession(activeRes.session.id);
+              if (!active) return;
+              setActiveSessionOpenData(reopened);
+              setActiveSessionId(
+                reopened.session.status === 'ended' ? null : reopened.session.id,
+              );
+            } catch {
+              // ChartPage onSessionNotFound recovery handles any remaining stale id
+            }
+          }
+          return;
         }
+        if (openSnap) {
+          try {
+            const reopened = await apiClient.openSession(openSnap.session.id);
+            if (!active) return;
+            setActiveSessionOpenData(reopened);
+            setActiveSessionId(
+              reopened.session.status === 'ended' ? null : reopened.session.id,
+            );
+          } catch (err: unknown) {
+            if (!active) return;
+            if (err instanceof AstraApiError && err.status === 404) {
+              setActiveSessionId(null);
+              setActiveSessionOpenData(null);
+            }
+          }
+          return;
+        }
+        if (wasConnected && activeSessionIdRef.current) {
+          try {
+            const reopened = await apiClient.openSession(activeSessionIdRef.current);
+            if (!active) return;
+            setActiveSessionId(
+              reopened.session.status === 'ended' ? null : reopened.session.id,
+            );
+          } catch (err: unknown) {
+            if (!active) return;
+            if (err instanceof AstraApiError && err.status === 404) {
+              setActiveSessionId(null);
+            }
+          }
+          return;
+        }
+        setActiveSessionId(null);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -781,6 +845,12 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               onSessionUpdated={(updated) =>
                 setActiveSessionId(updated.status === 'ended' ? null : updated.id)
               }
+              onSessionReopened={(reopened) => {
+                setActiveSessionOpenData(reopened);
+                setActiveSessionId(
+                  reopened.session.status === 'ended' ? null : reopened.session.id,
+                );
+              }}
               onReturnToDashboard={handleReturnToDashboard}
               onOpenSessionResults={handleOpenSessionResults}
               onOpenSettings={() => handleSelectPage('settings')}

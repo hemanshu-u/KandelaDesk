@@ -307,6 +307,41 @@ export function xToTimeSec(x: number, metrics: ChartTimeMetrics): number | null 
   return lastBar.time;
 }
 
+export interface FastPriceSnapper {
+  snap: (rawPrice: number) => { priceNum: number; priceStr: string };
+}
+
+/**
+ * Create a fast numeric tick snapper for live 60/120Hz mousemove frames.
+ * Exact Decimal snapping runs on pointerdown/commit; this avoids Decimal heap allocations per pixel.
+ */
+export function createFastPriceSnapper(tickSize: string, digits: number): FastPriceSnapper {
+  const dp = Math.max(0, Math.min(10, Math.trunc(digits)));
+  const step = Number(tickSize);
+  const useNumeric = Number.isFinite(step) && step > 0;
+  const invStep = useNumeric ? 1 / step : 0;
+
+  return {
+    snap: (rawPrice: number) => {
+      if (useNumeric && Number.isFinite(rawPrice)) {
+        const snappedRaw = Math.round(rawPrice * invStep) / invStep;
+        const priceStr = snappedRaw.toFixed(dp);
+        const priceNum = Number(priceStr);
+        if (Number.isFinite(priceNum)) {
+          return { priceNum, priceStr };
+        }
+      }
+      const priceStr =
+        snapPriceToTick(rawPrice, tickSize, dp) ?? formatPrice(rawPrice, dp);
+      const parsed = Number(priceStr);
+      return {
+        priceNum: Number.isFinite(parsed) ? parsed : rawPrice,
+        priceStr,
+      };
+    },
+  };
+}
+
 export interface MagnetSnapInput {
   pointerX: number;
   pointerY: number;
@@ -316,6 +351,7 @@ export interface MagnetSnapInput {
   tickSize: string;
   digits: number;
   metrics: ChartTimeMetrics;
+  fastSnapper?: FastPriceSnapper;
 }
 
 export interface MagnetSnapOutput {
@@ -327,16 +363,26 @@ export interface MagnetSnapOutput {
 
 /** Snap pointer coordinates to tick size always, and to candle OHLC when magnet is active. */
 export function applyMagnetSnap(input: MagnetSnapInput): MagnetSnapOutput {
-  const tickSnapped =
-    snapPriceToTick(input.rawPriceNum, input.tickSize, input.digits) ??
-    formatPrice(input.rawPriceNum, input.digits);
-  const fallbackNum = Number(tickSnapped);
+  const snapValue = (val: number): { priceNum: number; priceStr: string } => {
+    if (input.fastSnapper) {
+      return input.fastSnapper.snap(val);
+    }
+    const tickSnapped =
+      snapPriceToTick(val, input.tickSize, input.digits) ?? formatPrice(val, input.digits);
+    const num = Number(tickSnapped);
+    return {
+      priceStr: tickSnapped,
+      priceNum: Number.isFinite(num) ? num : val,
+    };
+  };
+
+  const baseSnap = snapValue(input.rawPriceNum);
 
   if (!input.magnetActive || input.metrics.bars.length === 0) {
     return {
       timeSec: input.rawTimeSec,
-      priceStr: tickSnapped,
-      priceNum: Number.isFinite(fallbackNum) ? fallbackNum : input.rawPriceNum,
+      priceStr: baseSnap.priceStr,
+      priceNum: baseSnap.priceNum,
       snappedToOhlc: false,
     };
   }
@@ -346,8 +392,8 @@ export function applyMagnetSnap(input: MagnetSnapInput): MagnetSnapOutput {
   if (!bar) {
     return {
       timeSec: input.rawTimeSec,
-      priceStr: tickSnapped,
-      priceNum: Number.isFinite(fallbackNum) ? fallbackNum : input.rawPriceNum,
+      priceStr: baseSnap.priceStr,
+      priceNum: baseSnap.priceNum,
       snappedToOhlc: false,
     };
   }
@@ -357,8 +403,8 @@ export function applyMagnetSnap(input: MagnetSnapInput): MagnetSnapOutput {
   if (barX !== null && Math.abs(barX - input.pointerX) > 40) {
     return {
       timeSec: input.rawTimeSec,
-      priceStr: tickSnapped,
-      priceNum: Number.isFinite(fallbackNum) ? fallbackNum : input.rawPriceNum,
+      priceStr: baseSnap.priceStr,
+      priceNum: baseSnap.priceNum,
       snappedToOhlc: false,
     };
   }
@@ -384,15 +430,12 @@ export function applyMagnetSnap(input: MagnetSnapInput): MagnetSnapOutput {
     }
   }
 
-  const snappedOhlcStr =
-    snapPriceToTick(bestCandidate, input.tickSize, input.digits) ??
-    formatPrice(bestCandidate, input.digits);
-  const snappedOhlcNum = Number(snappedOhlcStr);
+  const ohlcSnap = snapValue(bestCandidate);
 
   return {
     timeSec: bar.time,
-    priceStr: snappedOhlcStr,
-    priceNum: Number.isFinite(snappedOhlcNum) ? snappedOhlcNum : bestCandidate,
+    priceStr: ohlcSnap.priceStr,
+    priceNum: ohlcSnap.priceNum,
     snappedToOhlc: true,
   };
 }
@@ -703,24 +746,42 @@ function pointInParallelogram(
   return u >= 0 && u <= 1 && v >= 0 && v <= 1;
 }
 
-export function hitTestSingleDrawing(
-  drawing: ChartDrawingSchema,
-  px: number,
-  py: number,
-  metrics: ChartTimeMetrics,
-  digits: number,
-  tickSize: string,
-  tolerance = DRAWING_HIT_TOLERANCE_PX,
-): boolean {
-  const pts = anchorsToScreenPoints(drawing.anchors, metrics);
-  if (!pts || pts.length === 0) return false;
-  const props = normalizeDrawingProps(drawing.tool_type, drawing.props);
+/** Zero-allocation geometric hit-test operating directly on projected screen points & cached props. */
+export function hitTestPreparedDrawing(params: {
+  toolType: DrawingToolType;
+  props: DrawingProps;
+  pts: readonly ScreenPoint[];
+  ptCount: number;
+  anchors?: readonly DrawingAnchorSchema[];
+  fibLevels?: readonly ComputedFibLevel[] | null;
+  px: number;
+  py: number;
+  metrics: ChartTimeMetrics;
+  digits: number;
+  tickSize: string;
+  tolerance?: number;
+}): boolean {
+  const {
+    toolType,
+    props,
+    pts,
+    ptCount,
+    anchors,
+    fibLevels,
+    px,
+    py,
+    metrics,
+    digits,
+    tickSize,
+    tolerance = DRAWING_HIT_TOLERANCE_PX,
+  } = params;
+  if (ptCount <= 0) return false;
   const p1 = pts[0];
-  const p2 = pts[1];
-  const p3 = pts[2];
+  const p2 = ptCount >= 2 ? pts[1] : undefined;
+  const p3 = ptCount >= 3 ? pts[2] : undefined;
   if (!p1) return false;
 
-  switch (drawing.tool_type) {
+  switch (toolType) {
     case 'horizontal_line':
       return Math.abs(py - p1.y) <= tolerance;
     case 'vertical_line':
@@ -773,18 +834,22 @@ export function hitTestSingleDrawing(
       return distCheck(p1, p2) || distCheck(p3, p4) || distCheck(mid1, mid2);
     }
     case 'fib_retracement': {
-      if (!p2 || !drawing.anchors[0] || !drawing.anchors[1]) return false;
+      if (!p2) return false;
       if (distanceToSegment(px, py, p1.x, p1.y, p2.x, p2.y) <= tolerance) return true;
       const xLeft = props.extendLeft ? 0 : Math.min(p1.x, p2.x);
       const xRight = props.extendRight ? Math.max(metrics.plotWidth, xLeft) : Math.max(p1.x, p2.x);
       if (px < xLeft - tolerance || px > xRight + tolerance) return false;
-      const lvls = computeFibRetracementLevels(
-        drawing.anchors[0].price,
-        drawing.anchors[1].price,
-        props.fibLevels,
-        digits,
-        tickSize,
-      );
+      const lvls =
+        fibLevels ??
+        (anchors?.[0] && anchors[1]
+          ? computeFibRetracementLevels(
+              anchors[0].price,
+              anchors[1].price,
+              props.fibLevels,
+              digits,
+              tickSize,
+            )
+          : EMPTY_COMPUTED_FIB);
       for (const lvl of lvls) {
         const ly = metrics.priceToCoordinate(lvl.priceNum);
         if (ly !== null && Math.abs(py - ly) <= tolerance) return true;
@@ -792,9 +857,7 @@ export function hitTestSingleDrawing(
       return false;
     }
     case 'fib_extension': {
-      if (!p2 || !p3 || !drawing.anchors[0] || !drawing.anchors[1] || !drawing.anchors[2]) {
-        return false;
-      }
+      if (!p2 || !p3) return false;
       if (
         distanceToSegment(px, py, p1.x, p1.y, p2.x, p2.y) <= tolerance ||
         distanceToSegment(px, py, p2.x, p2.y, p3.x, p3.y) <= tolerance
@@ -806,14 +869,18 @@ export function hitTestSingleDrawing(
         ? Math.max(metrics.plotWidth, xLeft)
         : Math.max(p1.x, p2.x, p3.x);
       if (px < xLeft - tolerance || px > xRight + tolerance) return false;
-      const lvls = computeFibExtensionLevels(
-        drawing.anchors[0].price,
-        drawing.anchors[1].price,
-        drawing.anchors[2].price,
-        props.fibLevels,
-        digits,
-        tickSize,
-      );
+      const lvls =
+        fibLevels ??
+        (anchors?.[0] && anchors[1] && anchors[2]
+          ? computeFibExtensionLevels(
+              anchors[0].price,
+              anchors[1].price,
+              anchors[2].price,
+              props.fibLevels,
+              digits,
+              tickSize,
+            )
+          : EMPTY_COMPUTED_FIB);
       for (const lvl of lvls) {
         const ly = metrics.priceToCoordinate(lvl.priceNum);
         if (ly !== null && Math.abs(py - ly) <= tolerance) return true;
@@ -835,6 +902,35 @@ export function hitTestSingleDrawing(
     default:
       return false;
   }
+}
+
+const EMPTY_COMPUTED_FIB: ComputedFibLevel[] = [];
+
+export function hitTestSingleDrawing(
+  drawing: ChartDrawingSchema,
+  px: number,
+  py: number,
+  metrics: ChartTimeMetrics,
+  digits: number,
+  tickSize: string,
+  tolerance = DRAWING_HIT_TOLERANCE_PX,
+): boolean {
+  const pts = anchorsToScreenPoints(drawing.anchors, metrics);
+  if (!pts || pts.length === 0) return false;
+  const props = normalizeDrawingProps(drawing.tool_type, drawing.props);
+  return hitTestPreparedDrawing({
+    toolType: drawing.tool_type,
+    props,
+    pts,
+    ptCount: pts.length,
+    anchors: drawing.anchors,
+    px,
+    py,
+    metrics,
+    digits,
+    tickSize,
+    tolerance,
+  });
 }
 
 /** Compute screen-space resize/drag handle positions (including 8-handle rectangles). */
@@ -882,6 +978,69 @@ export function getDrawingHandlePoints(
   return out;
 }
 
+function getRectangleHandleEdges(handleIndex: number) {
+  return {
+    movesTop: handleIndex === 0 || handleIndex === 1 || handleIndex === 4,
+    movesBottom: handleIndex === 2 || handleIndex === 3 || handleIndex === 5,
+    movesLeft: handleIndex === 0 || handleIndex === 3 || handleIndex === 6,
+    movesRight: handleIndex === 1 || handleIndex === 2 || handleIndex === 7,
+  };
+}
+
+/** Update numeric epochs/prices for live drag without allocating ISO strings or Date objects. */
+export function applyHandleDragNumeric(params: {
+  toolType: DrawingToolType;
+  origEpochs: readonly number[];
+  origPrices: readonly number[];
+  handleIndex: number;
+  targetTimeSec: number;
+  targetPriceNum: number;
+  origTopIs0: boolean;
+  origLeftIs0: boolean;
+}): { epochs: number[]; prices: number[] } {
+  const {
+    toolType,
+    origEpochs,
+    origPrices,
+    handleIndex,
+    targetTimeSec,
+    targetPriceNum,
+    origTopIs0,
+    origLeftIs0,
+  } = params;
+  if (toolType === 'rectangle' && origEpochs.length >= 2 && origPrices.length >= 2) {
+    let e0 = origEpochs[0] ?? 0;
+    let e1 = origEpochs[1] ?? 0;
+    let p0 = origPrices[0] ?? 0;
+    let p1 = origPrices[1] ?? 0;
+    const { movesTop, movesBottom, movesLeft, movesRight } = getRectangleHandleEdges(handleIndex);
+    if (movesTop) {
+      if (origTopIs0) p0 = targetPriceNum;
+      else p1 = targetPriceNum;
+    }
+    if (movesBottom) {
+      if (origTopIs0) p1 = targetPriceNum;
+      else p0 = targetPriceNum;
+    }
+    if (movesLeft) {
+      if (origLeftIs0) e0 = targetTimeSec;
+      else e1 = targetTimeSec;
+    }
+    if (movesRight) {
+      if (origLeftIs0) e1 = targetTimeSec;
+      else e0 = targetTimeSec;
+    }
+    return { epochs: [e0, e1], prices: [p0, p1] };
+  }
+  const epochs = [...origEpochs];
+  const prices = [...origPrices];
+  if (handleIndex >= 0 && handleIndex < epochs.length) {
+    epochs[handleIndex] = targetTimeSec;
+    prices[handleIndex] = targetPriceNum;
+  }
+  return { epochs, prices };
+}
+
 /** Update drawing anchors smoothly when dragging a handle (supports 8-handle rectangles). */
 export function applyHandleDragToAnchors(params: {
   toolType: DrawingToolType;
@@ -902,11 +1061,7 @@ export function applyHandleDragToAnchors(params: {
         ? origPts[0].y <= origPts[1].y
         : Number(a0.price) >= Number(a1.price);
     const origLeftIs0 = isoUtcToEpochSec(a0.time_utc) <= isoUtcToEpochSec(a1.time_utc);
-
-    const movesTop = handleIndex === 0 || handleIndex === 1 || handleIndex === 4;
-    const movesBottom = handleIndex === 2 || handleIndex === 3 || handleIndex === 5;
-    const movesLeft = handleIndex === 0 || handleIndex === 3 || handleIndex === 6;
-    const movesRight = handleIndex === 1 || handleIndex === 2 || handleIndex === 7;
+    const { movesTop, movesBottom, movesLeft, movesRight } = getRectangleHandleEdges(handleIndex);
 
     if (movesTop) {
       if (origTopIs0) next0.price = resolvedAnchor.price;

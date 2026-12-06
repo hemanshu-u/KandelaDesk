@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Info } from 'lucide-react';
-import { useCallback } from 'react';
+import { memo, useCallback } from 'react';
 import type {
   AstraDesktopBridge,
   PositionSchema,
@@ -23,7 +23,7 @@ import { ObjectsTab } from '../trading/dock/ObjectsTab';
 import { OrdersTab } from '../trading/dock/OrdersTab';
 import { PositionsTab } from '../trading/dock/PositionsTab';
 
-interface BottomDockProps {
+export interface BottomDockProps {
   open: boolean;
   height: number;
   activeTab: BottomDockTab;
@@ -68,7 +68,7 @@ interface BottomDockProps {
   onOpenTradeJournal?: (positionId: string, pos?: PositionSchema | null) => void;
 }
 
-export function BottomDock({
+export const BottomDock = memo(function BottomDock({
   open,
   height,
   activeTab,
@@ -303,6 +303,7 @@ export function BottomDock({
           <HistoryTab
             bridge={bridge}
             apiClient={apiClient}
+            replayId={trading.replayId}
             sessionId={sessionId}
             symbol={trading.symbol}
             closedPositions={trading.closedPositions}
@@ -313,12 +314,15 @@ export function BottomDock({
             error={trading.lastError}
             quote={trading.quote}
             currency={currency}
+            disabled={controlsDisabled}
             displayTimezone={displayTimezone}
             visibleColumns={historyVisibleColumns}
             storedWidths={columnWidths}
             onResizeColumn={onResizeColumn}
             onChangeVisibleColumns={onChangeVisibleColumns}
             onChangeHistoryQuery={onChangeHistoryQuery}
+            onMutationState={onMutationState}
+            onActionError={onActionError}
             onOpenJournal={
               onOpenTradeJournal ? (pos) => onOpenTradeJournal(pos.id, pos) : undefined
             }
@@ -334,4 +338,4 @@ export function BottomDock({
       </div>
     </section>
   );
-}
+});

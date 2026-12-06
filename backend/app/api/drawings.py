@@ -36,7 +36,7 @@ def _get_repo(request: Request) -> DrawingRepository:
 
 
 @router.get("", response_model=DrawingListResponse)
-async def list_drawings(
+def list_drawings(
     request: Request,
     scope_type: Annotated[DrawingScopeType, Query()],
     symbol: Annotated[str, Query(min_length=1)],
@@ -54,7 +54,7 @@ async def list_drawings(
 
 
 @router.post("", response_model=ChartDrawingSchema)
-async def create_drawing(
+def create_drawing(
     request: Request,
     payload: DrawingCreateRequest,
 ) -> ChartDrawingSchema:
@@ -64,7 +64,7 @@ async def create_drawing(
 
 
 @router.post("/batch", response_model=DrawingBatchResponse)
-async def batch_mutate_drawings(
+def batch_mutate_drawings(
     request: Request,
     payload: DrawingBatchRequest,
 ) -> DrawingBatchResponse:
@@ -75,14 +75,14 @@ async def batch_mutate_drawings(
 
 
 @router.get("/defaults", response_model=DrawingToolDefaultsResponse)
-async def get_drawing_tool_defaults(request: Request) -> DrawingToolDefaultsResponse:
+def get_drawing_tool_defaults(request: Request) -> DrawingToolDefaultsResponse:
     """Fetch saved per-tool default drawing styles."""
     repo = _get_repo(request)
     return DrawingToolDefaultsResponse(defaults=repo.get_tool_defaults())
 
 
 @router.put("/defaults/{tool_type}", response_model=DrawingToolDefaultSchema)
-async def update_drawing_tool_default(
+def update_drawing_tool_default(
     request: Request,
     tool_type: DrawingToolType,
     payload: UpdateDrawingToolDefaultRequest,
@@ -93,7 +93,7 @@ async def update_drawing_tool_default(
 
 
 @router.patch("/{drawing_id}", response_model=ChartDrawingSchema)
-async def update_drawing(
+def update_drawing(
     request: Request,
     drawing_id: str,
     payload: DrawingUpdateRequest,
@@ -104,7 +104,7 @@ async def update_drawing(
 
 
 @router.delete("/{drawing_id}", response_model=DrawingDeleteResponse)
-async def delete_drawing(request: Request, drawing_id: str) -> DrawingDeleteResponse:
+def delete_drawing(request: Request, drawing_id: str) -> DrawingDeleteResponse:
     """Delete a drawing by ID."""
     repo = _get_repo(request)
     deleted = repo.delete_drawing(drawing_id)
@@ -112,7 +112,7 @@ async def delete_drawing(request: Request, drawing_id: str) -> DrawingDeleteResp
 
 
 @router.delete("", response_model=DrawingClearScopeResponse)
-async def clear_drawings_scope(
+def clear_drawings_scope(
     request: Request,
     scope_type: Annotated[DrawingScopeType, Query()],
     symbol: Annotated[str, Query(min_length=1)],

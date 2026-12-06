@@ -19,8 +19,9 @@ import {
   computeFibExtensionLevels,
   computeFibRetracementLevels,
   computeMeasureMetrics,
+  DRAWING_HIT_TOLERANCE_PX,
   getDrawingHandlePoints,
-  hitTestDrawings,
+  hitTestPreparedDrawing,
   isoUtcToEpochSec,
   normalizeDrawingProps,
   timeSecToX,
@@ -123,14 +124,15 @@ function isLightHex(color: string): boolean {
   return r * 0.299 + g * 0.587 + b * 0.114 > 165;
 }
 
-function formatCompactAxisTime(timeUtc: string, tz: string): string {
+function formatCompactAxisEpoch(epochSec: number, tz: string): string {
   const safeTz = isValidIanaTimeZone(tz) ? tz : 'UTC';
-  const cacheKey = `${safeTz}::${timeUtc}`;
+  const roundedSec = Math.round(epochSec);
+  const cacheKey = `${safeTz}::${roundedSec}`;
   const cached = axisTimeStringCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const d = new Date(timeUtc);
-  if (Number.isNaN(d.getTime())) return timeUtc;
+  const d = new Date(roundedSec * 1000);
+  if (Number.isNaN(d.getTime())) return String(roundedSec);
 
   let fmt = axisTimeFormatterCache.get(safeTz);
   if (!fmt) {
@@ -243,6 +245,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private cachedDrawingsRef: readonly ChartDrawingSchema[] | null = null;
   private cachedDigits = -1;
   private cachedTickSize = '';
+  private preparedBySchema = new WeakMap<ChartDrawingSchema, PreparedDrawing>();
   private preparedDrawings: PreparedDrawing[] = [];
   private readonly xCache = new Map<number, number | null>();
   private readonly scratchPts: ScreenPoint[] = [
@@ -262,17 +265,83 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private transientMagnet: { timeSec: number; price: number } | null | undefined = undefined;
   private transientDrag: {
     drawingId: string;
-    anchors: DrawingAnchorSchema[];
     epochs: number[];
     prices: number[];
+    anchors: DrawingAnchorSchema[] | null;
     fibLevels: ComputedFibLevel[] | null;
   } | null = null;
+  private lastHitMemo: {
+    x: number;
+    y: number;
+    snapRef: DrawingOverlaySnapshot | null;
+    barsLen: number;
+    rangeKey: string;
+    result: DrawingHitResult | null;
+  } | null = null;
+  private transientCanvas: HTMLCanvasElement | null = null;
+  private transientCtx: CanvasRenderingContext2D | null = null;
+  private transientSynced = false;
+  private transientDpr = { h: 1, v: 1 };
+  private hiddenInMainCanvasId: string | null = null;
+  private suppressedMainDraft = false;
+  private suppressedMainMeasure = false;
+  private pendingMainCatchup = false;
   private readonly view: DrawingPaneView;
   private readonly paneViewsArr: readonly IPrimitivePaneView[];
 
   constructor() {
     this.view = new DrawingPaneView(this);
     this.paneViewsArr = [this.view];
+  }
+
+  setTransientCanvas(canvas: HTMLCanvasElement | null): void {
+    this.transientCanvas = canvas;
+    this.transientCtx = canvas ? canvas.getContext('2d') : null;
+    this.transientSynced = false;
+  }
+
+  private canUseFastTransientLayer(): boolean {
+    return Boolean(
+      this.transientCanvas &&
+        this.transientCtx &&
+        this.transientSynced &&
+        this.chart &&
+        this.series &&
+        this.state &&
+        this.lastPlotSize.width >= 20 &&
+        this.lastPlotSize.height >= 20,
+    );
+  }
+
+  private clearTransientCanvasPixels(): void {
+    const canvas = this.transientCanvas;
+    const ctx = this.transientCtx;
+    if (!canvas || !ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  private syncTransientCanvasSize(
+    width: number,
+    height: number,
+    horizontalPixelRatio: number,
+    verticalPixelRatio: number,
+  ): void {
+    this.transientDpr = { h: horizontalPixelRatio, v: verticalPixelRatio };
+    const canvas = this.transientCanvas;
+    if (!canvas) return;
+    if (!this.transientCtx) {
+      this.transientCtx = canvas.getContext('2d');
+    }
+    const targetW = Math.max(1, Math.round(width * horizontalPixelRatio));
+    const targetH = Math.max(1, Math.round(height * verticalPixelRatio));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    this.transientSynced = Boolean(this.transientCtx);
   }
 
   attached(param: SeriesAttachedParameter<Time>): void {
@@ -295,10 +364,17 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     ) {
       return;
     }
+    if (this.cachedDigits !== snap.digits || this.cachedTickSize !== snap.tickSize) {
+      this.preparedBySchema = new WeakMap<ChartDrawingSchema, PreparedDrawing>();
+    }
     this.cachedDrawingsRef = snap.drawings;
     this.cachedDigits = snap.digits;
     this.cachedTickSize = snap.tickSize;
     this.preparedDrawings = snap.drawings.map((drawing) => {
+      const cachedItem = this.preparedBySchema.get(drawing);
+      if (cachedItem) {
+        return cachedItem;
+      }
       const props = normalizeDrawingProps(drawing.tool_type, drawing.props);
       const epochs = drawing.anchors.map((a) => isoUtcToEpochSec(a.time_utc));
       const prices = drawing.anchors.map((a) => Number(a.price));
@@ -328,7 +404,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
           snap.tickSize,
         );
       }
-      return {
+      const prepared: PreparedDrawing = {
         drawing,
         props,
         epochs,
@@ -336,11 +412,14 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         visibleTfSet,
         fibLevels,
       };
+      this.preparedBySchema.set(drawing, prepared);
+      return prepared;
     });
   }
 
   setSnapshot(next: DrawingOverlaySnapshot | null): void {
     this.state = next;
+    this.lastHitMemo = null;
     if (next) {
       this.liveBars = next.bars;
       this.liveTimeframeSec = next.timeframeSeconds;
@@ -356,6 +435,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   setBarsMeta(bars: readonly ChartBar[], timeframeSeconds: number): void {
     this.liveBars = bars;
     this.liveTimeframeSec = timeframeSeconds;
+    this.lastHitMemo = null;
   }
 
   /** Imperatively update hovered drawing/handle directly on canvas without React re-renders. */
@@ -367,7 +447,11 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       return;
     }
     this.transientHover = { drawingId, handleIndex };
-    this.requestUpdateFn?.();
+    if (this.canUseFastTransientLayer()) {
+      this.paintTransientLayer();
+    } else {
+      this.requestUpdateFn?.();
+    }
   }
 
   /** Imperatively update creation draft & magnet point at native mouse frequency without React renders. */
@@ -379,7 +463,14 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     if (magnet !== undefined) {
       this.transientMagnet = magnet;
     }
-    this.requestUpdateFn?.();
+    if (this.canUseFastTransientLayer()) {
+      this.paintTransientLayer();
+      if (draft && !this.suppressedMainDraft && this.state?.activeDraft) {
+        this.requestUpdateFn?.();
+      }
+    } else {
+      this.requestUpdateFn?.();
+    }
   }
 
   /** Imperatively update transient Measure overlay during pointer move without React renders. */
@@ -394,7 +485,89 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     if (magnet !== undefined) {
       this.transientMagnet = magnet;
     }
-    this.requestUpdateFn?.();
+    if (this.canUseFastTransientLayer()) {
+      this.paintTransientLayer();
+      if (measure && !this.suppressedMainMeasure && this.state?.activeMeasureResult) {
+        this.requestUpdateFn?.();
+      }
+    } else {
+      this.requestUpdateFn?.();
+    }
+  }
+
+  /** Zero-string fast transient drag update used by 60/120Hz rAF drag loop. */
+  setTransientDragFast(
+    drawingId: string | null,
+    epochs: number[] | null,
+    prices: number[] | null,
+    magnet?: { timeSec: number; price: number } | null | undefined,
+  ): void {
+    this.lastHitMemo = null;
+    if (!drawingId || !epochs || !prices) {
+      if (this.transientDrag !== null || magnet !== undefined) {
+        this.transientDrag = null;
+        if (magnet !== undefined) this.transientMagnet = magnet;
+        if (this.canUseFastTransientLayer()) {
+          if (this.hiddenInMainCanvasId !== null) {
+            this.pendingMainCatchup = true;
+            this.requestUpdateFn?.();
+          } else {
+            this.paintTransientLayer();
+          }
+        } else {
+          this.requestUpdateFn?.();
+        }
+      }
+      return;
+    }
+
+    const base = this.preparedDrawings.find((p) => p.drawing.id === drawingId);
+    let fibLevels: ComputedFibLevel[] | null = null;
+    if (base && (base.drawing.tool_type === 'fib_retracement' || base.drawing.tool_type === 'fib_extension')) {
+      const digits = this.cachedDigits >= 0 ? this.cachedDigits : (this.state?.digits ?? 2);
+      const tickSize = this.cachedTickSize || (this.state?.tickSize ?? '0.01');
+      if (base.drawing.tool_type === 'fib_retracement' && prices[0] !== undefined && prices[1] !== undefined) {
+        fibLevels = computeFibRetracementLevels(
+          prices[0].toFixed(digits),
+          prices[1].toFixed(digits),
+          base.props.fibLevels,
+          digits,
+          tickSize,
+        );
+      } else if (
+        base.drawing.tool_type === 'fib_extension' &&
+        prices[0] !== undefined &&
+        prices[1] !== undefined &&
+        prices[2] !== undefined
+      ) {
+        fibLevels = computeFibExtensionLevels(
+          prices[0].toFixed(digits),
+          prices[1].toFixed(digits),
+          prices[2].toFixed(digits),
+          base.props.fibLevels,
+          digits,
+          tickSize,
+        );
+      }
+    }
+    this.transientDrag = {
+      drawingId,
+      epochs,
+      prices,
+      anchors: null,
+      fibLevels,
+    };
+    if (magnet !== undefined) {
+      this.transientMagnet = magnet;
+    }
+    if (this.canUseFastTransientLayer()) {
+      this.paintTransientLayer();
+      if (this.hiddenInMainCanvasId !== drawingId) {
+        this.requestUpdateFn?.();
+      }
+    } else {
+      this.requestUpdateFn?.();
+    }
   }
 
   /** Imperatively update single dragged/resized drawing anchors cleanly on canvas without React renders. */
@@ -403,11 +576,21 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     anchors: DrawingAnchorSchema[] | null,
     magnet?: { timeSec: number; price: number } | null | undefined,
   ): void {
+    this.lastHitMemo = null;
     if (!drawingId || !anchors) {
       if (this.transientDrag !== null || magnet !== undefined) {
         this.transientDrag = null;
         if (magnet !== undefined) this.transientMagnet = magnet;
-        this.requestUpdateFn?.();
+        if (this.canUseFastTransientLayer()) {
+          if (this.hiddenInMainCanvasId !== null) {
+            this.pendingMainCatchup = true;
+            this.requestUpdateFn?.();
+          } else {
+            this.paintTransientLayer();
+          }
+        } else {
+          this.requestUpdateFn?.();
+        }
       }
       return;
     }
@@ -446,20 +629,38 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     if (magnet !== undefined) {
       this.transientMagnet = magnet;
     }
-    this.requestUpdateFn?.();
+    if (this.canUseFastTransientLayer()) {
+      this.paintTransientLayer();
+      if (this.hiddenInMainCanvasId !== drawingId) {
+        this.requestUpdateFn?.();
+      }
+    } else {
+      this.requestUpdateFn?.();
+    }
   }
 
   clearTransientInteraction(): void {
+    this.lastHitMemo = null;
     const hadAny =
       this.transientDraft !== undefined ||
       this.transientMeasure !== undefined ||
       this.transientMagnet !== undefined ||
       this.transientDrag !== null;
+    const hadHiddenInMain =
+      this.hiddenInMainCanvasId !== null || this.suppressedMainDraft || this.suppressedMainMeasure;
     this.transientDraft = undefined;
     this.transientMeasure = undefined;
     this.transientMagnet = undefined;
     this.transientDrag = null;
-    if (hadAny) {
+    if (!hadAny && !hadHiddenInMain) return;
+    if (this.canUseFastTransientLayer()) {
+      if (hadHiddenInMain) {
+        this.pendingMainCatchup = true;
+        this.requestUpdateFn?.();
+      } else {
+        this.paintTransientLayer();
+      }
+    } else {
       this.requestUpdateFn?.();
     }
   }
@@ -540,20 +741,124 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
 
   hitTestDrawing(x: number, y: number): DrawingHitResult | null {
     const snap = this.state;
-    if (!snap) return null;
+    const chart = this.chart;
+    if (!snap || this.preparedDrawings.length === 0) return null;
+
+    const ts = chart?.timeScale() as unknown as {
+      getVisibleLogicalRange?: () => { from: number; to: number } | null;
+    };
+    const visRange = typeof ts?.getVisibleLogicalRange === 'function' ? ts.getVisibleLogicalRange() : null;
+    const pScale = chart?.priceScale('right') as unknown as {
+      getVisibleRange?: () => { from: number; to: number } | null;
+    };
+    const pRange = typeof pScale?.getVisibleRange === 'function' ? pScale.getVisibleRange() : null;
+    const rangeKey = `${visRange ? `${visRange.from.toFixed(2)}:${visRange.to.toFixed(2)}` : 'n'}|${pRange ? `${pRange.from.toFixed(4)}:${pRange.to.toFixed(4)}` : 'n'}`;
+    const barsLen = this.liveBars.length > 0 ? this.liveBars.length : snap.bars.length;
+
+    const memo = this.lastHitMemo;
+    if (
+      memo &&
+      memo.x === x &&
+      memo.y === y &&
+      memo.snapRef === snap &&
+      memo.barsLen === barsLen &&
+      memo.rangeKey === rangeKey
+    ) {
+      return memo.result;
+    }
+
     const metrics = this.getTimeMetrics();
     if (!metrics) return null;
-    return hitTestDrawings({
-      drawings: snap.drawings,
-      selectedIds: snap.selectedIds,
+
+    this.xCache.clear();
+    const currentTf = snap.currentTimeframe;
+    const tol = DRAWING_HIT_TOLERANCE_PX;
+    let found: DrawingHitResult | null = null;
+
+    // 1. Check resize handles on currently selected editable drawings first using pre-parsed cache.
+    if (!snap.readOnly && snap.selectedIds.size > 0) {
+      for (let i = this.preparedDrawings.length - 1; i >= 0; i -= 1) {
+        const item = this.preparedDrawings[i];
+        if (!item) continue;
+        const d = item.drawing;
+        if (d.locked || d.hidden || !snap.selectedIds.has(d.id)) continue;
+        if (item.visibleTfSet !== null && !item.visibleTfSet.has(currentTf)) continue;
+        const ptCount = anchorsEpochToScreenPoints(
+          item.epochs,
+          item.prices,
+          metrics,
+          this.scratchPts,
+          this.xCache,
+        );
+        if (ptCount <= 0) continue;
+        const handles = getDrawingHandlePoints(d.tool_type, this.scratchPts, ptCount, metrics);
+        for (const hp of handles) {
+          if (Math.hypot(x - hp.x, y - hp.y) <= tol) {
+            found = {
+              kind: 'handle',
+              drawingId: d.id,
+              anchorIndex: hp.index,
+              cursor: hp.cursor,
+            };
+            break;
+          }
+        }
+        if (found) break;
+      }
+    }
+
+    // 2. Check drawing bodies from frontmost to backmost using pre-parsed cache.
+    if (!found) {
+      for (let i = this.preparedDrawings.length - 1; i >= 0; i -= 1) {
+        const item = this.preparedDrawings[i];
+        if (!item) continue;
+        const d = item.drawing;
+        if (d.hidden) continue;
+        if (item.visibleTfSet !== null && !item.visibleTfSet.has(currentTf)) continue;
+        const ptCount = anchorsEpochToScreenPoints(
+          item.epochs,
+          item.prices,
+          metrics,
+          this.scratchPts,
+          this.xCache,
+        );
+        if (ptCount <= 0) continue;
+        if (
+          hitTestPreparedDrawing({
+            toolType: d.tool_type,
+            props: item.props,
+            pts: this.scratchPts,
+            ptCount,
+            anchors: d.anchors,
+            fibLevels: item.fibLevels,
+            px: x,
+            py: y,
+            metrics,
+            digits: snap.digits,
+            tickSize: snap.tickSize,
+            tolerance: tol,
+          })
+        ) {
+          found = {
+            kind: 'body',
+            drawingId: d.id,
+            locked: d.locked || snap.readOnly,
+            cursor: d.locked || snap.readOnly ? 'pointer' : 'move',
+          };
+          break;
+        }
+      }
+    }
+
+    this.lastHitMemo = {
       x,
       y,
-      currentTimeframe: snap.currentTimeframe,
-      metrics,
-      digits: snap.digits,
-      tickSize: snap.tickSize,
-      readOnly: snap.readOnly,
-    });
+      snapRef: snap,
+      barsLen,
+      rangeKey,
+      result: found,
+    };
+    return found;
   }
 
   getLastPerfStats(): DrawingPerfStats {
@@ -594,6 +899,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       const width = mediaSize.width;
       const height = mediaSize.height;
       this.lastPlotSize = { width, height };
+      this.syncTransientCanvasSize(width, height, horizontalPixelRatio, verticalPixelRatio);
       if (width < 20 || height < 20) return;
 
       const metrics = this.getTimeMetrics(width, height);
@@ -602,6 +908,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       this.xCache.clear();
       const tStart = performance.now();
       let drawnCount = 0;
+      const fastTransient = this.canUseFastTransientLayer();
 
       context.save();
       context.scale(horizontalPixelRatio, verticalPixelRatio);
@@ -612,16 +919,23 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
 
       // 1. Render all persisted visible drawings in Z-order using pre-parsed cache
       const currentTf = snap.currentTimeframe;
-      const effectiveHoverId = this.transientHover.drawingId ?? snap.hoveredDrawingId;
-      const effectiveHoverHandle =
-        this.transientHover.drawingId !== null
-          ? this.transientHover.handleIndex
-          : snap.hoveredHandleIndex;
+      const effectiveHoverId = fastTransient
+        ? snap.hoveredDrawingId
+        : (this.transientHover.drawingId ?? snap.hoveredDrawingId);
+      const effectiveHoverHandle = fastTransient
+        ? snap.hoveredHandleIndex
+        : (this.transientHover.drawingId !== null
+            ? this.transientHover.handleIndex
+            : snap.hoveredHandleIndex);
       const activeDrag = this.transientDrag;
+      this.hiddenInMainCanvasId = fastTransient && activeDrag ? activeDrag.drawingId : null;
+      this.suppressedMainDraft = fastTransient && this.transientDraft !== undefined;
+      this.suppressedMainMeasure = fastTransient && this.transientMeasure !== undefined;
 
       let axisTarget: {
         toolType: ChartDrawingSchema['tool_type'];
-        anchors: readonly DrawingAnchorSchema[];
+        epochs: readonly number[];
+        prices: readonly number[];
         pts: ScreenPoint[];
       } | null = null;
 
@@ -633,10 +947,13 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         if (item.visibleTfSet !== null && !item.visibleTfSet.has(currentTf)) continue;
 
         const isDragged = activeDrag !== null && activeDrag.drawingId === d.id;
+        // When fast transient canvas handles active drag, hide only the dragged box on main LWC canvas.
+        if (fastTransient && isDragged) {
+          continue;
+        }
         const epochs = isDragged ? activeDrag.epochs : item.epochs;
         const prices = isDragged ? activeDrag.prices : item.prices;
         const fibLevels = isDragged ? activeDrag.fibLevels : item.fibLevels;
-        const effectiveAnchors = isDragged ? activeDrag.anchors : d.anchors;
 
         const ptCount = anchorsEpochToScreenPoints(
           epochs,
@@ -679,15 +996,16 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
             const p = this.scratchPts[j];
             if (p) capturedPts.push({ x: p.x, y: p.y });
           }
-          axisTarget = { toolType: d.tool_type, anchors: effectiveAnchors, pts: capturedPts };
+          axisTarget = { toolType: d.tool_type, epochs, prices, pts: capturedPts };
         }
 
         this.paintSingleDrawing({
           ctx: context,
-          drawing: isDragged ? { ...d, anchors: effectiveAnchors } : d,
+          drawing: d,
           props,
           pts: this.scratchPts,
           ptCount,
+          firstPriceFallback: prices[0],
           precomputedFibLevels: fibLevels,
           metrics,
           digits: snap.digits,
@@ -703,13 +1021,18 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         drawnCount += 1;
       }
 
-      // 2. Render active creation draft preview (or interactive measure draft)
-      const effectiveDraft =
-        this.transientDraft !== undefined ? this.transientDraft : snap.activeDraft;
-      const effectiveMeasure =
-        this.transientMeasure !== undefined ? this.transientMeasure : snap.activeMeasureResult;
-      const effectiveMagnet =
-        this.transientMagnet !== undefined ? this.transientMagnet : snap.magnetPreviewPoint;
+      // 2. Render active creation draft preview (or interactive measure draft) unless painted on transient canvas
+      const effectiveDraft = fastTransient
+        ? (this.transientDraft === undefined ? snap.activeDraft : null)
+        : (this.transientDraft !== undefined ? this.transientDraft : snap.activeDraft);
+      const effectiveMeasure = fastTransient
+        ? (this.transientMeasure === undefined ? snap.activeMeasureResult : null)
+        : (this.transientMeasure !== undefined ? this.transientMeasure : snap.activeMeasureResult);
+      const effectiveMagnet = fastTransient
+        ? (this.transientMagnet === undefined && !activeDrag && this.transientDraft === undefined
+            ? snap.magnetPreviewPoint
+            : null)
+        : (this.transientMagnet !== undefined ? this.transientMagnet : snap.magnetPreviewPoint);
 
       if (effectiveDraft) {
         const draft = effectiveDraft;
@@ -739,11 +1062,19 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
             );
           }
         } else if (previewAnchors.length >= 1) {
-          const previewProps = normalizeDrawingProps(draft.toolType, undefined);
+          const previewProps = normalizeDrawingProps(
+            draft.toolType,
+            snap.toolDefaults?.[draft.toolType],
+          );
           const pts = anchorsToScreenPoints(previewAnchors, metrics);
           if (pts && pts.length >= 1) {
             if (draft.toolType !== 'text') {
-              axisTarget = { toolType: draft.toolType, anchors: previewAnchors, pts };
+              axisTarget = {
+                toolType: draft.toolType,
+                epochs: previewAnchors.map((a) => isoUtcToEpochSec(a.time_utc)),
+                prices: previewAnchors.map((a) => Number(a.price)),
+                pts,
+              };
             }
             // If 3-point tool only has 2 points so far, show preliminary leg
             if (
@@ -815,11 +1146,12 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       }
 
       // 3. Price & time axis highlight pills for active selected/dragged/drafted drawing
-      if (axisTarget && axisTarget.pts.length > 0 && axisTarget.anchors.length > 0) {
+      if (axisTarget && axisTarget.pts.length > 0 && axisTarget.prices.length > 0) {
         this.paintAxisSelectionBadges({
           ctx: context,
           toolType: axisTarget.toolType,
-          anchors: axisTarget.anchors,
+          epochs: axisTarget.epochs,
+          prices: axisTarget.prices,
           pts: axisTarget.pts,
           digits: snap.digits,
           displayTimezone: snap.displayTimezone ?? 'Asia/Kolkata',
@@ -850,7 +1182,291 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         durationMs: performance.now() - tStart,
         drawnCount,
       };
+      if (this.pendingMainCatchup) {
+        this.pendingMainCatchup = false;
+      }
+      if (fastTransient) {
+        this.paintTransientLayer(metrics);
+      }
     });
+  }
+
+  /** Renders transient drag, draft, measure, magnet, and hover handles onto dedicated canvas at 120fps without LWC chart redraws. */
+  private paintTransientLayer(metricsOverride?: ChartTimeMetrics | null): void {
+    const canvas = this.transientCanvas;
+    const ctx = this.transientCtx;
+    const snap = this.state;
+    if (!canvas || !ctx || !this.transientSynced || !snap) return;
+
+    this.clearTransientCanvasPixels();
+
+    const hoverId = this.transientHover.drawingId;
+    const hoverHandle = this.transientHover.handleIndex;
+    const activeDrag = this.transientDrag;
+    const effectiveDraft = this.transientDraft;
+    const effectiveMeasure = this.transientMeasure;
+    const effectiveMagnet = this.transientMagnet;
+
+    if (!activeDrag && !effectiveDraft && !effectiveMeasure && !effectiveMagnet && !hoverId) {
+      return;
+    }
+
+    const width = this.lastPlotSize.width;
+    const height = this.lastPlotSize.height;
+    if (width < 20 || height < 20) return;
+
+    const metrics = metricsOverride ?? this.getTimeMetrics(width, height);
+    if (!metrics) return;
+
+    this.xCache.clear();
+    const { h: hpr, v: vpr } = this.transientDpr;
+
+    ctx.save();
+    ctx.setTransform(hpr, 0, 0, vpr, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+    ctx.textBaseline = 'middle';
+
+    let axisTarget: {
+      toolType: ChartDrawingSchema['tool_type'];
+      epochs: readonly number[];
+      prices: readonly number[];
+      pts: ScreenPoint[];
+    } | null = null;
+
+    if (activeDrag) {
+      const item = this.preparedDrawings.find((p) => p.drawing.id === activeDrag.drawingId);
+      if (item && !item.drawing.hidden) {
+        const ptCount = anchorsEpochToScreenPoints(
+          activeDrag.epochs,
+          activeDrag.prices,
+          metrics,
+          this.scratchPts,
+          this.xCache,
+        );
+        if (ptCount > 0) {
+          if (item.drawing.tool_type !== 'text') {
+            const capturedPts: ScreenPoint[] = [];
+            for (let j = 0; j < ptCount; j += 1) {
+              const p = this.scratchPts[j];
+              if (p) capturedPts.push({ x: p.x, y: p.y });
+            }
+            axisTarget = {
+              toolType: item.drawing.tool_type,
+              epochs: activeDrag.epochs,
+              prices: activeDrag.prices,
+              pts: capturedPts,
+            };
+          }
+          const isHovered = hoverId === item.drawing.id;
+          this.paintSingleDrawing({
+            ctx,
+            drawing: item.drawing,
+            props: item.props,
+            pts: this.scratchPts,
+            ptCount,
+            firstPriceFallback: activeDrag.prices[0],
+            precomputedFibLevels: activeDrag.fibLevels,
+            metrics,
+            digits: snap.digits,
+            tickSize: snap.tickSize,
+            width,
+            height,
+            theme: snap.theme,
+            isSelected: true,
+            isHovered,
+            hoveredHandleIndex: isHovered ? hoverHandle : null,
+            readOnly: snap.readOnly,
+          });
+        }
+      }
+    } else if (hoverId) {
+      const item = this.preparedDrawings.find((p) => p.drawing.id === hoverId);
+      if (item && !item.drawing.hidden) {
+        const ptCount = anchorsEpochToScreenPoints(
+          item.epochs,
+          item.prices,
+          metrics,
+          this.scratchPts,
+          this.xCache,
+        );
+        if (ptCount > 0) {
+          // Outline/handles only (no fill double-compositing on top of static LWC drawing)
+          const isSelected = snap.selectedIds.has(item.drawing.id);
+          const outlineOnlyProps =
+            item.props.fillOpacity > 0 ? { ...item.props, fillOpacity: 0 } : item.props;
+          this.paintSingleDrawing({
+            ctx,
+            drawing: item.drawing,
+            props: outlineOnlyProps,
+            pts: this.scratchPts,
+            ptCount,
+            firstPriceFallback: item.prices[0],
+            precomputedFibLevels: item.fibLevels,
+            metrics,
+            digits: snap.digits,
+            tickSize: snap.tickSize,
+            width,
+            height,
+            theme: snap.theme,
+            isSelected,
+            isHovered: true,
+            hoveredHandleIndex: hoverHandle,
+            readOnly: snap.readOnly,
+          });
+        }
+      }
+    }
+
+    if (effectiveDraft) {
+      const previewAnchors = effectiveDraft.previewAnchor
+        ? [...effectiveDraft.anchors, effectiveDraft.previewAnchor]
+        : [...effectiveDraft.anchors];
+
+      if (effectiveDraft.toolType === 'measure') {
+        if (previewAnchors.length >= 2 && previewAnchors[0] && previewAnchors[1]) {
+          const metricsOut = computeMeasureMetrics({
+            start: previewAnchors[0],
+            end: previewAnchors[1],
+            bars: metrics.bars,
+            timeframeSeconds: metrics.timeframeSeconds,
+            digits: snap.digits,
+            pipSize: snap.pipSize,
+          });
+          this.paintMeasureBox(
+            ctx,
+            previewAnchors[0],
+            previewAnchors[1],
+            metricsOut,
+            metrics,
+            snap.theme,
+            width,
+            height,
+          );
+        }
+      } else if (previewAnchors.length >= 1) {
+        const previewProps = normalizeDrawingProps(
+          effectiveDraft.toolType,
+          snap.toolDefaults?.[effectiveDraft.toolType],
+        );
+        const pts = anchorsToScreenPoints(previewAnchors, metrics);
+        if (pts && pts.length >= 1) {
+          if (effectiveDraft.toolType !== 'text') {
+            axisTarget = {
+              toolType: effectiveDraft.toolType,
+              epochs: previewAnchors.map((a) => isoUtcToEpochSec(a.time_utc)),
+              prices: previewAnchors.map((a) => Number(a.price)),
+              pts,
+            };
+          }
+          if (
+            (effectiveDraft.toolType === 'parallel_channel' ||
+              effectiveDraft.toolType === 'fib_extension') &&
+            pts.length === 2 &&
+            pts[0] &&
+            pts[1]
+          ) {
+            ctx.save();
+            ctx.strokeStyle = previewProps.color;
+            ctx.lineWidth = previewProps.width;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            const synthetic: ChartDrawingSchema = {
+              id: '__draft__',
+              schema_version: 1,
+              scope_type: 'explorer',
+              session_id: null,
+              symbol: '',
+              tool_type: effectiveDraft.toolType,
+              name: '',
+              anchors: previewAnchors,
+              props: previewProps as unknown as Record<string, unknown>,
+              visible_timeframes: [],
+              z_order: 999999,
+              locked: false,
+              hidden: false,
+              created_at_utc: '',
+              updated_at_utc: '',
+            };
+            this.paintSingleDrawing({
+              ctx,
+              drawing: synthetic,
+              props: previewProps,
+              pts,
+              ptCount: pts.length,
+              precomputedFibLevels: null,
+              metrics,
+              digits: snap.digits,
+              tickSize: snap.tickSize,
+              width,
+              height,
+              theme: snap.theme,
+              isSelected: true,
+              isHovered: false,
+              hoveredHandleIndex: null,
+              readOnly: false,
+              isPreview: true,
+            });
+          }
+        }
+      }
+    } else if (effectiveMeasure) {
+      this.paintMeasureBox(
+        ctx,
+        effectiveMeasure.anchors[0],
+        effectiveMeasure.anchors[1],
+        effectiveMeasure.metrics,
+        metrics,
+        snap.theme,
+        width,
+        height,
+      );
+    }
+
+    if (axisTarget && axisTarget.pts.length > 0 && axisTarget.prices.length > 0) {
+      this.paintAxisSelectionBadges({
+        ctx,
+        toolType: axisTarget.toolType,
+        epochs: axisTarget.epochs,
+        prices: axisTarget.prices,
+        pts: axisTarget.pts,
+        digits: snap.digits,
+        displayTimezone: snap.displayTimezone ?? 'Asia/Kolkata',
+        width,
+        height,
+      });
+    }
+
+    if (effectiveMagnet) {
+      const mx = timeSecToX(effectiveMagnet.timeSec, metrics);
+      const my = metrics.priceToCoordinate(effectiveMagnet.price);
+      if (
+        mx !== null &&
+        my !== null &&
+        mx >= -12 &&
+        mx <= width + 12 &&
+        my >= -12 &&
+        my <= height + 12
+      ) {
+        ctx.save();
+        ctx.strokeStyle = HANDLE_ACCENT;
+        ctx.fillStyle = 'rgba(41, 98, 255, 0.22)';
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
   }
 
   private paintSingleDrawing(params: {
@@ -859,6 +1475,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     props: DrawingProps;
     pts: readonly ScreenPoint[];
     ptCount: number;
+    firstPriceFallback?: number;
     precomputedFibLevels: readonly ComputedFibLevel[] | null;
     metrics: ChartTimeMetrics;
     digits: number;
@@ -895,7 +1512,11 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
 
           if (props.showPriceLabels) {
             ctx.setLineDash([]);
-            const label = formatPrice(drawing.anchors[0]?.price ?? '0', params.digits);
+            const dp = Math.max(0, Math.min(10, Math.trunc(params.digits)));
+            const label =
+              params.firstPriceFallback !== undefined && Number.isFinite(params.firstPriceFallback)
+                ? params.firstPriceFallback.toFixed(dp)
+                : formatPrice(drawing.anchors[0]?.price ?? '0', dp);
             ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
             const padW = ctx.measureText(label).width + 12;
             const bx = Math.max(4, width - padW - 6);
@@ -1201,25 +1822,27 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private paintAxisSelectionBadges(params: {
     ctx: CanvasRenderingContext2D;
     toolType: ChartDrawingSchema['tool_type'];
-    anchors: readonly DrawingAnchorSchema[];
+    epochs: readonly number[];
+    prices: readonly number[];
     pts: readonly ScreenPoint[];
     digits: number;
     displayTimezone: string;
     width: number;
     height: number;
   }): void {
-    const { ctx, toolType, anchors, pts, digits, displayTimezone, width, height } = params;
+    const { ctx, toolType, epochs, prices, pts, digits, displayTimezone, width, height } = params;
     ctx.save();
     ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+    const dp = Math.max(0, Math.min(10, Math.trunc(digits)));
 
     // Right price axis band + level badges
     if (toolType !== 'vertical_line') {
       const priceEntries: Array<{ y: number; text: string }> = [];
-      for (let i = 0; i < pts.length && i < anchors.length && priceEntries.length < 2; i += 1) {
+      for (let i = 0; i < pts.length && i < prices.length && priceEntries.length < 2; i += 1) {
         const pt = pts[i];
-        const a = anchors[i];
-        if (!pt || !a) continue;
-        const formatted = formatPrice(a.price, digits);
+        const pVal = prices[i];
+        if (!pt || pVal === undefined || !Number.isFinite(pVal)) continue;
+        const formatted = pVal.toFixed(dp);
         if (!priceEntries.some((p) => p.text === formatted && Math.abs(p.y - pt.y) < 4)) {
           priceEntries.push({ y: pt.y, text: formatted });
         }
@@ -1253,12 +1876,12 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
     // Bottom time axis band + timestamp badges
     if (toolType !== 'horizontal_line') {
       const timeEntries: Array<{ x: number; text: string }> = [];
-      const indices = anchors.length >= 2 ? [0, anchors.length - 1] : [0];
+      const indices = epochs.length >= 2 ? [0, epochs.length - 1] : [0];
       for (const idx of indices) {
         const pt = pts[idx];
-        const a = anchors[idx];
-        if (!pt || !a) continue;
-        const label = formatCompactAxisTime(a.time_utc, displayTimezone);
+        const tVal = epochs[idx];
+        if (!pt || tVal === undefined || !Number.isFinite(tVal)) continue;
+        const label = formatCompactAxisEpoch(tVal, displayTimezone);
         if (!timeEntries.some((t) => Math.abs(t.x - pt.x) < 4)) {
           timeEntries.push({ x: pt.x, text: label });
         }

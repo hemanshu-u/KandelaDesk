@@ -106,6 +106,16 @@ export function SessionHeader({
     <>
       <div className="session-header-bar" data-slot="session-header" aria-label="Active session bar">
         <div className="session-header-left">
+          <button
+            type="button"
+            className="btn btn-sm session-header-back-btn"
+            disabled={busyAction}
+            onClick={() => void onBackToDashboard()}
+            title="Back to Dashboard"
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+            <span>Back</span>
+          </button>
           <span className="session-chip session-chip-strategy">{session.strategy_name}</span>
           {editingName ? (
             <form className="session-rename-form" onSubmit={(e) => void handleRenameSubmit(e)}>

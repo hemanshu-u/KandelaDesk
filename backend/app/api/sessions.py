@@ -146,7 +146,7 @@ def _get_candle_service(request: Request) -> CandleService:
 
 
 @router.get("", response_model=SessionListResponse)
-async def list_sessions(
+def list_sessions(
     request: Request,
     status: Annotated[SessionStatus | None, Query()] = None,
     strategy: Annotated[str | None, Query()] = None,
@@ -247,7 +247,7 @@ async def create_session(
 
 
 @router.get("/{session_id}", response_model=SessionDetailResponse)
-async def get_session_detail(request: Request, session_id: str) -> SessionDetailResponse:
+def get_session_detail(request: Request, session_id: str) -> SessionDetailResponse:
     """Fetch single session metadata, persisted closed trades & downsampled equity curve."""
     sm = _get_session_manager(request)
     rec, trades, equity, cur_ver, changed = sm.get_session_detail(session_id)
@@ -261,7 +261,7 @@ async def get_session_detail(request: Request, session_id: str) -> SessionDetail
 
 
 @router.patch("/{session_id}", response_model=SessionRecord)
-async def update_session_metadata(
+def update_session_metadata(
     request: Request, session_id: str, payload: SessionUpdateRequest
 ) -> SessionRecord:
     """Update editable session metadata (rename, strategy, notes, tags)."""

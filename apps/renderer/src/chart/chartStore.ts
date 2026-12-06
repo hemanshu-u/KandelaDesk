@@ -25,6 +25,8 @@ function mergeSortedBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[]
 export class ChartStore {
   private state: ChartStoreState;
   private readonly listeners = new Set<() => void>();
+  private readonly hoverListeners = new Set<() => void>();
+  private hoveredBarRef: ChartBar | null = null;
   private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
   private currentFeed: CandleFeed | null = null;
   private loadGeneration = 0;
@@ -71,6 +73,15 @@ export class ChartStore {
     };
   };
 
+  getHoveredBar = (): ChartBar | null => this.hoveredBarRef;
+
+  subscribeHover = (listener: () => void): (() => void) => {
+    this.hoverListeners.add(listener);
+    return () => {
+      this.hoverListeners.delete(listener);
+    };
+  };
+
   setDisplayTimezone(tz: string): void {
     if (this.displayTimezone === tz) return;
     this.displayTimezone = tz;
@@ -92,8 +103,11 @@ export class ChartStore {
   }
 
   setHoveredBar(bar: ChartBar | null): void {
-    if (this.state.hoveredBar === bar) return;
-    this.setState({ hoveredBar: bar });
+    if (this.hoveredBarRef === bar) return;
+    this.hoveredBarRef = bar;
+    for (const listener of this.hoverListeners) {
+      listener();
+    }
   }
 
   setScaleMode(scaleMode: ChartScaleMode): void {
@@ -273,9 +287,9 @@ export class ChartStore {
       loadingInitial: true,
       loadingMore: false,
       error: null,
-      hoveredBar: null,
       anchor,
     });
+    this.setHoveredBar(null);
 
     try {
       const chartOpts = params.replayId ? { replayId: params.replayId } : undefined;

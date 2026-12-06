@@ -774,6 +774,17 @@ export class AstraApiClient {
     );
   }
 
+  async deleteClosedTradingPosition(
+    positionId: string,
+    replayId?: string,
+  ): Promise<TradingActionResponse> {
+    const qs = replayId ? `?replay_id=${encodeURIComponent(replayId)}` : '';
+    return this.requestJson<TradingActionResponse>(
+      `/api/v1/trading/positions/${encodeURIComponent(positionId)}${qs}`,
+      { method: 'DELETE' },
+    );
+  }
+
   async closeAllTradingPositions(
     payload?: CloseAllPositionsRequest,
   ): Promise<TradingActionResponse> {

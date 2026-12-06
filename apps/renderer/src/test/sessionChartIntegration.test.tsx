@@ -743,4 +743,271 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
       globalThis.WebSocket = origWs;
     }
   });
+
+  it('renders a header Back button before strategy chip and returns to Dashboard in one click', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = makeMockFetch();
+    try {
+      const onReturn = vi.fn();
+      render(
+        <ChartPage
+          apiClient={new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' })}
+          displayTimezone="Asia/Kolkata"
+          dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+          uiTheme="dark"
+          initialSessionOpenData={makeOpenData(true)}
+          onReturnToDashboard={onReturn}
+          onChangeAnchor={async () => undefined}
+          onToggleTheme={() => undefined}
+        />,
+      );
+
+      const headerBar = await screen.findByLabelText('Active session bar');
+      const backBtn = within(headerBar).getByRole('button', { name: 'Back' });
+      const strategyChip = within(headerBar).getByText('ORB Strategy');
+      expect(
+        Boolean(backBtn.compareDocumentPosition(strategyChip) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true);
+
+      fireEvent.click(backBtn);
+      await waitFor(() => {
+        expect(onReturn).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('recovers stale 404 replay_id on Play and re-opens active session when sidecar reconnects', async () => {
+    const origFetch = globalThis.fetch;
+    const origWs = globalThis.WebSocket;
+    class LocalWs {
+      onopen: ((ev: unknown) => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      constructor(public url: string) {
+        queueMicrotask(() => this.onopen?.({}));
+      }
+      send = vi.fn();
+      close = vi.fn();
+    }
+    globalThis.WebSocket = LocalWs as unknown as typeof WebSocket;
+
+    const sessionRec = makeSession({ id: 'sess-rec-1', name: 'NOV', strategy_name: 'M5', status: 'paused' });
+    let openCount = 0;
+    const buildOpenPayload = (replayId: string): SessionOpenResponse => {
+      const base = makeOpenData(false);
+      return {
+        ...base,
+        session: { ...sessionRec, status: 'active' },
+        replay_state: {
+          ...base.replay_state,
+          state: {
+            ...base.replay_state.state,
+            replay_id: replayId,
+            status: 'paused',
+          },
+        },
+        ...(base.trading_state
+          ? {
+              trading_state: {
+                ...base.trading_state,
+                replay_id: replayId,
+              },
+            }
+          : {}),
+      };
+    };
+
+    const playReplayIds: string[] = [];
+    const candleBaseUrls: string[] = [];
+    const baseMock = makeMockFetch();
+    globalThis.fetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/api/v1/chart/candles')) {
+        candleBaseUrls.push(url);
+      }
+      if (url.endsWith('/api/v1/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            app_version: '0.1.0',
+            backend_version: '0.1.0',
+            uptime_seconds: 1,
+            db_status: { sqlite: 'ok', duckdb: 'ok', sqlite_schema_version: 7 },
+            data_dir: 'C:/data',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/system/info')) {
+        return new Response(
+          JSON.stringify({
+            os: 'Windows',
+            os_version: '11',
+            architecture: 'x64',
+            python_version: '3.13',
+            data_dir: 'C:/data',
+            db_dir: 'C:/data/db',
+            market_dir: 'C:/data/market',
+            logs_dir: 'C:/data/logs',
+            pid: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/settings')) {
+        return new Response(
+          JSON.stringify({
+            display_timezone: 'Asia/Kolkata',
+            daily_candle_anchor: { tz: 'America/New_York', time: '17:00' },
+            daily_candle_anchor_label: 'NY 17:00',
+            ui_theme: 'dark',
+            values: {},
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/sessions/active')) {
+        return new Response(JSON.stringify({ active: false }), { status: 200 });
+      }
+      if (url.includes('/api/v1/sessions/sess-rec-1/open')) {
+        openCount += 1;
+        const rid =
+          openCount === 1 ? 'rep-stale' : openCount === 2 ? 'rep-fresh' : 'rep-reconnected';
+        return new Response(JSON.stringify(buildOpenPayload(rid)), { status: 200 });
+      }
+      if (url.includes('/api/v1/sessions?')) {
+        return new Response(
+          JSON.stringify({
+            items: [sessionRec],
+            total: 1,
+            limit: 24,
+            offset: 0,
+            sort_by: 'last_opened',
+            sort_desc: true,
+            filter_status: null,
+            active_session_id: null,
+            stats: {
+              total_sessions: 1,
+              active_sessions: 0,
+              paused_sessions: 1,
+              draft_sessions: 0,
+              ended_sessions: 0,
+              archived_sessions: 0,
+              total_net_pnl: '0.00',
+              best_strategy: 'M5',
+              best_strategy_net_pnl: '0.00',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/v1/replay/play')) {
+        const body = init?.body ? (JSON.parse(String(init.body)) as { replay_id?: string }) : {};
+        const rid = body.replay_id ?? '';
+        playReplayIds.push(rid);
+        if (rid === 'rep-stale') {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 'NOT_FOUND',
+                message: "Replay session 'rep-stale' not found.",
+                details: {},
+              },
+            }),
+            { status: 404 },
+          );
+        }
+        const openSnap = buildOpenPayload(rid);
+        return new Response(
+          JSON.stringify({
+            state: {
+              ...openSnap.replay_state.state,
+              status: 'playing',
+            },
+            tail_candle: null,
+            available_timeframes: ['1H'],
+          }),
+          { status: 200 },
+        );
+      }
+      return baseMock(input, init);
+    });
+
+    const statusRef: { listener: ((snap: SidecarStatusSnapshot) => void) | null } = {
+      listener: null,
+    };
+    const readySnap1: SidecarStatusSnapshot = {
+      state: 'ready',
+      attempt: 0,
+      maxAttempts: 3,
+      message: 'Ready',
+      config: {
+        baseUrl: 'http://127.0.0.1:49999',
+        wsUrl: 'ws://127.0.0.1:49999/ws',
+        token: 'tok1',
+        appVersion: '0.1.0',
+      },
+    };
+    const bridge: AstraDesktopBridge = {
+      getSidecarStatus: vi.fn().mockResolvedValue(readySnap1),
+      onSidecarStatus: vi.fn().mockImplementation((cb: (s: SidecarStatusSnapshot) => void) => {
+        statusRef.listener = cb;
+        return () => undefined;
+      }),
+      retryBackend: vi.fn().mockResolvedValue(readySnap1),
+      openLogsFolder: vi.fn().mockResolvedValue({ ok: true, path: 'C:/logs' }),
+      getAppVersion: vi.fn().mockResolvedValue('0.1.0'),
+      selectFiles: vi.fn().mockResolvedValue([]),
+      selectFolder: vi.fn().mockResolvedValue(null),
+      saveExportFile: vi.fn().mockResolvedValue({ ok: true }),
+    };
+
+    try {
+      render(<App bridge={bridge} initialPage="dashboard" />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+      expect(await screen.findByLabelText('Active session bar')).toBeInTheDocument();
+      expect(openCount).toBe(1);
+
+      // Click Play when backend holds stale replay_id -> recovers session & retries Play automatically
+      fireEvent.click(screen.getByRole('button', { name: 'Play replay' }));
+
+      await waitFor(() => {
+        expect(playReplayIds).toEqual(['rep-stale', 'rep-fresh']);
+      });
+      expect(screen.queryByText('Play failed')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('replay-status-pill')).toHaveTextContent('Playing');
+
+      // Simulate backend recovery onto a new ephemeral port where restarted backend lost RAM state
+      expect(statusRef.listener).not.toBeNull();
+      act(() => {
+        statusRef.listener?.({
+          state: 'ready',
+          attempt: 0,
+          maxAttempts: 3,
+          message: 'Ready',
+          config: {
+            baseUrl: 'http://127.0.0.1:49998',
+            wsUrl: 'ws://127.0.0.1:49998/ws',
+            token: 'tok2',
+            appVersion: '0.1.0',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(openCount).toBeGreaterThanOrEqual(3);
+        expect(
+          candleBaseUrls.some((u) => u.startsWith('http://127.0.0.1:49998') && u.includes('rep-reconnected')),
+        ).toBe(true);
+      });
+      expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+    } finally {
+      globalThis.fetch = origFetch;
+      globalThis.WebSocket = origWs;
+    }
+  });
 });

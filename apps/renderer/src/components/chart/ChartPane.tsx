@@ -24,6 +24,7 @@ import {
 import { Plus } from 'lucide-react';
 import {
   forwardRef,
+  memo,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -88,6 +89,12 @@ export interface ChartPaneHandle {
     anchors: DrawingAnchorSchema[] | null,
     magnet?: { timeSec: number; price: number } | null | undefined,
   ) => void;
+  setTransientDrawingDragFast: (
+    drawingId: string | null,
+    epochs: number[] | null,
+    prices: number[] | null,
+    magnet?: { timeSec: number; price: number } | null | undefined,
+  ) => void;
   clearTransientDrawing: () => void;
   setCursorStyle: (cursor: string | null) => void;
   hitTestDrawing: (x: number, y: number) => DrawingHitResult | null;
@@ -141,6 +148,7 @@ interface ChartPaneProps {
   indicatorSeries?: ComputedIndicatorSeries[];
   onIndicatorPaneLayoutsChange?: (layouts: IndicatorPaneLayout[]) => void;
   quickAlertEnabled?: boolean;
+  canShowQuickAlert?: () => boolean;
   quickAlertTickSize?: string;
   onQuickCreateAlert?: (priceStr: string) => void;
 }
@@ -289,7 +297,7 @@ function toPriceScaleMode(mode: ChartScaleMode): PriceScaleMode {
   return PriceScaleMode.Normal;
 }
 
-export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function ChartPane(
+export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(function ChartPane(
   {
     feed,
     bars,
@@ -324,6 +332,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     indicatorSeries = EMPTY_INDICATOR_SERIES,
     onIndicatorPaneLayoutsChange,
     quickAlertEnabled = false,
+    canShowQuickAlert,
     quickAlertTickSize = '0.01',
     onQuickCreateAlert,
   },
@@ -331,6 +340,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const transientDrawingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const interactionLockedRef = useRef<boolean>(false);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -350,12 +361,19 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     priceStr: string;
   } | null>(null);
   const quickPlusPinnedRef = useRef(false);
+  const quickPlusRafRef = useRef<number | null>(null);
+  const quickPlusPendingClientRef = useRef<{ x: number; y: number } | null>(null);
 
   const visibleQuickPlus =
     quickAlertEnabled && !pickReplayStartMode && bars.length > 0 ? quickPlusHover : null;
 
   const updateQuickPlusAtClient = (clientX: number, clientY: number) => {
-    if (!quickAlertEnabled || pickReplayStartMode || bars.length === 0) {
+    if (
+      !quickAlertEnabled ||
+      pickReplayStartMode ||
+      bars.length === 0 ||
+      (canShowQuickAlert && !canShowQuickAlert())
+    ) {
       setQuickPlusHover((prev) => (prev === null ? prev : null));
       return;
     }
@@ -401,6 +419,28 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         ? prev
         : { left: nextLeft, y: roundedY, priceStr: snapped },
     );
+  };
+
+  const scheduleQuickPlusAtClient = (clientX: number, clientY: number) => {
+    if (
+      !quickAlertEnabled ||
+      pickReplayStartMode ||
+      bars.length === 0 ||
+      (canShowQuickAlert && !canShowQuickAlert())
+    ) {
+      if (quickPlusHover !== null) setQuickPlusHover(null);
+      return;
+    }
+    quickPlusPendingClientRef.current = { x: clientX, y: clientY };
+    if (quickPlusRafRef.current !== null) return;
+    quickPlusRafRef.current = window.requestAnimationFrame(() => {
+      quickPlusRafRef.current = null;
+      const pending = quickPlusPendingClientRef.current;
+      quickPlusPendingClientRef.current = null;
+      if (pending) {
+        updateQuickPlusAtClient(pending.x, pending.y);
+      }
+    });
   };
 
   useEffect(() => {
@@ -632,6 +672,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       setTransientDrawingDrag: (drawingId, anchors, magnet) => {
         drawingPrimitiveRef.current.setTransientDrag(drawingId, anchors, magnet);
       },
+      setTransientDrawingDragFast: (drawingId, epochs, prices, magnet) => {
+        drawingPrimitiveRef.current.setTransientDragFast(drawingId, epochs, prices, magnet);
+      },
       clearTransientDrawing: () => {
         drawingPrimitiveRef.current.clearTransientInteraction();
       },
@@ -685,6 +728,8 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         }
       },
       setInteractionLocked: (locked) => {
+        if (interactionLockedRef.current === locked) return;
+        interactionLockedRef.current = locked;
         chartRef.current?.applyOptions({
           handleScroll: !locked,
           handleScale: !locked,
@@ -794,7 +839,9 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
     );
 
     chartRef.current = chart;
+    interactionLockedRef.current = false;
     candleSeriesRef.current = candleSeries;
+    drawingPrimitiveRef.current.setTransientCanvas(transientDrawingCanvasRef.current);
     const attachFn = (
       candleSeries as unknown as {
         attachPrimitive?: (p: ISeriesPrimitive<Time>) => void;
@@ -962,6 +1009,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
           })
         : null;
     observer?.observe(container);
+    const drawingPrimitive = drawingPrimitiveRef.current;
     const managedInds = managedIndicatorsRef.current;
 
     return () => {
@@ -977,6 +1025,10 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         window.cancelAnimationFrame(indicatorPaneRafRef.current);
         indicatorPaneRafRef.current = null;
       }
+      if (quickPlusRafRef.current !== null) {
+        window.cancelAnimationFrame(quickPlusRafRef.current);
+        quickPlusRafRef.current = null;
+      }
       observer?.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshair);
       chartClickApi.unsubscribeClick?.(handleClick);
@@ -984,6 +1036,7 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       managedInds.clear();
       indicatorTopologyKeyRef.current = '';
       paneLayoutsKeyRef.current = '';
+      drawingPrimitive.setTransientCanvas(null);
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -1559,7 +1612,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
         if (onPointerMoveChart && containerRef.current?.contains(e.target as Node)) {
           onPointerMoveChart(e);
         }
-        updateQuickPlusAtClient(e.clientX, e.clientY);
+        if (e.buttons === 0) {
+          scheduleQuickPlusAtClient(e.clientX, e.clientY);
+        } else if (quickPlusHover !== null) {
+          setQuickPlusHover(null);
+        }
       }}
       onContextMenu={(e) => {
         if (onContextMenuChart && containerRef.current?.contains(e.target as Node)) {
@@ -1573,6 +1630,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       }}
       onMouseLeave={() => {
         quickPlusPinnedRef.current = false;
+        quickPlusPendingClientRef.current = null;
+        if (quickPlusRafRef.current !== null) {
+          window.cancelAnimationFrame(quickPlusRafRef.current);
+          quickPlusRafRef.current = null;
+        }
         setQuickPlusHover(null);
         onPointerLeaveChart?.();
         if (hoverCutRef.current !== null) {
@@ -1583,6 +1645,11 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       aria-label="Market candlestick chart"
     >
       <div ref={containerRef} className="chart-canvas-host" data-testid="chart-canvas-host" />
+      <canvas
+        ref={transientDrawingCanvasRef}
+        className="chart-transient-drawing-canvas"
+        aria-hidden="true"
+      />
       {overlayChildren}
       {visibleQuickPlus && onQuickCreateAlert && (
         <button
@@ -1666,4 +1733,4 @@ export const ChartPane = forwardRef<ChartPaneHandle, ChartPaneProps>(function Ch
       )}
     </div>
   );
-});
+}));

@@ -95,6 +95,8 @@ export class ReplayStore {
   private lastNoticeTimes = new Map<string, number>();
   private prevWsState: WsConnectionState = 'disconnected';
   private resyncInFlight = false;
+  private onSessionNotFound: ((staleReplayId: string) => Promise<string | null>) | null = null;
+  private recoverInFlight: Promise<string | null> | null = null;
 
   constructor(chartStore: ChartStore) {
     this.chartStore = chartStore;
@@ -167,6 +169,114 @@ export class ReplayStore {
 
   setApiClient(client: AstraApiClient | null): void {
     this.apiClient = client;
+  }
+
+  setOnSessionNotFound(
+    handler: ((staleReplayId: string) => Promise<string | null>) | null,
+  ): void {
+    this.onSessionNotFound = handler;
+  }
+
+  private isReplayNotFoundError(err: unknown): boolean {
+    if (err instanceof AstraApiError) {
+      return err.status === 404 || /replay session .* not found/i.test(err.message);
+    }
+    if (err instanceof Error) {
+      return /replay session .* not found/i.test(err.message);
+    }
+    return false;
+  }
+
+  private async tryRecoverReplaySession(staleReplayId: string): Promise<string | null> {
+    if (this.recoverInFlight) {
+      return this.recoverInFlight;
+    }
+    const work = (async (): Promise<string | null> => {
+      if (this.onSessionNotFound) {
+        try {
+          const recovered = await this.onSessionNotFound(staleReplayId);
+          if (recovered) {
+            return recovered;
+          }
+        } catch {
+          return null;
+        }
+      }
+      const apiClient = this.apiClient;
+      const cur = this.state.replayState;
+      if (!apiClient || !cur) return null;
+      try {
+        const snap = await apiClient.getReplayState();
+        if (snap.active && snap.state && snap.state.replay_id !== staleReplayId) {
+          this.setState({
+            active: true,
+            replayState: snap.state,
+            tailCandle: snap.tail_candle ?? null,
+            availableTimeframes: snap.available_timeframes ?? [],
+          });
+          await this.reloadChartForCurrentReplay(snap.state);
+          return snap.state.replay_id;
+        }
+      } catch {
+        // Fall through to Explorer session recovery if applicable
+      }
+      if (this.state.sessionReadOnly || this.state.sessionRangeBounds) {
+        return null;
+      }
+      try {
+        const restarted = await apiClient.startReplay({
+          symbol: cur.symbol,
+          start_utc: cur.cursor_utc,
+          resume: false,
+          viewed_timeframe: cur.viewed_timeframe,
+        });
+        const rs = restarted.state;
+        const anchor = this.chartStore.getState().anchor;
+        this.activeFeed = this.buildFeed(rs, anchor);
+        this.setState({
+          active: true,
+          busy: false,
+          pausedByDataChange: false,
+          replayState: rs,
+          tailCandle: restarted.tail_candle ?? null,
+          availableTimeframes: restarted.available_timeframes ?? [],
+        });
+        await this.reloadChartForCurrentReplay(rs);
+        return rs.replay_id;
+      } catch {
+        return null;
+      }
+    })();
+    this.recoverInFlight = work;
+    try {
+      return await work;
+    } finally {
+      if (this.recoverInFlight === work) {
+        this.recoverInFlight = null;
+      }
+    }
+  }
+
+  private async runWithReplayRecovery<T>(
+    action: (replayId: string) => Promise<T>,
+  ): Promise<T> {
+    const initialId = this.state.replayState?.replay_id;
+    if (!initialId) {
+      throw new Error('No active replay session.');
+    }
+    try {
+      return await action(initialId);
+    } catch (err) {
+      if (!this.isReplayNotFoundError(err)) {
+        throw err;
+      }
+      const recoveredId = await this.tryRecoverReplaySession(initialId);
+      const retryId = recoveredId ?? this.state.replayState?.replay_id;
+      if (!retryId || retryId === initialId) {
+        throw err;
+      }
+      return await action(retryId);
+    }
   }
 
   private setState(patch: Partial<ReplayStoreState>): void {
@@ -406,7 +516,8 @@ export class ReplayStore {
   }
 
   async play(): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     if (this.state.sessionReadOnly) {
       this.pushNotice('warn', 'Session is read-only', 'Ended sessions only support visual Jump scrubbing.', {
         dedupeKey: 'session_read_only',
@@ -414,7 +525,9 @@ export class ReplayStore {
       return;
     }
     try {
-      const res = await this.apiClient.playReplay(this.state.replayState.replay_id);
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.playReplay(replayId),
+      );
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
     } catch (err) {
       this.pushNotice('error', 'Play failed', this.formatError(err));
@@ -422,10 +535,13 @@ export class ReplayStore {
   }
 
   async pause(): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     if (this.state.sessionReadOnly) return;
     try {
-      const res = await this.apiClient.pauseReplay(this.state.replayState.replay_id);
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.pauseReplay(replayId),
+      );
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
     } catch (err) {
       this.pushNotice('error', 'Pause failed', this.formatError(err));
@@ -448,7 +564,8 @@ export class ReplayStore {
   }
 
   async stepForward(steps = 1): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     if (this.state.sessionReadOnly) {
       this.pushNotice('warn', 'Session is read-only', 'Stepping is disabled on ended sessions.', {
         dedupeKey: 'session_read_only',
@@ -456,12 +573,14 @@ export class ReplayStore {
       return;
     }
     try {
-      const res = await this.apiClient.stepReplay({
-        replay_id: this.state.replayState.replay_id,
-        direction: 'forward',
-        steps,
-        next_day: false,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.stepReplay({
+          replay_id: replayId,
+          direction: 'forward',
+          steps,
+          next_day: false,
+        }),
+      );
       await this.applyStepOutcome(
         res.state,
         res.revealed_bars ?? [],
@@ -477,7 +596,8 @@ export class ReplayStore {
   }
 
   async stepBack(steps = 1): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     if (this.state.sessionReadOnly) {
       this.pushNotice('warn', 'Session is read-only', 'Use Jump to visually scrub ended sessions.', {
         dedupeKey: 'session_read_only',
@@ -485,12 +605,14 @@ export class ReplayStore {
       return;
     }
     try {
-      const res = await this.apiClient.stepReplay({
-        replay_id: this.state.replayState.replay_id,
-        direction: 'backward',
-        steps,
-        next_day: false,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.stepReplay({
+          replay_id: replayId,
+          direction: 'backward',
+          steps,
+          next_day: false,
+        }),
+      );
       await this.applyRewindOutcome(res.state, res.events ?? [], res.tail_candle ?? null, res.available_timeframes ?? []);
     } catch (err) {
       this.pushNotice('error', 'Step back blocked', this.formatError(err));
@@ -498,7 +620,8 @@ export class ReplayStore {
   }
 
   async nextDayOpen(): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     if (this.state.sessionReadOnly) {
       this.pushNotice('warn', 'Session is read-only', 'Stepping is disabled on ended sessions.', {
         dedupeKey: 'session_read_only',
@@ -506,12 +629,14 @@ export class ReplayStore {
       return;
     }
     try {
-      const res = await this.apiClient.stepReplay({
-        replay_id: this.state.replayState.replay_id,
-        direction: 'forward',
-        steps: 1,
-        next_day: true,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.stepReplay({
+          replay_id: replayId,
+          direction: 'forward',
+          steps: 1,
+          next_day: true,
+        }),
+      );
       this.activeFeed?.trackSeq(res.state.seq);
       this.setState({
         replayState: res.state,
@@ -547,12 +672,16 @@ export class ReplayStore {
         return;
       }
     }
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     this.setState({ busy: true });
     try {
-      const res = await this.apiClient.seekReplay({
-        replay_id: this.state.replayState.replay_id,
-        target_utc: targetUtc,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.seekReplay({
+          replay_id: replayId,
+          target_utc: targetUtc,
+        }),
+      );
       this.activeFeed?.trackSeq(res.state.seq);
       this.setState({
         busy: false,
@@ -579,13 +708,16 @@ export class ReplayStore {
   }
 
   async setSpeed(speed: number, speedMode?: SpeedMode): Promise<void> {
-    if (!this.apiClient || !this.state.replayState || this.state.sessionReadOnly) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState || this.state.sessionReadOnly) return;
     try {
-      const res = await this.apiClient.setReplaySpeed({
-        replay_id: this.state.replayState.replay_id,
-        speed,
-        speed_mode: speedMode ?? null,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.setReplaySpeed({
+          replay_id: replayId,
+          speed,
+          speed_mode: speedMode ?? null,
+        }),
+      );
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
     } catch (err) {
       this.pushNotice('error', 'Speed change failed', this.formatError(err));
@@ -613,12 +745,15 @@ export class ReplayStore {
   }
 
   async setStepUnit(stepUnit: StepUnit): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     try {
-      const res = await this.apiClient.setReplayStepUnit({
-        replay_id: this.state.replayState.replay_id,
-        step_unit: stepUnit,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.setReplayStepUnit({
+          replay_id: replayId,
+          step_unit: stepUnit,
+        }),
+      );
       this.applyStateEnvelope(res.state, res.tail_candle ?? null, res.available_timeframes ?? []);
     } catch (err) {
       this.pushNotice('error', 'Failed to switch step unit', this.formatError(err));
@@ -626,12 +761,15 @@ export class ReplayStore {
   }
 
   async setViewedTimeframe(timeframe: Timeframe): Promise<void> {
-    if (!this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    if (!apiClient || !this.state.replayState) return;
     try {
-      const res = await this.apiClient.setReplayStepUnit({
-        replay_id: this.state.replayState.replay_id,
-        viewed_timeframe: timeframe,
-      });
+      const res = await this.runWithReplayRecovery((replayId) =>
+        apiClient.setReplayStepUnit({
+          replay_id: replayId,
+          viewed_timeframe: timeframe,
+        }),
+      );
       this.setState({
         replayState: res.state,
         tailCandle: res.tail_candle ?? null,
@@ -728,12 +866,18 @@ export class ReplayStore {
     }
   }
 
+  async syncAfterReconnect(): Promise<void> {
+    await this.resyncActiveSession();
+  }
+
   private async resyncActiveSession(reason?: string): Promise<void> {
-    if (this.resyncInFlight || !this.apiClient || !this.state.replayState) return;
+    const apiClient = this.apiClient;
+    const replayState = this.state.replayState;
+    if (this.resyncInFlight || !apiClient || !replayState) return;
     this.resyncInFlight = true;
     try {
-      const snap = await this.apiClient.getReplayState({
-        replayId: this.state.replayState.replay_id,
+      const snap = await apiClient.getReplayState({
+        replayId: replayState.replay_id,
       });
       if (snap.active && snap.state) {
         this.setState({
@@ -745,9 +889,13 @@ export class ReplayStore {
         if (reason) {
           this.pushNotice('info', 'Replay synchronized', reason);
         }
+      } else {
+        await this.tryRecoverReplaySession(replayState.replay_id);
       }
-    } catch {
-      // Ignore transient reconnect error
+    } catch (err) {
+      if (this.isReplayNotFoundError(err)) {
+        await this.tryRecoverReplaySession(replayState.replay_id);
+      }
     } finally {
       this.resyncInFlight = false;
     }

@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   AccountStateSchema,
@@ -21,6 +22,12 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AstraApiClient } from '../api/client';
 import type { DrawingOverlayPrimitive } from '../chart/overlays/DrawingOverlayPrimitive';
+import { DRAWING_TEMPLATES_STORAGE_KEY } from '../drawings/drawingTemplates';
+import {
+  FAVORITE_BAR_POS_KEY,
+  FAVORITE_BAR_VISIBLE_KEY,
+  FAVORITE_TOOLS_STORAGE_KEY,
+} from '../drawings/favoriteTools';
 import { ChartPage } from '../pages/ChartPage';
 import { findHotkeyConflict, resolveTradingHotkeys } from '../trading/hotkeys';
 import { DEFAULT_TRADING_SETTINGS } from '../trading/tradingStore';
@@ -413,7 +420,12 @@ function makeMockApiClient(initialDrawings: ChartDrawingSchema[] = []) {
 }
 
 afterEach(() => {
+  mockChartControl.applyOptions.mockClear();
   mockChartControl.attachedPrimitives.length = 0;
+  window.localStorage?.removeItem(DRAWING_TEMPLATES_STORAGE_KEY);
+  window.localStorage?.removeItem(FAVORITE_TOOLS_STORAGE_KEY);
+  window.localStorage?.removeItem(FAVORITE_BAR_VISIBLE_KEY);
+  window.localStorage?.removeItem(FAVORITE_BAR_POS_KEY);
   vi.restoreAllMocks();
 });
 
@@ -601,5 +613,232 @@ describe('Phase 7 On-Chart Drawings UI, Floating Toolbar, Objects Tab & Hotkeys'
     expect(screen.getByRole('button', { name: 'Delete Saved Ended Line' })).toBeDisabled();
     expect(screen.queryByTestId('drawing-floating-toolbar')).not.toBeInTheDocument();
     expect(mock.batchMutateDrawings).not.toHaveBeenCalled();
+  });
+
+  it('supports TradingView-style tool starring, persistent floating favorites toolbar, rectangle dragging, and responsive settings slider', async () => {
+    const { client, mock } = makeMockApiClient();
+    render(
+      <ChartPage
+        apiClient={client}
+        initialSessionOpenData={makeSessionOpen(false)}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={ANCHOR}
+        uiTheme="dark"
+        bottomDockOpen={false}
+        tradingSettings={DEFAULT_TRADING_SETTINGS}
+        onChangeAnchor={async () => {}}
+        onChangeDisplayTimezone={() => {}}
+        onToggleUtc={() => {}}
+        onToggleTheme={() => {}}
+      />,
+    );
+
+    const host = await screen.findByTestId('chart-canvas-host');
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 500));
+    await waitFor(() => expect(mock.listDrawings).toHaveBeenCalled());
+
+    // Initially no favorites bar until at least one tool is starred
+    expect(screen.queryByTestId('favorite-tools-toolbar')).not.toBeInTheDocument();
+
+    // Open Star Picker flyout via the Star button on the LeftToolRail
+    fireEvent.click(screen.getByTestId('tool-favorites-toggle'));
+    expect(await screen.findByTestId('tool-favorites-flyout')).toBeInTheDocument();
+
+    // Star Rectangle, Trendline, and Long Position directly in the flyout
+    fireEvent.click(screen.getByTestId('star-tool-rectangle'));
+    fireEvent.click(screen.getByTestId('star-tool-trendline'));
+    fireEvent.click(screen.getByTestId('star-tool-long'));
+
+    const favBar = await screen.findByTestId('favorite-tools-toolbar');
+    expect(within(favBar).getByTestId('fav-tool-rectangle')).toBeInTheDocument();
+    expect(within(favBar).getByTestId('fav-tool-trendline')).toBeInTheDocument();
+    expect(within(favBar).getByTestId('fav-tool-long')).toBeInTheDocument();
+
+    // Right-click a tool button on LeftToolRail to toggle its star directly
+    fireEvent.contextMenu(screen.getByTestId('tool-horizontal_line'));
+    expect(within(favBar).getByTestId('fav-tool-horizontal_line')).toBeInTheDocument();
+    expect(window.localStorage.getItem(FAVORITE_TOOLS_STORAGE_KEY)).toContain('rectangle');
+
+    // Toggle favorites bar visibility off & back on
+    fireEvent.click(screen.getByTestId('tool-favorites-toggle'));
+    expect(screen.queryByTestId('favorite-tools-toolbar')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tool-favorites-toggle'));
+    expect(await screen.findByTestId('favorite-tools-toolbar')).toBeInTheDocument();
+
+    // Draw a Rectangle from the floating Favorites toolbar
+    fireEvent.click(screen.getByTestId('fav-tool-rectangle'));
+    expect(screen.getByTestId('tool-rectangle')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerDown(host, { button: 0, clientX: 160, clientY: 160 });
+    fireEvent.pointerUp(host, { button: 0, clientX: 160, clientY: 160 });
+    fireEvent.pointerDown(host, { button: 0, clientX: 280, clientY: 240 });
+    fireEvent.pointerUp(host, { button: 0, clientX: 280, clientY: 240 });
+
+    await waitFor(() => expect(screen.getByTestId('drawing-floating-toolbar')).toBeInTheDocument());
+
+    // Stretch bottom-right handle (280, 240) -> (340, 270) via global drag
+    fireEvent.pointerDown(host, { button: 0, clientX: 280, clientY: 240 });
+    fireEvent.pointerMove(window, { clientX: 340, clientY: 270 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 340, clientY: 270 });
+
+    // Open Fill Settings popover and scrub Fill Opacity slider smoothly -> commits single clean edit
+    fireEvent.click(screen.getByTestId('drawing-tb-fill-btn'));
+    const fillSlider = screen.getByLabelText('Fill opacity');
+    fireEvent.pointerDown(fillSlider);
+    fireEvent.change(fillSlider, { target: { value: '50' } });
+    fireEvent.pointerUp(fillSlider);
+    expect(screen.getByText('Fill opacity (50%)')).toBeInTheDocument();
+
+    await waitFor(() => expect(mock.batchMutateDrawings).toHaveBeenCalled());
+  });
+
+  it('opens floating toolbar immediately on 0px rectangle click without spurious mutations and supports customizable BUY/SELL drawing templates', async () => {
+    const initialRect: ChartDrawingSchema = {
+      id: 'drw-existing-rect',
+      schema_version: 1,
+      scope_type: 'session',
+      session_id: 'sess-draw-1',
+      symbol: 'XAUUSD',
+      tool_type: 'rectangle',
+      name: 'Box 1',
+      anchors: [
+        { time_utc: '2025-06-02T00:04:00.000Z', price: '2320.00' },
+        { time_utc: '2025-06-02T00:12:00.000Z', price: '2300.00' },
+      ],
+      props: { color: '#2962ff', fillColor: '#2962ff', fillOpacity: 0.16, width: 2, dash: 'solid', opacity: 1 },
+      visible_timeframes: [],
+      z_order: 0,
+      locked: false,
+      hidden: false,
+      created_at_utc: '2025-06-02T00:00:00.000Z',
+      updated_at_utc: '2025-06-02T00:00:00.000Z',
+    };
+    const { client, mock } = makeMockApiClient([initialRect]);
+
+    render(
+      <ChartPage
+        apiClient={client}
+        initialSessionOpenData={makeSessionOpen(false)}
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={ANCHOR}
+        uiTheme="dark"
+        bottomDockOpen={false}
+        tradingSettings={DEFAULT_TRADING_SETTINGS}
+        onChangeAnchor={async () => {}}
+        onChangeDisplayTimezone={() => {}}
+        onToggleUtc={() => {}}
+        onToggleTheme={() => {}}
+      />,
+    );
+
+    const host = await screen.findByTestId('chart-canvas-host');
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 500));
+    await waitFor(() => expect(mock.listDrawings).toHaveBeenCalled());
+    mock.batchMutateDrawings.mockClear();
+    mockChartControl.applyOptions.mockClear();
+
+    // 0px click inside existing rectangle body ((160..280) x (120..200)) selects immediately without saving anchor edits
+    fireEvent.pointerDown(host, { button: 0, clientX: 210, clientY: 160 });
+    expect(screen.getByTestId('drawing-floating-toolbar')).toBeInTheDocument();
+    fireEvent.pointerUp(window, { button: 0, clientX: 210, clientY: 160 });
+
+    // Clicking empty space outside drawings does not fire redundant applyOptions when already unlocked
+    mockChartControl.applyOptions.mockClear();
+    fireEvent.pointerDown(host, { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 20, clientY: 20 });
+    const lockCalls = mockChartControl.applyOptions.mock.calls.filter(
+      (call) => call[0] && ('handleScroll' in (call[0] as Record<string, unknown>)),
+    );
+    expect(lockCalls).toHaveLength(0);
+    expect(mock.batchMutateDrawings).not.toHaveBeenCalled();
+
+    // Re-select rectangle and open customizable Templates popover (□□+)
+    fireEvent.pointerDown(host, { button: 0, clientX: 210, clientY: 160 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 210, clientY: 160 });
+    fireEvent.click(screen.getByTestId('drawing-tb-templates-btn'));
+    const tplPopover = await screen.findByTestId('drawing-templates-popover');
+    expect(within(tplPopover).getByText('BUY')).toBeInTheDocument();
+    expect(within(tplPopover).getByText('SELL')).toBeInTheDocument();
+
+    // 1-click apply SELL template -> red border & fill
+    fireEvent.click(within(tplPopover).getByText('SELL'));
+    expect(screen.queryByTestId('drawing-templates-popover')).not.toBeInTheDocument();
+    const colorBar = screen.getByTestId('drawing-tb-color-btn').querySelector('.drawing-tb-color-bar');
+    expect(colorBar).toHaveStyle({ backgroundColor: 'rgb(239, 68, 68)' });
+
+    // Customize to purple (#a855f7) and Save Drawing Template As "DEMAND"
+    fireEvent.click(screen.getByTestId('drawing-tb-color-btn'));
+    fireEvent.click(screen.getByLabelText('Set color #a855f7'));
+    fireEvent.click(screen.getByTestId('drawing-tb-templates-btn'));
+    fireEvent.click(screen.getByTestId('drawing-tpl-save-as'));
+    fireEvent.change(screen.getByTestId('drawing-tpl-name-input'), { target: { value: 'DEMAND' } });
+    fireEvent.click(screen.getByTestId('drawing-tpl-save-confirm'));
+
+    const updatedPopover = screen.getByTestId('drawing-templates-popover');
+    expect(within(updatedPopover).getByText('DEMAND')).toBeInTheDocument();
+
+    // Apply BUY (green), then apply DEMAND (purple), then Apply Default Drawing Template (#2962ff)
+    fireEvent.click(within(updatedPopover).getByText('BUY'));
+    expect(colorBar).toHaveStyle({ backgroundColor: 'rgb(34, 197, 94)' });
+
+    fireEvent.click(screen.getByTestId('drawing-tb-templates-btn'));
+    fireEvent.click(within(screen.getByTestId('drawing-templates-popover')).getByText('DEMAND'));
+    expect(colorBar).toHaveStyle({ backgroundColor: 'rgb(168, 85, 247)' });
+
+    fireEvent.click(screen.getByTestId('drawing-tb-templates-btn'));
+    fireEvent.click(screen.getByTestId('drawing-tpl-apply-default'));
+    expect(colorBar).toHaveStyle({ backgroundColor: 'rgb(41, 98, 255)' });
+
+    // Delete custom DEMAND template and confirm removal
+    fireEvent.click(screen.getByTestId('drawing-tb-templates-btn'));
+    fireEvent.click(screen.getByLabelText('Delete template DEMAND'));
+    expect(within(screen.getByTestId('drawing-templates-popover')).queryByText('DEMAND')).not.toBeInTheDocument();
+  });
+
+  it('keeps drawingStore subscriptions active across React StrictMode simulated unmount/remount so completed drawings never disappear', async () => {
+    const { client, mock } = makeMockApiClient();
+
+    render(
+      <StrictMode>
+        <ChartPage
+          apiClient={client}
+          initialSessionOpenData={makeSessionOpen(false)}
+          displayTimezone="Asia/Kolkata"
+          dailyCandleAnchor={ANCHOR}
+          uiTheme="dark"
+          bottomDockOpen={false}
+          tradingSettings={DEFAULT_TRADING_SETTINGS}
+          onChangeAnchor={async () => {}}
+          onChangeDisplayTimezone={() => {}}
+          onToggleUtc={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </StrictMode>,
+    );
+
+    const host = await screen.findByTestId('chart-canvas-host');
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 500));
+    await waitFor(() => expect(mock.listDrawings).toHaveBeenCalled());
+
+    // Wait an extra tick to ensure any StrictMode cleanup microtasks have flushed cleanly
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Create a 1-click horizontal line inside StrictMode -> Objects (1) and floating toolbar update immediately
+    fireEvent.click(screen.getByTestId('tool-horizontal_line'));
+    expect(screen.getByTestId('tool-horizontal_line')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerDown(host, { button: 0, clientX: 200, clientY: 160 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 200, clientY: 160 });
+
+    await waitFor(() => expect(screen.getByText('Objects (1)')).toBeInTheDocument());
+    expect(screen.getByTestId('drawing-floating-toolbar')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-horizontal_line')).toHaveAttribute('aria-pressed', 'false');
+
+    // Create a drag rectangle inside StrictMode -> Objects (2)
+    fireEvent.click(screen.getByTestId('tool-rectangle'));
+    fireEvent.pointerDown(host, { button: 0, clientX: 160, clientY: 140 });
+    fireEvent.pointerMove(host, { clientX: 280, clientY: 220 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 280, clientY: 220 });
+
+    await waitFor(() => expect(screen.getByText('Objects (2)')).toBeInTheDocument());
+    await waitFor(() => expect(mock.batchMutateDrawings).toHaveBeenCalled());
   });
 });

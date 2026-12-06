@@ -5674,3 +5674,121 @@ class TradingEngineCore:
 
         self._sync_margin_call_recovery()
         return balance_changed
+
+    def delete_closed_position(
+        self, position_id: str
+    ) -> tuple[Position, int, tuple[datetime, ...], dict[date, Decimal], int]:
+        """Remove a closed position from history and reconcile ledger, events & equity curve.
+
+        Preserves `_next_position_seq` and all remaining position IDs identically.
+        Returns `(deleted_pos_clone, deleted_index, removed_event_times, daily_deltas,
+        ambiguous_delta)`.
+        """
+        norm_id = position_id.strip()
+        pos = self._positions.get(norm_id)
+        if pos is None:
+            raise EngineError(
+                EngineErrorCode.POSITION_NOT_FOUND,
+                f"Position {position_id!r} not found.",
+            )
+        if pos.status != PositionStatus.CLOSED:
+            raise EngineError(
+                EngineErrorCode.POSITION_NOT_CLOSED,
+                f"Position {position_id!r} is still open; close it before deleting.",
+            )
+
+        deleted_pos = pos.clone()
+        close_t = pos.close_time or pos.open_time
+        q = self._config.quantize_money
+        balance_delta = q(pos.realized_pnl + pos.swap - pos.commission)
+
+        kept_events: list[EngineEvent] = []
+        removed_event_times: list[datetime] = []
+        daily_deltas: dict[date, Decimal] = {}
+        event_ambiguous_count = 0
+
+        for ev in self._events._events:
+            ev_pid = ev.payload.get("position_id") if isinstance(ev.payload, dict) else None
+            if ev_pid != norm_id:
+                kept_events.append(ev)
+                continue
+            removed_event_times.append(ev.time_utc)
+            if ev.type == EventType.BALANCE_CHANGED:
+                raw_delta = ev.payload.get("delta")
+                if raw_delta is not None:
+                    td = _trading_anchor_date_for_utc(ev.time_utc, self._risk_day_anchor)
+                    daily_deltas[td] = q(daily_deltas.get(td, ZERO_MONEY) + Decimal(str(raw_delta)))
+            elif ev.type == EventType.COMMISSION_CHARGED:
+                raw_amt = ev.payload.get("amount")
+                if raw_amt is not None:
+                    td = _trading_anchor_date_for_utc(ev.time_utc, self._risk_day_anchor)
+                    daily_deltas[td] = q(daily_deltas.get(td, ZERO_MONEY) - Decimal(str(raw_amt)))
+            elif ev.type in (
+                EventType.POSITION_OPENED,
+                EventType.POSITION_CLOSED,
+                EventType.POSITION_PARTIALLY_CLOSED,
+            ) and bool(ev.payload.get("ambiguous", False)):
+                event_ambiguous_count += 1
+
+        ambiguous_delta = (
+            event_ambiguous_count
+            if event_ambiguous_count > 0
+            else (1 if pos.ambiguous else 0)
+        )
+
+        self._events._events = kept_events
+
+        deleted_idx = self._position_index_by_id.pop(norm_id)
+        self._positions.pop(norm_id, None)
+        del self._position_history[deleted_idx]
+        for idx in range(deleted_idx, len(self._position_history)):
+            self._position_index_by_id[self._position_history[idx].id] = idx
+
+        ldg = self._ledger
+        ldg.balance = q(ldg.balance - balance_delta)
+        ldg.realized_pnl = q(ldg.realized_pnl - pos.realized_pnl)
+        ldg.gross_realized_pnl = q(ldg.gross_realized_pnl - pos.gross_realized_pnl)
+        ldg.net_realized_pnl = q(ldg.net_realized_pnl - pos.net_realized_pnl)
+        ldg.commission_total = q(ldg.commission_total - pos.commission)
+        ldg.swap_total = q(ldg.swap_total - pos.swap)
+        ldg.spread_cost_total = q(ldg.spread_cost_total - pos.spread_cost)
+        ldg.slippage_cost_total = q(ldg.slippage_cost_total - pos.slippage_cost)
+        ldg.closed_spread_cost_total = q(ldg.closed_spread_cost_total - pos.closed_spread_cost)
+        ldg.closed_slippage_cost_total = q(
+            ldg.closed_slippage_cost_total - pos.closed_slippage_cost
+        )
+        ldg.ambiguous_fills = max(0, ldg.ambiguous_fills - ambiguous_delta)
+        ldg.recompute_totals(self._open_positions, at_utc=ldg.updated_at_utc)
+        ldg._sync_derived()
+        self._sync_margin_call_recovery()
+
+        eq_points = self._equity._points
+        for idx, pt in enumerate(eq_points):
+            if pt.time_utc >= close_t:
+                eq_points[idx] = EquityPoint(
+                    time_utc=pt.time_utc,
+                    balance=q(pt.balance - balance_delta),
+                    equity=q(pt.equity - balance_delta),
+                    floating_pnl=pt.floating_pnl,
+                    used_margin=pt.used_margin,
+                )
+
+        if self._daily_realized_pnl:
+            for d, amt in daily_deltas.items():
+                if d in self._daily_realized_pnl:
+                    next_val = q(self._daily_realized_pnl[d] - amt)
+                    if next_val == ZERO_MONEY:
+                        del self._daily_realized_pnl[d]
+                    else:
+                        self._daily_realized_pnl[d] = next_val
+
+        self._high_water_mark_equity = max(
+            [q(self._config.starting_balance), ldg.equity, *(pt.equity for pt in eq_points)]
+        )
+        return (
+            deleted_pos,
+            deleted_idx,
+            tuple(removed_event_times),
+            daily_deltas,
+            ambiguous_delta,
+        )

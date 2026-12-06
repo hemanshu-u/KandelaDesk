@@ -17,7 +17,7 @@ import {
   Moon,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type {
   DailyCandleAnchor,
   Instrument,
@@ -115,7 +115,7 @@ function formatCoverageTooltip(
   return `${dotPrefix}${tf} stored range: ${fromStr} to ${toStr} (sources: ${sources}).`;
 }
 
-export function ChartToolbar({
+export const ChartToolbar = memo(function ChartToolbar({
   symbols,
   activeSymbol,
   activeTimeframe,
@@ -723,6 +723,7 @@ export function ChartToolbar({
                 <div className="scale-group" role="group" aria-label="Price scale modes">
                   <button
                     type="button"
+                    aria-pressed={autoScale}
                     className={`btn btn-compact ${autoScale ? 'btn-active' : ''}`}
                     onClick={onToggleAutoScale}
                   >
@@ -730,6 +731,7 @@ export function ChartToolbar({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={scaleMode === 'normal'}
                     className={`btn btn-compact ${scaleMode === 'normal' ? 'btn-active' : ''}`}
                     onClick={() => onChangeScaleMode('normal')}
                   >
@@ -737,6 +739,7 @@ export function ChartToolbar({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={scaleMode === 'log'}
                     className={`btn btn-compact ${scaleMode === 'log' ? 'btn-active' : ''}`}
                     onClick={() => onChangeScaleMode('log')}
                   >
@@ -744,6 +747,7 @@ export function ChartToolbar({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={scaleMode === 'percent'}
                     className={`btn btn-compact ${scaleMode === 'percent' ? 'btn-active' : ''}`}
                     onClick={() => onChangeScaleMode('percent')}
                   >
@@ -751,6 +755,7 @@ export function ChartToolbar({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={invertScale}
                     className={`btn btn-compact ${invertScale ? 'btn-active' : ''}`}
                     onClick={onToggleInvert}
                   >
@@ -774,6 +779,7 @@ export function ChartToolbar({
                 <div className="settings-row-inline">
                   <button
                     type="button"
+                    aria-pressed={isUtc}
                     className={`btn btn-compact ${isUtc ? 'btn-active' : ''}`}
                     onClick={onToggleUtc}
                   >
@@ -815,22 +821,23 @@ export function ChartToolbar({
                     <div className="overlay-label-mode-row">
                       <span>Labels:</span>
                       <div className="scale-group" role="group" aria-label="Position label mode">
-                        {(['money', 'pips', 'both'] as const).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            className={`btn btn-compact ${
-                              (tradingSettings.chart_trade_label_mode ?? 'both') === m
-                                ? 'btn-active'
-                                : ''
-                            }`}
-                            onClick={() =>
-                              void onUpdateTradingSettings({ chart_trade_label_mode: m })
-                            }
-                          >
-                            {m === 'money' ? 'Money' : m === 'pips' ? 'Pips' : 'Both'}
-                          </button>
-                        ))}
+                        {(['money', 'pips', 'both'] as const).map((m) => {
+                          const isSelectedMode =
+                            (tradingSettings.chart_trade_label_mode ?? 'both') === m;
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              aria-pressed={isSelectedMode}
+                              className={`btn btn-compact ${isSelectedMode ? 'btn-active' : ''}`}
+                              onClick={() =>
+                                void onUpdateTradingSettings({ chart_trade_label_mode: m })
+                              }
+                            >
+                              {m === 'money' ? 'Money' : m === 'pips' ? 'Pips' : 'Both'}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                     <label className="overlay-check-row">
@@ -890,7 +897,8 @@ export function ChartToolbar({
 
                 <button
                   type="button"
-                  className="btn btn-compact"
+                  aria-pressed={isFullscreen}
+                  className={`btn btn-compact ${isFullscreen ? 'btn-active' : ''}`}
                   onClick={handleToggleFullscreen}
                   aria-label="Toggle fullscreen"
                 >
@@ -908,4 +916,4 @@ export function ChartToolbar({
       </div>
     </div>
   );
-}
+});

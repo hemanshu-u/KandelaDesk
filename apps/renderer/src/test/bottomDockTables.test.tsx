@@ -247,11 +247,13 @@ function makeMockClient() {
   const closeAllTradingPositions = vi.fn(async () => actionResp);
   const linkTradingOrdersOco = vi.fn(async () => actionResp);
   const cancelAllTradingOrders = vi.fn(async () => actionResp);
+  const deleteClosedTradingPosition = vi.fn(async () => actionResp);
   const client = {
     modifyTradingPosition,
     closeAllTradingPositions,
     linkTradingOrdersOco,
     cancelAllTradingOrders,
+    deleteClosedTradingPosition,
   } as unknown as AstraApiClient;
   return {
     client,
@@ -259,6 +261,7 @@ function makeMockClient() {
     closeAllTradingPositions,
     linkTradingOrdersOco,
     cancelAllTradingOrders,
+    deleteClosedTradingPosition,
   };
 }
 
@@ -434,17 +437,26 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
     expect(screen.getByText('Totals (5000)')).toBeInTheDocument();
     expect(screen.getByText('+75,000.00 USD')).toBeInTheDocument();
 
-    // Only 7 default columns render initially, while Columns chooser exposes all 19 (12 unchecked)
+    // Only 8 default columns render initially, while Columns chooser exposes all 20 (12 unchecked)
     const headerTexts = Array.from(document.querySelectorAll('.dock-table thead th')).map(
       (th) => th.textContent?.trim() ?? '',
     );
-    expect(headerTexts).toEqual(['ID', 'Side', 'Lots', 'Open Px', 'Close Px', 'Net P&L', 'Journal']);
+    expect(headerTexts).toEqual([
+      'ID',
+      'Side',
+      'Lots',
+      'Open Px',
+      'Close Px',
+      'Net P&L',
+      'Delete',
+      'Journal',
+    ]);
 
     fireEvent.click(screen.getByRole('button', { name: /Columns/i }));
     const chooser = await screen.findByRole('dialog', { name: 'Choose History Columns' });
     const chooserBoxes = Array.from(chooser.querySelectorAll('input[type="checkbox"]'));
-    expect(chooserBoxes).toHaveLength(19);
-    expect(chooserBoxes.filter((el) => (el as HTMLInputElement).checked)).toHaveLength(7);
+    expect(chooserBoxes).toHaveLength(20);
+    expect(chooserBoxes.filter((el) => (el as HTMLInputElement).checked)).toHaveLength(8);
 
     const maeCheckbox = screen.getByLabelText('MAE') as HTMLInputElement;
     expect(maeCheckbox.checked).toBe(false);
@@ -456,6 +468,7 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
       'open_price',
       'close_price',
       'net',
+      'delete',
       'mae',
       'journal',
     ]);
@@ -476,6 +489,87 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
     );
     expect(csvContent).toContain('hist-1,');
     expect(csvContent).toContain('tp');
+  });
+
+  it('deletes a mistakenly opened closed trade via the X button right of Net P&L and respects read-only mode', async () => {
+    const { client, deleteClosedTradingPosition } = makeMockClient();
+    const onMutationState = vi.fn();
+    const closedRows: PositionSchema[] = [
+      makePosition('pos-mistake', {
+        status: 'closed',
+        close_price: '2642.00',
+        close_time: '2025-01-06T08:12:00Z',
+        close_reason: 'manual',
+        net_realized_pnl: '-4.00',
+        gross_realized_pnl: '-3.60',
+      }),
+    ];
+
+    const { rerender } = render(
+      <BottomDock
+        open={true}
+        height={260}
+        activeTab="history"
+        apiClient={client}
+        trading={makeDockTradingState({
+          mode: 'active',
+          closedPositions: closedRows,
+          totalClosedCount: 1,
+        })}
+        displayTimezone="Asia/Kolkata"
+        columnWidths={{}}
+        historyVisibleColumns={null}
+        onSelectTab={vi.fn()}
+        onClose={vi.fn()}
+        onResizeHeight={vi.fn()}
+        onResizeColumn={vi.fn()}
+        onChangeVisibleColumns={vi.fn()}
+        onSelectPosition={vi.fn()}
+        onChangeHistoryQuery={vi.fn()}
+        onMutationState={onMutationState}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    const deleteBtn = screen.getByRole('button', { name: 'Delete closed trade pos-mistake' });
+    expect(deleteBtn).not.toBeDisabled();
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => {
+      expect(deleteClosedTradingPosition).toHaveBeenCalledWith('pos-mistake', 'rep-1');
+      expect(onMutationState).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(
+      <BottomDock
+        open={true}
+        height={260}
+        activeTab="history"
+        apiClient={client}
+        trading={makeDockTradingState({
+          mode: 'read_only',
+          readOnly: true,
+          closedPositions: closedRows,
+          totalClosedCount: 1,
+        })}
+        displayTimezone="Asia/Kolkata"
+        columnWidths={{}}
+        historyVisibleColumns={null}
+        onSelectTab={vi.fn()}
+        onClose={vi.fn()}
+        onResizeHeight={vi.fn()}
+        onResizeColumn={vi.fn()}
+        onChangeVisibleColumns={vi.fn()}
+        onSelectPosition={vi.fn()}
+        onChangeHistoryQuery={vi.fn()}
+        onMutationState={onMutationState}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Delete closed trade pos-mistake' }),
+    ).toBeDisabled();
   });
 
   it('displays full Account snapshot, Margin/Risk/Challenge progress, and filtered events', () => {

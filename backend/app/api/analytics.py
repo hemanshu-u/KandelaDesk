@@ -80,13 +80,13 @@ def _sanitize_export_filename(raw_name: str, fallback: str) -> str:
 
 
 @router.get("/settings", response_model=AnalyticsSettingsSchema)
-async def get_analytics_settings(request: Request) -> AnalyticsSettingsSchema:
+def get_analytics_settings(request: Request) -> AnalyticsSettingsSchema:
     """Return configured UTC trading session windows, mistakes checklist, and RF rate."""
     return _get_analytics_settings_repo(request).get_settings()
 
 
 @router.put("/settings", response_model=AnalyticsSettingsSchema)
-async def update_analytics_settings(
+def update_analytics_settings(
     request: Request,
     payload: UpdateAnalyticsSettingsRequest,
 ) -> AnalyticsSettingsSchema:
@@ -102,7 +102,7 @@ async def update_analytics_settings(
 
 
 @router.get("/sessions/{session_id}", response_model=SessionAnalyticsResponse)
-async def get_session_analytics(
+def get_session_analytics(
     request: Request,
     session_id: str,
     max_points: Annotated[int, Query(ge=20, le=5000)] = 600,
@@ -113,7 +113,7 @@ async def get_session_analytics(
 
 
 @router.get("/strategies", response_model=StrategyListAnalyticsResponse)
-async def get_strategy_aggregates(
+def get_strategy_aggregates(
     request: Request,
     include_archived: Annotated[bool, Query()] = False,
 ) -> StrategyListAnalyticsResponse:
@@ -123,7 +123,7 @@ async def get_strategy_aggregates(
 
 
 @router.get("/strategies/{strategy_name}", response_model=SessionAnalyticsResponse)
-async def get_strategy_analytics(
+def get_strategy_analytics(
     request: Request,
     strategy_name: str,
     include_archived: Annotated[bool, Query()] = False,
@@ -139,7 +139,7 @@ async def get_strategy_analytics(
 
 
 @router.get("/all", response_model=SessionAnalyticsResponse)
-async def get_all_sessions_analytics(
+def get_all_sessions_analytics(
     request: Request,
     include_archived: Annotated[bool, Query()] = False,
     max_points: Annotated[int, Query(ge=20, le=5000)] = 600,
@@ -153,7 +153,7 @@ async def get_all_sessions_analytics(
 
 
 @router.post("/compare", response_model=CompareSessionsResponse)
-async def compare_sessions(
+def compare_sessions(
     request: Request,
     payload: CompareSessionsRequest,
 ) -> CompareSessionsResponse:
@@ -166,7 +166,7 @@ async def compare_sessions(
 
 
 @router.get("/sessions/{session_id}/export/trades.csv")
-async def export_session_trades_csv(
+def export_session_trades_csv(
     request: Request,
     session_id: str,
 ) -> StreamingResponse:
@@ -189,7 +189,7 @@ async def export_session_trades_csv(
 
 
 @router.get("/sessions/{session_id}/export/equity.csv")
-async def export_session_equity_csv(
+def export_session_equity_csv(
     request: Request,
     session_id: str,
 ) -> StreamingResponse:
@@ -211,7 +211,7 @@ async def export_session_equity_csv(
 
 
 @router.get("/sessions/{session_id}/export/results.json")
-async def export_session_results_json(
+def export_session_results_json(
     request: Request,
     session_id: str,
 ) -> Response:
@@ -230,7 +230,7 @@ async def export_session_results_json(
 
 
 @router.post("/exports/copy", response_model=ExportCopyResponse)
-async def copy_export_to_app_folder(
+def copy_export_to_app_folder(
     request: Request,
     payload: ExportCopyRequest,
 ) -> ExportCopyResponse:

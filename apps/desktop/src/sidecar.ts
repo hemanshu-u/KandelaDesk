@@ -14,7 +14,9 @@ import type { DesktopLogger, DesktopPaths } from './logger.js';
 const MAX_RESTART_ATTEMPTS = 3;
 const DEFAULT_STARTUP_TIMEOUT_MS = 20_000;
 const HEALTH_POLL_INTERVAL_MS = 200;
-const RUNTIME_WATCH_INTERVAL_MS = 3_000;
+const RUNTIME_WATCH_INTERVAL_MS = 5_000;
+const HEALTH_PROBE_TIMEOUT_MS = 4_000;
+const MAX_CONSECUTIVE_HEALTH_FAILURES = 4;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
@@ -396,7 +398,7 @@ export class BackendSidecarManager extends EventEmitter {
     try {
       const res = await fetch(`http://127.0.0.1:${this.currentPort}/api/v1/health`, {
         headers: { Authorization: `Bearer ${this.currentToken}` },
-        signal: AbortSignal.timeout(1_500),
+        signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
       });
       if (res.ok) {
         this.consecutiveHealthFailures = 0;
@@ -408,12 +410,14 @@ export class BackendSidecarManager extends EventEmitter {
 
     this.consecutiveHealthFailures += 1;
     if (
-      this.consecutiveHealthFailures >= 2 &&
+      this.consecutiveHealthFailures >= MAX_CONSECUTIVE_HEALTH_FAILURES &&
       !this.isStopping &&
       !this.isStarting &&
       !this.isRecovering
     ) {
-      this.logger.warn('Runtime health probe failed twice; initiating backend recovery');
+      this.logger.warn(
+        `Runtime health probe failed ${this.consecutiveHealthFailures} times; initiating backend recovery`
+      );
       void this.handleUnexpectedExit('Backend stopped responding to health checks.');
     }
   }

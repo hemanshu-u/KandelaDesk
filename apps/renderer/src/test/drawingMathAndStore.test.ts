@@ -3,11 +3,13 @@ import type { ChartDrawingSchema } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import type { ChartBar } from '../chart/types';
 import {
+  applyHandleDragNumeric,
   applyHandleDragToAnchors,
   applyMagnetSnap,
   computeFibExtensionLevels,
   computeFibRetracementLevels,
   computeMeasureMetrics,
+  createFastPriceSnapper,
   epochSecToIsoUtc,
   getDrawingHandlePoints,
   hitTestDrawings,
@@ -17,6 +19,15 @@ import {
 } from '../drawings/drawingMath';
 import { DrawingStore } from '../drawings/drawingStore';
 import {
+  deleteDrawingTemplate,
+  DRAWING_TEMPLATES_STORAGE_KEY,
+  extractTemplateStyleProps,
+  loadDrawingTemplates,
+  saveDrawingTemplate,
+} from '../drawings/drawingTemplates';
+import { DrawingOverlayPrimitive } from '../chart/overlays/DrawingOverlayPrimitive';
+import {
+  DEFAULT_BASE_DRAWING_PROPS,
   DEFAULT_FIB_EXTENSION_LEVELS,
   DEFAULT_FIB_RETRACEMENT_LEVELS,
   type ChartTimeMetrics,
@@ -524,5 +535,280 @@ describe('DrawingStore undo/redo, copy/paste, sticky tool, read-only & batch flu
     ).toBeNull();
     expect(store.undo()).toBe(false);
     store.destroy();
+  });
+
+  it('supports fast numeric drag math, no-op redundant selectOnly, and single-undo transient slider previews', async () => {
+    const snapper = createFastPriceSnapper('0.01', 2);
+    expect(snapper.snap(2315.426)).toEqual({ priceNum: 2315.43, priceStr: '2315.43' });
+
+    const stretched = applyHandleDragNumeric({
+      toolType: 'rectangle',
+      origEpochs: [1748822400, 1748823000],
+      origPrices: [2320, 2305],
+      handleIndex: 2,
+      targetTimeSec: 1748823600,
+      targetPriceNum: 2301.25,
+      origTopIs0: true,
+      origLeftIs0: true,
+    });
+    expect(stretched.epochs).toEqual([1748822400, 1748823600]);
+    expect(stretched.prices).toEqual([2320, 2301.25]);
+
+    const batchMutateDrawings = vi.fn(async (payload) => {
+      const upserted = (payload.ops ?? [])
+        .filter((o: { op: string; create?: ChartDrawingSchema }) => o.op === 'upsert' && o.create)
+        .map((o: { create: ChartDrawingSchema }, idx: number) => ({
+          ...o.create,
+          z_order: idx,
+          schema_version: 1,
+          created_at_utc: '2025-06-02T00:00:00.000Z',
+          updated_at_utc: '2025-06-02T00:00:00.000Z',
+        }));
+      return { drawings: upserted, deleted_ids: [] };
+    });
+    const mockClient = {
+      listDrawings: vi.fn(async () => ({ drawings: [], tool_defaults: {} })),
+      batchMutateDrawings,
+    } as unknown as AstraApiClient;
+
+    const store = new DrawingStore(mockClient);
+    await store.setScope({
+      scopeType: 'explorer',
+      sessionId: null,
+      symbol: 'XAUUSD',
+      readOnly: false,
+    });
+
+    const rect = store.createDrawing({
+      toolType: 'rectangle',
+      anchors: [
+        { time_utc: '2025-06-02T00:00:00.000Z', price: '2320.00' },
+        { time_utc: '2025-06-02T00:10:00.000Z', price: '2305.00' },
+      ],
+    });
+    if (!rect) throw new Error('Expected created rectangle');
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    // Selecting the already-selected rectangle is a zero-emit no-op
+    store.selectOnly(rect.id);
+    expect(listener).not.toHaveBeenCalled();
+
+    // Sliding Fill Opacity smoothly updates state without creating N undo entries, then commits 1 undo step
+    store.beginInteractiveEdit();
+    store.updateSelectedPropsTransient({ fillOpacity: 0.35 });
+    store.updateSelectedPropsTransient({ fillOpacity: 0.55 });
+    store.commitInteractiveEdit();
+    expect(store.getSnapshot().drawings[0]?.props?.fillOpacity).toBe(0.55);
+
+    expect(store.undo()).toBe(true);
+    expect(store.getSnapshot().drawings[0]?.props?.fillOpacity).not.toBe(0.55);
+
+    const drawingsBeforeFlush = store.getSnapshot().drawings;
+    await store.flush();
+    // Flush does not needlessly replace local drawing array refs when content already matches server
+    expect(store.getSnapshot().drawings).toBe(drawingsBeforeFlush);
+    store.destroy();
+  });
+
+  it('persists customizable drawing templates per tool, overwrites by name, deletes cleanly, and extracts style-only props', () => {
+    window.localStorage?.removeItem(DRAWING_TEMPLATES_STORAGE_KEY);
+    const starter = loadDrawingTemplates('rectangle');
+    expect(starter.map((t) => t.name)).toEqual(['BUY', 'SELL']);
+
+    const extracted = extractTemplateStyleProps('rectangle', {
+      ...DEFAULT_BASE_DRAWING_PROPS,
+      color: '#a855f7',
+      fillColor: '#f59e0b',
+      fillOpacity: 0.3,
+      text: 'Do not copy note',
+    });
+    expect(extracted.color).toBe('#a855f7');
+    expect(extracted.fillColor).toBe('#f59e0b');
+    expect(extracted.text).toBeUndefined();
+
+    const afterDemand = saveDrawingTemplate('rectangle', 'DEMAND', {
+      ...DEFAULT_BASE_DRAWING_PROPS,
+      color: '#38bdf8',
+      fillColor: '#38bdf8',
+      fillOpacity: 0.25,
+      width: 3,
+    });
+    expect(afterDemand.some((t) => t.name === 'DEMAND' && t.props.width === 3)).toBe(true);
+
+    // Case-insensitive update keeps single entry instead of duplicating
+    const afterOverwrite = saveDrawingTemplate('rectangle', 'buy', {
+      ...DEFAULT_BASE_DRAWING_PROPS,
+      color: '#10b981',
+      fillColor: '#10b981',
+      fillOpacity: 0.28,
+    });
+    expect(afterOverwrite.filter((t) => t.name.toLowerCase() === 'buy')).toHaveLength(1);
+    expect(afterOverwrite.find((t) => t.name.toLowerCase() === 'buy')?.props.color).toBe('#10b981');
+
+    // Deleting every template writes [] and does not resurrect starters
+    let cur = afterOverwrite;
+    for (const tpl of afterOverwrite) {
+      cur = deleteDrawingTemplate(tpl.id, 'rectangle');
+    }
+    expect(cur).toEqual([]);
+    expect(loadDrawingTemplates('rectangle')).toEqual([]);
+    window.localStorage?.removeItem(DRAWING_TEMPLATES_STORAGE_KEY);
+  });
+
+  it('paints hover, draft, and multi-frame drag previews onto transient canvas without triggering LWC full-chart repaints', () => {
+    const primitive = new DrawingOverlayPrimitive();
+    const requestUpdate = vi.fn();
+    const fakeChart = {
+      timeScale: () => ({
+        options: () => ({ barSpacing: 15 }),
+        timeToCoordinate: (t: number) => ((t - 1748822400) / 60) * 15 + 100,
+        coordinateToTime: (x: number) => 1748822400 + Math.round((x - 100) / 15) * 60,
+        logicalToCoordinate: (idx: number) => idx * 15 + 100,
+        coordinateToLogical: (x: number) => (x - 100) / 15,
+      }),
+    };
+    const fakeSeries = {
+      priceToCoordinate: (p: number) => (2350 - p) * 4,
+      coordinateToPrice: (y: number) => 2350 - y * 0.25,
+    };
+    primitive.attached({
+      chart: fakeChart as never,
+      series: fakeSeries as never,
+      requestUpdate,
+      horzScaleBehavior: {} as never,
+    });
+
+    const createCtx = () =>
+      ({
+        save: vi.fn(),
+        restore: vi.fn(),
+        scale: vi.fn(),
+        setTransform: vi.fn(),
+        clearRect: vi.fn(),
+        beginPath: vi.fn(),
+        rect: vi.fn(),
+        clip: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        stroke: vi.fn(),
+        strokeRect: vi.fn(),
+        fillRect: vi.fn(),
+        fill: vi.fn(),
+        arc: vi.fn(),
+        quadraticCurveTo: vi.fn(),
+        closePath: vi.fn(),
+        setLineDash: vi.fn(),
+        fillText: vi.fn(),
+        measureText: () => ({ width: 42 }),
+        textBaseline: 'middle',
+        font: '',
+        strokeStyle: '',
+        fillStyle: '',
+        lineWidth: 1,
+        globalAlpha: 1,
+      }) as unknown as CanvasRenderingContext2D;
+
+    const mainCtx = createCtx();
+    const transientCtx = createCtx();
+    const transientCanvas = {
+      width: 0,
+      height: 0,
+      style: { width: '', height: '' },
+      getContext: () => transientCtx,
+    } as unknown as HTMLCanvasElement;
+    primitive.setTransientCanvas(transientCanvas);
+
+    const bars = makeContinuousBars(1748822400, 15, 60);
+    const rectDrawing: ChartDrawingSchema = {
+      id: 'rect-fast-1',
+      schema_version: 1,
+      scope_type: 'explorer',
+      session_id: null,
+      symbol: 'XAUUSD',
+      tool_type: 'rectangle',
+      name: 'Fast Rect',
+      anchors: [
+        { time_utc: epochSecToIsoUtc(1748822400), price: '2320.00' },
+        { time_utc: epochSecToIsoUtc(1748822700), price: '2305.00' },
+      ],
+      props: { ...DEFAULT_BASE_DRAWING_PROPS },
+      visible_timeframes: [],
+      z_order: 0,
+      locked: false,
+      hidden: false,
+      created_at_utc: '2025-06-02T00:00:00Z',
+      updated_at_utc: '2025-06-02T00:00:00Z',
+    };
+
+    primitive.setSnapshot({
+      drawings: [rectDrawing],
+      selectedIds: new Set(),
+      hoveredDrawingId: null,
+      hoveredHandleIndex: null,
+      activeDraft: null,
+      activeMeasureResult: null,
+      magnetPreviewPoint: null,
+      currentTimeframe: '1m',
+      bars,
+      timeframeSeconds: 60,
+      digits: 2,
+      pipSize: '0.1',
+      tickSize: '0.01',
+      theme: 'dark',
+      readOnly: false,
+    });
+
+    // Simulate initial LWC paint sizing transient canvas
+    const drawWithTarget = (ctx: CanvasRenderingContext2D) => {
+      const renderer = primitive.getRenderer();
+      renderer?.draw({
+        useBitmapCoordinateSpace: (
+          fn: (scope: {
+            context: CanvasRenderingContext2D;
+            mediaSize: { width: number; height: number };
+            bitmapSize: { width: number; height: number };
+            horizontalPixelRatio: number;
+            verticalPixelRatio: number;
+          }) => void,
+        ) =>
+          fn({
+            context: ctx,
+            mediaSize: { width: 800, height: 480 },
+            bitmapSize: { width: 800, height: 480 },
+            horizontalPixelRatio: 1,
+            verticalPixelRatio: 1,
+          }),
+        useMediaCoordinateSpace: vi.fn(),
+      } as never);
+    };
+    drawWithTarget(mainCtx);
+    requestUpdate.mockClear();
+
+    // Hover updates transient canvas ONLY -> zero LWC chart repaints
+    primitive.setTransientHover(rectDrawing.id, null);
+    primitive.setTransientHover(null, null);
+    expect(requestUpdate).not.toHaveBeenCalled();
+
+    // Draft preview updates transient canvas ONLY -> zero LWC chart repaints
+    primitive.setTransientDraft({
+      toolType: 'rectangle',
+      anchors: [{ time_utc: epochSecToIsoUtc(1748822460), price: '2318.00' }],
+      previewAnchor: { time_utc: epochSecToIsoUtc(1748822640), price: '2310.00' },
+    });
+    expect(requestUpdate).not.toHaveBeenCalled();
+    primitive.clearTransientInteraction();
+
+    // Frame 1 of drag requests 1 LWC paint to hide static box; simulate that LWC frame executing
+    primitive.setTransientDragFast(rectDrawing.id, [1748822460, 1748822760], [2320, 2305]);
+    expect(requestUpdate).toHaveBeenCalledTimes(1);
+    drawWithTarget(mainCtx);
+    requestUpdate.mockClear();
+
+    // Subsequent drag frames stay strictly on transient canvas -> ZERO LWC repaints
+    primitive.setTransientDragFast(rectDrawing.id, [1748822520, 1748822820], [2321, 2306]);
+    primitive.setTransientDragFast(rectDrawing.id, [1748822580, 1748822880], [2322, 2307]);
+    expect(requestUpdate).not.toHaveBeenCalled();
   });
 });

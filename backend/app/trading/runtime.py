@@ -33,6 +33,7 @@ from app.engine import (
     TradingEngineCore,
     TrailingStopConfig,
 )
+from app.engine.calculations import adjust_snapshot_for_deleted_position
 from app.engine.models import ZERO, ZERO_MONEY, coerce_decimal, decimal_to_str
 from app.engine.pricing import calculate_raw_pnl_quote, quantize_price
 from app.instruments.models import Instrument
@@ -140,6 +141,9 @@ class TradingRuntime:
         # Per-position MAE/MFE & initial-SL risk telemetry
         self._open_excursions: dict[str, PositionExcursion] = {}
         self._closed_excursions: dict[str, PositionExcursion] = {}
+
+        # Closed trades explicitly deleted by user: pid -> (open_time_utc, close_time_utc)
+        self._deleted_positions: dict[str, tuple[datetime, datetime]] = {}
 
         # Snapshot of update payload captured atomically inside exclusive lock before emit
         self._pending_update_payload: dict[str, Any] | None = None
@@ -1054,6 +1058,7 @@ class TradingRuntime:
                 self._replay_journal_entry(pending_cmds[cmd_idx])
                 cmd_idx += 1
                 replayed_cmds += 1
+            self._purge_deleted_positions_for_replay_time(ckpt.cursor_utc)
 
             # Stream bars strictly in (ckpt_pos, target_pos]
             if ckpt.cursor_utc < target_t:
@@ -1075,13 +1080,23 @@ class TradingRuntime:
                             self._replay_journal_entry(pending_cmds[cmd_idx])
                             cmd_idx += 1
                             replayed_cmds += 1
+                        self._purge_deleted_positions_for_replay_time(b_t)
 
             while cmd_idx < len(pending_cmds):
                 self._replay_journal_entry(pending_cmds[cmd_idx])
                 cmd_idx += 1
                 replayed_cmds += 1
+            self._purge_deleted_positions_for_replay_time(target_t)
 
             self._checkpoints = [c for c in self._checkpoints if c.cursor_utc <= target_t]
+
+        self._deleted_positions = {
+            pid: (ot, ct)
+            for pid, (ot, ct) in self._deleted_positions.items()
+            if ct <= target_t
+        }
+        if baseline is None or target_t < baseline.cursor_utc:
+            self._deleted_positions.clear()
 
         self._journal = surviving_journal
         self._next_journal_seq = (self._journal[-1].journal_seq + 1) if self._journal else 1
@@ -1236,6 +1251,86 @@ class TradingRuntime:
         if self._on_state is not None:
             await _maybe_await(self._on_state(state_payload))
         return result
+
+    def _delete_position_from_engine_and_checkpoints(self, position_id: str) -> Position:
+        deleted_pos, deleted_idx, removed_ev_times, daily_deltas, ambiguous_delta = (
+            self._engine.delete_closed_position(position_id)
+        )
+        self._closed_excursions.pop(position_id, None)
+
+        close_t = deleted_pos.close_time or deleted_pos.open_time
+        q = self._engine.config.quantize_money
+        balance_delta = q(deleted_pos.realized_pnl + deleted_pos.swap - deleted_pos.commission)
+        mc_cfg = self._engine.config.margin_call
+        mc_level = mc_cfg.level if (mc_cfg is not None and mc_cfg.enabled) else None
+        eq_points = self._engine.get_equity_curve()
+        start_bal = q(self._engine.config.starting_balance)
+
+        updated_checkpoints: list[TradingCheckpoint] = []
+        for idx, ck in enumerate(self._checkpoints):
+            snap = ck.snapshot
+            if deleted_idx >= snap.position_history_count:
+                updated_checkpoints.append(ck)
+                continue
+            if any(open_p.id == deleted_pos.id for _, open_p in snap.open_positions):
+                if idx == 0:
+                    updated_checkpoints.append(ck)
+                continue
+            removed_before = sum(1 for t in removed_ev_times if t <= ck.cursor_utc)
+            new_bal = q(snap.balance - balance_delta)
+            new_eq = new_bal + snap.floating_pnl
+            hwm_candidates = [start_bal, new_eq]
+            hwm_candidates.extend(pt.equity for pt in eq_points if pt.time_utc <= ck.cursor_utc)
+            new_snap = adjust_snapshot_for_deleted_position(
+                snap,
+                deleted_idx=deleted_idx,
+                pos=deleted_pos,
+                close_time_utc=close_t,
+                balance_delta=balance_delta,
+                ambiguous_delta=ambiguous_delta,
+                removed_events_count=removed_before,
+                daily_deltas=daily_deltas,
+                high_water_mark_equity=max(hwm_candidates),
+                quantize_money=q,
+                margin_call_level=mc_level,
+            )
+            updated_checkpoints.append(
+                TradingCheckpoint(
+                    seq_idx=ck.seq_idx,
+                    cursor_utc=ck.cursor_utc,
+                    bar_close_utc=ck.bar_close_utc,
+                    journal_applied=ck.journal_applied,
+                    snapshot=new_snap,
+                    open_excursions=ck.open_excursions,
+                )
+            )
+        self._checkpoints = updated_checkpoints
+        return deleted_pos
+
+    def _purge_deleted_positions_for_replay_time(self, replay_time_utc: datetime) -> None:
+        if not self._deleted_positions:
+            return
+        for pid, (_ot, close_t) in self._deleted_positions.items():
+            if close_t <= replay_time_utc:
+                pos_cur = self._engine.get_position(pid)
+                if pos_cur is not None and pos_cur.status == PositionStatus.CLOSED:
+                    self._delete_position_from_engine_and_checkpoints(pid)
+
+    async def delete_closed_position(self, position_id: str) -> Position:
+        """Delete a closed trade from history and reconcile account, equity & checkpoints."""
+        async with self._replay_engine.exclusive_lock:
+            self._ensure_command_allowed()
+            r_state = self._replay_engine.snapshot()
+            deleted_pos = self._delete_position_from_engine_and_checkpoints(position_id)
+            open_t = deleted_pos.open_time
+            close_t = deleted_pos.close_time or open_t
+            self._deleted_positions[deleted_pos.id] = (open_t, close_t)
+            self._bump_runtime_seq()
+            state_payload = self.build_state_payload(replay_seq=r_state.seq)
+
+        if self._on_state is not None:
+            await _maybe_await(self._on_state(state_payload))
+        return deleted_pos
 
     def _sync_excursions_after_command(self, *, prev_open_ids: set[str]) -> None:
         cur_open_ids = {p.id for p in self._engine._open_positions}
@@ -1440,6 +1535,7 @@ class TradingRuntime:
             self._checkpoints.clear()
             self._open_excursions.clear()
             self._closed_excursions.clear()
+            self._deleted_positions.clear()
             self._pending_update_payload = None
             self._pending_events = []
             self._next_journal_seq = 1
@@ -1574,6 +1670,14 @@ class TradingRuntime:
                 exc.to_dict()
                 for _, exc in sorted(self._closed_excursions.items())
             ],
+            "deleted_positions": [
+                {
+                    "position_id": pid,
+                    "open_time_utc": format_iso_utc(times[0]),
+                    "close_time_utc": format_iso_utc(times[1]),
+                }
+                for pid, times in sorted(self._deleted_positions.items())
+            ],
             "active_resolution": {k: v.value for k, v in sorted(self._active_resolution.items())},
         }
 
@@ -1640,6 +1744,13 @@ class TradingRuntime:
         runtime._closed_excursions = {
             item["position_id"]: PositionExcursion.from_dict(item)
             for item in payload.get("closed_excursions", [])
+        }
+        runtime._deleted_positions = {
+            str(item["position_id"]): (
+                parse_iso_utc(str(item["open_time_utc"])),
+                parse_iso_utc(str(item["close_time_utc"])),
+            )
+            for item in payload.get("deleted_positions", [])
         }
         runtime._active_resolution = {
             str(sym): Timeframe(str(tf))

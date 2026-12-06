@@ -8,7 +8,7 @@ import {
   PanelRightOpen,
   ShieldAlert,
 } from 'lucide-react';
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import type {
   OrderSide,
   OrderType,
@@ -68,7 +68,7 @@ interface TradePanelProps {
   onLotSyncedChange?: (nextLot: string) => void;
 }
 
-export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function TradePanel(
+export const TradePanel = memo(forwardRef<TradePanelHandle, TradePanelProps>(function TradePanel(
   {
     open,
     width,
@@ -345,4 +345,4 @@ export const TradePanel = forwardRef<TradePanelHandle, TradePanelProps>(function
       )}
     </aside>
   );
-});
+}));

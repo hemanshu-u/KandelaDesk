@@ -725,8 +725,8 @@ class SessionManager:
                 raise NotFoundError(f"Instrument {rec.symbol!r} not found.")
 
             is_read_only = rec.status == SessionStatus.ENDED
-            anchor = self._settings_repo.get_daily_candle_anchor()
-            bundle = self._repo.load_state(session_id)
+            anchor = await asyncio.to_thread(self._settings_repo.get_daily_candle_anchor)
+            bundle = await asyncio.to_thread(self._repo.load_state, session_id)
             if bundle is not None and bundle.recovered_from_backup:
                 warnings.append(
                     SessionValidationWarningSchema(

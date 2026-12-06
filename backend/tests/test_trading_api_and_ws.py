@@ -137,6 +137,7 @@ def test_trading_routes_require_auth_and_preserve_error_codes(tmp_path: Path) ->
         assert client.post("/api/v1/trading/positions/close-all", json={}).status_code == 401
         assert client.post("/api/v1/trading/positions/pos-1/reverse", json={}).status_code == 401
         assert client.patch("/api/v1/trading/positions/pos-1", json={}).status_code == 401
+        assert client.delete("/api/v1/trading/positions/pos-1").status_code == 401
         assert client.post("/api/v1/trading/positions/pos-1/break-even", json={}).status_code == 401
         assert client.post("/api/v1/trading/preview", json={}).status_code == 401
         assert client.post("/api/v1/trading/risk-calc", json={}).status_code == 401

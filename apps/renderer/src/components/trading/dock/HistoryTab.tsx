@@ -11,6 +11,7 @@ import {
   OctagonAlert,
   Target,
   Trophy,
+  X,
   Zap,
 } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ import type {
   PositionSchema,
   TradingHistoryTotalsSchema,
   TradingQuoteResponse,
+  TradingStateResponse,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../../../api/client';
 import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
@@ -31,7 +33,7 @@ import {
   formatRMultiple,
   formatSignedPips,
 } from '../../../trading/decimalMath';
-import type { TradingHistoryQuery } from '../../../trading/tradingStore';
+import type { TradingHistoryQuery, TradingNotice } from '../../../trading/tradingStore';
 import { saveTextReport } from '../../../utils/exportDownload';
 import {
   handleTableRowArrowNav,
@@ -154,6 +156,13 @@ const HISTORY_COLUMNS: readonly HistoryColMeta[] = [
     getCsvValue: (pos) => pos.net_realized_pnl,
   },
   {
+    id: 'delete',
+    label: 'Delete',
+    defaultWidth: 64,
+    defaultVisible: true,
+    getCsvValue: () => '',
+  },
+  {
     id: 'reason',
     label: 'Close Reason',
     defaultWidth: 110,
@@ -250,6 +259,9 @@ interface HistoryRowProps {
   digits: number;
   lotStep: string;
   displayTimezone: string;
+  canDelete: boolean;
+  deleting: boolean;
+  onDeleteTrade?: (pos: PositionSchema) => void;
   onOpenJournal?: (pos: PositionSchema) => void;
 }
 
@@ -260,6 +272,9 @@ const HistoryRow = memo(function HistoryRow({
   digits,
   lotStep,
   displayTimezone,
+  canDelete,
+  deleting,
+  onDeleteTrade,
   onOpenJournal,
 }: HistoryRowProps) {
   const isBuy = pos.side === 'buy';
@@ -354,6 +369,25 @@ const HistoryRow = memo(function HistoryRow({
                 </span>
               </td>
             );
+          case 'delete':
+            return (
+              <td key={col.id}>
+                <button
+                  type="button"
+                  className="btn-xs btn-sell-soft"
+                  disabled={!canDelete || deleting}
+                  onClick={() => onDeleteTrade?.(pos)}
+                  title={
+                    canDelete
+                      ? `Delete closed trade ${pos.id} from history`
+                      : 'Deleting trades is unavailable in read-only or inactive sessions'
+                  }
+                  aria-label={`Delete closed trade ${pos.id}`}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </td>
+            );
           case 'reason':
             return (
               <td key={col.id}>
@@ -412,6 +446,7 @@ const HistoryRow = memo(function HistoryRow({
 interface HistoryTabProps {
   bridge?: AstraDesktopBridge;
   apiClient?: AstraApiClient | null;
+  replayId?: string | null;
   sessionId?: string | null;
   symbol: string;
   closedPositions: readonly PositionSchema[];
@@ -422,18 +457,22 @@ interface HistoryTabProps {
   error: { code: string; message: string } | null;
   quote: TradingQuoteResponse | null;
   currency: string;
+  disabled?: boolean;
   displayTimezone: string;
   visibleColumns: readonly string[] | null;
   storedWidths: Record<string, Record<string, number>>;
   onResizeColumn: (tableKey: string, columnKey: string, widthPx: number) => void;
   onChangeVisibleColumns: (cols: string[] | null) => void;
   onChangeHistoryQuery: (partial: Partial<TradingHistoryQuery>) => void;
+  onMutationState?: (state: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) => void;
+  onActionError?: (err: unknown, title?: string) => void;
   onOpenJournal?: (pos: PositionSchema) => void;
 }
 
 export function HistoryTab({
   bridge,
   apiClient = null,
+  replayId = null,
   sessionId = null,
   symbol,
   closedPositions,
@@ -444,12 +483,15 @@ export function HistoryTab({
   error,
   quote,
   currency,
+  disabled = false,
   displayTimezone,
   visibleColumns,
   storedWidths,
   onResizeColumn,
   onChangeVisibleColumns,
   onChangeHistoryQuery,
+  onMutationState,
+  onActionError,
   onOpenJournal,
 }: HistoryTabProps) {
   const digits = quote?.digits ?? 2;
@@ -470,6 +512,7 @@ export function HistoryTab({
   );
 
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(210);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -513,17 +556,41 @@ export function HistoryTab({
       }
       return;
     }
-    const headers = HISTORY_COLUMNS.filter((c) => c.id !== 'journal')
+    const isNonCsvCol = (colId: string) => colId === 'journal' || colId === 'delete';
+    const headers = HISTORY_COLUMNS.filter((c) => !isNonCsvCol(c.id))
       .map((c) => escapeCsvCell(c.label))
       .join(',');
     const lines = closedPositions.map((pos) =>
-      HISTORY_COLUMNS.filter((c) => c.id !== 'journal')
+      HISTORY_COLUMNS.filter((c) => !isNonCsvCol(c.id))
         .map((col) => escapeCsvCell(col.getCsvValue(pos, displayTimezone)))
         .join(','),
     );
     const csv = [headers, ...lines].join('\n');
     await saveTextReport(bridge, filename, csv, 'csv');
   }, [apiClient, bridge, closedPositions, displayTimezone, sessionId, symbol]);
+
+  const canDelete = Boolean(apiClient && replayId && !disabled);
+
+  const handleDeleteTrade = useCallback(
+    async (pos: PositionSchema) => {
+      if (!apiClient || !replayId || disabled || deletingId !== null) return;
+      setDeletingId(pos.id);
+      try {
+        const res = await apiClient.deleteClosedTradingPosition(pos.id, replayId);
+        onMutationState?.(res.state, {
+          dedupeKey: `trd-delete-${pos.id}`,
+          severity: 'info',
+          title: 'Trade Deleted',
+          detail: `Deleted closed trade ${pos.id} from history.`,
+        });
+      } catch (err) {
+        onActionError?.(err, 'Delete Trade Failed');
+      } finally {
+        setDeletingId((cur) => (cur === pos.id ? null : cur));
+      }
+    },
+    [apiClient, deletingId, disabled, onActionError, onMutationState, replayId],
+  );
 
   const currentPage = Math.floor(historyQuery.offset / historyQuery.limit) + 1;
   const totalPages = Math.max(1, Math.ceil(totalCount / historyQuery.limit));
@@ -737,6 +804,9 @@ export function HistoryTab({
                   digits={digits}
                   lotStep={lotStep}
                   displayTimezone={displayTimezone}
+                  canDelete={canDelete}
+                  deleting={deletingId === pos.id}
+                  onDeleteTrade={(target) => void handleDeleteTrade(target)}
                   onOpenJournal={onOpenJournal}
                 />
               ))}

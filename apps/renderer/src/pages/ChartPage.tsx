@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   useCallback,
   useEffect,
   useMemo,
@@ -40,17 +41,31 @@ import {
 import type { ChartBar, ChartScaleMode } from '../chart/types';
 import type { TicketDraftOverlayState } from '../chart/overlays/overlayTypes';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { BottomDock } from '../components/chart/BottomDock';
 import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
-import { DrawingFloatingToolbar } from '../components/chart/DrawingFloatingToolbar';
-import { LeftToolRail } from '../components/chart/LeftToolRail';
+import {
+  LiveBottomDock,
+  LiveDeleteAllDrawingsConfirm,
+  LiveDrawingFloatingToolbar,
+  LiveFavoriteToolsToolbar,
+  LiveLeftToolRail,
+} from '../components/chart/LiveDrawingViews';
 import { OhlcLegend } from '../components/chart/OhlcLegend';
 import { useChartDrawingController } from '../components/chart/useChartDrawingController';
 import { useChartTradingController } from '../components/chart/useChartTradingController';
 import { timeframeToSeconds } from '../drawings/drawingMath';
 import { DrawingStore } from '../drawings/drawingStore';
+import {
+  loadFavoritesBarPos,
+  loadFavoritesBarVisible,
+  loadFavoriteTools,
+  saveFavoritesBarPos,
+  saveFavoritesBarVisible,
+  saveFavoriteTools,
+  toggleFavoriteToolInList,
+  type FavoriteToolId,
+} from '../drawings/favoriteTools';
 import type { RailDrawingTool } from '../drawings/types';
 import { IndicatorLegendOverlay } from '../components/indicators/IndicatorLegendOverlay';
 import { IndicatorSettingsModal } from '../components/indicators/IndicatorSettingsModal';
@@ -125,6 +140,7 @@ interface ChartPageProps {
   pendingSessionToasts?: readonly ChartToastNotice[];
   onDismissPendingToast?: (id: string) => void;
   onSessionUpdated?: (session: SessionRecord) => void;
+  onSessionReopened?: (openRes: SessionOpenResponse) => void;
   onReturnToDashboard?: () => void;
   onOpenSessionResults?: (sessionId: string) => void;
   onOpenSettings?: () => void;
@@ -147,6 +163,40 @@ interface ChartPageProps {
   onToggleTheme: () => void;
 }
 
+function buildSessionHydrationKey(openData: SessionOpenResponse): string {
+  return `${openData.session.id}:${openData.replay_state.state.replay_id}:${openData.replay_state.state.seq}:${openData.read_only ? '1' : '0'}:${openData.saved_at_utc ?? ''}`;
+}
+
+interface LiveHoverStoreProps {
+  chartStore: ChartStore;
+}
+
+function LiveOhlcLegend({
+  chartStore,
+  fallbackBar,
+  ...rest
+}: LiveHoverStoreProps &
+  Omit<ComponentProps<typeof OhlcLegend>, 'bar'> & { fallbackBar: ChartBar | null }) {
+  const hoveredBar = useSyncExternalStore(
+    chartStore.subscribeHover,
+    chartStore.getHoveredBar,
+    chartStore.getHoveredBar,
+  );
+  return <OhlcLegend {...rest} bar={hoveredBar ?? fallbackBar} />;
+}
+
+function LiveIndicatorLegendOverlay({
+  chartStore,
+  ...rest
+}: LiveHoverStoreProps & Omit<ComponentProps<typeof IndicatorLegendOverlay>, 'hoverTimeSec'>) {
+  const hoveredBar = useSyncExternalStore(
+    chartStore.subscribeHover,
+    chartStore.getHoveredBar,
+    chartStore.getHoveredBar,
+  );
+  return <IndicatorLegendOverlay {...rest} hoverTimeSec={hoveredBar?.time ?? null} />;
+}
+
 export function ChartPage({
   apiClient,
   bridge,
@@ -167,6 +217,7 @@ export function ChartPage({
   pendingSessionToasts = [],
   onDismissPendingToast,
   onSessionUpdated,
+  onSessionReopened,
   onReturnToDashboard,
   onOpenSessionResults,
   onOpenSettings,
@@ -204,11 +255,6 @@ export function ChartPage({
     tradingStore.subscribe,
     tradingStore.getState,
     tradingStore.getState,
-  );
-  const drawing = useSyncExternalStore(
-    drawingStore.subscribe,
-    drawingStore.getSnapshot,
-    drawingStore.getSnapshot,
   );
   const indicators = useSyncExternalStore(
     indicatorStore.subscribe,
@@ -311,6 +357,37 @@ export function ChartPage({
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [bulkHotkeyModal, setBulkHotkeyModal] = useState<BulkConfirmRequest | null>(null);
   const [bulkHotkeyBusy, setBulkHotkeyBusy] = useState(false);
+
+  const [favoriteTools, setFavoriteTools] = useState<FavoriteToolId[]>(() => loadFavoriteTools());
+  const [favoritesBarVisible, setFavoritesBarVisible] = useState<boolean>(() =>
+    loadFavoritesBarVisible(),
+  );
+  const [favoritesBarInitialPos] = useState<{ x: number; y: number }>(() => loadFavoritesBarPos());
+  const [starPickerSignal, setStarPickerSignal] = useState(0);
+
+  const handleToggleFavoriteTool = useCallback((toolId: FavoriteToolId) => {
+    setFavoriteTools((prev) => {
+      const next = toggleFavoriteToolInList(prev, toolId);
+      saveFavoriteTools(next);
+      if (next.length > prev.length) {
+        setFavoritesBarVisible(true);
+        saveFavoritesBarVisible(true);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleFavoritesBarVisible = useCallback(() => {
+    setFavoritesBarVisible((prev) => {
+      const next = !prev;
+      saveFavoritesBarVisible(next);
+      return next;
+    });
+  }, []);
+
+  const handleOpenStarPicker = useCallback(() => {
+    setStarPickerSignal((s) => s + 1);
+  }, []);
 
   // Phase 10 Trade Journal drawer + unobstructed chart capture state
   const [journalModal, setJournalModal] = useState<{
@@ -450,7 +527,6 @@ export function ChartPage({
 
   const chartDrawing = useChartDrawingController({
     drawingStore,
-    drawing,
     paneRef,
     timeframe: state.activeTimeframe,
     bars: state.bars,
@@ -645,11 +721,12 @@ export function ChartPage({
           return;
         }
         chartDrawing.cancelActiveDrag();
+        const drawingSnap = drawingStore.getSnapshot();
         if (
-          drawing.draft ||
-          drawing.measureResult ||
-          drawing.activeTool !== 'cursor' ||
-          drawing.selectedIds.length > 0
+          drawingSnap.draft ||
+          drawingSnap.measureResult ||
+          drawingSnap.activeTool !== 'cursor' ||
+          drawingSnap.selectedIds.length > 0
         ) {
           e.preventDefault();
           drawingStore.cancelDraftOrTool();
@@ -706,28 +783,29 @@ export function ChartPage({
       if (anyModalBlockingHotkeys) return;
 
       // Phase 7 Drawing hotkeys (ignored in modals & editable inputs, zero collision with replay/trading)
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !drawing.scope.readOnly && drawing.selectedIds.length > 0) {
+      const drawingHot = drawingStore.getSnapshot();
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !drawingHot.scope.readOnly && drawingHot.selectedIds.length > 0) {
         e.preventDefault();
         drawingStore.deleteSelected();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const lower = e.key.toLowerCase();
-        if (!e.shiftKey && lower === 'z' && !drawing.scope.readOnly && drawing.canUndo) {
+        if (!e.shiftKey && lower === 'z' && !drawingHot.scope.readOnly && drawingHot.canUndo) {
           e.preventDefault();
           drawingStore.undo();
           return;
         }
         if (
           ((!e.shiftKey && lower === 'y') || (e.shiftKey && lower === 'z')) &&
-          !drawing.scope.readOnly &&
-          drawing.canRedo
+          !drawingHot.scope.readOnly &&
+          drawingHot.canRedo
         ) {
           e.preventDefault();
           drawingStore.redo();
           return;
         }
-        if (!e.shiftKey && lower === 'c' && drawing.selectedIds.length > 0) {
+        if (!e.shiftKey && lower === 'c' && drawingHot.selectedIds.length > 0) {
           const textSelected = window.getSelection?.()?.toString() ?? '';
           if (!textSelected) {
             e.preventDefault();
@@ -735,7 +813,7 @@ export function ChartPage({
             return;
           }
         }
-        if (!e.shiftKey && lower === 'v' && !drawing.scope.readOnly && drawing.hasClipboard) {
+        if (!e.shiftKey && lower === 'v' && !drawingHot.scope.readOnly && drawingHot.hasClipboard) {
           e.preventDefault();
           drawingStore.pasteClipboard(timeframeToSeconds(state.activeTimeframe), drawingTickSize, digits);
           return;
@@ -776,7 +854,7 @@ export function ChartPage({
           return;
         }
         const matchedTool = altToolMap[lk];
-        if (matchedTool && (!drawing.scope.readOnly || matchedTool === 'measure')) {
+        if (matchedTool && (!drawingHot.scope.readOnly || matchedTool === 'measure')) {
           e.preventDefault();
           chartTrading.setActivePlanningTool(null);
           drawingStore.setActiveTool(matchedTool, false);
@@ -914,14 +992,6 @@ export function ChartPage({
     chartTrading,
     deleteAllDrawingsConfirmOpen,
     digits,
-    drawing.activeTool,
-    drawing.canRedo,
-    drawing.canUndo,
-    drawing.draft,
-    drawing.hasClipboard,
-    drawing.measureResult,
-    drawing.scope.readOnly,
-    drawing.selectedIds.length,
     drawingStore,
     drawingTickSize,
     endOfRangeOpenCount,
@@ -962,46 +1032,131 @@ export function ChartPage({
   }, [store, dailyCandleAnchor]);
 
   const lastHydratedKeyRef = useRef<string | null>(null);
+  const lastHydratedClientRef = useRef<AstraApiClient | null>(null);
+  const sessionReopenInFlightRef = useRef<Promise<string | null> | null>(null);
+  const activeSessionIdValue = activeSession?.id ?? initialSessionOpenData?.session.id ?? null;
+  const activeSessionIdRef = useRef<string | null>(activeSessionIdValue);
+  const onSessionReopenedRef = useRef(onSessionReopened);
+
+  const hydrateSessionFromOpenResponse = async (
+    openData: SessionOpenResponse,
+    client: AstraApiClient,
+  ): Promise<void> => {
+    const nextKey = buildSessionHydrationKey(openData);
+    const isInitialSessionLoad = lastHydratedKeyRef.current === null;
+    lastHydratedKeyRef.current = nextKey;
+    lastHydratedClientRef.current = client;
+    setActiveSession(openData.session);
+    setSessionReadOnly(Boolean(openData.read_only));
+    setSavedAtUtc(openData.saved_at_utc ?? null);
+    if (isInitialSessionLoad) {
+      void store.initializeSymbols(
+        client,
+        dailyCandleAnchor,
+        openData.session.symbol,
+        { skipInitialLoad: true },
+      );
+    }
+    const replayPromise = replayStore.hydrateFromSessionOpen(openData, client);
+    const rawChartState = openData.chart_state as
+      | { ticket_prefs?: SessionTicketPrefs }
+      | undefined;
+    void tradingStore.attachSession({
+      sessionId: openData.session.id,
+      replayId: openData.replay_state.state.replay_id,
+      symbol: openData.session.symbol,
+      readOnly: Boolean(openData.read_only),
+      initialState: openData.trading_state ?? null,
+      initialTicketPrefs: rawChartState?.ticket_prefs ?? null,
+    });
+    await replayPromise;
+  };
+
+  const hydrateSessionRef = useRef(hydrateSessionFromOpenResponse);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionIdValue;
+  }, [activeSessionIdValue]);
+
+  useEffect(() => {
+    onSessionReopenedRef.current = onSessionReopened;
+  }, [onSessionReopened]);
+
+  useEffect(() => {
+    hydrateSessionRef.current = hydrateSessionFromOpenResponse;
+  });
+
+  useEffect(() => {
+    if (!apiClient) {
+      replayStore.setOnSessionNotFound(null);
+      return;
+    }
+    replayStore.setOnSessionNotFound(async () => {
+      const sid = activeSessionIdRef.current;
+      if (!sid) {
+        return null;
+      }
+      if (sessionReopenInFlightRef.current) {
+        return sessionReopenInFlightRef.current;
+      }
+      const work = (async (): Promise<string | null> => {
+        try {
+          const openRes = await apiClient.openSession(sid);
+          await hydrateSessionRef.current(openRes, apiClient);
+          onSessionReopenedRef.current?.(openRes);
+          return openRes.replay_state.state.replay_id;
+        } catch {
+          return null;
+        }
+      })();
+      sessionReopenInFlightRef.current = work;
+      try {
+        return await work;
+      } finally {
+        if (sessionReopenInFlightRef.current === work) {
+          sessionReopenInFlightRef.current = null;
+        }
+      }
+    });
+    return () => {
+      replayStore.setOnSessionNotFound(null);
+    };
+  }, [apiClient, replayStore]);
+
   useEffect(() => {
     if (!apiClient) return;
     if (initialSessionOpenData) {
-      const nextKey = `${initialSessionOpenData.session.id}:${initialSessionOpenData.replay_state.state.seq}:${initialSessionOpenData.read_only ? '1' : '0'}:${initialSessionOpenData.saved_at_utc ?? ''}`;
+      const nextKey = buildSessionHydrationKey(initialSessionOpenData);
       if (lastHydratedKeyRef.current === nextKey) {
         return;
       }
-      const isInitialSessionLoad = lastHydratedKeyRef.current === null;
-      lastHydratedKeyRef.current = nextKey;
-      setActiveSession(initialSessionOpenData.session);
-      setSessionReadOnly(Boolean(initialSessionOpenData.read_only));
-      setSavedAtUtc(initialSessionOpenData.saved_at_utc ?? null);
-      if (isInitialSessionLoad) {
-        void store.initializeSymbols(
-          apiClient,
-          dailyCandleAnchor,
-          initialSessionOpenData.session.symbol,
-          { skipInitialLoad: true },
-        );
-      }
-      void replayStore.hydrateFromSessionOpen(initialSessionOpenData, apiClient);
-      const rawChartState = initialSessionOpenData.chart_state as
-        | { ticket_prefs?: SessionTicketPrefs }
-        | undefined;
-      void tradingStore.attachSession({
-        sessionId: initialSessionOpenData.session.id,
-        replayId: initialSessionOpenData.replay_state.state.replay_id,
-        symbol: initialSessionOpenData.session.symbol,
-        readOnly: Boolean(initialSessionOpenData.read_only),
-        initialState: initialSessionOpenData.trading_state ?? null,
-        initialTicketPrefs: rawChartState?.ticket_prefs ?? null,
-      });
+      void hydrateSessionFromOpenResponse(initialSessionOpenData, apiClient);
       return;
     }
-    if (lastHydratedKeyRef.current === 'explorer') {
+    if (lastHydratedKeyRef.current === 'explorer' && lastHydratedClientRef.current === apiClient) {
       return;
     }
+    const isReconnectRetry =
+      lastHydratedKeyRef.current === 'explorer' && lastHydratedClientRef.current !== apiClient;
     lastHydratedKeyRef.current = 'explorer';
-    tradingStore.detachSession();
-    void store.initializeSymbols(apiClient, dailyCandleAnchor);
+    lastHydratedClientRef.current = apiClient;
+    if (!isReconnectRetry) {
+      tradingStore.detachSession();
+    }
+    const curChartState = store.getState();
+    const curReplayState = replayStore.getState();
+    if (isReconnectRetry && curReplayState.active) {
+      void replayStore.syncAfterReconnect();
+    } else if (isReconnectRetry && curChartState.activeSymbol) {
+      void store.loadSymbolAndTimeframe({
+        apiClient,
+        symbol: curChartState.activeSymbol,
+        timeframe: curChartState.activeTimeframe,
+        anchor: dailyCandleAnchor,
+      });
+    } else {
+      void store.initializeSymbols(apiClient, dailyCandleAnchor);
+    }
     // Re-hydrate only when backend client or authoritative session open payload updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiClient, initialSessionOpenData]);
@@ -1123,12 +1278,20 @@ export function ChartPage({
     };
   }, [drawingStore]);
 
+  const isMountedRef = useRef(false);
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       lastHydratedKeyRef.current = null;
       store.dispose();
       tradingStore.detachSession();
-      void drawingStore.flush().finally(() => drawingStore.destroy());
+      void drawingStore.flush().finally(() => {
+        // Only destroy if truly unmounted; React StrictMode remounts synchronously before microtasks run.
+        if (!isMountedRef.current) {
+          drawingStore.destroy();
+        }
+      });
     };
   }, [store, tradingStore, drawingStore]);
 
@@ -1554,7 +1717,28 @@ export function ChartPage({
       (endOfRangeOpenCount !== null || replay.replayState?.status === 'ended'),
   );
 
-  const displayBar = state.hoveredBar ?? state.bars[state.bars.length - 1] ?? null;
+  const displayBar = state.bars[state.bars.length - 1] ?? null;
+
+  const handleSelectPlanningTool = useCallback(
+    (tool: 'long' | 'short' | null) => chartTrading.setActivePlanningTool(tool),
+    [chartTrading],
+  );
+  const handleRequestDeleteAll = useCallback(() => setDeleteAllDrawingsConfirmOpen(true), []);
+  const handleSavedToolDefaultToast = useCallback(
+    (toolType: DrawingToolType) => {
+      replayStore.pushNotice(
+        'info',
+        'Default Style Saved',
+        `Saved current styling as default for ${toolType.replace('_', ' ')}.`,
+      );
+    },
+    [replayStore],
+  );
+
+  const canUsePlanningTool = trading.attached && trading.mode === 'active';
+  const planningDisabledReason = !trading.attached
+    ? 'Open a trading session to use Position Planning Tool.'
+    : 'Position Planning Tool disabled in current session state.';
 
   const orderedIndicatorSeries = useMemo(
     () =>
@@ -1594,7 +1778,11 @@ export function ChartPage({
 
   const tryStartAlertDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>): boolean => {
-      if (e.button !== 0 || drawing.activeTool !== 'cursor' || chartTrading.activePlanningTool) {
+      if (
+        e.button !== 0 ||
+        drawingStore.getSnapshot().activeTool !== 'cursor' ||
+        chartTrading.activePlanningTool
+      ) {
         return false;
       }
       const resolved = resolveAlertHitAtEvent(e);
@@ -1657,10 +1845,15 @@ export function ChartPage({
       alertStore,
       chartTrading.activePlanningTool,
       digits,
-      drawing.activeTool,
+      drawingStore,
       drawingTickSize,
       resolveAlertHitAtEvent,
     ],
+  );
+
+  const canShowQuickAlert = useCallback(
+    () => drawingStore.getSnapshot().activeTool === 'cursor',
+    [drawingStore],
   );
 
   const handleQuickCreateAlert = useCallback(
@@ -1815,6 +2008,8 @@ export function ChartPage({
                   apiClient,
                   symbol: state.activeSymbol,
                   timeframe: state.activeTimeframe,
+                  anchor: dailyCandleAnchor,
+                  replayId: replay.replayState?.replay_id ?? undefined,
                 });
               }
             }}
@@ -1825,36 +2020,28 @@ export function ChartPage({
       )}
 
       <div className="chart-workspace-body">
-        <LeftToolRail
+        <LiveLeftToolRail
+          drawingStore={drawingStore}
           activePlanningTool={chartTrading.activePlanningTool}
-          canUsePlanningTool={trading.attached && trading.mode === 'active'}
-          planningDisabledReason={
-            !trading.attached
-              ? 'Open a trading session to use Position Planning Tool.'
-              : 'Position Planning Tool disabled in current session state.'
-          }
-          onSelectPlanningTool={(tool) => chartTrading.setActivePlanningTool(tool)}
-          activeDrawingTool={drawing.activeTool}
-          stickyDrawingTool={drawing.stickyTool}
-          drawingsReadOnly={drawing.scope.readOnly}
-          drawingCount={drawing.drawings.length}
-          allLocked={drawing.drawings.length > 0 && drawing.drawings.every((d) => d.locked)}
-          allHidden={drawing.drawings.length > 0 && drawing.drawings.every((d) => d.hidden)}
-          magnetEnabled={drawing.magnetEnabled}
-          onSelectDrawingTool={(tool, sticky) => drawingStore.setActiveTool(tool, Boolean(sticky))}
-          onToggleMagnet={() => drawingStore.toggleMagnet()}
-          onToggleLockAll={() => drawingStore.toggleLockAll()}
-          onToggleHideAll={() => drawingStore.toggleHideAll()}
-          onRequestDeleteAll={() => setDeleteAllDrawingsConfirmOpen(true)}
+          canUsePlanningTool={canUsePlanningTool}
+          planningDisabledReason={planningDisabledReason}
+          onSelectPlanningTool={handleSelectPlanningTool}
+          onRequestDeleteAll={handleRequestDeleteAll}
+          favoriteTools={favoriteTools}
+          favoritesBarVisible={favoritesBarVisible}
+          externalStarPickerSignal={starPickerSignal}
+          onToggleFavoriteTool={handleToggleFavoriteTool}
+          onToggleFavoritesBarVisible={handleToggleFavoritesBarVisible}
         />
 
         <div className="chart-main-column">
           <div className="chart-stage" ref={chartStageRef}>
-            <OhlcLegend
+            <LiveOhlcLegend
+              chartStore={store}
               symbol={state.activeSymbol}
               timeframe={state.activeTimeframe}
               digits={digits}
-              bar={displayBar}
+              fallbackBar={displayBar}
               loading={state.loadingInitial}
               displayTimezone={displayTimezone}
               anchor={state.anchor}
@@ -1874,34 +2061,26 @@ export function ChartPage({
               />
             </div>
 
-            <DrawingFloatingToolbar
-              selectedDrawings={drawing.drawings.filter((d) =>
-                drawing.selectedIds.includes(d.id),
-              )}
-              readOnly={drawing.scope.readOnly}
-              onUpdateProps={(patch) => drawingStore.updateSelectedProps(patch)}
-              onSetVisibleTimeframes={(tfs) => drawingStore.setVisibleTimeframesForSelection(tfs)}
-              onSaveAsDefault={async (toolType: DrawingToolType, props) => {
-                await drawingStore.saveToolDefault(toolType, props);
-                replayStore.pushNotice(
-                  'info',
-                  'Default Style Saved',
-                  `Saved current styling as default for ${toolType.replace('_', ' ')}.`,
-                );
-              }}
-              onToggleLock={() => drawingStore.toggleLockSelected()}
-              onToggleHide={() => drawingStore.toggleHideSelected()}
-              onClone={() =>
-                drawingStore.cloneSelected(
-                  timeframeToSeconds(state.activeTimeframe),
-                  drawingTickSize,
-                  digits,
-                )
-              }
-              onBringToFront={() => drawingStore.bringSelectedToFront()}
-              onSendToBack={() => drawingStore.sendSelectedToBack()}
-              onDelete={() => drawingStore.deleteSelected()}
+            <LiveDrawingFloatingToolbar
+              drawingStore={drawingStore}
+              timeframe={state.activeTimeframe}
+              tickSize={drawingTickSize}
+              digits={digits}
+              onSavedToolDefaultToast={handleSavedToolDefaultToast}
               onOpenTextModal={openTextEditorForDrawing}
+            />
+
+            <LiveFavoriteToolsToolbar
+              drawingStore={drawingStore}
+              favoriteIds={favoriteTools}
+              visible={favoritesBarVisible}
+              initialPos={favoritesBarInitialPos}
+              onSavePos={saveFavoritesBarPos}
+              onOpenCustomizer={handleOpenStarPicker}
+              activePlanningTool={chartTrading.activePlanningTool}
+              canUsePlanningTool={canUsePlanningTool}
+              planningDisabledReason={planningDisabledReason}
+              onSelectPlanningTool={handleSelectPlanningTool}
             />
 
             <ErrorBoundary>
@@ -1935,11 +2114,11 @@ export function ChartPage({
                 quickAlertEnabled={Boolean(
                   !sessionReadOnly &&
                     !replay.pickStartMode &&
-                    drawing.activeTool === 'cursor' &&
                     !chartTrading.activePlanningTool &&
                     !alertHoveredCursor &&
                     !chartTrading.hoveredCursor,
                 )}
+                canShowQuickAlert={canShowQuickAlert}
                 quickAlertTickSize={drawingTickSize}
                 onQuickCreateAlert={(priceStr) => void handleQuickCreateAlert(priceStr)}
                 onPointerDownChart={(e) => {
@@ -1956,8 +2135,16 @@ export function ChartPage({
                 }}
                 onPointerMoveChart={(e) => {
                   chartDrawing.handlePointerMoveChart(e);
-                  if (drawing.activeTool === 'cursor' && !drawing.draft) {
-                    if (!alertDragCleanupRef.current) {
+                  if (e.buttons !== 0 || chartDrawing.isDragging()) {
+                    if (alertHoveredCursor !== null && !alertDragCleanupRef.current) {
+                      paneRef.current?.setHoveredAlertDelete(null);
+                      setAlertHoveredCursor(null);
+                    }
+                    return;
+                  }
+                  const drawingSnap = drawingStore.getSnapshot();
+                  if (drawingSnap.activeTool === 'cursor' && !drawingSnap.draft) {
+                    if (!alertDragCleanupRef.current && alertState.rules.length > 0) {
                       const hitInfo = resolveAlertHitAtEvent(e);
                       paneRef.current?.setHoveredAlertDelete(
                         hitInfo?.hit.action === 'delete' ? hitInfo.hit.ruleId : null,
@@ -1985,7 +2172,7 @@ export function ChartPage({
                   }
                 }}
                 onDoubleClickChart={(e) => {
-                  if (drawing.activeTool === 'cursor' && !replay.pickStartMode) {
+                  if (drawingStore.getSnapshot().activeTool === 'cursor' && !replay.pickStartMode) {
                     const hitInfo = resolveAlertHitAtEvent(e);
                     if (hitInfo) {
                       if (hitInfo.hit.action === 'delete') return;
@@ -1998,11 +2185,11 @@ export function ChartPage({
                 onContextMenuChart={chartTrading.handleContextMenuChart}
                 overlayChildren={
                   <>
-                    <IndicatorLegendOverlay
+                    <LiveIndicatorLegendOverlay
+                      chartStore={store}
                       instances={indicators.instances}
                       seriesById={indicators.seriesById}
                       paneLayouts={indicatorPaneLayouts}
-                      hoverTimeSec={state.hoveredBar?.time ?? null}
                       getReadoutValuesAtTime={(id, t) =>
                         indicatorStore.getReadoutValuesAtTime(id, t)
                       }
@@ -2318,7 +2505,8 @@ export function ChartPage({
             </ErrorBoundary>
           )}
 
-          <BottomDock
+          <LiveBottomDock
+            drawingStore={drawingStore}
             open={bottomDockOpen}
             height={bottomDockHeight}
             activeTab={bottomDockTab}
@@ -2339,23 +2527,10 @@ export function ChartPage({
               tradingStore.applyMutationState(nextState, toast)
             }
             onActionError={(err, title) => tradingStore.reportActionError(err, title)}
-            drawing={drawing}
             drawingDigits={digits}
             tradingSettings={tradingSettings}
             onUpdateTradingSettings={onUpdateTradingSettings}
-            onSelectDrawing={(id, additive) =>
-              additive ? drawingStore.toggleSelect(id) : drawingStore.selectOnly(id)
-            }
-            onRenameDrawing={(id, name) => drawingStore.renameDrawing(id, name)}
-            onToggleHideDrawing={(id) => drawingStore.toggleHideDrawing(id)}
-            onToggleLockDrawing={(id) => drawingStore.toggleLockDrawing(id)}
-            onDeleteDrawing={(id) => drawingStore.deleteDrawing(id)}
-            onReorderDrawings={(orderedIds) => drawingStore.reorderDrawings(orderedIds)}
-            onUndoDrawing={() => drawingStore.undo()}
-            onRedoDrawing={() => drawingStore.redo()}
-            onToggleHideAllDrawings={() => drawingStore.toggleHideAll()}
-            onToggleLockAllDrawings={() => drawingStore.toggleLockAll()}
-            onRequestDeleteAllDrawings={() => setDeleteAllDrawingsConfirmOpen(true)}
+            onRequestDeleteAllDrawings={handleRequestDeleteAll}
             alerts={alertState}
             onCreateAlert={() => alertStore.openModal('create')}
             onEditAlertRule={(id) => alertStore.openEditRule(id)}
@@ -2531,20 +2706,11 @@ export function ChartPage({
       )}
 
       {deleteAllDrawingsConfirmOpen && (
-        <BulkConfirmModal
-          request={{
-            title: 'Delete All Drawings',
-            message: `Delete all ${drawing.drawings.length} chart drawing(s) in ${
-              activeSession ? `session "${activeSession.name}"` : `${state.activeSymbol} Explorer`
-            }? You can still undo with Ctrl+Z.`,
-            confirmLabel: 'Delete All',
-            danger: true,
-            onConfirm: async () => {
-              drawingStore.deleteAll();
-              setDeleteAllDrawingsConfirmOpen(false);
-            },
-          }}
-          busy={false}
+        <LiveDeleteAllDrawingsConfirm
+          drawingStore={drawingStore}
+          scopeLabel={
+            activeSession ? `session "${activeSession.name}"` : `${state.activeSymbol} Explorer`
+          }
           onCancel={() => setDeleteAllDrawingsConfirmOpen(false)}
         />
       )}

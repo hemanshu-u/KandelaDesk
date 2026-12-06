@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -67,6 +69,7 @@ class CandleService:
         self._settings_repo = settings_repo
         self._registry = registry
         self._cache = cache
+        self._cache_build_lock = threading.Lock()
 
     async def _require_known_symbol(self, symbol: str) -> str:
         cleaned = symbol.strip().upper()
@@ -339,7 +342,8 @@ class CandleService:
                             native_resolution_by_range=plan.spans,
                             unavailable_ranges=plan.unavailable_ranges,
                         )
-                return read_native_1m_window_duckdb(
+                return await asyncio.to_thread(
+                    read_native_1m_window_duckdb,
                     store=self._provider.store,
                     symbol=sym,
                     anchor=anchor,
@@ -361,23 +365,23 @@ class CandleService:
                     if as_of_norm is None
                     else plan_resolution_coverage(segments, timeframe, as_of_utc=None)
                 )
-                self._cache.invalidate_stale_versions(sym, data_version)
-                tmp_file = self._cache.temp_write_path(cache_file)
-                build_parquet_cache_duckdb(
-                    store=self._provider.store,
-                    symbol=sym,
-                    target_timeframe=timeframe,
+                await asyncio.to_thread(
+                    self._ensure_cache_file_sync,
+                    provider_store=self._provider.store,
+                    cache_file=cache_file,
+                    sym=sym,
+                    timeframe=timeframe,
                     anchor=anchor,
+                    data_version=data_version,
                     slices=full_plan.slices,
-                    output_parquet=cache_file,
-                    tmp_parquet=tmp_file,
+                    force_rebuild=force_rebuild,
                     include_volume=any(seg.has_volume for seg in segments),
                     include_spread=any(seg.has_spread for seg in segments),
                 )
-                self._cache.commit_temp_file(tmp_file, cache_file)
 
             if as_of_norm is None:
-                return read_columnar_from_parquet_cache(
+                return await asyncio.to_thread(
+                    read_columnar_from_parquet_cache,
                     cache_path=cache_file,
                     symbol=sym,
                     timeframe=timeframe,
@@ -446,7 +450,8 @@ class CandleService:
         if (before_utc is not None and before_utc <= curr_b_open) or (
             to_utc is not None and to_utc < curr_b_open
         ):
-            return read_columnar_from_parquet_cache(
+            return await asyncio.to_thread(
+                read_columnar_from_parquet_cache,
                 cache_path=cache_path,
                 symbol=sym,
                 timeframe=timeframe,
@@ -509,7 +514,8 @@ class CandleService:
             tail_len = len(filtered_tail)
             if tail_len >= limit:
                 selected_tail = filtered_tail[-limit:]
-                earlier_probe = read_columnar_from_parquet_cache(
+                earlier_probe = await asyncio.to_thread(
+                    read_columnar_from_parquet_cache,
                     cache_path=cache_path,
                     symbol=sym,
                     timeframe=timeframe,
@@ -536,7 +542,8 @@ class CandleService:
             cache_before = (
                 min(before_utc, curr_b_open) if before_utc is not None else curr_b_open
             )
-            prefix = read_columnar_from_parquet_cache(
+            prefix = await asyncio.to_thread(
+                read_columnar_from_parquet_cache,
                 cache_path=cache_path,
                 symbol=sym,
                 timeframe=timeframe,
@@ -567,7 +574,8 @@ class CandleService:
             if to_utc is not None
             else (curr_b_open - timedelta(microseconds=1))
         )
-        prefix = read_columnar_from_parquet_cache(
+        prefix = await asyncio.to_thread(
+            read_columnar_from_parquet_cache,
             cache_path=cache_path,
             symbol=sym,
             timeframe=timeframe,
@@ -599,6 +607,38 @@ class CandleService:
             spans=plan.spans,
             unavailable_ranges=plan.unavailable_ranges,
         )
+
+    def _ensure_cache_file_sync(
+        self,
+        *,
+        provider_store: DuckDBMarketStore,
+        cache_file: Path,
+        sym: str,
+        timeframe: Timeframe,
+        anchor: DailyCandleAnchor,
+        data_version: int,
+        slices: list[PlannedSourceSlice],
+        force_rebuild: bool,
+        include_volume: bool,
+        include_spread: bool,
+    ) -> None:
+        with self._cache_build_lock:
+            if not force_rebuild and self._cache.has_cache(sym, timeframe, anchor, data_version):
+                return
+            self._cache.invalidate_stale_versions(sym, data_version)
+            tmp_file = self._cache.temp_write_path(cache_file)
+            build_parquet_cache_duckdb(
+                store=provider_store,
+                symbol=sym,
+                target_timeframe=timeframe,
+                anchor=anchor,
+                slices=slices,
+                output_parquet=cache_file,
+                tmp_parquet=tmp_file,
+                include_volume=include_volume,
+                include_spread=include_spread,
+            )
+            self._cache.commit_temp_file(tmp_file, cache_file)
 
     async def _compute_via_generic_provider(
         self,

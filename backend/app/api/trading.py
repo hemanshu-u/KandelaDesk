@@ -99,6 +99,7 @@ _CONFLICT_CODES = frozenset(
         EngineErrorCode.ACCOUNT_LOCKED,
         EngineErrorCode.ORDER_NOT_PENDING,
         EngineErrorCode.POSITION_NOT_OPEN,
+        EngineErrorCode.POSITION_NOT_CLOSED,
         EngineErrorCode.RISK_RULE_REJECTED,
         EngineErrorCode.OCO_CONFLICT,
         EngineErrorCode.NON_MONOTONIC_BAR,
@@ -759,6 +760,32 @@ async def move_position_break_even(
         fallback_code=EngineErrorCode.INVALID_STOP_LOSS,
         fallback_message="Failed to move position to break-even.",
         details={"position_id": position_id},
+    )
+
+
+@router.delete("/positions/{position_id}", response_model=TradingActionResponse)
+async def delete_closed_position(
+    request: Request,
+    position_id: str,
+    replay_id: Annotated[str | None, Query()] = None,
+) -> TradingActionResponse:
+    """Delete a closed trade from history and reconcile account, equity & analytics."""
+    manager = _get_trading_manager(request)
+    rid = _resolve_trading_replay_id(request, manager, replay_id)
+    rt = manager.get_runtime(rid)
+    try:
+        deleted_pos = await rt.delete_closed_position(position_id)
+    except EngineError as exc:
+        _raise_engine_error(exc.code, exc.message, details=exc.details)
+    await _notify_session_mutation(request, rid)
+    return TradingActionResponse.model_validate(
+        {
+            "ok": True,
+            "order_ids": [],
+            "position_ids": [deleted_pos.id],
+            "realized_pnl": decimal_to_str(deleted_pos.net_realized_pnl),
+            "state": rt.build_state_payload(),
+        }
     )
 
 

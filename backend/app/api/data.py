@@ -138,7 +138,7 @@ def _build_symbol_detail(
 
 
 @router.post("/scan-folder", response_model=ScanFolderResponse)
-async def scan_folder(payload: ScanFolderRequest) -> ScanFolderResponse:
+def scan_folder(payload: ScanFolderRequest) -> ScanFolderResponse:
     """Discover importable market data files in a folder without modifying any source file."""
     folder = Path(payload.folder_path)
     files = scan_folder_for_data_files(folder)
@@ -158,7 +158,7 @@ async def scan_folder(payload: ScanFolderRequest) -> ScanFolderResponse:
 
 
 @router.post("/inspect-files", response_model=InspectFilesResponse)
-async def inspect_files(
+def inspect_files(
     payload: InspectFilesRequest,
     request: Request,
 ) -> InspectFilesResponse:
@@ -173,7 +173,7 @@ async def inspect_files(
 
 
 @router.post("/verify-timezone", response_model=TimezoneVerificationReport)
-async def verify_timezone(payload: VerifyTimezoneRequest) -> TimezoneVerificationReport:
+def verify_timezone(payload: VerifyTimezoneRequest) -> TimezoneVerificationReport:
     """Run month-by-month alignment between a target file and a UTC reference file."""
     return verify_source_timezone(
         Path(payload.target_file),
@@ -230,7 +230,7 @@ async def cancel_import_job(job_id: str, request: Request) -> CancelImportRespon
 
 
 @router.get("/library", response_model=DataLibraryListResponse)
-async def list_library(request: Request) -> DataLibraryListResponse:
+def list_library(request: Request) -> DataLibraryListResponse:
     """Return summary cards and resolution coverage for all imported instruments."""
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
@@ -243,7 +243,7 @@ async def list_library(request: Request) -> DataLibraryListResponse:
 
 
 @router.get("/library/{symbol}", response_model=SymbolLibraryDetailResponse)
-async def get_library_detail(symbol: str, request: Request) -> SymbolLibraryDetailResponse:
+def get_library_detail(symbol: str, request: Request) -> SymbolLibraryDetailResponse:
     """Return full segments, sources, seams, validation issues, and quarantined rows."""
     sym = _normalize_symbol(symbol)
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
@@ -252,7 +252,7 @@ async def get_library_detail(symbol: str, request: Request) -> SymbolLibraryDeta
 
 
 @router.post("/library/{symbol}/revalidate", response_model=RevalidateSymbolResponse)
-async def revalidate_symbol(symbol: str, request: Request) -> RevalidateSymbolResponse:
+def revalidate_symbol(symbol: str, request: Request) -> RevalidateSymbolResponse:
     """Re-run all validation checks against stored active bars for a symbol."""
     sym = _normalize_symbol(symbol)
     manager = cast(ImportJobManager, request.app.state.import_manager)
@@ -269,7 +269,7 @@ async def revalidate_symbol(symbol: str, request: Request) -> RevalidateSymbolRe
 
 
 @router.get("/library/{symbol}/export")
-async def export_validation_report(
+def export_validation_report(
     symbol: str,
     request: Request,
     export_format: Literal["json", "csv"] = Query(default="json", alias="format"),

@@ -26,21 +26,34 @@ function cloneAnchors(anchors: readonly DrawingAnchorSchema[]): DrawingAnchorSch
   return anchors.map((a) => ({ time_utc: a.time_utc, price: a.price }));
 }
 
+function clonePropsFast(props: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!props) return {};
+  const next: Record<string, unknown> = { ...props };
+  if (Array.isArray(next.fibLevels)) {
+    next.fibLevels = next.fibLevels.map((lvl) =>
+      lvl && typeof lvl === 'object' ? { ...(lvl as Record<string, unknown>) } : lvl,
+    );
+  }
+  return next;
+}
+
 function cloneDrawing(d: ChartDrawingSchema): ChartDrawingSchema {
   return {
     ...d,
     anchors: cloneAnchors(d.anchors),
-    props: JSON.parse(JSON.stringify(d.props ?? {})) as Record<string, unknown>,
-    visible_timeframes: [...(d.visible_timeframes ?? [])],
+    props: clonePropsFast(d.props),
+    visible_timeframes: d.visible_timeframes ? [...d.visible_timeframes] : [],
   };
 }
 
 function cloneDrawingsList(list: readonly ChartDrawingSchema[]): ChartDrawingSchema[] {
-  return list.map(cloneDrawing);
+  return [...list];
 }
 
 function drawingsEqualContent(a: ChartDrawingSchema, b: ChartDrawingSchema): boolean {
+  if (a === b) return true;
   if (
+    a.id !== b.id ||
     a.name !== b.name ||
     a.z_order !== b.z_order ||
     a.locked !== b.locked ||
@@ -62,6 +75,7 @@ function drawingsEqualContent(a: ChartDrawingSchema, b: ChartDrawingSchema): boo
   for (let i = 0; i < tfsA.length; i += 1) {
     if (tfsA[i] !== tfsB[i]) return false;
   }
+  if (a.props === b.props) return true;
   return JSON.stringify(a.props ?? {}) === JSON.stringify(b.props ?? {});
 }
 
@@ -73,11 +87,7 @@ function generateDrawingId(): string {
 }
 
 function sortAndNormalizeZOrder(list: ChartDrawingSchema[]): ChartDrawingSchema[] {
-  return list
-    .map((d, idx) => ({
-      ...cloneDrawing(d),
-      z_order: idx,
-    }));
+  return list.map((d, idx) => (d.z_order === idx ? d : { ...d, z_order: idx }));
 }
 
 interface UndoSnapshot {
@@ -339,6 +349,12 @@ export class DrawingStore {
   selectOnly(drawingId: string | null): void {
     const next =
       drawingId && this.state.drawings.some((d) => d.id === drawingId) ? [drawingId] : [];
+    if (
+      next.length === this.state.selectedIds.length &&
+      next.every((id, idx) => this.state.selectedIds[idx] === id)
+    ) {
+      return;
+    }
     this.state = {
       ...this.state,
       selectedIds: next,
@@ -537,6 +553,33 @@ export class DrawingStore {
         };
       }),
     );
+  }
+
+  /** Fast live slider/preview style update with zero undo spam or backend timer resets. */
+  updateSelectedPropsTransient(patch: Partial<DrawingProps>): void {
+    if (this.state.scope.readOnly || this.state.selectedIds.length === 0) return;
+    const selected = new Set(this.state.selectedIds);
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    const updated = this.state.drawings.map((d) => {
+      if (!selected.has(d.id) || d.locked) return d;
+      changed = true;
+      const merged = normalizeDrawingProps(d.tool_type, {
+        ...(d.props ?? {}),
+        ...(patch as Record<string, unknown>),
+      });
+      return {
+        ...d,
+        props: { ...merged },
+        updated_at_utc: nowIso,
+      };
+    });
+    if (!changed) return;
+    this.state = {
+      ...this.state,
+      drawings: updated,
+    };
+    this.emit();
   }
 
   setVisibleTimeframesForSelection(timeframes: Timeframe[]): void {
@@ -886,8 +929,11 @@ export class DrawingStore {
     const runSave = async (): Promise<void> => {
       if (!this.apiClient) return;
       const genAtStart = this.saveGeneration;
+      const hadError = this.state.lastError !== null;
       this.state = { ...this.state, saving: true, lastError: null };
-      this.emit();
+      if (hadError) {
+        this.emit();
+      }
       try {
         const res = await this.apiClient.batchMutateDrawings({
           scope_type: scope.scopeType,
@@ -898,8 +944,19 @@ export class DrawingStore {
         });
         const sortedServer = sortAndNormalizeZOrder(res.drawings);
         this.persistedMap = new Map(sortedServer.map((d) => [d.id, cloneDrawing(d)]));
-        // Only overwrite local state if no newer user edit occurred while request was inflight.
+        // Keep exact object references in local state if nothing visually diverged so
+        // `DrawingOverlayPrimitive.preparedDrawings` cache isn't rebuilt after every background save.
         if (this.saveGeneration === genAtStart && !this.transientBeforeSnapshot) {
+          const sameAsLocal =
+            sortedServer.length === this.state.drawings.length &&
+            sortedServer.every((srv, idx) => {
+              const localItem = this.state.drawings[idx];
+              return localItem !== undefined && drawingsEqualContent(srv, localItem);
+            });
+          if (sameAsLocal) {
+            this.state = { ...this.state, saving: false };
+            return;
+          }
           const validIds = new Set(sortedServer.map((d) => d.id));
           this.state = {
             ...this.state,

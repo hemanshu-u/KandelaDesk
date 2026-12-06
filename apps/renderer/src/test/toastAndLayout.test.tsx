@@ -378,4 +378,87 @@ describe('ChartToolbar responsive collapse into More menu', () => {
       Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true });
     }
   });
+
+  it('highlights active toggle buttons in Chart Settings with btn-active and aria-pressed', () => {
+    const symbolItem: Instrument = {
+      symbol: 'XAUUSD',
+      display_name: 'Gold vs US Dollar',
+      asset_class: 'metal',
+      digits: 2,
+      pip_size: 0.1,
+      tick_size: 0.01,
+      tick_value: 1,
+      contract_size: 100,
+      lot_min: 0.01,
+      lot_max: 100,
+      lot_step: 0.01,
+      base_currency: 'XAU',
+      quote_currency: 'USD',
+      margin_currency: 'USD',
+      broker_aliases: [],
+    };
+    const noop = vi.fn();
+
+    render(
+      <ChartToolbar
+        symbols={[symbolItem]}
+        activeSymbol="XAUUSD"
+        activeTimeframe="1H"
+        pinnedTimeframes={['1m', '5m', '15m', '30m', '1H', '4H', '1D']}
+        coverageByTf={new Map<Timeframe, TimeframeCoverageSummary>()}
+        visibleRangeSec={null}
+        getTimeframeWindowStatus={() => 'available'}
+        dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+        savingAnchor={false}
+        displayTimezone="UTC"
+        uiTheme="dark"
+        scaleMode="log"
+        autoScale={false}
+        invertScale
+        hasFirstBar
+        replayActive={false}
+        replayPanelOpen={false}
+        replayAvailableTimeframes={[]}
+        jumpDateInput=""
+        jumpTimeInput="12:00"
+        calendarIsoValue=""
+        dateError={null}
+        onSelectSymbol={noop}
+        onSelectTimeframe={noop}
+        onTogglePinTimeframe={noop}
+        onToggleReplay={noop}
+        onChangeJumpDateText={noop}
+        onChangeJumpTimeText={noop}
+        onCalendarPick={noop}
+        onSubmitJumpToDate={noop}
+        onJumpFirst={noop}
+        onJumpLast={noop}
+        onResetView={noop}
+        onChangeAnchor={vi.fn().mockResolvedValue(undefined)}
+        onToggleAutoScale={noop}
+        onChangeScaleMode={noop}
+        onToggleInvert={noop}
+        onToggleTheme={noop}
+        onChangeDisplayTimezone={noop}
+        onToggleUtc={noop}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chart settings' }));
+    const autoBtn = screen.getByRole('button', { name: 'Auto' });
+    const regBtn = screen.getByRole('button', { name: 'Reg' });
+    const logBtn = screen.getByRole('button', { name: 'Log' });
+    const invertBtn = screen.getByRole('button', { name: 'Invert' });
+    const utcBtn = screen.getByRole('button', { name: 'UTC' });
+
+    expect(autoBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(autoBtn).not.toHaveClass('btn-active');
+    expect(regBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(logBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(logBtn).toHaveClass('btn-active');
+    expect(invertBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(invertBtn).toHaveClass('btn-active');
+    expect(utcBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(utcBtn).toHaveClass('btn-active');
+  });
 });

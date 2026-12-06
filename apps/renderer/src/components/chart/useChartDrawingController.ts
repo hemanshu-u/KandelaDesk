@@ -14,14 +14,16 @@ import type {
 } from '@trading-astra/shared-types';
 import type { ChartBar } from '../../chart/types';
 import {
-  applyHandleDragToAnchors,
+  applyHandleDragNumeric,
   applyMagnetSnap,
   computeMeasureMetrics,
+  createFastPriceSnapper,
   epochSecToIsoUtc,
   hitTestSingleDrawing,
   isDrawingVisibleOnTimeframe,
-  shiftDrawingByScreenDelta,
+  isoUtcToEpochSec,
   timeframeToSeconds,
+  timeSecToX,
   xToTimeSec,
 } from '../../drawings/drawingMath';
 import type { DrawingStore } from '../../drawings/drawingStore';
@@ -36,15 +38,26 @@ import type { ChartPaneHandle } from './ChartPane';
 interface ActiveDrawingDrag {
   kind: 'handle' | 'body';
   drawingId: string;
+  toolType: ChartDrawingSchema['tool_type'];
   anchorIndex: number;
   startX: number;
   startY: number;
+  startClientX: number;
+  startClientY: number;
+  hasMoved: boolean;
+  startedEdit: boolean;
   origAnchors: DrawingAnchorSchema[];
+  origEpochs: number[];
+  origPrices: number[];
+  origPts: Array<{ x: number; y: number }>;
+  origTopIs0: boolean;
+  origLeftIs0: boolean;
+  plotRect: DOMRect;
+  metrics: ChartTimeMetrics;
 }
 
 interface UseChartDrawingControllerParams {
   drawingStore: DrawingStore;
-  drawing: DrawingStoreState;
   paneRef: RefObject<ChartPaneHandle | null>;
   timeframe: Timeframe;
   bars: readonly ChartBar[];
@@ -59,7 +72,6 @@ interface UseChartDrawingControllerParams {
 
 export function useChartDrawingController({
   drawingStore,
-  drawing,
   paneRef,
   timeframe,
   bars,
@@ -72,67 +84,116 @@ export function useChartDrawingController({
   onEditTextDrawing,
 }: UseChartDrawingControllerParams) {
   const dragRef = useRef<ActiveDrawingDrag | null>(null);
-  const transientDragAnchorsRef = useRef<{ drawingId: string; anchors: DrawingAnchorSchema[] } | null>(
-    null,
-  );
+  const transientDragNumericRef = useRef<{
+    drawingId: string;
+    epochs: number[];
+    prices: number[];
+  } | null>(null);
+  const pendingDragPtrRef = useRef<{
+    clientX: number;
+    clientY: number;
+    invertMagnet: boolean;
+  } | null>(null);
+  const dragRafRef = useRef<number | null>(null);
+  const pendingHoverPtrRef = useRef<{
+    lx: number;
+    ly: number;
+    invertMagnet: boolean;
+  } | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const hoverPlotRectRef = useRef<DOMRect | null>(null);
   const pressOriginRef = useRef<{ x: number; y: number; timeMs: number } | null>(null);
   const lastMovePerfRef = useRef<number>(0);
   const barsRef = useRef<readonly ChartBar[]>(bars);
-
-  useEffect(() => {
-    barsRef.current = bars;
-  }, [bars]);
-
-  const selectedSet = useMemo(() => new Set(drawing.selectedIds), [drawing.selectedIds]);
   const tfSeconds = useMemo(() => timeframeToSeconds(timeframe), [timeframe]);
-  const hasBars = bars.length > 0;
-
-  // Synchronize canvas primitive snapshot when committed drawing state or UI config changes.
-  // High-frequency hover, magnet halo, creation preview, and dragging bypass React cleanly via imperative methods.
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (!pane) return;
-    pane.setDrawingSnapshot({
-      drawings: drawing.drawings,
-      selectedIds: selectedSet,
-      hoveredDrawingId: null,
-      hoveredHandleIndex: null,
-      activeDraft: drawing.draft,
-      activeMeasureResult: drawing.measureResult,
-      magnetPreviewPoint: null,
-      currentTimeframe: timeframe,
-      bars: barsRef.current,
-      timeframeSeconds: tfSeconds,
-      digits,
-      pipSize,
-      tickSize,
-      theme,
-      displayTimezone,
-      readOnly: drawing.scope.readOnly,
-    });
-    if (!drawing.draft && !dragRef.current) {
-      pane.clearTransientDrawing();
-      if (drawing.activeTool === 'cursor') {
-        pane.setCursorStyle(null);
-      }
-    }
-  }, [
-    paneRef,
-    drawing.drawings,
-    drawing.activeTool,
-    drawing.draft,
-    drawing.measureResult,
-    drawing.scope.readOnly,
-    selectedSet,
+  const fastSnapper = useMemo(() => createFastPriceSnapper(tickSize, digits), [tickSize, digits]);
+  const configRef = useRef({
     timeframe,
-    hasBars,
     tfSeconds,
     digits,
     pipSize,
     tickSize,
     theme,
     displayTimezone,
+  });
+  const callbacksRef = useRef({ onClearPlanningTool, onEditTextDrawing });
+  const lastSelectedIdsRef = useRef<readonly string[]>([]);
+  const selectedSetRef = useRef<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    callbacksRef.current = { onClearPlanningTool, onEditTextDrawing };
+  }, [onClearPlanningTool, onEditTextDrawing]);
+
+  const pushDrawingSnapshot = useCallback(
+    (snap = drawingStore.getSnapshot()) => {
+      const pane = paneRef.current;
+      if (!pane) return;
+      if (lastSelectedIdsRef.current !== snap.selectedIds) {
+        lastSelectedIdsRef.current = snap.selectedIds;
+        selectedSetRef.current = new Set(snap.selectedIds);
+      }
+      const cfg = configRef.current;
+      pane.setDrawingSnapshot({
+        drawings: snap.drawings,
+        toolDefaults: snap.toolDefaults,
+        selectedIds: selectedSetRef.current,
+        hoveredDrawingId: null,
+        hoveredHandleIndex: null,
+        activeDraft: snap.draft,
+        activeMeasureResult: snap.measureResult,
+        magnetPreviewPoint: null,
+        currentTimeframe: cfg.timeframe,
+        bars: barsRef.current,
+        timeframeSeconds: cfg.tfSeconds,
+        digits: cfg.digits,
+        pipSize: cfg.pipSize,
+        tickSize: cfg.tickSize,
+        theme: cfg.theme,
+        displayTimezone: cfg.displayTimezone,
+        readOnly: snap.scope.readOnly,
+      });
+      if (!snap.draft && !dragRef.current) {
+        pane.clearTransientDrawing();
+        if (snap.activeTool === 'cursor') {
+          pane.setCursorStyle(null);
+        }
+      }
+    },
+    [drawingStore, paneRef],
+  );
+
+  // Synchronize canvas primitive snapshot imperatively without forcing parent React re-renders.
+  useEffect(() => {
+    barsRef.current = bars;
+    configRef.current = {
+      timeframe,
+      tfSeconds,
+      digits,
+      pipSize,
+      tickSize,
+      theme,
+      displayTimezone,
+    };
+    pushDrawingSnapshot();
+  }, [
+    bars,
+    bars.length,
+    timeframe,
+    tfSeconds,
+    digits,
+    pipSize,
+    tickSize,
+    theme,
+    displayTimezone,
+    pushDrawingSnapshot,
   ]);
+
+  useEffect(() => {
+    pushDrawingSnapshot();
+    return drawingStore.subscribe(() => {
+      pushDrawingSnapshot();
+    });
+  }, [drawingStore, pushDrawingSnapshot]);
 
   const resolveAnchorAtPointer = useCallback(
     (
@@ -153,7 +214,7 @@ export function useChartDrawingController({
 
       const liveMagnet = drawingStore.getSnapshot().magnetEnabled;
       const magnetActive = liveMagnet !== modifierInvertMagnet;
-      const snapped = applyMagnetSnap({
+      const resolved = applyMagnetSnap({
         pointerX: lx,
         pointerY: ly,
         rawTimeSec,
@@ -162,19 +223,20 @@ export function useChartDrawingController({
         tickSize,
         digits,
         metrics,
+        fastSnapper,
       });
 
       return {
         anchor: {
-          time_utc: epochSecToIsoUtc(snapped.timeSec),
-          price: snapped.priceStr,
+          time_utc: epochSecToIsoUtc(resolved.timeSec),
+          price: resolved.priceStr,
         },
-        snappedOhlc: snapped.snappedToOhlc,
-        timeSec: snapped.timeSec,
-        priceNum: snapped.priceNum,
+        snappedOhlc: resolved.snappedToOhlc,
+        timeSec: resolved.timeSec,
+        priceNum: resolved.priceNum,
       };
     },
-    [paneRef, drawingStore, tickSize, digits],
+    [paneRef, drawingStore, tickSize, digits, fastSnapper],
   );
 
   const completeCreation = useCallback(
@@ -209,91 +271,191 @@ export function useChartDrawingController({
         paneRef.current?.setCursorStyle(null);
       }
       if (created && created.tool_type === 'text') {
-        onEditTextDrawing?.(created, clientX !== undefined && clientY !== undefined ? { x: clientX, y: clientY } : undefined);
+        callbacksRef.current.onEditTextDrawing?.(
+          created,
+          clientX !== undefined && clientY !== undefined ? { x: clientX, y: clientY } : undefined,
+        );
       }
     },
-    [bars, tfSeconds, digits, pipSize, drawingStore, paneRef, onEditTextDrawing],
+    [bars, tfSeconds, digits, pipSize, drawingStore, paneRef],
   );
 
-  const finishActiveDrag = useCallback(() => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    dragRef.current = null;
-    const finalDrag = transientDragAnchorsRef.current;
-    transientDragAnchorsRef.current = null;
-    const pane = paneRef.current;
-    pane?.setInteractionLocked(false);
-    pane?.clearTransientDrawing();
-    pane?.setCursorStyle(null);
-    if (finalDrag && finalDrag.drawingId === drag.drawingId) {
-      drawingStore.updateAnchorsTransient(finalDrag.drawingId, finalDrag.anchors);
-      drawingStore.commitInteractiveEdit();
-    } else {
-      drawingStore.cancelInteractiveEdit();
-    }
-  }, [paneRef, drawingStore]);
-
-  const cancelActiveDrag = useCallback(() => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    transientDragAnchorsRef.current = null;
-    const pane = paneRef.current;
-    pane?.clearTransientDrawing();
-    pane?.setInteractionLocked(false);
-    pane?.setCursorStyle(null);
-    drawingStore.cancelInteractiveEdit();
-  }, [paneRef, drawingStore]);
-
-  // Global drag window listeners while moving or resizing an existing drawing (pure canvas, zero React renders)
-  useEffect(() => {
-    const handleWindowMove = (e: PointerEvent) => {
-      const drag = dragRef.current;
+  const applyDragAtPointer = useCallback(
+    (drag: ActiveDrawingDrag, clientX: number, clientY: number, invertMagnet: boolean) => {
       const pane = paneRef.current;
-      const rect = pane?.getPlotRect();
-      if (!drag || !pane || !rect) return;
-
+      if (!pane) return;
+      if (!drag.hasMoved) {
+        const moveDist = Math.hypot(clientX - drag.startClientX, clientY - drag.startClientY);
+        if (moveDist < 2) {
+          return;
+        }
+        drag.hasMoved = true;
+      }
+      if (!drag.startedEdit) {
+        drag.startedEdit = true;
+        drawingStore.beginInteractiveEdit();
+      }
       const t0 = performance.now();
-      const lx = e.clientX - rect.left;
-      const ly = e.clientY - rect.top;
-      const metrics = pane.getDrawingTimeMetrics();
-      if (!metrics) return;
-
-      const target = drawingStore.getSnapshot().drawings.find((d) => d.id === drag.drawingId);
-      if (!target) return;
+      const lx = clientX - drag.plotRect.left;
+      const ly = clientY - drag.plotRect.top;
+      const metrics = drag.metrics;
 
       if (drag.kind === 'handle') {
-        const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey, metrics);
-        if (!resolved) return;
-        const nextAnchors = applyHandleDragToAnchors({
-          toolType: target.tool_type,
-          origAnchors: drag.origAnchors,
-          handleIndex: drag.anchorIndex,
-          resolvedAnchor: resolved.anchor,
+        const rawTimeSec = xToTimeSec(lx, metrics);
+        const rawPriceNum = metrics.coordinateToPrice(ly);
+        if (rawTimeSec === null || rawPriceNum === null || !Number.isFinite(rawPriceNum)) return;
+        const magnetActive = drawingStore.getSnapshot().magnetEnabled !== invertMagnet;
+        const snapped = applyMagnetSnap({
+          pointerX: lx,
+          pointerY: ly,
+          rawTimeSec,
+          rawPriceNum,
+          magnetActive,
+          tickSize,
+          digits,
           metrics,
+          fastSnapper,
         });
-        transientDragAnchorsRef.current = { drawingId: drag.drawingId, anchors: nextAnchors };
-        pane.setTransientDrawingDrag(
+        const next = applyHandleDragNumeric({
+          toolType: drag.toolType,
+          origEpochs: drag.origEpochs,
+          origPrices: drag.origPrices,
+          handleIndex: drag.anchorIndex,
+          targetTimeSec: snapped.timeSec,
+          targetPriceNum: snapped.priceNum,
+          origTopIs0: drag.origTopIs0,
+          origLeftIs0: drag.origLeftIs0,
+        });
+        transientDragNumericRef.current = {
+          drawingId: drag.drawingId,
+          epochs: next.epochs,
+          prices: next.prices,
+        };
+        pane.setTransientDrawingDragFast(
           drag.drawingId,
-          nextAnchors,
-          resolved.snappedOhlc ? { timeSec: resolved.timeSec, price: resolved.priceNum } : null,
+          next.epochs,
+          next.prices,
+          snapped.snappedToOhlc ? { timeSec: snapped.timeSec, price: snapped.priceNum } : null,
         );
       } else {
         const dx = lx - drag.startX;
         const dy = ly - drag.startY;
-        const shifted = shiftDrawingByScreenDelta({
-          originAnchors: drag.origAnchors,
-          deltaX: dx,
-          deltaY: dy,
-          metrics,
-          tickSize,
-          digits,
-        });
-        if (shifted) {
-          transientDragAnchorsRef.current = { drawingId: drag.drawingId, anchors: shifted };
-          pane.setTransientDrawingDrag(drag.drawingId, shifted, null);
+        const epochs: number[] = [];
+        const prices: number[] = [];
+        for (let i = 0; i < drag.origPts.length; i += 1) {
+          const pt = drag.origPts[i];
+          if (!pt) return;
+          const nextTimeSec = xToTimeSec(pt.x + dx, metrics);
+          const nextPriceRaw = metrics.coordinateToPrice(pt.y + dy);
+          if (nextTimeSec === null || nextPriceRaw === null || !Number.isFinite(nextPriceRaw)) {
+            return;
+          }
+          const snapped = fastSnapper.snap(nextPriceRaw);
+          epochs.push(nextTimeSec);
+          prices.push(snapped.priceNum);
         }
+        transientDragNumericRef.current = {
+          drawingId: drag.drawingId,
+          epochs,
+          prices,
+        };
+        pane.setTransientDrawingDragFast(drag.drawingId, epochs, prices, null);
       }
       lastMovePerfRef.current = performance.now() - t0;
+    },
+    [paneRef, drawingStore, tickSize, digits, fastSnapper],
+  );
+
+  const finishActiveDrag = useCallback(
+    (finalEvent?: { clientX: number; clientY: number; invertMagnet: boolean }) => {
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      pendingDragPtrRef.current = null;
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (!drag.hasMoved && finalEvent) {
+        const dist = Math.hypot(
+          finalEvent.clientX - drag.startClientX,
+          finalEvent.clientY - drag.startClientY,
+        );
+        if (dist >= 2) {
+          applyDragAtPointer(drag, finalEvent.clientX, finalEvent.clientY, finalEvent.invertMagnet);
+        }
+      } else if (finalEvent) {
+        applyDragAtPointer(drag, finalEvent.clientX, finalEvent.clientY, finalEvent.invertMagnet);
+      }
+      const didMove = drag.hasMoved;
+      const didStartEdit = drag.startedEdit;
+      dragRef.current = null;
+      const finalNumeric = transientDragNumericRef.current;
+      transientDragNumericRef.current = null;
+      const pane = paneRef.current;
+      pane?.setInteractionLocked(false);
+      if (!didMove) {
+        return;
+      }
+      pane?.clearTransientDrawing();
+      pane?.setCursorStyle(null);
+      if (didStartEdit && finalNumeric && finalNumeric.drawingId === drag.drawingId) {
+        const anchors: DrawingAnchorSchema[] = finalNumeric.epochs.map((epochSec, idx) => {
+          const rawPrice = finalNumeric.prices[idx] ?? 0;
+          const exactPrice =
+            snapPriceToTick(rawPrice, tickSize, digits) ?? formatPrice(rawPrice, digits);
+          return {
+            time_utc: epochSecToIsoUtc(epochSec),
+            price: exactPrice,
+          };
+        });
+        drawingStore.updateAnchorsTransient(finalNumeric.drawingId, anchors);
+        drawingStore.commitInteractiveEdit();
+      } else if (didStartEdit) {
+        drawingStore.cancelInteractiveEdit();
+      }
+    },
+    [applyDragAtPointer, paneRef, drawingStore, tickSize, digits],
+  );
+
+  const cancelActiveDrag = useCallback(() => {
+    if (dragRafRef.current !== null) {
+      window.cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+    pendingDragPtrRef.current = null;
+    const drag = dragRef.current;
+    if (!drag) return;
+    const didStartEdit = drag.startedEdit;
+    dragRef.current = null;
+    transientDragNumericRef.current = null;
+    const pane = paneRef.current;
+    pane?.clearTransientDrawing();
+    pane?.setInteractionLocked(false);
+    pane?.setCursorStyle(null);
+    if (didStartEdit) {
+      drawingStore.cancelInteractiveEdit();
+    }
+  }, [paneRef, drawingStore]);
+
+  // Global drag window listeners while moving or resizing an existing drawing (rAF coalesced, zero React renders)
+  useEffect(() => {
+    const handleWindowMove = (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      pendingDragPtrRef.current = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        invertMagnet: e.ctrlKey || e.metaKey,
+      };
+      if (dragRafRef.current !== null) return;
+      dragRafRef.current = window.requestAnimationFrame(() => {
+        dragRafRef.current = null;
+        const drag = dragRef.current;
+        const ptr = pendingDragPtrRef.current;
+        pendingDragPtrRef.current = null;
+        if (drag && ptr) {
+          applyDragAtPointer(drag, ptr.clientX, ptr.clientY, ptr.invertMagnet);
+        }
+      });
     };
 
     const handleWindowUp = (e: PointerEvent) => {
@@ -334,28 +496,56 @@ export function useChartDrawingController({
       }
 
       if (dragRef.current) {
-        finishActiveDrag();
+        finishActiveDrag(
+          e.type === 'pointerup'
+            ? {
+                clientX: e.clientX,
+                clientY: e.clientY,
+                invertMagnet: e.ctrlKey || e.metaKey,
+              }
+            : undefined,
+        );
       }
       if (drawingStore.getSnapshot().activeTool === 'cursor') {
         paneRef.current?.setInteractionLocked(false);
       }
     };
 
+    const handleWindowCancel = () => {
+      finishActiveDrag();
+      if (drawingStore.getSnapshot().activeTool === 'cursor') {
+        paneRef.current?.setInteractionLocked(false);
+      }
+    };
+
+    const handleWindowResize = () => {
+      hoverPlotRectRef.current = null;
+    };
+
     window.addEventListener('pointermove', handleWindowMove);
     window.addEventListener('pointerup', handleWindowUp);
-    window.addEventListener('pointercancel', finishActiveDrag);
+    window.addEventListener('pointercancel', handleWindowCancel);
+    window.addEventListener('resize', handleWindowResize);
     return () => {
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      if (hoverRafRef.current !== null) {
+        window.cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = null;
+      }
       window.removeEventListener('pointermove', handleWindowMove);
       window.removeEventListener('pointerup', handleWindowUp);
-      window.removeEventListener('pointercancel', finishActiveDrag);
+      window.removeEventListener('pointercancel', handleWindowCancel);
+      window.removeEventListener('resize', handleWindowResize);
     };
   }, [
     paneRef,
     drawingStore,
     resolveAnchorAtPointer,
-    tickSize,
-    digits,
     completeCreation,
+    applyDragAtPointer,
     finishActiveDrag,
   ]);
 
@@ -392,7 +582,7 @@ export function useChartDrawingController({
         if (liveState.scope.readOnly && activeTool !== 'measure') {
           return false;
         }
-        onClearPlanningTool?.();
+        callbacksRef.current.onClearPlanningTool?.();
 
         const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey);
         if (!resolved) return false;
@@ -454,19 +644,54 @@ export function useChartDrawingController({
       const targetDrawing = liveState.drawings.find((d) => d.id === hit.drawingId);
       if (!targetDrawing) return false;
 
+      const buildDragContext = (
+        kind: 'handle' | 'body',
+        target: ChartDrawingSchema,
+        anchorIndex: number,
+      ): ActiveDrawingDrag | null => {
+        const dragMetrics = pane.getDrawingTimeMetrics();
+        if (!dragMetrics) return null;
+        const origEpochs = target.anchors.map((a) => isoUtcToEpochSec(a.time_utc));
+        const origPrices = target.anchors.map((a) => Number(a.price));
+        const origPts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < origEpochs.length; i += 1) {
+          const x = timeSecToX(origEpochs[i] ?? 0, dragMetrics);
+          const p = origPrices[i];
+          const y = p !== undefined && Number.isFinite(p) ? dragMetrics.priceToCoordinate(p) : null;
+          origPts.push({ x: x ?? lx, y: y ?? ly });
+        }
+        const origTopIs0 =
+          origPts[0] && origPts[1]
+            ? origPts[0].y <= origPts[1].y
+            : (origPrices[0] ?? 0) >= (origPrices[1] ?? 0);
+        const origLeftIs0 = (origEpochs[0] ?? 0) <= (origEpochs[1] ?? 0);
+        return {
+          kind,
+          drawingId: target.id,
+          toolType: target.tool_type,
+          anchorIndex,
+          startX: lx,
+          startY: ly,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          hasMoved: false,
+          startedEdit: false,
+          origAnchors: target.anchors.map((a) => ({ ...a })),
+          origEpochs,
+          origPrices,
+          origPts,
+          origTopIs0,
+          origLeftIs0,
+          plotRect: rect,
+          metrics: dragMetrics,
+        };
+      };
+
       if (hit.kind === 'handle' && !liveState.scope.readOnly && !targetDrawing.locked) {
         e.preventDefault();
         drawingStore.selectOnly(targetDrawing.id);
-        drawingStore.beginInteractiveEdit();
         pane.setInteractionLocked(true);
-        dragRef.current = {
-          kind: 'handle',
-          drawingId: targetDrawing.id,
-          anchorIndex: hit.anchorIndex,
-          startX: lx,
-          startY: ly,
-          origAnchors: targetDrawing.anchors.map((a) => ({ ...a })),
-        };
+        dragRef.current = buildDragContext('handle', targetDrawing, hit.anchorIndex);
         return true;
       }
 
@@ -481,40 +706,27 @@ export function useChartDrawingController({
 
       if (hit.kind === 'body' && !hit.locked && !liveState.scope.readOnly) {
         e.preventDefault();
-        drawingStore.beginInteractiveEdit();
         pane.setInteractionLocked(true);
-        dragRef.current = {
-          kind: 'body',
-          drawingId: targetDrawing.id,
-          anchorIndex: 0,
-          startX: lx,
-          startY: ly,
-          origAnchors: targetDrawing.anchors.map((a) => ({ ...a })),
-        };
+        dragRef.current = buildDragContext('body', targetDrawing, 0);
       }
       return true;
     },
     [
       paneRef,
       drawingStore,
-      onClearPlanningTool,
       resolveAnchorAtPointer,
       completeCreation,
     ],
   );
 
-  const handlePointerMoveChart = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (dragRef.current) return;
+  const processHoverAtLocalPos = useCallback(
+    (lx: number, ly: number, invertMagnet: boolean) => {
       const pane = paneRef.current;
-      const rect = pane?.getPlotRect();
-      if (!pane || !rect) return;
-      const lx = e.clientX - rect.left;
-      const ly = e.clientY - rect.top;
+      if (!pane || dragRef.current) return;
       const liveState = drawingStore.getSnapshot();
 
       if (liveState.activeTool !== 'cursor') {
-        const resolved = resolveAnchorAtPointer(lx, ly, e.ctrlKey || e.metaKey);
+        const resolved = resolveAnchorAtPointer(lx, ly, invertMagnet);
         if (resolved) {
           const magnetPt = resolved.snappedOhlc
             ? { timeSec: resolved.timeSec, price: resolved.priceNum }
@@ -549,7 +761,39 @@ export function useChartDrawingController({
     [paneRef, drawingStore, resolveAnchorAtPointer],
   );
 
+  const handlePointerMoveChart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (dragRef.current) return;
+      const pane = paneRef.current;
+      if (!pane) return;
+      const rect = hoverPlotRectRef.current ?? pane.getPlotRect();
+      if (!rect) return;
+      hoverPlotRectRef.current = rect;
+      pendingHoverPtrRef.current = {
+        lx: e.clientX - rect.left,
+        ly: e.clientY - rect.top,
+        invertMagnet: e.ctrlKey || e.metaKey,
+      };
+      if (hoverRafRef.current !== null) return;
+      hoverRafRef.current = window.requestAnimationFrame(() => {
+        hoverRafRef.current = null;
+        const ptr = pendingHoverPtrRef.current;
+        pendingHoverPtrRef.current = null;
+        if (ptr) {
+          processHoverAtLocalPos(ptr.lx, ptr.ly, ptr.invertMagnet);
+        }
+      });
+    },
+    [paneRef, processHoverAtLocalPos],
+  );
+
   const handlePointerLeaveChart = useCallback(() => {
+    hoverPlotRectRef.current = null;
+    pendingHoverPtrRef.current = null;
+    if (hoverRafRef.current !== null) {
+      window.cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
+    }
     const pane = paneRef.current;
     if (!pane) return;
     pane.setTransientDrawingHover(null, null);
@@ -561,7 +805,8 @@ export function useChartDrawingController({
 
   const handleDoubleClickChart = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
-      if (drawing.scope.readOnly || drawing.activeTool !== 'cursor') return;
+      const liveState = drawingStore.getSnapshot();
+      if (liveState.scope.readOnly || liveState.activeTool !== 'cursor') return;
       const pane = paneRef.current;
       const rect = pane?.getPlotRect();
       const metrics = pane?.getDrawingTimeMetrics();
@@ -569,31 +814,35 @@ export function useChartDrawingController({
       const lx = e.clientX - rect.left;
       const ly = e.clientY - rect.top;
 
-      for (let i = drawing.drawings.length - 1; i >= 0; i -= 1) {
-        const d = drawing.drawings[i];
+      for (let i = liveState.drawings.length - 1; i >= 0; i -= 1) {
+        const d = liveState.drawings[i];
         if (!d || d.locked || d.tool_type !== 'text') continue;
-        if (!isDrawingVisibleOnTimeframe(d, timeframe)) continue;
-        if (hitTestSingleDrawing(d, lx, ly, metrics, digits, tickSize)) {
+        if (!isDrawingVisibleOnTimeframe(d, configRef.current.timeframe)) continue;
+        if (
+          hitTestSingleDrawing(
+            d,
+            lx,
+            ly,
+            metrics,
+            configRef.current.digits,
+            configRef.current.tickSize,
+          )
+        ) {
           drawingStore.selectOnly(d.id);
-          onEditTextDrawing?.(d, { x: e.clientX, y: e.clientY });
+          callbacksRef.current.onEditTextDrawing?.(d, { x: e.clientX, y: e.clientY });
           return;
         }
       }
     },
-    [
-      drawing.scope.readOnly,
-      drawing.activeTool,
-      drawing.drawings,
-      paneRef,
-      timeframe,
-      digits,
-      tickSize,
-      drawingStore,
-      onEditTextDrawing,
-    ],
+    [paneRef, drawingStore],
   );
 
   const getLastDragLatencyMs = useCallback(() => lastMovePerfRef.current, []);
+
+  const isDragging = useCallback(
+    () => Boolean(dragRef.current || pressOriginRef.current),
+    [],
+  );
 
   const snapPriceClean = useCallback(
     (val: number) => snapPriceToTick(val, tickSize, digits) ?? formatPrice(val, digits),
@@ -606,6 +855,7 @@ export function useChartDrawingController({
     handlePointerMoveChart,
     handlePointerLeaveChart,
     handleDoubleClickChart,
+    isDragging,
     getLastDragLatencyMs,
     snapPriceClean,
   };

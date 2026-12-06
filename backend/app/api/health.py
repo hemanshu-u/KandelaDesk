@@ -18,7 +18,7 @@ router = APIRouter(tags=["health"], dependencies=[Depends(require_auth)])
 
 
 @router.get("/health", response_model=HealthResponse)
-async def get_health(request: Request) -> HealthResponse:
+def get_health(request: Request) -> HealthResponse:
     """Return service health, component versions, uptime, and database checks."""
     settings = cast(Settings, request.app.state.settings)
     paths = cast(AstraPaths, request.app.state.paths)

@@ -16,10 +16,17 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ChartDrawingSchema, DrawingToolType, Timeframe } from '@trading-astra/shared-types';
 import { ALL_TIMEFRAMES } from '../../chart/types';
 import { normalizeDrawingProps } from '../../drawings/drawingMath';
+import {
+  deleteDrawingTemplate,
+  extractTemplateStyleProps,
+  loadDrawingTemplates,
+  saveDrawingTemplate,
+  type DrawingStyleTemplate,
+} from '../../drawings/drawingTemplates';
 import {
   DRAWING_COLOR_PALETTE,
   DRAWING_TOOL_META,
@@ -27,15 +34,31 @@ import {
   type DrawingProps,
   type FibLevelConfig,
 } from '../../drawings/types';
+import { useFloatingBarDrag } from './useFloatingBarDrag';
 
-type OpenToolbarPopover = 'color' | 'fill' | 'fib' | 'more' | null;
+type OpenToolbarPopover = 'templates' | 'color' | 'fill' | 'fib' | 'more' | null;
+
+function TemplatesGridPlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.35" />
+      <rect x="9.5" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.35" />
+      <rect x="2" y="9.5" width="4.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.35" />
+      <path d="M11.75 9.25V14.25M9.25 11.75H14.25" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 interface DrawingFloatingToolbarProps {
   selectedDrawings: readonly ChartDrawingSchema[];
   readOnly: boolean;
   onUpdateProps: (patch: Partial<DrawingProps>) => void;
+  onBeginPropsPreview?: () => void;
+  onPreviewProps?: (patch: Partial<DrawingProps>) => void;
+  onCommitPropsPreview?: () => void;
   onSetVisibleTimeframes: (tfs: Timeframe[]) => void;
   onSaveAsDefault: (toolType: DrawingToolType, props: DrawingProps) => Promise<void>;
+  onApplyDefaultTemplate?: (toolType: DrawingToolType) => void;
   onToggleLock: () => void;
   onToggleHide: () => void;
   onClone: () => void;
@@ -45,12 +68,18 @@ interface DrawingFloatingToolbarProps {
   onOpenTextModal: (drawing: ChartDrawingSchema) => void;
 }
 
-export function DrawingFloatingToolbar({
+const DRAWING_BAR_BOUNDS = { minX: -520, maxX: 260, minY: -8, maxY: 420 };
+
+export const DrawingFloatingToolbar = memo(function DrawingFloatingToolbar({
   selectedDrawings,
   readOnly,
   onUpdateProps,
+  onBeginPropsPreview,
+  onPreviewProps,
+  onCommitPropsPreview,
   onSetVisibleTimeframes,
   onSaveAsDefault,
+  onApplyDefaultTemplate,
   onToggleLock,
   onToggleHide,
   onClone,
@@ -62,17 +91,20 @@ export function DrawingFloatingToolbar({
   const [openPopover, setOpenPopover] = useState<OpenToolbarPopover>(null);
   const [newRatioInput, setNewRatioInput] = useState('');
   const [savingDefault, setSavingDefault] = useState(false);
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const barRef = useRef<HTMLDivElement | null>(null);
-  const dragStartRef = useRef<{ ptrX: number; ptrY: number; origX: number; origY: number } | null>(
-    null,
-  );
+  const [savedTemplates, setSavedTemplates] = useState<DrawingStyleTemplate[]>([]);
+  const [saveTemplatePromptOpen, setSaveTemplatePromptOpen] = useState(false);
+  const [templateNameInput, setTemplateNameInput] = useState('');
+  const localPopoversRef = useRef<HTMLDivElement | null>(null);
+  const { barRef, transformStyle, startDrag, resetOffset } = useFloatingBarDrag({
+    bounds: DRAWING_BAR_BOUNDS,
+  });
 
   // Close open sub-popover cleanly when clicking outside toolbar or pressing Escape
   useEffect(() => {
     if (!openPopover) return undefined;
     const onPointerDown = (e: PointerEvent) => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) {
+      const container = localPopoversRef.current ?? barRef.current;
+      if (container && !container.contains(e.target as Node)) {
         setOpenPopover(null);
       }
     };
@@ -87,40 +119,17 @@ export function DrawingFloatingToolbar({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [openPopover]);
+  }, [openPopover, barRef]);
 
-  // Smooth window-level toolbar dragging from grip handle
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      const ds = dragStartRef.current;
-      if (!ds) return;
-      const dx = e.clientX - ds.ptrX;
-      const dy = e.clientY - ds.ptrY;
-      setDragOffset({
-        x: Math.max(-420, Math.min(260, ds.origX + dx)),
-        y: Math.max(-8, Math.min(360, ds.origY + dy)),
-      });
-    };
-    const onUp = () => {
-      dragStartRef.current = null;
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, []);
+  const primary = selectedDrawings[0] ?? null;
+  const props = useMemo(
+    () => (primary ? normalizeDrawingProps(primary.tool_type, primary.props) : null),
+    [primary],
+  );
 
-  if (selectedDrawings.length === 0 || readOnly) return null;
-
-  const primary = selectedDrawings[0];
-  if (!primary) return null;
+  if (selectedDrawings.length === 0 || readOnly || !primary || !props) return null;
 
   const meta = DRAWING_TOOL_META[primary.tool_type];
-  const props = normalizeDrawingProps(primary.tool_type, primary.props);
   const allLocked = selectedDrawings.every((d) => d.locked);
   const allHidden = selectedDrawings.every((d) => d.hidden);
   const isSingle = selectedDrawings.length === 1;
@@ -132,6 +141,14 @@ export function DrawingFloatingToolbar({
   const titleLabel = isSingle
     ? primary.name || meta.label
     : `${selectedDrawings.length} objects`;
+
+  const applyRangeChange = (patch: Partial<DrawingProps>) => {
+    if (onPreviewProps) {
+      onPreviewProps(patch);
+    } else {
+      onUpdateProps(patch);
+    }
+  };
 
   const updateFibLevel = (idx: number, patch: Partial<FibLevelConfig>) => {
     const next = props.fibLevels.map((lvl, i) => (i === idx ? { ...lvl, ...patch } : lvl));
@@ -169,16 +186,15 @@ export function DrawingFloatingToolbar({
 
   return (
     <div
-      ref={barRef}
+      ref={(node) => {
+        barRef.current = node;
+        localPopoversRef.current = node;
+      }}
       className="drawing-floating-toolbar"
       data-testid="drawing-floating-toolbar"
       role="toolbar"
       aria-label="Selected drawing styling toolbar"
-      style={
-        dragOffset.x !== 0 || dragOffset.y !== 0
-          ? { transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }
-          : undefined
-      }
+      style={transformStyle}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Drag Grip */}
@@ -190,17 +206,172 @@ export function DrawingFloatingToolbar({
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
-          dragStartRef.current = {
-            ptrX: e.clientX,
-            ptrY: e.clientY,
-            origX: dragOffset.x,
-            origY: dragOffset.y,
-          };
+          startDrag(e.clientX, e.clientY);
         }}
-        onDoubleClick={() => setDragOffset({ x: 0, y: 0 })}
+        onDoubleClick={resetOffset}
       >
         <GripVertical size={13} strokeWidth={1.75} aria-hidden="true" />
       </button>
+
+      {/* Customizable Drawing Templates */}
+      <div className="popover-anchor">
+        <button
+          type="button"
+          className={`icon-btn drawing-tb-tpl-btn ${openPopover === 'templates' ? 'active' : ''}`}
+          data-testid="drawing-tb-templates-btn"
+          aria-label="Drawing templates"
+          title="Templates"
+          disabled={allLocked}
+          onClick={() => {
+            if (openPopover === 'templates') {
+              setOpenPopover(null);
+            } else {
+              setSavedTemplates(loadDrawingTemplates(primary.tool_type));
+              setSaveTemplatePromptOpen(false);
+              setTemplateNameInput('');
+              setOpenPopover('templates');
+            }
+          }}
+        >
+          <TemplatesGridPlusIcon />
+        </button>
+        {openPopover === 'templates' && (
+          <div
+            className="tb-popover drawing-templates-popover"
+            data-testid="drawing-templates-popover"
+            role="dialog"
+            aria-label="Drawing templates"
+          >
+            {saveTemplatePromptOpen ? (
+              <form
+                className="drawing-tpl-save-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cleaned = templateNameInput.trim();
+                  if (!cleaned) return;
+                  const nextList = saveDrawingTemplate(primary.tool_type, cleaned, props);
+                  setSavedTemplates(nextList);
+                  setTemplateNameInput('');
+                  setSaveTemplatePromptOpen(false);
+                }}
+              >
+                <input
+                  type="text"
+                  className="text-input drawing-tpl-name-input"
+                  data-testid="drawing-tpl-name-input"
+                  aria-label="Template name"
+                  placeholder="Name (e.g. BUY, SELL)"
+                  value={templateNameInput}
+                  maxLength={40}
+                  autoFocus
+                  onChange={(e) => setTemplateNameInput(e.target.value)}
+                />
+                <div className="drawing-tpl-save-actions">
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    onClick={() => {
+                      setSaveTemplatePromptOpen(false);
+                      setTemplateNameInput('');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-compact btn-primary"
+                    data-testid="drawing-tpl-save-confirm"
+                    disabled={!templateNameInput.trim()}
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="drawing-more-item"
+                data-testid="drawing-tpl-save-as"
+                onClick={() => {
+                  setSaveTemplatePromptOpen(true);
+                  setTemplateNameInput('');
+                }}
+              >
+                Save Drawing Template As...
+              </button>
+            )}
+            <button
+              type="button"
+              className="drawing-more-item"
+              data-testid="drawing-tpl-apply-default"
+              onClick={() => {
+                if (onApplyDefaultTemplate) {
+                  onApplyDefaultTemplate(primary.tool_type);
+                } else {
+                  onUpdateProps(
+                    extractTemplateStyleProps(
+                      primary.tool_type,
+                      normalizeDrawingProps(primary.tool_type, undefined),
+                    ),
+                  );
+                }
+                setOpenPopover(null);
+              }}
+            >
+              Apply Default Drawing Template
+            </button>
+            <div className="drawing-more-sep" />
+            <div className="drawing-tpl-list" role="menu" aria-label="Saved drawing templates">
+              {savedTemplates.length === 0 ? (
+                <div className="drawing-tpl-empty">
+                  No templates yet. Style a {meta.shortLabel.toLowerCase()} and click Save As.
+                </div>
+              ) : (
+                savedTemplates.map((tpl) => (
+                  <div key={tpl.id} className="drawing-tpl-row">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="drawing-more-item drawing-tpl-apply-btn"
+                      data-testid={`drawing-tpl-apply-${tpl.id}`}
+                      onClick={() => {
+                        onUpdateProps(tpl.props);
+                        setOpenPopover(null);
+                      }}
+                    >
+                      <span
+                        className="drawing-tpl-swatch"
+                        style={{
+                          borderColor: tpl.props.color ?? props.color,
+                          backgroundColor:
+                            meta.hasFill && tpl.props.fillColor
+                              ? tpl.props.fillColor
+                              : 'transparent',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span className="drawing-tpl-row-name">{tpl.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn drawing-tpl-del-btn"
+                      data-testid={`drawing-tpl-delete-${tpl.id}`}
+                      aria-label={`Delete template ${tpl.name}`}
+                      title={`Delete ${tpl.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSavedTemplates(deleteDrawingTemplate(tpl.id, primary.tool_type));
+                      }}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Stroke Color & Opacity Popover */}
       <div className="popover-anchor">
@@ -252,7 +423,11 @@ export function DrawingFloatingToolbar({
                 step={5}
                 aria-label="Stroke opacity"
                 value={Math.round(props.opacity * 100)}
-                onChange={(e) => onUpdateProps({ opacity: Number(e.target.value) / 100 })}
+                onPointerDown={() => onBeginPropsPreview?.()}
+                onChange={(e) => applyRangeChange({ opacity: Number(e.target.value) / 100 })}
+                onPointerUp={() => onCommitPropsPreview?.()}
+                onPointerCancel={() => onCommitPropsPreview?.()}
+                onKeyUp={() => onCommitPropsPreview?.()}
               />
             </label>
           </div>
@@ -310,7 +485,13 @@ export function DrawingFloatingToolbar({
                   step={5}
                   aria-label="Fill opacity"
                   value={Math.round(props.fillOpacity * 100)}
-                  onChange={(e) => onUpdateProps({ fillOpacity: Number(e.target.value) / 100 })}
+                  onPointerDown={() => onBeginPropsPreview?.()}
+                  onChange={(e) =>
+                    applyRangeChange({ fillOpacity: Number(e.target.value) / 100 })
+                  }
+                  onPointerUp={() => onCommitPropsPreview?.()}
+                  onPointerCancel={() => onCommitPropsPreview?.()}
+                  onKeyUp={() => onCommitPropsPreview?.()}
                 />
               </label>
             </div>
@@ -666,4 +847,4 @@ export function DrawingFloatingToolbar({
       </div>
     </div>
   );
-}
+});

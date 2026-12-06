@@ -249,6 +249,7 @@ export interface MeasureMetrics {
 
 export interface DrawingOverlaySnapshot {
   drawings: readonly ChartDrawingSchema[];
+  toolDefaults?: Record<string, Partial<DrawingProps>>;
   selectedIds: ReadonlySet<string>;
   hoveredDrawingId: string | null;
   hoveredHandleIndex: number | null;

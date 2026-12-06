@@ -56,7 +56,7 @@ class FileProvider(DataProvider):
             ],
         )
 
-    async def get_symbols(self) -> list[str]:
+    def _get_symbols_sync(self) -> list[str]:
         market_dir = self._store.market_dir
         if not market_dir.exists():
             return []
@@ -67,6 +67,9 @@ class FileProvider(DataProvider):
             if self._store.list_symbol_resolutions(entry.name):
                 symbols.append(entry.name)
         return symbols
+
+    async def get_symbols(self) -> list[str]:
+        return await asyncio.to_thread(self._get_symbols_sync)
 
     async def get_history(
         self,
@@ -93,6 +96,17 @@ class FileProvider(DataProvider):
                 details={"resolution": effective_res.value},
             )
 
+        return await asyncio.to_thread(
+            self._get_history_sync, symbol, start, end, effective_res
+        )
+
+    def _get_history_sync(
+        self,
+        symbol: str,
+        start: datetime,
+        end: datetime,
+        effective_res: Timeframe,
+    ) -> list[Bar]:
         glob_pattern = self._store.symbol_resolution_glob(symbol, effective_res)
         files = self._store.resolve_glob_files(glob_pattern)
         if not files:
@@ -158,7 +172,7 @@ class FileProvider(DataProvider):
             )
         return bars
 
-    async def get_range(self, symbol: str) -> tuple[datetime, datetime] | None:
+    def _get_range_sync(self, symbol: str) -> tuple[datetime, datetime] | None:
         resolutions = self._store.list_symbol_resolutions(symbol)
         if not resolutions:
             return None
@@ -191,7 +205,10 @@ class FileProvider(DataProvider):
             return None
         return min(bounds_first), max(bounds_last)
 
-    async def get_resolution_coverage(
+    async def get_range(self, symbol: str) -> tuple[datetime, datetime] | None:
+        return await asyncio.to_thread(self._get_range_sync, symbol)
+
+    def _get_resolution_coverage_sync(
         self, symbol: str
     ) -> list[ResolutionCoverageSegment]:
         """Return resolution coverage from SQLite catalog, or scan Parquet directories."""
@@ -274,9 +291,14 @@ class FileProvider(DataProvider):
             )
         return sorted(segments, key=lambda s: s.start_utc)
 
+    async def get_resolution_coverage(
+        self, symbol: str
+    ) -> list[ResolutionCoverageSegment]:
+        return await asyncio.to_thread(self._get_resolution_coverage_sync, symbol)
+
     def coverage(self, symbol: str) -> list[ResolutionCoverageSegment]:
         """Synchronous convenience wrapper around `get_resolution_coverage`."""
-        return asyncio.run(self.get_resolution_coverage(symbol))
+        return self._get_resolution_coverage_sync(symbol)
 
     async def subscribe_live(self, symbol: str, callback: BarCallback) -> None:
         raise UnsupportedOperationError(
