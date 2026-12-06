@@ -22,6 +22,7 @@
     "test:backend": "node scripts/run-backend-tool.mjs -m pytest -v",
     "test:frontend": "npm run test --workspace=@kandeladesk/renderer",
     "test:integration": "node scripts/integration-test.mjs",
+    "test:e2e:installed": "node scripts/e2e_installed_build.mjs",
     "generate:types": "node scripts/generate-types.mjs",
     "version:sync": "node scripts/sync-version.mjs"
   },
