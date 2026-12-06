@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -95,6 +96,50 @@ interface LevelMetricEntry {
   rrRatio: string | null;
 }
 
+interface TradingControllerLiveSnapshot {
+  apiClient: AstraApiClient | null;
+  bars: readonly ChartBar[];
+  timeframe: string;
+  theme: 'dark' | 'light';
+  pickReplayStartMode: boolean;
+  trading: TradingStoreState;
+  tradingSettings: TradingSettingsSchema;
+  draftOrder: TicketDraftOverlayState | null;
+  onUpdateOneClickTrading: (oneClick: boolean) => Promise<void>;
+  onDisableAutoScale: () => void;
+  onSyncLotToTicket?: (lot: string) => void;
+  onApplyDraftPriceToTicket?: (
+    field: 'entry' | 'sl' | 'tp' | 'limit' | 'stop',
+    priceStr: string,
+  ) => void;
+  onPrefillTicketFromChart?: (params: {
+    side: OrderSide;
+    orderType: OrderType;
+    entryPriceStr?: string;
+  }) => void;
+  alertsReadOnly: boolean;
+  onRequestCreateAlertAtPrice?: (priceStr: string) => void;
+  onOpenTradeJournal?: (positionId: string) => void;
+  digits: number;
+  tickSize: string;
+  lotStep: string;
+  currency: string;
+  controlsDisabled: boolean;
+  activeScopeKey: string;
+  activePlanningTool: ChartPlanningTool;
+  positionTool: PositionToolPlacement | null;
+  toolRiskPct: string;
+  hoveredMarker: HoveredMarkerState | null;
+  hoveredCursor: string | null;
+  contextMenu: ContextMenuState;
+  pendingSubmitReq: PlaceOrderRequest | null;
+  clearToolAfterConfirm: boolean;
+  orderSubmitting: boolean;
+  closePosConfirm: PositionSchema | null;
+  closingBusy: boolean;
+  syncedLot: string;
+}
+
 interface UseChartTradingControllerParams {
   apiClient: AstraApiClient | null;
   paneRef: RefObject<ChartPaneHandle | null>;
@@ -152,6 +197,7 @@ export function useChartTradingController({
   const latestRewindKey =
     trading.notices.findLast((n) => n.dedupeKey.startsWith('trd-rewound-'))?.dedupeKey ?? '';
   const activeScopeKey = `${trading.attached ? trading.replayId ?? '' : 'none'}|${latestRewindKey}`;
+  const liveRef = useRef<TradingControllerLiveSnapshot | null>(null);
 
   const [planningToolState, setPlanningToolState] = useState<{
     scope: string;
@@ -159,12 +205,11 @@ export function useChartTradingController({
   }>({ scope: '', tool: null });
   const activePlanningTool: ChartPlanningTool =
     planningToolState.scope === activeScopeKey ? planningToolState.tool : null;
-  const setActivePlanningTool = useCallback(
-    (next: ChartPlanningTool) => {
-      setPlanningToolState({ scope: activeScopeKey, tool: next });
-    },
-    [activeScopeKey],
-  );
+  const setActivePlanningTool = useCallback((next: ChartPlanningTool) => {
+    const live = liveRef.current;
+    if (!live) return;
+    setPlanningToolState({ scope: live.activeScopeKey, tool: next });
+  }, []);
 
   const [positionToolState, setPositionToolState] = useState<{
     scope: string;
@@ -172,12 +217,11 @@ export function useChartTradingController({
   }>({ scope: '', tool: null });
   const positionTool: PositionToolPlacement | null =
     positionToolState.scope === activeScopeKey ? positionToolState.tool : null;
-  const setPositionTool = useCallback(
-    (next: PositionToolPlacement | null) => {
-      setPositionToolState({ scope: activeScopeKey, tool: next });
-    },
-    [activeScopeKey],
-  );
+  const setPositionTool = useCallback((next: PositionToolPlacement | null) => {
+    const live = liveRef.current;
+    if (!live) return;
+    setPositionToolState({ scope: live.activeScopeKey, tool: next });
+  }, []);
 
   const [toolScreenRect, setToolScreenRect] = useState<PositionToolScreenRect | null>(null);
   const [toolRiskPct, setToolRiskPct] = useState<string>('1');
@@ -224,11 +268,13 @@ export function useChartTradingController({
 
   const handleChangeSyncedLot = useCallback(
     (nextLot: string) => {
-      setLotOverride({ replayId: trading.replayId, value: nextLot });
-      onSyncLotToTicket?.(nextLot);
+      const live = liveRef.current;
+      if (!live) return;
+      setLotOverride({ replayId: live.trading.replayId, value: nextLot });
+      live.onSyncLotToTicket?.(nextLot);
       tradingStore.updateTicketPrefs({ last_lot: nextLot });
     },
-    [onSyncLotToTicket, trading.replayId, tradingStore],
+    [tradingStore],
   );
 
   // Cached backend SL/TP level metrics (`pnl_at_sl`, `pnl_at_tp`, `risk_reward_ratio`) per resting position/order
@@ -316,12 +362,50 @@ export function useChartTradingController({
   const dragGenRef = useRef(0);
   const lastHoverHitIdRef = useRef<string | null>(null);
   const latestToolRef = useRef<PositionToolPlacement | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestToolRef.current = positionTool;
-  }, [positionTool]);
+    liveRef.current = {
+      apiClient,
+      bars,
+      timeframe,
+      theme,
+      pickReplayStartMode,
+      trading,
+      tradingSettings,
+      draftOrder,
+      onUpdateOneClickTrading,
+      onDisableAutoScale,
+      onSyncLotToTicket,
+      onApplyDraftPriceToTicket,
+      onPrefillTicketFromChart,
+      alertsReadOnly,
+      onRequestCreateAlertAtPrice,
+      onOpenTradeJournal,
+      digits,
+      tickSize,
+      lotStep,
+      currency,
+      controlsDisabled,
+      activeScopeKey,
+      activePlanningTool,
+      positionTool,
+      toolRiskPct,
+      hoveredMarker,
+      hoveredCursor,
+      contextMenu,
+      pendingSubmitReq,
+      clearToolAfterConfirm,
+      orderSubmitting,
+      closePosConfirm,
+      closingBusy,
+      syncedLot,
+    };
+  });
 
   const pushOverlaySnapshot = useCallback(
     (overrideDrag?: InternalDragContext | null, overrideHoverId?: string | null) => {
+      const live = liveRef.current;
+      if (!live) return;
       const dragCtx = overrideDrag !== undefined ? overrideDrag : activeDragRef.current;
       const activeDragSnap: ActiveLineDragState | null = dragCtx
         ? {
@@ -343,33 +427,33 @@ export function useChartTradingController({
         : null;
 
       const snap: TradingOverlaySnapshot = {
-        enabled: trading.attached && trading.mode !== 'no_session',
-        readOnly: trading.readOnly,
-        disabled: controlsDisabled,
-        theme,
-        symbol: trading.symbol,
-        timeframe,
-        digits,
-        lotStep,
-        currency,
-        cursorUtc: trading.cursorUtc,
-        quote: trading.quote,
-        rules: trading.rules,
-        openPositions: trading.openPositions,
-        pendingOrders: trading.pendingOrders,
-        closedPositions: trading.chartMarkerClosed,
-        historyOrders: trading.chartMarkerOrders,
-        selectedPositionId: trading.selectedPositionId,
-        showTradeLines: tradingSettings.chart_show_trade_lines ?? true,
-        labelMode: tradingSettings.chart_trade_label_mode ?? 'both',
-        showTradeMarkers: tradingSettings.chart_show_trade_markers ?? true,
-        showPendingMarkers: tradingSettings.chart_show_pending_markers ?? false,
-        draftOrder,
+        enabled: live.trading.attached && live.trading.mode !== 'no_session',
+        readOnly: live.trading.readOnly,
+        disabled: live.controlsDisabled,
+        theme: live.theme,
+        symbol: live.trading.symbol,
+        timeframe: live.timeframe,
+        digits: live.digits,
+        lotStep: live.lotStep,
+        currency: live.currency,
+        cursorUtc: live.trading.cursorUtc,
+        quote: live.trading.quote,
+        rules: live.trading.rules,
+        openPositions: live.trading.openPositions,
+        pendingOrders: live.trading.pendingOrders,
+        closedPositions: live.trading.chartMarkerClosed,
+        historyOrders: live.trading.chartMarkerOrders,
+        selectedPositionId: live.trading.selectedPositionId,
+        showTradeLines: live.tradingSettings.chart_show_trade_lines ?? true,
+        labelMode: live.tradingSettings.chart_trade_label_mode ?? 'both',
+        showTradeMarkers: live.tradingSettings.chart_show_trade_markers ?? true,
+        showPendingMarkers: live.tradingSettings.chart_show_pending_markers ?? false,
+        draftOrder: live.draftOrder,
         positionTool: latestToolRef.current,
         activeDrag: activeDragSnap,
         hoveredTargetId:
           overrideHoverId !== undefined ? overrideHoverId : lastHoverHitIdRef.current,
-        hoveredBarTimes: bars,
+        hoveredBarTimes: live.bars,
         levelMetricsByKey: levelMetricsRef.current,
         onPositionToolLayout: (rect) => {
           setToolScreenRect((prev) => {
@@ -392,53 +476,58 @@ export function useChartTradingController({
 
       paneRef.current?.setOverlaySnapshot(snap);
     },
-    [
-      paneRef,
-      trading.attached,
-      trading.mode,
-      trading.readOnly,
-      trading.symbol,
-      trading.cursorUtc,
-      trading.quote,
-      trading.rules,
-      trading.openPositions,
-      trading.pendingOrders,
-      trading.chartMarkerClosed,
-      trading.chartMarkerOrders,
-      trading.selectedPositionId,
-      controlsDisabled,
-      theme,
-      timeframe,
-      digits,
-      lotStep,
-      currency,
-      tradingSettings.chart_show_trade_lines,
-      tradingSettings.chart_trade_label_mode,
-      tradingSettings.chart_show_trade_markers,
-      tradingSettings.chart_show_pending_markers,
-      draftOrder,
-      bars,
-    ],
+    [paneRef],
   );
 
   // Sync overlay primitive whenever TradingStore (already throttled to ~15 fps) or display settings update
   useEffect(() => {
     pushOverlaySnapshot();
-  }, [pushOverlaySnapshot, metricsRevision, positionTool]);
+  }, [
+    pushOverlaySnapshot,
+    metricsRevision,
+    positionTool,
+    trading.attached,
+    trading.mode,
+    trading.readOnly,
+    trading.symbol,
+    trading.cursorUtc,
+    trading.quote,
+    trading.rules,
+    trading.openPositions,
+    trading.pendingOrders,
+    trading.chartMarkerClosed,
+    trading.chartMarkerOrders,
+    trading.selectedPositionId,
+    controlsDisabled,
+    theme,
+    timeframe,
+    digits,
+    lotStep,
+    currency,
+    tradingSettings.chart_show_trade_lines,
+    tradingSettings.chart_trade_label_mode,
+    tradingSettings.chart_show_trade_markers,
+    tradingSettings.chart_show_pending_markers,
+    draftOrder,
+    bars,
+  ]);
 
   // Execute a confirmed or one-click order directly cleanly
   const submitPlaceOrder = useCallback(
     async (req: PlaceOrderRequest, enableOneClickAfter?: boolean, clearTool = false) => {
-      if (!apiClient || !trading.replayId || orderSubmitting) return;
+      const live = liveRef.current;
+      if (!live || !live.apiClient || !live.trading.replayId || live.orderSubmitting) return;
+      const { apiClient: client, trading: trd, digits: dgt, onUpdateOneClickTrading: updateOneClick } =
+        live;
       setOrderSubmitting(true);
       try {
-        const res = await apiClient.placeTradingOrder(req);
+        const res = await client.placeTradingOrder(req);
         if (enableOneClickAfter) {
-          await onUpdateOneClickTrading(true);
+          await updateOneClick(true);
         }
         const pxStr = formatPrice(
-          res.order.price ?? (req.side === 'buy' ? trading.quote?.ask : trading.quote?.bid),
-          digits,
+          res.order.price ?? (req.side === 'buy' ? trd.quote?.ask : trd.quote?.bid),
+          dgt,
         );
         tradingStore.applyMutationState(res.state, {
           dedupeKey:
@@ -450,7 +539,7 @@ export function useChartTradingController({
             res.order.status === 'filled'
               ? `Order Filled (${req.side.toUpperCase()})`
               : `Pending Order Placed`,
-          detail: `${req.side.toUpperCase()} ${req.volume} ${trading.symbol} @ ${pxStr}`,
+          detail: `${req.side.toUpperCase()} ${req.volume} ${trd.symbol} @ ${pxStr}`,
         });
         if (clearTool) {
           setPositionTool(null);
@@ -468,18 +557,7 @@ export function useChartTradingController({
         setOrderSubmitting(false);
       }
     },
-    [
-      apiClient,
-      trading.replayId,
-      trading.quote,
-      trading.symbol,
-      orderSubmitting,
-      onUpdateOneClickTrading,
-      digits,
-      tradingStore,
-      setPositionTool,
-      setActivePlanningTool,
-    ],
+    [tradingStore, setPositionTool, setActivePlanningTool],
   );
 
   const triggerOrderFlow = useCallback(
@@ -492,12 +570,22 @@ export function useChartTradingController({
       tpStr?: string | null;
       clearToolOnSuccess?: boolean;
     }) => {
-      if (!apiClient || !trading.replayId || controlsDisabled || orderSubmitting) return;
-      const limits = trading.quote
+      const live = liveRef.current;
+      if (
+        !live ||
+        !live.apiClient ||
+        !live.trading.replayId ||
+        live.controlsDisabled ||
+        live.orderSubmitting
+      ) {
+        return;
+      }
+      const { apiClient: client, trading: trd, tradingSettings: trdSettings } = live;
+      const limits = trd.quote
         ? {
-            lot_min: trading.quote.lot_min,
-            lot_max: trading.quote.lot_max,
-            lot_step: trading.quote.lot_step,
+            lot_min: trd.quote.lot_min,
+            lot_max: trd.quote.lot_max,
+            lot_step: trd.quote.lot_step,
           }
         : { lot_min: '0.01', lot_max: '100', lot_step: '0.01' };
       const lotCheck = validateLotInput(params.volume, limits);
@@ -510,8 +598,8 @@ export function useChartTradingController({
       }
 
       const req: PlaceOrderRequest = {
-        replay_id: trading.replayId,
-        symbol: trading.symbol,
+        replay_id: trd.replayId ?? '',
+        symbol: trd.symbol,
         side: params.side,
         order_type: params.orderType,
         volume: lotCheck.normalized,
@@ -529,9 +617,9 @@ export function useChartTradingController({
 
       let preview: TradingPreviewResponse;
       try {
-        preview = await apiClient.previewTradingOrder({
-          replay_id: trading.replayId,
-          symbol: trading.symbol,
+        preview = await client.previewTradingOrder({
+          replay_id: trd.replayId ?? '',
+          symbol: trd.symbol,
           side: params.side,
           order_type: params.orderType,
           volume: lotCheck.normalized,
@@ -559,7 +647,7 @@ export function useChartTradingController({
         return;
       }
 
-      if (tradingSettings.one_click_trading) {
+      if (trdSettings.one_click_trading) {
         await submitPlaceOrder(req, false, Boolean(params.clearToolOnSuccess));
         return;
       }
@@ -569,7 +657,7 @@ export function useChartTradingController({
       setConfirmOrderModal({
         side: params.side,
         orderType: params.orderType,
-        symbol: trading.symbol,
+        symbol: trd.symbol,
         volume: lotCheck.normalized,
         entryPrice: preview.entry_price ?? params.entryPriceStr ?? null,
         sl: preview.sl ?? params.slStr ?? null,
@@ -577,46 +665,40 @@ export function useChartTradingController({
         preview,
       });
     },
-    [
-      apiClient,
-      trading.replayId,
-      trading.quote,
-      trading.symbol,
-      controlsDisabled,
-      orderSubmitting,
-      tradingStore,
-      tradingSettings.one_click_trading,
-      submitPlaceOrder,
-    ],
+    [tradingStore, submitPlaceOrder],
   );
 
   // Quick Buy / Sell button click from `[data-slot="buy-sell-overlay"]`
   const handleTriggerQuickSide = useCallback(
     (side: OrderSide) => {
+      const live = liveRef.current;
+      if (!live) return;
       void triggerOrderFlow({
         side,
         orderType: 'market',
-        volume: syncedLot,
-        slStr: draftOrder?.slPriceStr ?? null,
-        tpStr: draftOrder?.tpPriceStr ?? null,
+        volume: live.syncedLot,
+        slStr: live.draftOrder?.slPriceStr ?? null,
+        tpStr: live.draftOrder?.tpPriceStr ?? null,
       });
     },
-    [triggerOrderFlow, syncedLot, draftOrder?.slPriceStr, draftOrder?.tpPriceStr],
+    [triggerOrderFlow],
   );
 
   // Close position initiated from Entry Tag `[×]`
   const executeClosePosition = useCallback(
     async (pos: PositionSchema) => {
-      if (!apiClient || !trading.replayId || closingBusy) return;
+      const live = liveRef.current;
+      if (!live || !live.apiClient || !live.trading.replayId || live.closingBusy) return;
+      const { apiClient: client, trading: trd, currency: cur } = live;
       setClosingBusy(true);
       try {
-        const res = await apiClient.closeTradingPosition(pos.id, { replay_id: trading.replayId });
+        const res = await client.closeTradingPosition(pos.id, { replay_id: trd.replayId ?? '' });
         tradingStore.applyMutationState(res.state, {
           dedupeKey: `pos-close-${pos.id}`,
           severity: 'info',
           title: 'Position Closed',
           detail: `${pos.side.toUpperCase()} ${pos.volume} ${pos.symbol}${
-            res.realized_pnl ? ` · Net ${formatMoney(res.realized_pnl, currency, { signed: true })}` : ''
+            res.realized_pnl ? ` · Net ${formatMoney(res.realized_pnl, cur, { signed: true })}` : ''
           }`,
         });
         setClosePosConfirm(null);
@@ -627,27 +709,30 @@ export function useChartTradingController({
         setClosingBusy(false);
       }
     },
-    [apiClient, trading.replayId, closingBusy, tradingStore, currency],
+    [tradingStore],
   );
 
   const requestClosePosition = useCallback(
     (positionId: string) => {
-      const target = trading.openPositions.find((p) => p.id === positionId);
-      if (!target || controlsDisabled) return;
-      if (tradingSettings.one_click_trading) {
+      const live = liveRef.current;
+      if (!live) return;
+      const target = live.trading.openPositions.find((p) => p.id === positionId);
+      if (!target || live.controlsDisabled) return;
+      if (live.tradingSettings.one_click_trading) {
         void executeClosePosition(target);
       } else {
         setClosePosConfirm(target);
       }
     },
-    [trading.openPositions, controlsDisabled, tradingSettings.one_click_trading, executeClosePosition],
+    [executeClosePosition],
   );
 
   const requestCancelPendingOrder = useCallback(
     async (orderId: string) => {
-      if (!apiClient || !trading.replayId || controlsDisabled) return;
+      const live = liveRef.current;
+      if (!live || !live.apiClient || !live.trading.replayId || live.controlsDisabled) return;
       try {
-        const res = await apiClient.cancelTradingOrder(orderId, trading.replayId);
+        const res = await live.apiClient.cancelTradingOrder(orderId, live.trading.replayId);
         tradingStore.applyMutationState(res.state, {
           dedupeKey: `ord-cancel-${orderId}`,
           severity: 'info',
@@ -658,7 +743,7 @@ export function useChartTradingController({
         tradingStore.reportActionError(err, 'Cancel Order Failed');
       }
     },
-    [apiClient, trading.replayId, controlsDisabled, tradingStore],
+    [tradingStore],
   );
 
   // Position Planning Tool: place initial box or refresh on Risk % change
@@ -671,17 +756,20 @@ export function useChartTradingController({
       tpPriceStr?: string | null;
       riskPercent?: string;
     }) => {
-      if (!apiClient || !trading.replayId || controlsDisabled) return null;
+      const live = liveRef.current;
+      if (!live || !live.apiClient || !live.trading.replayId || live.controlsDisabled) {
+        return null;
+      }
       setToolBusy(true);
       try {
-        const res = await apiClient.previewPositionTool({
-          replay_id: trading.replayId,
-          symbol: trading.symbol,
+        const res = await live.apiClient.previewPositionTool({
+          replay_id: live.trading.replayId,
+          symbol: live.trading.symbol,
           side: params.side,
           entry_price: params.entryPriceStr,
           sl_price: params.slPriceStr ?? undefined,
           tp_price: params.tpPriceStr ?? undefined,
-          risk_percent: params.riskPercent ?? toolRiskPct,
+          risk_percent: params.riskPercent ?? live.toolRiskPct,
           risk_basis: 'balance',
           rr_ratio: '2',
         });
@@ -734,23 +822,16 @@ export function useChartTradingController({
         setToolBusy(false);
       }
     },
-    [
-      apiClient,
-      paneRef,
-      trading.replayId,
-      trading.symbol,
-      controlsDisabled,
-      toolRiskPct,
-      tradingStore,
-      setPositionTool,
-    ],
+    [paneRef, tradingStore, setPositionTool],
   );
 
   const handlePlacePositionToolOrder = useCallback(() => {
-    const pt = positionTool;
+    const live = liveRef.current;
+    if (!live) return;
+    const pt = live.positionTool;
     if (!pt || !pt.valid) return;
     handleChangeSyncedLot(pt.suggestedVolume);
-    onPrefillTicketFromChart?.({
+    live.onPrefillTicketFromChart?.({
       side: pt.side,
       orderType: pt.orderType,
       entryPriceStr: pt.orderType === 'market' ? undefined : pt.entryPriceStr,
@@ -764,7 +845,7 @@ export function useChartTradingController({
       tpStr: pt.tpPriceStr,
       clearToolOnSuccess: true,
     });
-  }, [positionTool, handleChangeSyncedLot, onPrefillTicketFromChart, triggerOrderFlow]);
+  }, [handleChangeSyncedLot, triggerOrderFlow]);
 
   const handleClearPositionTool = useCallback(() => {
     setPositionTool(null);
@@ -774,17 +855,20 @@ export function useChartTradingController({
   // Preview evaluation during drag for Position / Pending Order / Tool
   const runDragPreview = useCallback(
     async (ctx: InternalDragContext): Promise<{ valid: boolean; reason: string | null }> => {
-      if (!apiClient || !trading.replayId) {
+      const live = liveRef.current;
+      if (!live || !live.apiClient || !live.trading.replayId) {
         return { valid: true, reason: null };
       }
+      const { apiClient: client, trading: trd, lotStep: lStep, currency: cur, toolRiskPct: rPct } =
+        live;
 
       if (ctx.ownerKind === 'position') {
-        const res = await apiClient.previewTradingOrder({
-          replay_id: trading.replayId,
+        const res = await client.previewTradingOrder({
+          replay_id: trd.replayId ?? '',
           position_id: ctx.ownerId,
           side: 'buy',
           order_type: 'market',
-          volume: lotStep,
+          volume: lStep,
           sl: ctx.field === 'sl' ? ctx.currentPriceStr : undefined,
           tp: ctx.field === 'tp' ? ctx.currentPriceStr : undefined,
           clear_sl: false,
@@ -798,7 +882,7 @@ export function useChartTradingController({
             ? '-1.00R'
             : `+${res.risk_reward_ratio}R`
           : null;
-        const pnlText = pnlStr ? formatMoney(pnlStr, currency, { signed: true }) : null;
+        const pnlText = pnlStr ? formatMoney(pnlStr, cur, { signed: true }) : null;
         const pipsText = pipsStr
           ? `${formatSignedPips(
               ctx.field === 'sl' ? `-${pipsStr}` : pipsStr,
@@ -817,10 +901,10 @@ export function useChartTradingController({
       }
 
       if (ctx.ownerKind === 'order') {
-        const ord = trading.pendingOrders.find((o) => o.id === ctx.ownerId);
+        const ord = trd.pendingOrders.find((o) => o.id === ctx.ownerId);
         if (!ord) return { valid: false, reason: 'Order no longer pending.' };
-        const res = await apiClient.previewTradingOrder({
-          replay_id: trading.replayId,
+        const res = await client.previewTradingOrder({
+          replay_id: trd.replayId ?? '',
           order_id: ctx.ownerId,
           side: ord.side,
           order_type: ord.type,
@@ -848,7 +932,7 @@ export function useChartTradingController({
               : null;
         ctx.valid = res.valid;
         ctx.rejectionReason = res.rejection_reason ?? null;
-        ctx.pnlText = pnlStr ? formatMoney(pnlStr, currency, { signed: true }) : null;
+        ctx.pnlText = pnlStr ? formatMoney(pnlStr, cur, { signed: true }) : null;
         const pipsRaw =
           ctx.field === 'sl' && pipsStr && !pipsStr.startsWith('-') ? `-${pipsStr}` : pipsStr;
         ctx.pipsText = pipsRaw ? `${formatSignedPips(pipsRaw)}p` : null;
@@ -871,7 +955,7 @@ export function useChartTradingController({
           entryPriceStr: nextEntry,
           slPriceStr: nextSl,
           tpPriceStr: nextTp,
-          riskPercent: toolRiskPct,
+          riskPercent: rPct,
         });
         if (updated) {
           ctx.valid = updated.valid;
@@ -903,22 +987,16 @@ export function useChartTradingController({
 
       return { valid: true, reason: null };
     },
-    [
-      apiClient,
-      trading.replayId,
-      trading.pendingOrders,
-      currency,
-      lotStep,
-      requestPositionToolPreview,
-      toolRiskPct,
-    ],
+    [requestPositionToolPreview],
   );
 
   // Commit optimistic PATCH + rollback on rejection after valid drop
   const commitDragDrop = useCallback(
     async (ctx: InternalDragContext) => {
+      const live = liveRef.current;
+      if (!live) return;
       if (ctx.ownerKind === 'draft') {
-        onApplyDraftPriceToTicket?.(ctx.field, ctx.currentPriceStr);
+        live.onApplyDraftPriceToTicket?.(ctx.field, ctx.currentPriceStr);
         return;
       }
       if (ctx.ownerKind === 'tool') {
@@ -927,7 +1005,8 @@ export function useChartTradingController({
         }
         return;
       }
-      if (!apiClient || !trading.replayId) return;
+      if (!live.apiClient || !live.trading.replayId) return;
+      const { apiClient: client, trading: trd, digits: dgt } = live;
 
       if (ctx.previewSettledForPrice !== ctx.currentPriceStr) {
         const check = await runDragPreview(ctx);
@@ -955,14 +1034,14 @@ export function useChartTradingController({
       }
 
       if (ctx.ownerKind === 'position') {
-        const existing = trading.openPositions.find((p) => p.id === ctx.ownerId);
+        const existing = trd.openPositions.find((p) => p.id === ctx.ownerId);
         if (!existing) return;
         const nextSl = ctx.field === 'sl' ? ctx.currentPriceStr : existing.sl ?? null;
         const nextTp = ctx.field === 'tp' ? ctx.currentPriceStr : existing.tp ?? null;
         const prevSnap = tradingStore.applyOptimisticPositionSlTp(ctx.ownerId, nextSl, nextTp);
         try {
-          const res = await apiClient.modifyTradingPosition(ctx.ownerId, {
-            replay_id: trading.replayId,
+          const res = await client.modifyTradingPosition(ctx.ownerId, {
+            replay_id: trd.replayId ?? '',
             sl: ctx.field === 'sl' ? ctx.currentPriceStr : undefined,
             tp: ctx.field === 'tp' ? ctx.currentPriceStr : undefined,
             clear_sl: false,
@@ -974,7 +1053,7 @@ export function useChartTradingController({
             dedupeKey: `pos-mod-${ctx.ownerId}`,
             severity: 'info',
             title: `Position ${ctx.field.toUpperCase()} Updated`,
-            detail: `${existing.id} ${ctx.field.toUpperCase()} -> ${formatPrice(ctx.currentPriceStr, digits)}`,
+            detail: `${existing.id} ${ctx.field.toUpperCase()} -> ${formatPrice(ctx.currentPriceStr, dgt)}`,
           });
         } catch (err) {
           tradingStore.rollbackOptimisticPosition(prevSnap);
@@ -984,7 +1063,7 @@ export function useChartTradingController({
       }
 
       if (ctx.ownerKind === 'order') {
-        const existing = trading.pendingOrders.find((o) => o.id === ctx.ownerId);
+        const existing = trd.pendingOrders.find((o) => o.id === ctx.ownerId);
         if (!existing) return;
         const patch: {
           price?: string | null;
@@ -1001,8 +1080,8 @@ export function useChartTradingController({
 
         const prevSnap = tradingStore.applyOptimisticOrderPatch(ctx.ownerId, patch);
         try {
-          const res = await apiClient.modifyTradingOrder(ctx.ownerId, {
-            replay_id: trading.replayId,
+          const res = await client.modifyTradingOrder(ctx.ownerId, {
+            replay_id: trd.replayId ?? '',
             price: ctx.field === 'entry' ? ctx.currentPriceStr : undefined,
             stop_price: ctx.field === 'stop' ? ctx.currentPriceStr : undefined,
             limit_price: ctx.field === 'limit' ? ctx.currentPriceStr : undefined,
@@ -1015,7 +1094,7 @@ export function useChartTradingController({
             dedupeKey: `ord-mod-${ctx.ownerId}`,
             severity: 'info',
             title: 'Pending Order Updated',
-            detail: `${existing.id} updated -> ${formatPrice(ctx.currentPriceStr, digits)}`,
+            detail: `${existing.id} updated -> ${formatPrice(ctx.currentPriceStr, dgt)}`,
           });
         } catch (err) {
           tradingStore.rollbackOptimisticOrder(prevSnap);
@@ -1023,16 +1102,7 @@ export function useChartTradingController({
         }
       }
     },
-    [
-      apiClient,
-      trading.replayId,
-      trading.openPositions,
-      trading.pendingOrders,
-      tradingStore,
-      digits,
-      onApplyDraftPriceToTicket,
-      runDragPreview,
-    ],
+    [tradingStore, runDragPreview],
   );
 
   // Begin drag session with window listeners (`Esc` & outside-bounds cancel, live <16ms sync)
@@ -1046,9 +1116,10 @@ export function useChartTradingController({
       clientX: number;
       clientY: number;
     }) => {
+      const live = liveRef.current;
       const pane = paneRef.current;
       const plotRect = pane?.getPlotRect();
-      if (!pane || !plotRect) return;
+      if (!live || !pane || !plotRect) return;
 
       pane.setInteractionLocked(true);
       const localX = init.clientX - plotRect.left;
@@ -1075,7 +1146,7 @@ export function useChartTradingController({
       activeDragRef.current = ctx;
       pushOverlaySnapshot(ctx);
       setDragBadge({
-        text: formatPrice(ctx.currentPriceStr, digits),
+        text: formatPrice(ctx.currentPriceStr, live.digits),
         pipsText: null,
         pnlText: null,
         rrText: null,
@@ -1118,7 +1189,8 @@ export function useChartTradingController({
 
       const onWindowMove = (ev: PointerEvent) => {
         const cur = activeDragRef.current;
-        if (!cur) return;
+        const moveLive = liveRef.current;
+        if (!cur || !moveLive) return;
         const rect = pane.getPlotRect();
         if (!rect) return;
         const lx = ev.clientX - rect.left;
@@ -1150,14 +1222,14 @@ export function useChartTradingController({
 
         const rawPrice = pane.yToPrice(ly);
         if (rawPrice === null) return;
-        const snapped = snapPriceToTick(rawPrice, tickSize, digits);
+        const snapped = snapPriceToTick(rawPrice, moveLive.tickSize, moveLive.digits);
         if (!snapped) return;
         cur.currentPriceStr = snapped;
         cur.currentPriceNum = Number(snapped);
         cur.previewSettledForPrice = null;
 
         if (cur.ownerKind === 'draft') {
-          onApplyDraftPriceToTicket?.(cur.field, snapped);
+          moveLive.onApplyDraftPriceToTicket?.(cur.field, snapped);
         }
 
         // Immediate canvas update (<16ms drag latency!)
@@ -1227,53 +1299,46 @@ export function useChartTradingController({
       window.addEventListener('keydown', onWindowKey);
       window.addEventListener('blur', onWindowCancel);
     },
-    [
-      paneRef,
-      digits,
-      tickSize,
-      pushOverlaySnapshot,
-      onApplyDraftPriceToTicket,
-      runDragPreview,
-      commitDragDrop,
-    ],
+    [paneRef, pushOverlaySnapshot, runDragPreview, commitDragDrop],
   );
 
   // Open Right-Click / Long-Press Context Menu at chart price
   const openContextMenuAt = useCallback(
     (clientX: number, clientY: number) => {
+      const live = liveRef.current;
       const pane = paneRef.current;
       const rect = pane?.getPlotRect();
-      if (!pane || !rect || pickReplayStartMode) return;
+      if (!live || !pane || !rect || live.pickReplayStartMode) return;
       const lx = clientX - rect.left;
       const ly = clientY - rect.top;
       const rawPrice = pane.yToPrice(ly);
       if (rawPrice === null) return;
-      const snapped = snapPriceToTick(rawPrice, tickSize, digits);
+      const snapped = snapPriceToTick(rawPrice, live.tickSize, live.digits);
       if (!snapped) return;
 
       const blockReason =
-        trading.mode === 'no_session'
+        live.trading.mode === 'no_session'
           ? 'Open a session to trade.'
-          : trading.mode === 'read_only'
+          : live.trading.mode === 'read_only'
             ? 'Read-only ended session.'
-            : trading.mode !== 'active'
+            : live.trading.mode !== 'active'
               ? 'Trading disabled in current state.'
               : undefined;
 
       const actions = evaluateChartOrderContextActions({
         cursorPriceStr: snapped,
-        quote: trading.quote,
-        digits,
-        disabled: controlsDisabled || !trading.attached,
+        quote: live.trading.quote,
+        digits: live.digits,
+        disabled: live.controlsDisabled || !live.trading.attached,
         disabledReason: blockReason,
-        alertDisabled: alertsReadOnly || trading.mode === 'read_only',
+        alertDisabled: live.alertsReadOnly || live.trading.mode === 'read_only',
         alertDisabledReason: 'Read-only ended session.',
       });
 
       const clampedX = Math.max(8, Math.min(Math.max(8, rect.width - 252), lx));
       const clampedY = Math.max(8, Math.min(Math.max(8, rect.height - 390), ly));
       setContextMenuState({
-        scope: activeScopeKey,
+        scope: live.activeScopeKey,
         menu: {
           open: true,
           x: clampedX,
@@ -1283,18 +1348,7 @@ export function useChartTradingController({
         },
       });
     },
-    [
-      paneRef,
-      pickReplayStartMode,
-      tickSize,
-      digits,
-      trading.mode,
-      trading.quote,
-      trading.attached,
-      alertsReadOnly,
-      controlsDisabled,
-      activeScopeKey,
-    ],
+    [paneRef],
   );
 
   // Long-press timer tracking
@@ -1312,7 +1366,8 @@ export function useChartTradingController({
   const handlePointerDownChart = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       cancelLongPress();
-      if (pickReplayStartMode) return;
+      const live = liveRef.current;
+      if (!live || live.pickReplayStartMode) return;
       const pane = paneRef.current;
       const rect = pane?.getPlotRect();
       if (!pane || !rect) return;
@@ -1326,18 +1381,18 @@ export function useChartTradingController({
       const ly = e.clientY - rect.top;
 
       // Position Planning Tool active click places new R/R planning box cleanly via backend before line hit checks
-      if (activePlanningTool && !controlsDisabled && trading.attached) {
+      if (live.activePlanningTool && !live.controlsDisabled && live.trading.attached) {
         const rawPx = pane.yToPrice(ly);
-        const snapped = rawPx !== null ? snapPriceToTick(rawPx, tickSize, digits) : null;
-        const barTime = pane.xToTimeSec(lx) ?? bars[bars.length - 1]?.time ?? null;
+        const snapped = rawPx !== null ? snapPriceToTick(rawPx, live.tickSize, live.digits) : null;
+        const barTime = pane.xToTimeSec(lx) ?? live.bars[live.bars.length - 1]?.time ?? null;
         if (snapped && barTime !== null) {
           e.preventDefault();
           e.stopPropagation();
           void requestPositionToolPreview({
-            side: activePlanningTool === 'long' ? 'buy' : 'sell',
+            side: live.activePlanningTool === 'long' ? 'buy' : 'sell',
             anchorTimeSec: barTime,
             entryPriceStr: snapped,
-            riskPercent: toolRiskPct,
+            riskPercent: live.toolRiskPct,
           });
           setActivePlanningTool(null);
           return;
@@ -1350,7 +1405,7 @@ export function useChartTradingController({
         if (hit.type === 'scroll-to-price') {
           e.preventDefault();
           e.stopPropagation();
-          onDisableAutoScale();
+          live.onDisableAutoScale();
           pane.scrollToPrice(hit.priceNum);
           return;
         }
@@ -1372,9 +1427,9 @@ export function useChartTradingController({
           return;
         }
         if (hit.type === 'hover-marker') {
-          if (hit.marker.positionId && onOpenTradeJournal) {
+          if (hit.marker.positionId && live.onOpenTradeJournal) {
             e.stopPropagation();
-            onOpenTradeJournal(hit.marker.positionId);
+            live.onOpenTradeJournal(hit.marker.positionId);
             return;
           }
         }
@@ -1417,29 +1472,21 @@ export function useChartTradingController({
     },
     [
       cancelLongPress,
-      pickReplayStartMode,
       paneRef,
-      onDisableAutoScale,
+      requestPositionToolPreview,
+      setActivePlanningTool,
       requestClosePosition,
       requestCancelPendingOrder,
       tradingStore,
       beginDragSession,
-      activePlanningTool,
-      controlsDisabled,
-      trading.attached,
-      tickSize,
-      digits,
-      bars,
-      requestPositionToolPreview,
-      toolRiskPct,
       openContextMenuAt,
-      setActivePlanningTool,
-      onOpenTradeJournal,
     ],
   );
 
   const handlePointerMoveChart = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
+      const live = liveRef.current;
+      if (!live) return;
       if (longPressStartRef.current) {
         const dx = e.clientX - longPressStartRef.current.x;
         const dy = e.clientY - longPressStartRef.current.y;
@@ -1457,13 +1504,13 @@ export function useChartTradingController({
 
       if (hit?.type === 'hover-marker') {
         setHoveredMarker({ marker: hit.marker, x: hit.x, y: hit.y });
-      } else if (hoveredMarker !== null) {
+      } else if (live.hoveredMarker !== null) {
         setHoveredMarker(null);
       }
 
-      const nextId = activePlanningTool ? null : hit && 'id' in hit ? hit.id : null;
-      const nextCursor = activePlanningTool ? 'crosshair' : hit ? hit.cursor : null;
-      if (nextCursor !== hoveredCursor) {
+      const nextId = live.activePlanningTool ? null : hit && 'id' in hit ? hit.id : null;
+      const nextCursor = live.activePlanningTool ? 'crosshair' : hit ? hit.cursor : null;
+      if (nextCursor !== live.hoveredCursor) {
         setHoveredCursor(nextCursor);
       }
       if (nextId !== lastHoverHitIdRef.current) {
@@ -1471,49 +1518,45 @@ export function useChartTradingController({
         pushOverlaySnapshot(null, nextId);
       }
     },
-    [
-      cancelLongPress,
-      paneRef,
-      hoveredMarker,
-      hoveredCursor,
-      activePlanningTool,
-      pushOverlaySnapshot,
-    ],
+    [cancelLongPress, paneRef, pushOverlaySnapshot],
   );
 
   const handlePointerLeaveChart = useCallback(() => {
+    const live = liveRef.current;
     cancelLongPress();
-    if (hoveredMarker !== null) setHoveredMarker(null);
-    if (hoveredCursor !== null) setHoveredCursor(null);
+    if (live && live.hoveredMarker !== null) setHoveredMarker(null);
+    if (live && live.hoveredCursor !== null) setHoveredCursor(null);
     if (lastHoverHitIdRef.current !== null) {
       lastHoverHitIdRef.current = null;
       pushOverlaySnapshot(null, null);
     }
-  }, [cancelLongPress, hoveredMarker, hoveredCursor, pushOverlaySnapshot]);
+  }, [cancelLongPress, pushOverlaySnapshot]);
 
   const handleContextMenuChart = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       cancelLongPress();
-      if (pickReplayStartMode) return;
+      const live = liveRef.current;
+      if (!live || live.pickReplayStartMode) return;
       e.preventDefault();
       e.stopPropagation();
       openContextMenuAt(e.clientX, e.clientY);
     },
-    [cancelLongPress, pickReplayStartMode, openContextMenuAt],
+    [cancelLongPress, openContextMenuAt],
   );
 
   // Esc clears Position Tool / Context Menu when not actively dragging
   useEffect(() => {
     const onWindowKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !activeDragRef.current) {
-        if (contextMenu.open) {
+      const live = liveRef.current;
+      if (e.key === 'Escape' && !activeDragRef.current && live) {
+        if (live.contextMenu.open) {
           setContextMenuState((prev) => ({
             ...prev,
             menu: { ...prev.menu, open: false },
           }));
           return;
         }
-        if (activePlanningTool !== null || positionTool !== null) {
+        if (live.activePlanningTool !== null || live.positionTool !== null) {
           setActivePlanningTool(null);
           setPositionTool(null);
         }
@@ -1526,23 +1569,18 @@ export function useChartTradingController({
       window.removeEventListener('keydown', onWindowKey);
       window.removeEventListener('pointerup', onWindowUp);
     };
-  }, [
-    contextMenu.open,
-    activePlanningTool,
-    positionTool,
-    cancelLongPress,
-    setActivePlanningTool,
-    setPositionTool,
-  ]);
+  }, [cancelLongPress, setActivePlanningTool, setPositionTool]);
 
   const handleSelectContextMenuAction = useCallback(
     (side: OrderSide, orderType: OrderType) => {
-      const priceStr = contextMenu.priceStr;
+      const live = liveRef.current;
+      if (!live) return;
+      const priceStr = live.contextMenu.priceStr;
       setContextMenuState((prev) => ({
         ...prev,
         menu: { ...prev.menu, open: false },
       }));
-      onPrefillTicketFromChart?.({
+      live.onPrefillTicketFromChart?.({
         side,
         orderType,
         entryPriceStr: orderType === 'market' ? undefined : priceStr,
@@ -1550,21 +1588,15 @@ export function useChartTradingController({
       void triggerOrderFlow({
         side,
         orderType,
-        volume: syncedLot,
+        volume: live.syncedLot,
         entryPriceStr: orderType === 'market' ? undefined : priceStr,
       });
     },
-    [contextMenu.priceStr, onPrefillTicketFromChart, triggerOrderFlow, syncedLot],
+    [triggerOrderFlow],
   );
 
-  return {
-    activePlanningTool,
-    setActivePlanningTool,
-    positionTool,
-    toolScreenRect,
-    toolRiskPct,
-    toolBusy,
-    onChangeToolRiskPct: (nextPct: string) => {
+  const handleChangeToolRiskPct = useCallback(
+    (nextPct: string) => {
       setToolRiskPct(nextPct);
       const pt = latestToolRef.current;
       if (pt) {
@@ -1578,6 +1610,59 @@ export function useChartTradingController({
         });
       }
     },
+    [requestPositionToolPreview],
+  );
+
+  const handleCloseContextMenu = useCallback(() => {
+    setContextMenuState((prev) => ({
+      ...prev,
+      menu: { ...prev.menu, open: false },
+    }));
+  }, []);
+
+  const handleSelectContextMenuAlert = useCallback((priceStr: string) => {
+    setContextMenuState((prev) => ({
+      ...prev,
+      menu: { ...prev.menu, open: false },
+    }));
+    liveRef.current?.onRequestCreateAlertAtPrice?.(priceStr);
+  }, []);
+
+  const handleConfirmOrder = useCallback(
+    (enableOneClick: boolean) => {
+      const live = liveRef.current;
+      if (live && live.pendingSubmitReq) {
+        void submitPlaceOrder(live.pendingSubmitReq, enableOneClick, live.clearToolAfterConfirm);
+      }
+    },
+    [submitPlaceOrder],
+  );
+
+  const handleCancelConfirmOrder = useCallback(() => {
+    setConfirmOrderModal(null);
+    setPendingSubmitReq(null);
+    setClearToolAfterConfirm(false);
+  }, []);
+
+  const handleConfirmClosePosition = useCallback(async () => {
+    const live = liveRef.current;
+    if (live && live.closePosConfirm) {
+      await executeClosePosition(live.closePosConfirm);
+    }
+  }, [executeClosePosition]);
+
+  const handleCancelClosePosition = useCallback(() => {
+    setClosePosConfirm(null);
+  }, []);
+
+  return {
+    activePlanningTool,
+    setActivePlanningTool,
+    positionTool,
+    toolScreenRect,
+    toolRiskPct,
+    toolBusy,
+    onChangeToolRiskPct: handleChangeToolRiskPct,
     onPlacePositionToolOrder: handlePlacePositionToolOrder,
     onClearPositionTool: handleClearPositionTool,
     syncedLot,
@@ -1588,36 +1673,16 @@ export function useChartTradingController({
     hoveredMarker,
     dragBadge,
     contextMenu,
-    onCloseContextMenu: () =>
-      setContextMenuState((prev) => ({
-        ...prev,
-        menu: { ...prev.menu, open: false },
-      })),
+    onCloseContextMenu: handleCloseContextMenu,
     onSelectContextMenuAction: handleSelectContextMenuAction,
-    onSelectContextMenuAlert: (priceStr: string) => {
-      setContextMenuState((prev) => ({
-        ...prev,
-        menu: { ...prev.menu, open: false },
-      }));
-      onRequestCreateAlertAtPrice?.(priceStr);
-    },
+    onSelectContextMenuAlert: handleSelectContextMenuAlert,
     confirmOrderModal,
-    onConfirmOrder: (enableOneClick: boolean) => {
-      if (pendingSubmitReq) {
-        void submitPlaceOrder(pendingSubmitReq, enableOneClick, clearToolAfterConfirm);
-      }
-    },
-    onCancelConfirmOrder: () => {
-      setConfirmOrderModal(null);
-      setPendingSubmitReq(null);
-      setClearToolAfterConfirm(false);
-    },
+    onConfirmOrder: handleConfirmOrder,
+    onCancelConfirmOrder: handleCancelConfirmOrder,
     closePosConfirm,
     closingBusy,
-    onConfirmClosePosition: async () => {
-      if (closePosConfirm) await executeClosePosition(closePosConfirm);
-    },
-    onCancelClosePosition: () => setClosePosConfirm(null),
+    onConfirmClosePosition: handleConfirmClosePosition,
+    onCancelClosePosition: handleCancelClosePosition,
     handlePointerDownChart,
     handlePointerMoveChart,
     handlePointerLeaveChart,

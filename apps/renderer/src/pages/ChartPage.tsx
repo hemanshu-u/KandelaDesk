@@ -17,6 +17,8 @@ import type {
   DailyCandleAnchor,
   DrawingToolType,
   JournalTagSuggestionsResponse,
+  OrderSide,
+  OrderType,
   PositionSchema,
   SessionOpenResponse,
   SessionRecord,
@@ -357,6 +359,50 @@ export function ChartPage({
     [store],
   );
 
+  const handleUpdateOneClickChartCb = useCallback(
+    async (oneClick: boolean) => {
+      await onUpdateOneClickTrading?.(oneClick);
+    },
+    [onUpdateOneClickTrading],
+  );
+  const handleDisableAutoScaleChartCb = useCallback(() => {
+    if (store.getState().autoScale) store.toggleAutoScale();
+  }, [store]);
+  const handleSyncLotToTicketChartCb = useCallback((nextLot: string) => {
+    tradePanelRef.current?.setSyncedLot(nextLot);
+  }, []);
+  const handleApplyDraftPriceChartCb = useCallback(
+    (field: 'entry' | 'sl' | 'tp' | 'limit' | 'stop', priceStr: string) => {
+      tradePanelRef.current?.applyChartDraftPrice(field, priceStr);
+    },
+    [],
+  );
+  const handlePrefillTicketChartCb = useCallback(
+    (params: { side: OrderSide; orderType: OrderType; entryPriceStr?: string }) => {
+      tradePanelRef.current?.prefillFromChart(params);
+    },
+    [],
+  );
+  const handleRequestCreateAlertAtPriceChartCb = useCallback(
+    (priceStr: string) => {
+      alertStore.openModal('create', {
+        sourceKind: 'price',
+        condition: resolveSmartPriceAlertCondition(priceStr),
+        threshold: priceStr,
+      });
+    },
+    [alertStore, resolveSmartPriceAlertCondition],
+  );
+
+  const chartTradingRef = useRef<ReturnType<typeof useChartTradingController> | null>(null);
+  const handleOpenTradeJournalRef = useRef<(positionId: string) => Promise<void>>(async () => {});
+  const handleOpenTradeJournalFromChartCb = useCallback((positionId: string) => {
+    void handleOpenTradeJournalRef.current(positionId);
+  }, []);
+  const handleClearPlanningToolFromDrawingCb = useCallback(() => {
+    chartTradingRef.current?.setActivePlanningTool(null);
+  }, []);
+
   const chartTrading = useChartTradingController({
     apiClient,
     paneRef,
@@ -368,32 +414,18 @@ export function ChartPage({
     trading,
     tradingSettings,
     draftOrder,
-    onUpdateOneClickTrading: async (oneClick) => {
-      await onUpdateOneClickTrading?.(oneClick);
-    },
-    onDisableAutoScale: () => {
-      if (state.autoScale) store.toggleAutoScale();
-    },
-    onSyncLotToTicket: (nextLot) => {
-      tradePanelRef.current?.setSyncedLot(nextLot);
-    },
-    onApplyDraftPriceToTicket: (field, priceStr) => {
-      tradePanelRef.current?.applyChartDraftPrice(field, priceStr);
-    },
-    onPrefillTicketFromChart: (params) => {
-      tradePanelRef.current?.prefillFromChart(params);
-    },
+    onUpdateOneClickTrading: handleUpdateOneClickChartCb,
+    onDisableAutoScale: handleDisableAutoScaleChartCb,
+    onSyncLotToTicket: handleSyncLotToTicketChartCb,
+    onApplyDraftPriceToTicket: handleApplyDraftPriceChartCb,
+    onPrefillTicketFromChart: handlePrefillTicketChartCb,
     alertsReadOnly: Boolean(sessionReadOnly),
-    onRequestCreateAlertAtPrice: (priceStr) => {
-      alertStore.openModal('create', {
-        sourceKind: 'price',
-        condition: resolveSmartPriceAlertCondition(priceStr),
-        threshold: priceStr,
-      });
-    },
-    onOpenTradeJournal: (positionId) => {
-      void handleOpenTradeJournal(positionId);
-    },
+    onRequestCreateAlertAtPrice: handleRequestCreateAlertAtPriceChartCb,
+    onOpenTradeJournal: handleOpenTradeJournalFromChartCb,
+  });
+
+  useEffect(() => {
+    chartTradingRef.current = chartTrading;
   });
 
   const [jumpDateInput, setJumpDateInput] = useState('01-06-2021');
@@ -531,6 +563,10 @@ export function ChartPage({
     ],
   );
 
+  useEffect(() => {
+    handleOpenTradeJournalRef.current = handleOpenTradeJournal;
+  }, [handleOpenTradeJournal]);
+
   // Optional auto-capture screenshot at trade close (strictly current on-screen canvas)
   useEffect(() => {
     if (!apiClient || !activeSession || sessionReadOnly) return;
@@ -604,7 +640,7 @@ export function ChartPage({
     digits,
     pipSize: drawingPipSize,
     tickSize: drawingTickSize,
-    onClearPlanningTool: () => chartTrading.setActivePlanningTool(null),
+    onClearPlanningTool: handleClearPlanningToolFromDrawingCb,
     onEditTextDrawing: openTextEditorForDrawing,
   });
 
@@ -1076,7 +1112,7 @@ export function ChartPage({
         const matchedTool = altToolMap[lk];
         if (matchedTool && (!drawingHot.scope.readOnly || matchedTool === 'measure')) {
           e.preventDefault();
-          chartTrading.setActivePlanningTool(null);
+          chartTradingRef.current?.setActivePlanningTool(null);
           drawingStore.setActiveTool(matchedTool, false);
           return;
         }
@@ -1209,7 +1245,6 @@ export function ChartPage({
     bottomDockOpen,
     bottomDockTab,
     chartDrawing,
-    chartTrading,
     deleteAllDrawingsConfirmOpen,
     digits,
     drawingStore,
@@ -2193,8 +2228,8 @@ export function ChartPage({
   const displayBar = state.bars[state.bars.length - 1] ?? null;
 
   const handleSelectPlanningTool = useCallback(
-    (tool: 'long' | 'short' | null) => chartTrading.setActivePlanningTool(tool),
-    [chartTrading],
+    (tool: 'long' | 'short' | null) => chartTradingRef.current?.setActivePlanningTool(tool),
+    [],
   );
   const handleRequestDeleteAll = useCallback(() => setDeleteAllDrawingsConfirmOpen(true), []);
   const handleSavedToolDefaultToast = useCallback(
