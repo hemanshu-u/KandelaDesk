@@ -1,4 +1,5 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
   cpSync,
   existsSync,
@@ -88,12 +89,14 @@ function killProcessTreeWin(pid) {
   });
 }
 
-function sampleProcessMemoryMb(electronPid) {
+const execFileAsync = promisify(execFile);
+
+async function sampleProcessMemoryMb(electronPid) {
   if (process.platform !== 'win32') {
     return { electronTotalRssMb: 0, sidecarRssMb: 0 };
   }
   const cmd = `
-    $procs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, WorkingSetSize
+    $procs = Get-CimInstance Win32_Process -Filter "Name='electron.exe' OR Name='python.exe' OR Name='python3.exe'" | Select-Object ProcessId, ParentProcessId, Name, WorkingSetSize
     $queue = [System.Collections.Queue]::new()
     $queue.Enqueue([int]${Number(electronPid)})
     $seen = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -117,15 +120,20 @@ function sampleProcessMemoryMb(electronPid) {
     }
     Write-Output ("{0},{1}" -f ([math]::Round($elBytes / 1MB, 2)), ([math]::Round($pyBytes / 1MB, 2)))
   `;
-  const out = spawnSync('powershell', ['-NoProfile', '-Command', cmd], {
-    encoding: 'utf-8',
-    windowsHide: true,
-  });
-  const [elStr, pyStr] = (out.stdout || '').trim().split(',');
-  return {
-    electronTotalRssMb: Number.parseFloat(elStr || '0') || 0,
-    sidecarRssMb: Number.parseFloat(pyStr || '0') || 0,
-  };
+  try {
+    const out = await execFileAsync('powershell', ['-NoProfile', '-Command', cmd], {
+      encoding: 'utf-8',
+      windowsHide: true,
+      timeout: 5000,
+    });
+    const [elStr, pyStr] = (out.stdout || '').trim().split(',');
+    return {
+      electronTotalRssMb: Number.parseFloat(elStr || '0') || 0,
+      sidecarRssMb: Number.parseFloat(pyStr || '0') || 0,
+    };
+  } catch {
+    return { electronTotalRssMb: 0, sidecarRssMb: 0 };
+  }
 }
 
 function countPythonProcessesWithCmdline(needle) {
@@ -546,7 +554,7 @@ async function run() {
       await sleep(waitChunk);
       const elapsedS = Math.round((Date.now() - soakStartMs) / 1000);
       const heap = await cdp.getJsHeapMb();
-      const osMem = sampleProcessMemoryMb(electronChild.pid);
+      const osMem = await sampleProcessMemoryMb(electronChild.pid);
       const batchStats = await cdp.eval(`(() => {
         const arr = window.__astraBench.paintDeltas.splice(0, window.__astraBench.paintDeltas.length);
         return arr;

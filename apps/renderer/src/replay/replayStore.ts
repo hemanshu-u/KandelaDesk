@@ -932,16 +932,23 @@ export class ReplayStore {
       if (p.state.replay_id !== activeId) return;
       if (p.seq <= this.state.replayState.seq) return;
       this.activeFeed?.trackSeq(p.seq);
+      const prevRs = this.state.replayState;
       const stalePendingTf =
         this.pendingTfSwitch !== null && p.state.viewed_timeframe !== this.pendingTfSwitch;
       const effectiveState = stalePendingTf
-        ? { ...p.state, viewed_timeframe: this.state.replayState.viewed_timeframe }
+        ? { ...p.state, viewed_timeframe: prevRs.viewed_timeframe }
         : p.state;
-      const tfChanged =
-        !stalePendingTf &&
-        effectiveState.viewed_timeframe !== this.state.replayState.viewed_timeframe;
-      this.applyStateEnvelope(effectiveState, p.tail_candle ?? null, p.available_timeframes ?? []);
-      if (tfChanged) {
+      const tfChanged = !stalePendingTf && effectiveState.viewed_timeframe !== prevRs.viewed_timeframe;
+      const cursorChanged =
+        effectiveState.cursor_utc !== prevRs.cursor_utc ||
+        effectiveState.data_version !== prevRs.data_version;
+      this.applyStateEnvelope(
+        effectiveState,
+        p.tail_candle ?? null,
+        p.available_timeframes ?? [],
+        tfChanged || cursorChanged,
+      );
+      if (tfChanged || cursorChanged) {
         void this.reloadChartForCurrentReplay(effectiveState);
       }
     } else if (envelope.channel === 'replay.tick') {
@@ -1018,6 +1025,7 @@ export class ReplayStore {
     nextState: ReplayState,
     tailCandle: Candle | null,
     availableTimeframes: Timeframe[],
+    skipTailEmit = false,
   ): void {
     this.activeFeed?.trackSeq(nextState.seq);
     this.setState({
@@ -1028,7 +1036,7 @@ export class ReplayStore {
       availableTimeframes:
         availableTimeframes.length > 0 ? availableTimeframes : this.state.availableTimeframes,
     });
-    if (tailCandle && this.activeFeed) {
+    if (!skipTailEmit && tailCandle && this.activeFeed) {
       this.activeFeed.emitTailCandle(tailCandle);
     }
   }

@@ -66,6 +66,27 @@ function sanitizeChartLegend(raw: unknown): ChartTemplateLegendOptionsSchema {
 
 const DEFAULT_CHUNK_SIZE = 2000;
 
+function upsertSortedBar(existing: ChartBar[], bar: ChartBar): ChartBar[] {
+  let lo = 0;
+  let hi = existing.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const midBar = existing[mid];
+    if (midBar && midBar.time < bar.time) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const atLo = existing[lo];
+  if (atLo && atLo.time === bar.time) {
+    const next = existing.slice();
+    next[lo] = bar;
+    return next;
+  }
+  return [...existing.slice(0, lo), bar, ...existing.slice(lo)];
+}
+
 function mergeSortedBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[] {
   if (incoming.length === 0) return existing;
   if (existing.length === 0) return incoming;
@@ -283,7 +304,7 @@ export class ChartStore {
       this.setState({ bars: next });
       return;
     }
-    const merged = mergeSortedBars(existing, [bar]);
+    const merged = upsertSortedBar(existing, bar);
     if (merged.length > maxLiveBars) {
       this.setState({
         bars: merged.slice(merged.length - trimTarget),

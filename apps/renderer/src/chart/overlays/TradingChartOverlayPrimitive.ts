@@ -252,6 +252,21 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
   private hits: InternalHitTable = createEmptyHits();
   private readonly view: OverlayPaneView;
   private readonly paneViewsArr: readonly IPrimitivePaneView[];
+  private cachedBuiltMarkers: {
+    closedPositions: TradingOverlaySnapshot['closedPositions'];
+    openPosSig: string;
+    historyOrders: TradingOverlaySnapshot['historyOrders'];
+    timeframe: string;
+    showTradeMarkers: boolean;
+    showPendingMarkers: boolean;
+    digits: number;
+    lotStep: string;
+    currency: string;
+    barsFirstTime: number | null;
+    barsLastTime: number | null;
+    barsLen: number;
+    result: ReturnType<typeof buildTradeMarkersForSeries>;
+  } | null = null;
 
   constructor() {
     this.view = new OverlayPaneView(this);
@@ -269,6 +284,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
     this.series = null;
     this.requestUpdateFn = null;
     this.hits = createEmptyHits();
+    this.cachedBuiltMarkers = null;
   }
 
   setState(next: TradingOverlaySnapshot | null): void {
@@ -286,6 +302,70 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
     if (!this.series || !Number.isFinite(y)) return null;
     const p = this.series.coordinateToPrice(y);
     return typeof p === 'number' && Number.isFinite(p) ? Number(p) : null;
+  }
+
+  private resolveCachedTradeMarkers(snap: TradingOverlaySnapshot): ReturnType<typeof buildTradeMarkersForSeries> {
+    const bars = snap.hoveredBarTimes;
+    const first = bars[0];
+    const last = bars[bars.length - 1];
+    const barsFirstTime = first ? ('timeSec' in first ? first.timeSec : first.time) : null;
+    const barsLastTime = last ? ('timeSec' in last ? last.timeSec : last.time) : null;
+    const openPosSig =
+      snap.openPositions.length === 0
+        ? ''
+        : snap.openPositions.map((p) => `${p.id}:${p.volume}`).join('|');
+
+    const prev = this.cachedBuiltMarkers;
+    const barsOnlyGrewForward =
+      prev !== null &&
+      prev.barsFirstTime === barsFirstTime &&
+      bars.length >= prev.barsLen &&
+      (barsLastTime ?? 0) >= (prev.barsLastTime ?? 0);
+    if (
+      prev &&
+      barsOnlyGrewForward &&
+      prev.closedPositions === snap.closedPositions &&
+      prev.openPosSig === openPosSig &&
+      prev.historyOrders === snap.historyOrders &&
+      prev.timeframe === snap.timeframe &&
+      prev.showTradeMarkers === snap.showTradeMarkers &&
+      prev.showPendingMarkers === snap.showPendingMarkers &&
+      prev.digits === snap.digits &&
+      prev.lotStep === snap.lotStep &&
+      prev.currency === snap.currency
+    ) {
+      return prev.result;
+    }
+
+    const result = buildTradeMarkersForSeries({
+      bars: snap.hoveredBarTimes,
+      timeframe: snap.timeframe,
+      closedPositions: snap.closedPositions,
+      openPositions: snap.openPositions,
+      orders: snap.historyOrders,
+      cursorUtc: snap.cursorUtc,
+      showTradeMarkers: snap.showTradeMarkers,
+      showPendingMarkers: snap.showPendingMarkers,
+      digits: snap.digits,
+      lotStep: snap.lotStep,
+      currency: snap.currency,
+    });
+    this.cachedBuiltMarkers = {
+      closedPositions: snap.closedPositions,
+      openPosSig,
+      historyOrders: snap.historyOrders,
+      timeframe: snap.timeframe,
+      showTradeMarkers: snap.showTradeMarkers,
+      showPendingMarkers: snap.showPendingMarkers,
+      digits: snap.digits,
+      lotStep: snap.lotStep,
+      currency: snap.currency,
+      barsFirstTime,
+      barsLastTime,
+      barsLen: bars.length,
+      result,
+    };
+    return result;
   }
 
   updateAllViews(): void {
@@ -604,19 +684,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
 
       // 2. Historical & open-entry trade markers + connectors
       if (snap.showTradeMarkers || snap.showPendingMarkers) {
-        const built = buildTradeMarkersForSeries({
-          bars: snap.hoveredBarTimes,
-          timeframe: snap.timeframe,
-          closedPositions: snap.closedPositions,
-          openPositions: snap.openPositions,
-          orders: snap.historyOrders,
-          cursorUtc: snap.cursorUtc,
-          showTradeMarkers: snap.showTradeMarkers,
-          showPendingMarkers: snap.showPendingMarkers,
-          digits: snap.digits,
-          lotStep: snap.lotStep,
-          currency: snap.currency,
-        });
+        const built = this.resolveCachedTradeMarkers(snap);
 
         for (const conn of built.connectors) {
           const x1 = timeScale.timeToCoordinate(conn.entryTimeSec as UTCTimestamp);

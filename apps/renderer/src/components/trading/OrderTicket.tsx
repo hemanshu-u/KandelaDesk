@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -123,7 +124,8 @@ const ADV_UNITS: ReadonlyArray<{ value: DistanceUnit; label: string }> = [
   { value: 'points', label: 'pts' },
 ];
 
-export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(function OrderTicket(
+export const OrderTicket = memo(
+  forwardRef<OrderTicketHandle, OrderTicketProps>(function OrderTicket(
   {
     apiClient,
     replayId,
@@ -1817,4 +1819,5 @@ export const OrderTicket = forwardRef<OrderTicketHandle, OrderTicketProps>(funct
       )}
     </section>
   );
-});
+  }),
+);

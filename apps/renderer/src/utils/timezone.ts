@@ -138,6 +138,12 @@ export function getTimeZoneDisplayLabel(tz: string, atDate: Date = new Date()): 
   return `${tz} (${shortCode} ${offset})`;
 }
 
+const fixedTzCache = new Map<string, string>();
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
 export function formatUtcInTimeZone(
   value: string | number | Date | null | undefined,
   tz: string,
@@ -146,8 +152,8 @@ export function formatUtcInTimeZone(
   if (value === null || value === undefined || value === '') {
     return '—';
   }
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) {
+  const epochMs = value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
+  if (Number.isNaN(epochMs)) {
     return String(value);
   }
 
@@ -155,6 +161,32 @@ export function formatUtcInTimeZone(
   const includeZone = options?.includeZone ?? true;
   const safeTz = isValidIanaTimeZone(tz) ? tz : 'UTC';
 
+  // Fixed-offset fast path (no DST transitions) avoids Intl.DateTimeFormat.formatToParts allocations at 60 Hz.
+  if (
+    safeTz === 'UTC' ||
+    safeTz === 'Etc/UTC' ||
+    safeTz === 'Asia/Kolkata' ||
+    safeTz === 'Asia/Calcutta'
+  ) {
+    const isIst = safeTz === 'Asia/Kolkata' || safeTz === 'Asia/Calcutta';
+    const shifted = new Date(epochMs + (isIst ? 19_800_000 : 0));
+    const timePart = includeSeconds
+      ? `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}:${pad2(shifted.getUTCSeconds())}`
+      : `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
+    const base = `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())} ${timePart}`;
+    if (!includeZone) {
+      return base;
+    }
+    return isIst ? `${base} IST` : `${base} UTC`;
+  }
+
+  const cacheKey = `${safeTz}|${includeSeconds ? 1 : 0}|${includeZone ? 1 : 0}|${epochMs}`;
+  const hit = fixedTzCache.get(cacheKey);
+  if (hit !== undefined) {
+    return hit;
+  }
+
+  const date = new Date(epochMs);
   const parts = getUtcPartsFormatter(safeTz).formatToParts(date);
 
   const byType: Record<string, string> = {};
@@ -167,10 +199,12 @@ export function formatUtcInTimeZone(
     ? `${hh}:${byType.minute ?? '00'}:${byType.second ?? '00'}`
     : `${hh}:${byType.minute ?? '00'}`;
   const base = `${byType.year ?? '0000'}-${byType.month ?? '00'}-${byType.day ?? '00'} ${timePart}`;
-  if (!includeZone) {
-    return base;
+  const formatted = includeZone ? `${base} ${getShortZoneCode(safeTz, date)}` : base;
+  if (fixedTzCache.size >= 128) {
+    fixedTzCache.clear();
   }
-  return `${base} ${getShortZoneCode(safeTz, date)}`;
+  fixedTzCache.set(cacheKey, formatted);
+  return formatted;
 }
 
 export function formatDualTimestamp(
