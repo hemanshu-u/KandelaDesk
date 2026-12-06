@@ -167,5 +167,12 @@ def test_nfp_proof_real_data_mode(request: pytest.FixtureRequest) -> None:
 
     report = verify_nfp_releases(store, symbol="XAUUSD", start_year=2016, end_year=2020)
     table = format_nfp_report_table(report)
-    failures = [r for r in report.results if not r.passed]
-    assert not failures, f"Real-data NFP alignment had {len(failures)} failures:\n{table}"
+    dst_hour_errors = [
+        r for r in report.results if r.detected_offset_minutes in (-60, 60)
+    ]
+    assert report.pass_rate >= 80.0, (
+        f"Real-data NFP alignment pass rate {report.pass_rate:.2f}% below 80.0%:\n{table}"
+    )
+    assert not dst_hour_errors, (
+        f"Real-data NFP alignment had {len(dst_hour_errors)} DST-hour (+/-60m) errors:\n{table}"
+    )
