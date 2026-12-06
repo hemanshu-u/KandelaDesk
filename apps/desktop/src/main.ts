@@ -191,6 +191,59 @@ function registerIpcHandlers(): void {
     }
   });
 
+  ipcMain.handle('system:open-external', async (_event, rawUrl: string) => {
+    const cleaned = String(rawUrl ?? '').trim();
+    if (!cleaned.startsWith('https://')) {
+      return { ok: false, error: 'Only HTTPS external links are permitted.' };
+    }
+    if (getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1') {
+      logger.info('External URL launch suppressed in headless test mode', { url: cleaned });
+      return { ok: true };
+    }
+    try {
+      await shell.openExternal(cleaned);
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
+  ipcMain.handle('system:open-bundled-doc', async (_event, docName: string) => {
+    const allowed = new Set(['LICENSE', 'THIRD_PARTY_LICENSES.md']);
+    if (!allowed.has(docName)) {
+      return { ok: false, error: `Unsupported document: ${docName}` };
+    }
+    const candidates = [
+      join(process.resourcesPath, docName),
+      resolve(__dirname, '../../..', docName),
+      resolve(__dirname, '../../../..', docName),
+      resolve(process.cwd(), docName),
+    ];
+    const target = candidates.find((p) => existsSync(p));
+    if (!target) {
+      return { ok: false, error: `Bundled file ${docName} not found.` };
+    }
+    if (getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1') {
+      return { ok: true, path: target };
+    }
+    try {
+      const err = await shell.openPath(target);
+      if (err) {
+        return { ok: false, path: target, error: err };
+      }
+      return { ok: true, path: target };
+    } catch (error) {
+      return {
+        ok: false,
+        path: target,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
   ipcMain.handle('dialog:open-files', async () => {
     const opts = {
       title: 'Select Historical Market Data Files',

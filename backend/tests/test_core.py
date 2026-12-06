@@ -109,3 +109,32 @@ def test_legacy_astra_env_vars_fallback_and_warn(
     assert s_new.auth_token == "kandela-token-value"
     assert s_new.deprecated_env_vars_used == []
 
+
+def test_single_version_source_synchronized() -> None:
+    import json
+    import re
+
+    from app.core.constants import APP_VERSION, BACKEND_VERSION
+
+    repo_root = Path(__file__).resolve().parents[2]
+    expected_version = (repo_root / "VERSION").read_text(encoding="utf-8").strip()
+    assert expected_version == APP_VERSION
+    assert expected_version == BACKEND_VERSION
+
+    for rel in (
+        "package.json",
+        "apps/desktop/package.json",
+        "apps/renderer/package.json",
+        "packages/shared-types/package.json",
+    ):
+        pkg = json.loads((repo_root / rel).read_text(encoding="utf-8"))
+        assert pkg["version"] == expected_version, f"Version mismatch in {rel}"
+
+    pyproject = (repo_root / "backend/pyproject.toml").read_text(encoding="utf-8")
+    m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
+    assert m is not None and m.group(1) == expected_version
+
+    branding = (repo_root / "packages/shared-types/src/branding.ts").read_text(encoding="utf-8")
+    assert f"BRAND_VERSION = '{expected_version}'" in branding
+
+

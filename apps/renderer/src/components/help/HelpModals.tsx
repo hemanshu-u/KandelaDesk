@@ -2,6 +2,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Compass,
+  ExternalLink,
+  FileText,
   FolderOpen,
   Info,
   Keyboard,
@@ -15,7 +17,10 @@ import {
   BRAND_LICENSE_SPDX,
   BRAND_LICENSE_SUMMARY,
   BRAND_NAME,
+  BRAND_RELEASES_URL,
+  BRAND_REPO_URL,
   BRAND_SUBTITLE,
+  BRAND_VERSION,
   COPYRIGHT_LINE,
   type SystemInfoResponse,
 } from '@kandeladesk/shared-types';
@@ -32,6 +37,7 @@ interface HelpMenuPopoverProps {
   onOpenShortcuts: () => void;
   onLaunchTour: () => void;
   onOpenAbout: () => void;
+  onCheckUpdates?: () => void;
   onOpenLogs: () => void;
   onClose: () => void;
 }
@@ -41,6 +47,7 @@ export function HelpMenuPopover({
   onOpenShortcuts,
   onLaunchTour,
   onOpenAbout,
+  onCheckUpdates,
   onOpenLogs,
   onClose,
 }: HelpMenuPopoverProps) {
@@ -122,6 +129,23 @@ export function HelpMenuPopover({
           >
             <Info size={14} aria-hidden="true" />
             <span>About &amp; Third-Party Licenses</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="help-item-updates"
+            className="help-menu-item"
+            onClick={() => {
+              onClose();
+              if (onCheckUpdates) {
+                onCheckUpdates();
+              } else {
+                window.open(BRAND_RELEASES_URL, '_blank', 'noopener,noreferrer');
+              }
+            }}
+          >
+            <ExternalLink size={14} aria-hidden="true" />
+            <span>Check for Updates</span>
           </button>
           <div className="chart-context-sep" role="separator" />
           <button
@@ -330,6 +354,8 @@ interface AboutLicensesModalProps {
   appVersion: string;
   backendVersion?: string;
   systemInfo?: SystemInfoResponse | null;
+  onOpenExternalUrl?: (url: string) => void;
+  onOpenBundledDoc?: (docName: 'LICENSE' | 'THIRD_PARTY_LICENSES.md') => void;
   onClose: () => void;
 }
 
@@ -364,8 +390,10 @@ const THIRD_PARTY_LICENSES: ReadonlyArray<{ name: string; license: string; note:
 export function AboutLicensesModal({
   open,
   appVersion,
-  backendVersion = '0.1.0',
+  backendVersion = BRAND_VERSION,
   systemInfo = null,
+  onOpenExternalUrl,
+  onOpenBundledDoc,
   onClose,
 }: AboutLicensesModalProps) {
   useEffect(() => {
@@ -415,6 +443,9 @@ export function AboutLicensesModal({
             <div className="muted-copy" style={{ marginTop: 2 }} data-testid="about-license-line">
               License: <strong>{BRAND_LICENSE_SPDX}</strong> — {BRAND_LICENSE_SUMMARY}
             </div>
+            <div className="muted-copy" style={{ marginTop: 4 }} data-testid="about-updates-line">
+              Updates: Manual only (Help → Check for Updates opens GitHub Releases; zero telemetry or background network calls).
+            </div>
           </div>
           <div className="about-meta-grid">
             <div className="about-meta-item">
@@ -439,6 +470,45 @@ export function AboutLicensesModal({
                 </div>
               </>
             )}
+          </div>
+
+          <div className="actions-row" style={{ flexWrap: 'wrap', gap: 8 }} data-testid="about-doc-links">
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="about-open-license-btn"
+              onClick={() => onOpenBundledDoc?.('LICENSE')}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>View LICENSE (GPLv3)</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="about-open-third-party-btn"
+              onClick={() => onOpenBundledDoc?.('THIRD_PARTY_LICENSES.md')}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>View THIRD_PARTY_LICENSES.md</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="about-open-repo-btn"
+              onClick={() => {
+                if (onOpenExternalUrl) {
+                  onOpenExternalUrl(BRAND_REPO_URL);
+                } else {
+                  window.open(BRAND_REPO_URL, '_blank', 'noopener,noreferrer');
+                }
+              }}
+            >
+              <ExternalLink size={13} aria-hidden="true" />
+              <span>Source Repository</span>
+            </button>
+          </div>
+          <div className="muted-copy mono" style={{ fontSize: 11 }} data-testid="about-repo-url">
+            Source repository: {BRAND_REPO_URL}
           </div>
 
           <div>

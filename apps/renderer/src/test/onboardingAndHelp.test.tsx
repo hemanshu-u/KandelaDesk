@@ -29,6 +29,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
+import { AUTHOR_NAME, BRAND_REPO_URL } from '@kandeladesk/shared-types';
 import type { KandelaApiClient } from '../api/client';
 import {
   AboutLicensesModal,
@@ -79,6 +80,7 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
     const onOpenShortcuts = vi.fn();
     const onLaunchTour = vi.fn();
     const onOpenAbout = vi.fn();
+    const onCheckUpdates = vi.fn();
     const onOpenLogs = vi.fn();
 
     render(
@@ -87,6 +89,7 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
         onOpenShortcuts={onOpenShortcuts}
         onLaunchTour={onLaunchTour}
         onOpenAbout={onOpenAbout}
+        onCheckUpdates={onCheckUpdates}
         onOpenLogs={onOpenLogs}
         onClose={vi.fn()}
       />,
@@ -98,6 +101,8 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
     expect(onLaunchTour).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('help-item-about'));
     expect(onOpenAbout).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('help-item-updates'));
+    expect(onCheckUpdates).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('help-item-logs'));
     expect(onOpenLogs).toHaveBeenCalledTimes(1);
 
@@ -132,11 +137,15 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
 
     cleanup();
 
+    const onOpenExternal = vi.fn();
+    const onOpenDoc = vi.fn();
     render(
       <AboutLicensesModal
         open
         appVersion="0.1.0"
         backendVersion="0.1.0"
+        onOpenExternalUrl={onOpenExternal}
+        onOpenBundledDoc={onOpenDoc}
         onClose={vi.fn()}
       />,
     );
@@ -144,9 +153,16 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(
       /KandelaDesk - Offline Bar Replay & Backtesting Workstation/i,
     );
-    expect(screen.getByTestId('about-author-line')).toHaveTextContent(/\[Your Name\]/i);
+    expect(screen.getByTestId('about-author-line')).toHaveTextContent(AUTHOR_NAME);
     expect(screen.getByTestId('about-author-line')).toHaveTextContent(/Copyright \(C\) 2026/i);
     expect(screen.getByTestId('about-license-line')).toHaveTextContent(/GPL-3\.0-or-later/i);
+    expect(screen.getByTestId('about-repo-url')).toHaveTextContent(BRAND_REPO_URL);
+    fireEvent.click(screen.getByTestId('about-open-license-btn'));
+    expect(onOpenDoc).toHaveBeenCalledWith('LICENSE');
+    fireEvent.click(screen.getByTestId('about-open-third-party-btn'));
+    expect(onOpenDoc).toHaveBeenCalledWith('THIRD_PARTY_LICENSES.md');
+    fireEvent.click(screen.getByTestId('about-open-repo-btn'));
+    expect(onOpenExternal).toHaveBeenCalledWith(BRAND_REPO_URL);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/Lightweight Charts/i);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/decimal\.js/i);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/DuckDB/i);

@@ -1,24 +1,26 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  KandelaDesktopBridge,
-  DailyCandleAnchor,
-  HealthResponse,
-  SessionDuplicateRequest,
-  SessionOpenResponse,
-  SessionRecord,
-  SessionValidationWarningSchema,
-  SettingsSectionId,
-  SidecarStatusSnapshot,
-  SystemInfoResponse,
-  Timeframe,
-  TradingSettingsSchema,
-  UpdateDailyCandleAnchorRequest,
-  UpdateTradingSettingsRequest,
-  UpdateWorkspacePreferencesRequest,
-  WorkspacePreferencesSchema,
-  WsDataImportProgressPayload,
-  WsEnvelope,
-  WsHeartbeatPayload,
+import {
+  BRAND_RELEASES_URL,
+  BRAND_VERSION,
+  type KandelaDesktopBridge,
+  type DailyCandleAnchor,
+  type HealthResponse,
+  type SessionDuplicateRequest,
+  type SessionOpenResponse,
+  type SessionRecord,
+  type SessionValidationWarningSchema,
+  type SettingsSectionId,
+  type SidecarStatusSnapshot,
+  type SystemInfoResponse,
+  type Timeframe,
+  type TradingSettingsSchema,
+  type UpdateDailyCandleAnchorRequest,
+  type UpdateTradingSettingsRequest,
+  type UpdateWorkspacePreferencesRequest,
+  type WorkspacePreferencesSchema,
+  type WsDataImportProgressPayload,
+  type WsEnvelope,
+  type WsHeartbeatPayload,
 } from '@kandeladesk/shared-types';
 import { KandelaApiClient, KandelaApiError } from './api/client';
 import { KandelaWebSocketClient, type WsConnectionState } from './api/wsClient';
@@ -657,6 +659,40 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     void bridge.openLogsFolder();
   }, [bridge]);
 
+  const handleOpenExternalUrl = useCallback(
+    (url: string) => {
+      if (bridge?.openExternalUrl) {
+        void bridge.openExternalUrl(url).then((res) => {
+          if (!res.ok && res.error) {
+            pushAppToast('error', 'Could not open link', res.error);
+          }
+        });
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    },
+    [bridge, pushAppToast],
+  );
+
+  const handleCheckUpdates = useCallback(() => {
+    handleOpenExternalUrl(BRAND_RELEASES_URL);
+  }, [handleOpenExternalUrl]);
+
+  const handleOpenBundledDoc = useCallback(
+    (docName: 'LICENSE' | 'THIRD_PARTY_LICENSES.md') => {
+      if (bridge?.openBundledDoc) {
+        void bridge.openBundledDoc(docName).then((res) => {
+          if (!res.ok && res.error) {
+            pushAppToast('error', `Could not open ${docName}`, res.error);
+          }
+        });
+      } else {
+        pushAppToast('info', docName, `See ${docName} in the KandelaDesk installation directory.`);
+      }
+    },
+    [bridge, pushAppToast],
+  );
+
   const handleChangeDisplayTimezone = useCallback(
     (nextTz: string) => {
       if (nextTz !== 'UTC' && nextTz !== 'Etc/UTC') {
@@ -837,7 +873,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     );
   }
 
-  const appVersion = activeConfig?.appVersion ?? health?.app_version ?? '0.1.0';
+  const appVersion = activeConfig?.appVersion ?? health?.app_version ?? BRAND_VERSION;
   const sessionWorkspaceActive =
     activePage === 'dashboard' &&
     activeSessionOpenData !== null &&
@@ -1142,6 +1178,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         onOpenShortcuts={() => setShortcutsModalOpen(true)}
         onLaunchTour={() => setTourOpen(true)}
         onOpenAbout={() => setAboutModalOpen(true)}
+        onCheckUpdates={handleCheckUpdates}
         onOpenLogs={handleOpenLogs}
         onClose={() => setHelpMenuOpen(false)}
       />
@@ -1162,8 +1199,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           <AboutLicensesModal
             open={aboutModalOpen}
             appVersion={appVersion}
-            backendVersion={health?.backend_version ?? '0.1.0'}
+            backendVersion={health?.backend_version ?? BRAND_VERSION}
             systemInfo={systemInfo}
+            onOpenExternalUrl={handleOpenExternalUrl}
+            onOpenBundledDoc={handleOpenBundledDoc}
             onClose={() => setAboutModalOpen(false)}
           />
         </Suspense>

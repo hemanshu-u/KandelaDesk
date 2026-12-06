@@ -20,7 +20,8 @@
     "test:backend": "node scripts/run-backend-tool.mjs -m pytest -v",
     "test:frontend": "npm run test --workspace=@kandeladesk/renderer",
     "test:integration": "node scripts/integration-test.mjs",
-    "generate:types": "node scripts/generate-types.mjs"
+    "generate:types": "node scripts/generate-types.mjs",
+    "version:sync": "node scripts/sync-version.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

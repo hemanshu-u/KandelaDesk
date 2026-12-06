@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from app.core._version import APP_VERSION as _FALLBACK_VERSION
+
+
+def _read_authoritative_version() -> str:
+    # Check workspace root VERSION first (source runs); fall back to synced `_version.py` (frozen).
+    root_version_file = Path(__file__).resolve().parents[3] / "VERSION"
+    if root_version_file.is_file():
+        text = root_version_file.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    return _FALLBACK_VERSION
+
+
 APP_NAME = "KandelaDesk"
 APP_DISPLAY_NAME = "KandelaDesk"
 APP_SUBTITLE = "KandelaDesk - Offline Bar Replay & Backtesting Workstation"
-APP_VERSION = "0.1.0"
-BACKEND_VERSION = "0.1.0"
+APP_VERSION = _read_authoritative_version()
+BACKEND_VERSION = APP_VERSION
 IMPORTER_VERSION = "1.0.0"
 
 DEFAULT_DISPLAY_TIMEZONE = "Asia/Kolkata"

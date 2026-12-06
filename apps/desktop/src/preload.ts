@@ -73,6 +73,19 @@ const bridge: KandelaDesktopBridge = {
       path?: string;
       error?: string;
     }>,
+
+  openExternalUrl: (url: string) =>
+    ipcRenderer.invoke('system:open-external', url) as Promise<{
+      ok: boolean;
+      error?: string;
+    }>,
+
+  openBundledDoc: (docName: 'LICENSE' | 'THIRD_PARTY_LICENSES.md') =>
+    ipcRenderer.invoke('system:open-bundled-doc', docName) as Promise<{
+      ok: boolean;
+      path?: string;
+      error?: string;
+    }>,
 };
 
 contextBridge.exposeInMainWorld('kandelaDesktop', bridge);

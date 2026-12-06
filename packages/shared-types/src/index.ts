@@ -445,4 +445,8 @@ export interface KandelaDesktopBridge {
     path?: string;
     error?: string;
   }>;
+  openExternalUrl?: (url: string) => Promise<{ ok: boolean; error?: string }>;
+  openBundledDoc?: (
+    docName: 'LICENSE' | 'THIRD_PARTY_LICENSES.md',
+  ) => Promise<{ ok: boolean; path?: string; error?: string }>;
 }
