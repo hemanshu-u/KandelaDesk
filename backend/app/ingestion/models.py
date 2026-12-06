@@ -30,7 +30,7 @@ class BarTimestampConvention(StrEnum):
 
 
 class ColumnMapping(BaseModel):
-    """Maps source file column names or 0-based positional indices (`col_0`) to KandelaDesk fields."""
+    """Maps source file column names or 0-based indices (`col_0`) to KandelaDesk fields."""
 
     time_column: str | None = None
     date_column: str | None = None
