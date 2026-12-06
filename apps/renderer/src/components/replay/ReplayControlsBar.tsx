@@ -12,22 +12,72 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
-import type { SpeedMode, StepUnit, Timeframe } from '@trading-astra/shared-types';
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ReplayState, SpeedMode, StepUnit, Timeframe } from '@trading-astra/shared-types';
 import {
   formatReplayClockDisplay,
   getDisplayZoneShortLabel,
   parseDisplayDateTimeToUtcIso,
   utcIsoToDisplayDateTimeInput,
 } from '../../replay/replayDateUtils';
-import { REPLAY_SPEED_PRESETS, type ReplayStoreState } from '../../replay/replayStore';
+import {
+  REPLAY_SPEED_PRESETS,
+  type ReplayStore,
+  type ReplayStoreState,
+} from '../../replay/replayStore';
 import { ReplayShortcutsPopover } from './ReplayShortcutsPopover';
+
+interface LiveReplayClockClusterProps {
+  replayStore?: ReplayStore;
+  fallbackReplayState: ReplayState | null;
+  displayTimezone: string;
+}
+
+const subscribeNoop = () => () => {};
+
+function LiveReplayClockCluster({
+  replayStore,
+  fallbackReplayState,
+  displayTimezone,
+}: LiveReplayClockClusterProps) {
+  const subscribedState = useSyncExternalStore(
+    replayStore ? replayStore.subscribe : subscribeNoop,
+    () => (replayStore ? replayStore.getState().replayState : fallbackReplayState),
+    () => fallbackReplayState,
+  );
+  const rs = replayStore ? subscribedState : fallbackReplayState;
+  return (
+    <div className="replay-cluster replay-clock-cluster">
+      <span
+        className="replay-clock-readout"
+        data-testid="replay-clock"
+        title={
+          rs?.replay_time_utc
+            ? `Open time of last revealed bar (engine close time: ${formatReplayClockDisplay(rs.replay_time_utc, displayTimezone)})`
+            : 'No active replay session'
+        }
+      >
+        {formatReplayClockDisplay(rs?.cursor_utc, displayTimezone)}
+      </span>
+      {rs?.native_resolution_at_cursor && (
+        <span
+          className="replay-native-badge"
+          data-testid="replay-native-badge"
+          title="Native stored bar resolution driving this replay position"
+        >
+          {rs.native_resolution_at_cursor}
+        </span>
+      )}
+    </div>
+  );
+}
 
 interface ReplayControlsBarProps {
   symbol: string | null;
   viewedTimeframe: Timeframe;
   displayTimezone: string;
   replay: ReplayStoreState;
+  replayStore?: ReplayStore;
   sessionActive?: boolean;
   sessionReadOnly?: boolean;
   onEnterPickMode: () => void;
@@ -53,6 +103,7 @@ export const ReplayControlsBar = memo(function ReplayControlsBar({
   viewedTimeframe,
   displayTimezone,
   replay,
+  replayStore,
   sessionActive = false,
   sessionReadOnly = false,
   onEnterPickMode,
@@ -432,28 +483,11 @@ export const ReplayControlsBar = memo(function ReplayControlsBar({
 
       <div className="rb-sep" aria-hidden="true" />
 
-      <div className="replay-cluster replay-clock-cluster">
-        <span
-          className="replay-clock-readout"
-          data-testid="replay-clock"
-          title={
-            rs?.replay_time_utc
-              ? `Open time of last revealed bar (engine close time: ${formatReplayClockDisplay(rs.replay_time_utc, displayTimezone)})`
-              : 'No active replay session'
-          }
-        >
-          {formatReplayClockDisplay(rs?.cursor_utc, displayTimezone)}
-        </span>
-        {rs?.native_resolution_at_cursor && (
-          <span
-            className="replay-native-badge"
-            data-testid="replay-native-badge"
-            title="Native stored bar resolution driving this replay position"
-          >
-            {rs.native_resolution_at_cursor}
-          </span>
-        )}
-      </div>
+      <LiveReplayClockCluster
+        replayStore={replayStore}
+        fallbackReplayState={rs}
+        displayTimezone={displayTimezone}
+      />
 
       <div className="replay-cluster replay-util-cluster">
         <div className="popover-anchor">

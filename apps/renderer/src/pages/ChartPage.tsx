@@ -297,6 +297,11 @@ export function ChartPage({
     replayStore.getState,
     replayStore.getState,
   );
+  const replayControlsSnapshot = useSyncExternalStore(
+    replayStore.subscribe,
+    replayStore.getControlsSnapshot,
+    replayStore.getControlsSnapshot,
+  );
   const trading = useSyncExternalStore(
     tradingStore.subscribe,
     tradingStore.getState,
@@ -2638,6 +2643,144 @@ export function ChartPage({
     resolveActiveJumpCenterSec,
   ]);
 
+  const chartPointerHandlersRef = useRef({
+    pickStartMode: replay.pickStartMode,
+    chartDrawing,
+    tryStartAlertDrag,
+    drawingStore,
+    alertHoveredCursor,
+    alertRulesLength: alertState.rules.length,
+    resolveAlertHitAtEvent,
+    chartTrading,
+    alertStore,
+    handleQuickCreateAlert,
+    activeSymbol: state.activeSymbol,
+    activeTimeframe: state.activeTimeframe,
+    activeSession,
+  });
+  useEffect(() => {
+    chartPointerHandlersRef.current = {
+      pickStartMode: replay.pickStartMode,
+      chartDrawing,
+      tryStartAlertDrag,
+      drawingStore,
+      alertHoveredCursor,
+      alertRulesLength: alertState.rules.length,
+      resolveAlertHitAtEvent,
+      chartTrading,
+      alertStore,
+      handleQuickCreateAlert,
+      activeSymbol: state.activeSymbol,
+      activeTimeframe: state.activeTimeframe,
+      activeSession,
+    };
+  });
+
+  const handleQuickCreateAlertCb = useCallback((priceStr: string) => {
+    void chartPointerHandlersRef.current.handleQuickCreateAlert(priceStr);
+  }, []);
+
+  const handleChartPointerDownCb = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const h = chartPointerHandlersRef.current;
+    if (!h.pickStartMode) {
+      const rect = paneRef.current?.getPlotRect();
+      const mainH = paneRef.current?.getMainPaneHeight();
+      if (rect && mainH !== null && mainH !== undefined && e.clientY - rect.top > mainH) {
+        return;
+      }
+    }
+    if (h.chartDrawing.handlePointerDownChart(e)) return;
+    if (h.tryStartAlertDrag(e)) return;
+    h.chartTrading.handlePointerDownChart(e);
+  }, []);
+
+  const handleChartPointerMoveCb = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const h = chartPointerHandlersRef.current;
+    h.chartDrawing.handlePointerMoveChart(e);
+    if (e.buttons !== 0 || h.chartDrawing.isDragging()) {
+      if (h.alertHoveredCursor !== null && !alertDragCleanupRef.current) {
+        paneRef.current?.setHoveredAlertDelete(null);
+        setAlertHoveredCursor(null);
+      }
+      return;
+    }
+    const drawingSnap = h.drawingStore.getSnapshot();
+    if (drawingSnap.activeTool === 'cursor' && !drawingSnap.draft) {
+      if (!alertDragCleanupRef.current && h.alertRulesLength > 0) {
+        const hitInfo = h.resolveAlertHitAtEvent(e);
+        paneRef.current?.setHoveredAlertDelete(
+          hitInfo?.hit.action === 'delete' ? hitInfo.hit.ruleId : null,
+        );
+        setAlertHoveredCursor(
+          hitInfo
+            ? hitInfo.hit.action === 'delete' || !hitInfo.hit.draggable
+              ? 'pointer'
+              : 'ns-resize'
+            : null,
+        );
+      }
+      h.chartTrading.handlePointerMoveChart(e);
+    } else if (h.alertHoveredCursor !== null && !alertDragCleanupRef.current) {
+      paneRef.current?.setHoveredAlertDelete(null);
+      setAlertHoveredCursor(null);
+    }
+  }, []);
+
+  const handleChartPointerLeaveCb = useCallback(() => {
+    const h = chartPointerHandlersRef.current;
+    h.chartDrawing.handlePointerLeaveChart();
+    h.chartTrading.handlePointerLeaveChart();
+    if (!alertDragCleanupRef.current) {
+      paneRef.current?.setHoveredAlertDelete(null);
+      setAlertHoveredCursor(null);
+    }
+  }, []);
+
+  const handleChartDoubleClickCb = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const h = chartPointerHandlersRef.current;
+    if (h.drawingStore.getSnapshot().activeTool === 'cursor' && !h.pickStartMode) {
+      const hitInfo = h.resolveAlertHitAtEvent(e);
+      if (hitInfo) {
+        if (hitInfo.hit.action === 'delete') return;
+        h.alertStore.openEditRule(hitInfo.hit.ruleId);
+        return;
+      }
+    }
+    h.chartDrawing.handleDoubleClickChart(e);
+  }, []);
+
+  const handlePickReplayStartCb = useCallback(
+    (epochSec: number) => {
+      const h = chartPointerHandlersRef.current;
+      if (!h.activeSymbol) return;
+      let targetIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
+      if (h.activeSession) {
+        replayStore.setPickStartMode(false);
+        const startMs = Date.parse(h.activeSession.date_range_start_utc);
+        const endMs = Date.parse(h.activeSession.date_range_end_utc);
+        const targetMs = epochSec * 1000;
+        if (Number.isFinite(startMs) && targetMs < startMs) {
+          targetIso = h.activeSession.date_range_start_utc;
+        } else if (Number.isFinite(endMs) && targetMs > endMs) {
+          targetIso = h.activeSession.date_range_end_utc;
+        }
+        void replayStore.seek(targetIso);
+        return;
+      }
+      void replayStore.startReplay({
+        symbol: h.activeSymbol,
+        startUtc: targetIso,
+        viewedTimeframe: h.activeTimeframe,
+      });
+    },
+    [replayStore],
+  );
+
+  const handleGetIndReadoutValuesAtTimeCb = useCallback(
+    (id: string, t: number | null) => indicatorStore.getReadoutValuesAtTime(id, t),
+    [indicatorStore],
+  );
+
   return (
     <div className="chart-page">
       {activeSession && (
@@ -2792,7 +2935,11 @@ export function ChartPage({
         />
 
         <div className="chart-main-column">
-          <div className="chart-stage" ref={chartStageRef}>
+          <div
+            className="chart-stage"
+            ref={chartStageRef}
+            data-chart-loading={state.loadingInitial ? 'true' : 'false'}
+          >
             <LiveOhlcLegend
               chartStore={store}
               symbol={state.activeSymbol}
@@ -2879,68 +3026,11 @@ export function ChartPage({
                 )}
                 canShowQuickAlert={canShowQuickAlert}
                 quickAlertTickSize={drawingTickSize}
-                onQuickCreateAlert={(priceStr) => void handleQuickCreateAlert(priceStr)}
-                onPointerDownChart={(e) => {
-                  if (!replay.pickStartMode) {
-                    const rect = paneRef.current?.getPlotRect();
-                    const mainH = paneRef.current?.getMainPaneHeight();
-                    if (rect && mainH !== null && mainH !== undefined && e.clientY - rect.top > mainH) {
-                      return;
-                    }
-                  }
-                  if (chartDrawing.handlePointerDownChart(e)) return;
-                  if (tryStartAlertDrag(e)) return;
-                  chartTrading.handlePointerDownChart(e);
-                }}
-                onPointerMoveChart={(e) => {
-                  chartDrawing.handlePointerMoveChart(e);
-                  if (e.buttons !== 0 || chartDrawing.isDragging()) {
-                    if (alertHoveredCursor !== null && !alertDragCleanupRef.current) {
-                      paneRef.current?.setHoveredAlertDelete(null);
-                      setAlertHoveredCursor(null);
-                    }
-                    return;
-                  }
-                  const drawingSnap = drawingStore.getSnapshot();
-                  if (drawingSnap.activeTool === 'cursor' && !drawingSnap.draft) {
-                    if (!alertDragCleanupRef.current && alertState.rules.length > 0) {
-                      const hitInfo = resolveAlertHitAtEvent(e);
-                      paneRef.current?.setHoveredAlertDelete(
-                        hitInfo?.hit.action === 'delete' ? hitInfo.hit.ruleId : null,
-                      );
-                      setAlertHoveredCursor(
-                        hitInfo
-                          ? hitInfo.hit.action === 'delete' || !hitInfo.hit.draggable
-                            ? 'pointer'
-                            : 'ns-resize'
-                          : null,
-                      );
-                    }
-                    chartTrading.handlePointerMoveChart(e);
-                  } else if (alertHoveredCursor !== null && !alertDragCleanupRef.current) {
-                    paneRef.current?.setHoveredAlertDelete(null);
-                    setAlertHoveredCursor(null);
-                  }
-                }}
-                onPointerLeaveChart={() => {
-                  chartDrawing.handlePointerLeaveChart();
-                  chartTrading.handlePointerLeaveChart();
-                  if (!alertDragCleanupRef.current) {
-                    paneRef.current?.setHoveredAlertDelete(null);
-                    setAlertHoveredCursor(null);
-                  }
-                }}
-                onDoubleClickChart={(e) => {
-                  if (drawingStore.getSnapshot().activeTool === 'cursor' && !replay.pickStartMode) {
-                    const hitInfo = resolveAlertHitAtEvent(e);
-                    if (hitInfo) {
-                      if (hitInfo.hit.action === 'delete') return;
-                      alertStore.openEditRule(hitInfo.hit.ruleId);
-                      return;
-                    }
-                  }
-                  chartDrawing.handleDoubleClickChart(e);
-                }}
+                onQuickCreateAlert={handleQuickCreateAlertCb}
+                onPointerDownChart={handleChartPointerDownCb}
+                onPointerMoveChart={handleChartPointerMoveCb}
+                onPointerLeaveChart={handleChartPointerLeaveCb}
+                onDoubleClickChart={handleChartDoubleClickCb}
                 onContextMenuChart={chartTrading.handleContextMenuChart}
                 overlayChildren={
                   <>
@@ -2950,9 +3040,7 @@ export function ChartPage({
                       instances={indicators.instances}
                       seriesById={indicators.seriesById}
                       paneLayouts={indicatorPaneLayouts}
-                      getReadoutValuesAtTime={(id, t) =>
-                        indicatorStore.getReadoutValuesAtTime(id, t)
-                      }
+                      getReadoutValuesAtTime={handleGetIndReadoutValuesAtTimeCb}
                       readOnly={indicators.readOnly}
                       visible={state.chartLegend.show_indicator_legend ?? true}
                       hasQuickTradeOverlay={trading.attached && trading.mode !== 'no_session'}
@@ -3132,28 +3220,7 @@ export function ChartPage({
                     )}
                   </>
                 }
-                onPickReplayStart={(epochSec) => {
-                  if (!state.activeSymbol) return;
-                  let targetIso = new Date(epochSec * 1000).toISOString().replace('.000Z', 'Z');
-                  if (activeSession) {
-                    replayStore.setPickStartMode(false);
-                    const startMs = Date.parse(activeSession.date_range_start_utc);
-                    const endMs = Date.parse(activeSession.date_range_end_utc);
-                    const targetMs = epochSec * 1000;
-                    if (Number.isFinite(startMs) && targetMs < startMs) {
-                      targetIso = activeSession.date_range_start_utc;
-                    } else if (Number.isFinite(endMs) && targetMs > endMs) {
-                      targetIso = activeSession.date_range_end_utc;
-                    }
-                    void replayStore.seek(targetIso);
-                    return;
-                  }
-                  void replayStore.startReplay({
-                    symbol: state.activeSymbol,
-                    startUtc: targetIso,
-                    viewedTimeframe: state.activeTimeframe,
-                  });
-                }}
+                onPickReplayStart={handlePickReplayStartCb}
               />
             </ErrorBoundary>
 
@@ -3193,7 +3260,8 @@ export function ChartPage({
                 symbol={state.activeSymbol}
                 viewedTimeframe={state.activeTimeframe}
                 displayTimezone={displayTimezone}
-                replay={replay}
+                replay={replayControlsSnapshot}
+                replayStore={replayStore}
                 sessionActive={Boolean(activeSession)}
                 sessionReadOnly={sessionReadOnly}
                 onEnterPickMode={handleReplayEnterPick}

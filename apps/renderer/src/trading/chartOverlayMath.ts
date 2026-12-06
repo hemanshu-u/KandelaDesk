@@ -17,8 +17,10 @@ import {
 
 export type ChartTradeLabelMode = 'money' | 'pips' | 'both';
 
-export interface TimelineBarRef {
-  timeSec: number;
+export type TimelineBarRef = { timeSec: number } | { time: number };
+
+function getTimelineBarTimeSec(bar: TimelineBarRef): number {
+  return 'timeSec' in bar ? bar.timeSec : bar.time;
 }
 
 export interface OverlayTagBracketHandle {
@@ -511,10 +513,12 @@ export function mapUtcIsoToBarTimeSec(
   const lastBar = bars[lastIdx];
   if (!firstBar || !lastBar) return null;
 
-  if (eventSec < firstBar.timeSec) return null;
-  if (eventSec >= lastBar.timeSec) {
-    if (eventSec <= lastBar.timeSec + Math.max(60, barSpanSec)) {
-      return lastBar.timeSec;
+  const firstTimeSec = getTimelineBarTimeSec(firstBar);
+  const lastTimeSec = getTimelineBarTimeSec(lastBar);
+  if (eventSec < firstTimeSec) return null;
+  if (eventSec >= lastTimeSec) {
+    if (eventSec <= lastTimeSec + Math.max(60, barSpanSec)) {
+      return lastTimeSec;
     }
     return null;
   }
@@ -524,13 +528,14 @@ export function mapUtcIsoToBarTimeSec(
   while (lo < hi) {
     const mid = Math.floor((lo + hi + 1) / 2);
     const midBar = bars[mid];
-    if (midBar && midBar.timeSec <= eventSec) {
+    if (midBar && getTimelineBarTimeSec(midBar) <= eventSec) {
       lo = mid;
     } else {
       hi = mid - 1;
     }
   }
-  return bars[lo]?.timeSec ?? null;
+  const resolved = bars[lo];
+  return resolved ? getTimelineBarTimeSec(resolved) : null;
 }
 
 /**

@@ -85,6 +85,7 @@ export class ReplayStore {
   };
 
   private readonly listeners = new Set<() => void>();
+  private controlsSnapshot: ReplayStoreState = this.state;
   private readonly indicatorTickListeners = new Set<(updates: IndicatorTickPoint[]) => void>();
   private readonly indicatorResyncListeners = new Set<() => void>();
   private readonly alertEventListeners = new Set<(events: AlertEventSchema[]) => void>();
@@ -99,12 +100,16 @@ export class ReplayStore {
   private onSessionNotFound: ((staleReplayId: string) => Promise<string | null>) | null = null;
   private recoverInFlight: Promise<string | null> | null = null;
   private pendingTfSwitch: Timeframe | null = null;
+  private tfSwitchSeq = 0;
+  private stepUnitQueue: Promise<void> = Promise.resolve();
 
   constructor(chartStore: ChartStore) {
     this.chartStore = chartStore;
   }
 
   getState = (): ReplayStoreState => this.state;
+
+  getControlsSnapshot = (): ReplayStoreState => this.controlsSnapshot;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -282,7 +287,36 @@ export class ReplayStore {
   }
 
   private setState(patch: Partial<ReplayStoreState>): void {
-    this.state = { ...this.state, ...patch };
+    const next = { ...this.state, ...patch };
+    this.state = next;
+    const prevCtrl = this.controlsSnapshot;
+    const prevRs = prevCtrl.replayState;
+    const nextRs = next.replayState;
+    const sameSteadyPlayControls =
+      prevCtrl.active === next.active &&
+      prevCtrl.busy === next.busy &&
+      prevCtrl.pickStartMode === next.pickStartMode &&
+      prevCtrl.autoFollow === next.autoFollow &&
+      prevCtrl.pausedByDataChange === next.pausedByDataChange &&
+      prevCtrl.shortcutsOpen === next.shortcutsOpen &&
+      prevCtrl.sessionReadOnly === next.sessionReadOnly &&
+      prevCtrl.sessionRangeBounds === next.sessionRangeBounds &&
+      prevCtrl.notice === next.notice &&
+      prevCtrl.lastPosition === next.lastPosition &&
+      prevCtrl.availableTimeframes === next.availableTimeframes &&
+      prevRs &&
+      nextRs &&
+      prevRs.replay_id === nextRs.replay_id &&
+      prevRs.status === 'playing' &&
+      nextRs.status === 'playing' &&
+      prevRs.speed === nextRs.speed &&
+      prevRs.speed_mode === nextRs.speed_mode &&
+      prevRs.step_unit === nextRs.step_unit &&
+      prevRs.viewed_timeframe === nextRs.viewed_timeframe &&
+      prevRs.native_resolution_at_cursor === nextRs.native_resolution_at_cursor;
+    if (!sameSteadyPlayControls) {
+      this.controlsSnapshot = next;
+    }
     for (const listener of this.listeners) {
       listener();
     }
@@ -639,6 +673,8 @@ export class ReplayStore {
       });
       return;
     }
+    this.tfSwitchSeq += 1;
+    this.pendingTfSwitch = null;
     try {
       const res = await this.runWithReplayRecovery((replayId) =>
         apiClient.stepReplay({
@@ -685,6 +721,8 @@ export class ReplayStore {
     }
     const apiClient = this.apiClient;
     if (!apiClient || !this.state.replayState) return;
+    this.tfSwitchSeq += 1;
+    this.pendingTfSwitch = null;
     this.setState({ busy: true });
     try {
       const res = await this.runWithReplayRecovery((replayId) =>
@@ -775,24 +813,37 @@ export class ReplayStore {
     const apiClient = this.apiClient;
     const initialState = this.state.replayState;
     if (!apiClient || !initialState) return;
+    const tfSeq = ++this.tfSwitchSeq;
     this.pendingTfSwitch = timeframe;
     const canOptimisticReload = initialState.status !== 'playing';
     try {
-      const stepUnitReq = this.runWithReplayRecovery((replayId) =>
-        apiClient.setReplayStepUnit({
-          replay_id: replayId,
-          viewed_timeframe: timeframe,
-        }),
-      );
-      let res: ReplayStateResponse;
+      const stepUnitReq = new Promise<ReplayStateResponse | null>((resolve, reject) => {
+        this.stepUnitQueue = this.stepUnitQueue.then(async () => {
+          if (tfSeq !== this.tfSwitchSeq) {
+            resolve(null);
+            return;
+          }
+          try {
+            const res = await this.runWithReplayRecovery((replayId) =>
+              apiClient.setReplayStepUnit({
+                replay_id: replayId,
+                viewed_timeframe: timeframe,
+              }),
+            );
+            resolve(res);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      });
       if (canOptimisticReload) {
         const optimisticState: ReplayState = { ...initialState, viewed_timeframe: timeframe };
         this.setState({ replayState: optimisticState });
-        const [stepRes] = await Promise.all([
+        const [res] = await Promise.all([
           stepUnitReq,
-          this.reloadChartForCurrentReplay(optimisticState),
+          this.reloadChartForCurrentReplay(optimisticState, tfSeq),
         ]);
-        res = stepRes;
+        if (!res || tfSeq !== this.tfSwitchSeq) return;
         this.activeFeed?.trackSeq(res.state.seq);
         this.setState({
           replayState: res.state,
@@ -804,23 +855,26 @@ export class ReplayStore {
           res.state.cursor_utc !== initialState.cursor_utc ||
           res.state.data_version !== initialState.data_version
         ) {
-          await this.reloadChartForCurrentReplay(res.state);
+          await this.reloadChartForCurrentReplay(res.state, tfSeq);
         }
       } else {
-        res = await stepUnitReq;
+        const res = await stepUnitReq;
+        if (!res || tfSeq !== this.tfSwitchSeq) return;
         this.activeFeed?.trackSeq(res.state.seq);
         this.setState({
           replayState: res.state,
           tailCandle: res.tail_candle ?? null,
           availableTimeframes: res.available_timeframes ?? [],
         });
-        await this.reloadChartForCurrentReplay(res.state);
+        await this.reloadChartForCurrentReplay(res.state, tfSeq);
       }
     } catch (err) {
-      this.setState({ replayState: initialState });
-      this.pushNotice('error', 'Timeframe switch failed', this.formatError(err));
+      if (tfSeq === this.tfSwitchSeq) {
+        this.setState({ replayState: initialState });
+        this.pushNotice('error', 'Timeframe switch failed', this.formatError(err));
+      }
     } finally {
-      if (this.pendingTfSwitch === timeframe) {
+      if (this.pendingTfSwitch === timeframe && tfSeq === this.tfSwitchSeq) {
         this.pendingTfSwitch = null;
       }
     }
@@ -878,29 +932,41 @@ export class ReplayStore {
       if (p.state.replay_id !== activeId) return;
       if (p.seq <= this.state.replayState.seq) return;
       this.activeFeed?.trackSeq(p.seq);
+      const stalePendingTf =
+        this.pendingTfSwitch !== null && p.state.viewed_timeframe !== this.pendingTfSwitch;
+      const effectiveState = stalePendingTf
+        ? { ...p.state, viewed_timeframe: this.state.replayState.viewed_timeframe }
+        : p.state;
       const tfChanged =
-        p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe &&
-        this.pendingTfSwitch !== p.state.viewed_timeframe;
-      this.applyStateEnvelope(p.state, p.tail_candle ?? null, p.available_timeframes ?? []);
+        !stalePendingTf &&
+        effectiveState.viewed_timeframe !== this.state.replayState.viewed_timeframe;
+      this.applyStateEnvelope(effectiveState, p.tail_candle ?? null, p.available_timeframes ?? []);
       if (tfChanged) {
-        void this.reloadChartForCurrentReplay(p.state);
+        void this.reloadChartForCurrentReplay(effectiveState);
       }
     } else if (envelope.channel === 'replay.tick') {
       const p = envelope.payload as unknown as WsReplayTickPayload;
       if (p.state.replay_id !== activeId) return;
       if (p.seq <= this.state.replayState.seq) return;
       this.activeFeed?.trackSeq(p.seq);
-      const tfChanged = p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe;
+      const stalePendingTf =
+        this.pendingTfSwitch !== null && p.state.viewed_timeframe !== this.pendingTfSwitch;
+      const effectiveState = stalePendingTf
+        ? { ...p.state, viewed_timeframe: this.state.replayState.viewed_timeframe }
+        : p.state;
+      const tfChanged =
+        !stalePendingTf &&
+        effectiveState.viewed_timeframe !== this.state.replayState.viewed_timeframe;
       this.setState({
-        replayState: p.state,
+        replayState: effectiveState,
         tailCandle: p.tail_candle ?? null,
         availableTimeframes: p.available_timeframes ?? this.state.availableTimeframes,
       });
       if (tfChanged) {
-        void this.reloadChartForCurrentReplay(p.state);
+        void this.reloadChartForCurrentReplay(effectiveState);
         return;
       }
-      this.pushBarsToFeed(p.state, p.revealed_bars ?? [], p.tail_candle ?? null);
+      this.pushBarsToFeed(effectiveState, p.revealed_bars ?? [], p.tail_candle ?? null);
       this.notifyIndicatorUpdates(p.indicator_updates);
       this.notifyAlertEvents(p.alert_events);
     } else if (envelope.channel === 'replay.event') {
@@ -1058,8 +1124,12 @@ export class ReplayStore {
     }
   }
 
-  private async reloadChartForCurrentReplay(state: ReplayState): Promise<void> {
+  private async reloadChartForCurrentReplay(
+    state: ReplayState,
+    expectedTfSeq?: number,
+  ): Promise<void> {
     if (!this.apiClient) return;
+    if (expectedTfSeq !== undefined && expectedTfSeq !== this.tfSwitchSeq) return;
     const anchor = this.chartStore.getState().anchor;
     const feed = this.buildFeed(state, anchor);
     this.activeFeed = feed;
@@ -1072,6 +1142,7 @@ export class ReplayStore {
       replayStateKey: `cur:${state.cursor_utc}|rt:${state.replay_time_utc}|dv:${state.data_version}`,
       externalFeed: feed ?? undefined,
     });
+    if (expectedTfSeq !== undefined && expectedTfSeq !== this.tfSwitchSeq) return;
     this.notifyIndicatorResync();
   }
 

@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -312,8 +311,6 @@ export function useChartTradingController({
     lotStep,
   ]);
 
-  const barTimeRefs = useMemo(() => bars.map((b) => ({ timeSec: b.time })), [bars]);
-
   const activeDragRef = useRef<InternalDragContext | null>(null);
   const dragPreviewTimerRef = useRef<number | null>(null);
   const dragGenRef = useRef(0);
@@ -372,7 +369,7 @@ export function useChartTradingController({
         activeDrag: activeDragSnap,
         hoveredTargetId:
           overrideHoverId !== undefined ? overrideHoverId : lastHoverHitIdRef.current,
-        hoveredBarTimes: barTimeRefs,
+        hoveredBarTimes: bars,
         levelMetricsByKey: levelMetricsRef.current,
         onPositionToolLayout: (rect) => {
           setToolScreenRect((prev) => {
@@ -420,7 +417,7 @@ export function useChartTradingController({
       tradingSettings.chart_show_trade_markers,
       tradingSettings.chart_show_pending_markers,
       draftOrder,
-      barTimeRefs,
+      bars,
     ],
   );
 

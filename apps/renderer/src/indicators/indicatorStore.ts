@@ -339,7 +339,7 @@ export class IndicatorStore {
         }
 
         if (computeCacheKey) {
-          if (this.computeCache.size >= 12) {
+          if (this.computeCache.size >= 6) {
             const oldest = this.computeCache.keys().next().value;
             if (oldest !== undefined) this.computeCache.delete(oldest);
           }

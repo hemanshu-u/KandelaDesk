@@ -1161,7 +1161,12 @@ export class TradingStore {
     for (const ev of events) {
       if (this.seenEventSeqs.has(ev.seq)) continue;
       this.seenEventSeqs.add(ev.seq);
-      this.live.events = [...this.live.events, ev];
+      if (this.seenEventSeqs.size > 4000) {
+        const oldest = this.seenEventSeqs.values().next().value;
+        if (oldest !== undefined) this.seenEventSeqs.delete(oldest);
+      }
+      const nextEvents = [...this.live.events, ev];
+      this.live.events = nextEvents.length > 2000 ? nextEvents.slice(-1500) : nextEvents;
 
       const payload = (ev.payload ?? {}) as Record<string, unknown>;
       const tClock = formatReplayClockDisplay(ev.bar_close_utc || ev.time_utc, this.displayTimezone);

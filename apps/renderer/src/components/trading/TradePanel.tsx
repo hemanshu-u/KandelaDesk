@@ -152,6 +152,13 @@ export const TradePanel = memo(forwardRef<TradePanelHandle, TradePanelProps>(fun
     [apiClient, trading.replayId, closingPosId, onMutationState, onActionError],
   );
 
+  const handleQuickCloseVoid = useCallback(
+    (id: string) => {
+      void handleQuickClose(id);
+    },
+    [handleQuickClose],
+  );
+
   if (!open) {
     return (
       <aside
@@ -338,7 +345,7 @@ export const TradePanel = memo(forwardRef<TradePanelHandle, TradePanelProps>(fun
             disabled={controlsDisabled}
             closingPositionId={closingPosId}
             onSelectPosition={onSelectPosition}
-            onQuickClose={(id) => void handleQuickClose(id)}
+            onQuickClose={handleQuickCloseVoid}
             onViewAll={onViewAllPositions}
           />
         </div>

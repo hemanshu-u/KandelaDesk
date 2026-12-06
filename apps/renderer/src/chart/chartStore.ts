@@ -84,7 +84,7 @@ export class ChartStore {
   private readonly listeners = new Set<() => void>();
   private readonly hoverListeners = new Set<() => void>();
   private hoveredBarRef: ChartBar | null = null;
-  private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
+  private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(16);
   private readonly coverageRangeCache = new Map<
     string,
     { coverage: ChartCoverageResponse; symbolRange: SymbolRangeInfo }

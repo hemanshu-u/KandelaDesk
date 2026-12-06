@@ -119,6 +119,8 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
   private transientDrag: { ruleId: string; priceNum: number } | null = null;
   private hoveredDeleteRuleId: string | null = null;
   private hitItems: RenderedAlertHit[] = [];
+  private readonly labelCache = new Map<string, { label: string; textW: number }>();
+  private labelCacheDigits = -1;
   private readonly view = new AlertOverlayPaneView(this);
 
   attached(param: SeriesAttachedParameter<Time>): void {
@@ -220,6 +222,11 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
     );
     if (priceRules.length === 0) return;
 
+    if (this.labelCacheDigits !== snap.digits) {
+      this.labelCache.clear();
+      this.labelCacheDigits = snap.digits;
+    }
+
     const isDark = snap.theme !== 'light';
     target.useMediaCoordinateSpace((scope) => {
       const ctx = scope.context;
@@ -228,6 +235,10 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
       ctx.save();
       ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif';
       ctx.textBaseline = 'middle';
+      const pillBg = isDark ? 'rgba(14, 19, 27, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+      const closeStrokeDefault = isDark
+        ? 'rgba(226, 232, 240, 0.88)'
+        : 'rgba(51, 65, 85, 0.84)';
 
       for (const rule of priceRules) {
         const isDragging = this.transientDrag?.ruleId === rule.id;
@@ -243,7 +254,6 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
         const isSelected = snap.selectedRuleId === rule.id || isDragging;
         const color = rule.color || '#f59e0b';
 
-        ctx.save();
         ctx.globalAlpha = rule.enabled ? 0.92 : 0.4;
         ctx.strokeStyle = color;
         ctx.lineWidth = isSelected ? 2 : 1.25;
@@ -252,12 +262,22 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
         ctx.stroke();
-        ctx.restore();
+        ctx.setLineDash([]);
 
-        const pxText = formatPrice(priceNum.toFixed(snap.digits), snap.digits);
-        const glyph = conditionGlyph(rule.condition);
-        const label = `${rule.enabled ? '⏰' : '⏸'} ${glyph} ${pxText}`;
-        const textW = Math.ceil(ctx.measureText(label).width);
+        const cacheKey = `${rule.id}|${rule.enabled ? 1 : 0}|${rule.condition}|${priceNum}`;
+        let cachedLabel = this.labelCache.get(cacheKey);
+        if (!cachedLabel) {
+          const pxText = formatPrice(priceNum.toFixed(snap.digits), snap.digits);
+          const glyph = conditionGlyph(rule.condition);
+          const label = `${rule.enabled ? '⏰' : '⏸'} ${glyph} ${pxText}`;
+          const textW = Math.ceil(ctx.measureText(label).width);
+          if (this.labelCache.size >= 256) {
+            this.labelCache.clear();
+          }
+          cachedLabel = { label, textW };
+          this.labelCache.set(cacheKey, cachedLabel);
+        }
+        const { label, textW } = cachedLabel;
         const showDelete = !snap.readOnly;
         const closeW = showDelete ? 18 : 0;
         const pillW = textW + 14 + closeW;
@@ -265,10 +285,9 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
         const pillX = Math.max(8, width - pillW - 30);
         const pillY = Math.max(4, Math.min(height - pillH - 4, Math.round(y - pillH / 2)));
 
-        ctx.save();
         ctx.globalAlpha = rule.enabled ? 0.96 : 0.55;
         drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
-        ctx.fillStyle = isDark ? 'rgba(14, 19, 27, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+        ctx.fillStyle = pillBg;
         ctx.fill();
 
         let closeRect: HitRect | null = null;
@@ -286,7 +305,6 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
             ctx.restore();
           }
 
-          ctx.save();
           ctx.strokeStyle = color;
           ctx.globalAlpha = (rule.enabled ? 0.96 : 0.55) * 0.42;
           ctx.lineWidth = 1;
@@ -294,16 +312,11 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
           ctx.moveTo(Math.round(divX) + 0.5, pillY + 3);
           ctx.lineTo(Math.round(divX) + 0.5, pillY + pillH - 3);
           ctx.stroke();
-          ctx.restore();
 
           const cx = divX + closeW / 2;
           const cy = pillY + pillH / 2;
-          ctx.save();
-          ctx.strokeStyle = isDeleteHovered
-            ? '#ef4444'
-            : isDark
-              ? 'rgba(226, 232, 240, 0.88)'
-              : 'rgba(51, 65, 85, 0.84)';
+          ctx.globalAlpha = rule.enabled ? 0.96 : 0.55;
+          ctx.strokeStyle = isDeleteHovered ? '#ef4444' : closeStrokeDefault;
           ctx.lineWidth = 1.4;
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -312,7 +325,6 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
           ctx.moveTo(cx + 3, cy - 3);
           ctx.lineTo(cx - 3, cy + 3);
           ctx.stroke();
-          ctx.restore();
         }
 
         drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
@@ -322,7 +334,6 @@ export class AlertOverlayPrimitive implements ISeriesPrimitive<Time> {
 
         ctx.fillStyle = color;
         ctx.fillText(label, pillX + 7, pillY + pillH / 2 + 0.5);
-        ctx.restore();
 
         this.hitItems.push({
           ruleId: rule.id,

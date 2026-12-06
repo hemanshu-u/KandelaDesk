@@ -443,7 +443,12 @@ async function run() {
         () =>
           cdp.eval(`(() => {
             const chip = document.querySelector('.legend-tf-chip');
-            return Boolean(chip && chip.textContent?.trim() === ${JSON.stringify(tf)});
+            const stage = document.querySelector('.chart-stage');
+            return Boolean(
+              chip &&
+                chip.textContent?.trim() === ${JSON.stringify(tf)} &&
+                stage?.getAttribute('data-chart-loading') === 'false',
+            );
           })()`),
         `TF switch to ${tf}`,
         15_000,
@@ -489,13 +494,19 @@ async function run() {
       replay_id: replayId,
       target_utc: rewindTargetIso,
     });
-    await waitUntil(
-      () =>
-        cdp.eval(`Boolean(document.querySelector('[data-testid="replay-clock"]')?.textContent?.includes('2025-06-25') || document.querySelector('[data-testid="replay-clock"]')?.textContent?.includes('25-06-2025'))`),
-      '1-week rewind rendered',
-      45_000,
-      25,
-    );
+    try {
+      await waitUntil(
+        () =>
+          cdp.eval(`Boolean(document.querySelector('[data-testid="replay-clock"]')?.textContent?.includes('2025-06-25') || document.querySelector('[data-testid="replay-clock"]')?.textContent?.includes('25-06-2025'))`),
+        '1-week rewind rendered',
+        45_000,
+        25,
+      );
+    } catch (err) {
+      const diag = await cdp.eval(`({ clock: document.querySelector('[data-testid="replay-clock"]')?.textContent ?? null, errors: window.__astraBenchErrors ?? [] })`);
+      console.error('[bench-diag] rewind timeout diag:', JSON.stringify(diag));
+      throw err;
+    }
     await cdp.eval(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     const rewind1WeekMs = Math.round((performance.now() - tRewind0) * 10) / 10;
 

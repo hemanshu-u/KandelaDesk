@@ -6,7 +6,11 @@ import type {
   TradingQuoteResponse,
   TradingRulesStateSchema,
 } from '@trading-astra/shared-types';
-import type { ChartTradeLabelMode, MappedTradeMarker } from '../../trading/chartOverlayMath';
+import type {
+  ChartTradeLabelMode,
+  MappedTradeMarker,
+  TimelineBarRef,
+} from '../../trading/chartOverlayMath';
 
 export interface TicketDraftOverlayState {
   active: boolean;
@@ -89,7 +93,7 @@ export interface TradingOverlaySnapshot {
   positionTool: PositionToolPlacement | null;
   activeDrag: ActiveLineDragState | null;
   hoveredTargetId: string | null;
-  hoveredBarTimes: ReadonlyArray<{ timeSec: number }>;
+  hoveredBarTimes: readonly TimelineBarRef[];
   levelMetricsByKey?: Readonly<
     Record<
       string,
