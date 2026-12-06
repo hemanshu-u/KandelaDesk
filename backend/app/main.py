@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import signal
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -44,6 +45,11 @@ from app.candles import CandleCache, CandleService
 from app.chart_templates import ChartTemplateRepository
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
+from app.core.crash_reports import (
+    attach_asyncio_crash_handler,
+    install_backend_crash_hooks,
+    write_crash_report,
+)
 from app.core.errors import ErrorBody, ErrorCode, ErrorResponse, KandelaError
 from app.core.logging import close_logging, configure_logging, reset_request_id, set_request_id
 from app.core.watchdog import ParentProcessWatchdog
@@ -51,6 +57,7 @@ from app.db.connection import SQLiteConnectionManager
 from app.db.migrations import has_pending_migrations, run_migrations
 from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.drawings.repository import DrawingRepository
+from app.health import IntegrityService
 from app.indicators import (
     DEFAULT_INDICATOR_REGISTRY,
     IndicatorRepository,
@@ -117,6 +124,7 @@ def create_app(
         level=resolved_settings.log_level,
         console=enable_console,
     )
+    install_backend_crash_hooks(paths)
     for legacy_name, primary_name in resolved_settings.deprecated_env_vars_used:
         logger.warning(
             "Environment variable %s is deprecated; use %s instead.",
@@ -252,6 +260,13 @@ def create_app(
         analytics_settings_repo=analytics_settings_repo,
         settings_repo=settings_repo,
     )
+    integrity_service = IntegrityService(
+        paths=paths,
+        sqlite_mgr=sqlite_mgr,
+        duckdb_store=duckdb_store,
+        candle_cache=candle_cache,
+        catalog_repo=catalog_repo,
+    )
     session_manager.bind_analytics_service(analytics_service)
     trading_broadcaster.bind_session_manager(session_manager)
     alert_runtime.bind_session_manager(session_manager)
@@ -274,9 +289,16 @@ def create_app(
                 "Started parent-process watchdog for pid=%s",
                 resolved_settings.parent_pid,
             )
+        loop = asyncio.get_running_loop()
+        attach_asyncio_crash_handler(loop, paths)
+        integrity_task = loop.create_task(integrity_service.run_checks_async())
         try:
             yield
         finally:
+            if not integrity_task.done():
+                integrity_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await integrity_task
             await session_manager.shutdown()
             await trading_manager.shutdown()
             await replay_manager.shutdown()
@@ -328,6 +350,7 @@ def create_app(
     app.state.analytics_settings_repo = analytics_settings_repo
     app.state.chart_template_repo = chart_template_repo
     app.state.analytics_service = analytics_service
+    app.state.integrity_service = integrity_service
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
 
@@ -403,6 +426,14 @@ def create_app(
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         request_id = getattr(request.state, "request_id", "-")
         logger.exception("Unhandled backend exception: %s", exc)
+        write_crash_report(
+            paths,
+            source="sidecar-http",
+            exc_type=type(exc),
+            exc_value=exc,
+            exc_tb=exc.__traceback__,
+            context={"method": request.method, "path": request.url.path, "request_id": request_id},
+        )
         return _error_json_response(
             status_code=500,
             code=ErrorCode.INTERNAL_ERROR.value,

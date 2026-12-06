@@ -12,6 +12,12 @@ from app.api.schemas import DbStatus, HealthResponse
 from app.core.config import Settings
 from app.core.paths import KandelaPaths
 from app.db.connection import SQLiteConnectionManager
+from app.health import (
+    IntegrityRepairRequest,
+    IntegrityRepairResponse,
+    IntegrityReport,
+    IntegrityService,
+)
 from app.market.duckdb_store import DuckDBMarketStore
 
 router = APIRouter(tags=["health"], dependencies=[Depends(require_auth)])
@@ -42,3 +48,30 @@ def get_health(request: Request) -> HealthResponse:
         ),
         data_dir=str(paths.data_dir),
     )
+
+
+@router.get("/health/integrity", response_model=IntegrityReport)
+async def get_integrity_report(request: Request) -> IntegrityReport:
+    """Return startup integrity report (triggering one if not yet executed)."""
+    svc = cast(IntegrityService, request.app.state.integrity_service)
+    report = svc.get_report()
+    if report.last_checked_at_utc is None and not report.running:
+        return await svc.run_checks_async()
+    return report
+
+
+@router.post("/health/integrity/run", response_model=IntegrityReport)
+async def run_integrity_checks(request: Request) -> IntegrityReport:
+    """Re-run all SQLite, session checksum, Parquet readability, and file checks."""
+    svc = cast(IntegrityService, request.app.state.integrity_service)
+    return await svc.run_checks_async()
+
+
+@router.post("/health/repair", response_model=IntegrityRepairResponse)
+def run_integrity_repair(
+    payload: IntegrityRepairRequest,
+    request: Request,
+) -> IntegrityRepairResponse:
+    """Execute one safe non-destructive integrity repair operation."""
+    svc = cast(IntegrityService, request.app.state.integrity_service)
+    return svc.run_repair(payload.action)

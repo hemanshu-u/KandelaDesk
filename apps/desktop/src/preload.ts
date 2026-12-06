@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { KandelaDesktopBridge, SidecarStatusSnapshot } from '@kandeladesk/shared-types';
+import type {
+  CrashRecoveryStatus,
+  CrashReportPayload,
+  KandelaDesktopBridge,
+  SidecarStatusSnapshot,
+} from '@kandeladesk/shared-types';
 
 const bridge: KandelaDesktopBridge = {
   getSidecarStatus: () =>
@@ -101,6 +106,18 @@ const bridge: KandelaDesktopBridge = {
     ipcRenderer.invoke('system:restart-app') as Promise<{
       ok: boolean;
       error?: string;
+    }>,
+
+  getRecoveryStatus: () =>
+    ipcRenderer.invoke('recovery:status') as Promise<CrashRecoveryStatus>,
+
+  dismissRecoveryBanner: () =>
+    ipcRenderer.invoke('recovery:dismiss') as Promise<{ ok: boolean }>,
+
+  reportRendererCrash: (payload: CrashReportPayload) =>
+    ipcRenderer.invoke('recovery:report-crash', payload) as Promise<{
+      ok: boolean;
+      reportPath?: string | null;
     }>,
 };
 

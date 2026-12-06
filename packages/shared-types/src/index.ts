@@ -10,6 +10,12 @@ export * from './branding.js';
 
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type DbStatus = components['schemas']['DbStatus'];
+export type IntegrityCheckItem = components['schemas']['IntegrityCheckItem'];
+export type IntegrityIssueItem = components['schemas']['IntegrityIssueItem'];
+export type IntegrityReport = components['schemas']['IntegrityReport'];
+export type IntegrityStatus = IntegrityReport['status'];
+export type IntegrityRepairAction = components['schemas']['IntegrityRepairRequest']['action'];
+export type IntegrityRepairResponse = components['schemas']['IntegrityRepairResponse'];
 export type SystemInfoResponse = components['schemas']['SystemInfoResponse'];
 export type ShutdownResponse = components['schemas']['ShutdownResponse'];
 export type ApiErrorBody = components['schemas']['ErrorBody'];
@@ -410,6 +416,21 @@ export interface DeleteOldDataResult {
   error?: string;
 }
 
+export interface CrashReportPayload {
+  source: 'electron-main' | 'renderer' | 'renderer-boundary' | 'sidecar-exit';
+  message: string;
+  stack?: string;
+  componentStack?: string;
+  url?: string;
+}
+
+export interface CrashRecoveryStatus {
+  unexpectedExit: boolean;
+  previousStartedAtUtc: string | null;
+  latestCrashReportPath: string | null;
+  reason: string | null;
+}
+
 export interface KandelaDesktopBridge {
   getSidecarStatus: () => Promise<SidecarStatusSnapshot>;
   onSidecarStatus: (callback: (status: SidecarStatusSnapshot) => void) => () => void;
@@ -464,4 +485,7 @@ export interface KandelaDesktopBridge {
   selectBackupFile?: () => Promise<string | null>;
   selectSaveBackupPath?: (defaultName: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
   restartApp?: () => Promise<{ ok: boolean; error?: string }>;
+  getRecoveryStatus?: () => Promise<CrashRecoveryStatus>;
+  dismissRecoveryBanner?: () => Promise<{ ok: boolean }>;
+  reportRendererCrash?: (payload: CrashReportPayload) => Promise<{ ok: boolean; reportPath?: string | null }>;
 }

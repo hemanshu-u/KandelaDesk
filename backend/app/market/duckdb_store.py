@@ -81,6 +81,15 @@ class DuckDBMarketStore:
             with suppress(Exception):
                 conn.close()
 
+    def clear_metadata_caches(self) -> None:
+        """Clear in-memory Parquet schema, partition layout, and latest-close caches."""
+        with self._schema_lock:
+            self._schema_cache.clear()
+        with self._partition_layout_lock:
+            self._partition_layout_cache.clear()
+        with self._latest_close_lock:
+            self._latest_close_cache.clear()
+
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:
         """Yield a UTC-configured child cursor over the thread's pooled DuckDB connection."""

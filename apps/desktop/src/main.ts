@@ -4,8 +4,15 @@ import { basename, join, resolve } from 'node:path';
 import {
   BRAND_APP_ID,
   BRAND_NAME,
+  type CrashRecoveryStatus,
+  type CrashReportPayload,
   type SidecarStatusSnapshot,
 } from '@kandeladesk/shared-types';
+import {
+  clearLaunchRecoverySentinel,
+  initLaunchRecoverySentinel,
+  writeDesktopCrashReport,
+} from './crashHandler.js';
 import { drainDeprecatedEnvNotices, getEnvWithFallback } from './env.js';
 import { DesktopLogger, resolveDefaultDataDir, resolveDesktopPaths } from './logger.js';
 import {
@@ -39,20 +46,44 @@ const consoleLogFlag = getEnvWithFallback('KANDELA_CONSOLE_LOG', 'ASTRA_CONSOLE_
 const logger = new DesktopLogger(paths, devMode || consoleLogFlag === '1', true);
 const sidecar = new BackendSidecarManager(paths, logger, devMode);
 
+const singleInstanceLock = app.requestSingleInstanceLock();
+if (!singleInstanceLock) {
+  app.quit();
+}
+
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 let isMigrationPending = true;
+let launchRecoveryStatus: CrashRecoveryStatus = {
+  unexpectedExit: false,
+  previousStartedAtUtc: null,
+  latestCrashReportPath: null,
+  reason: null,
+};
 
 process.on('uncaughtException', (error) => {
   logger.error('Uncaught exception in Electron main process', {
     message: error.message,
     stack: error.stack,
   });
+  writeDesktopCrashReport(paths, {
+    source: 'electron-main',
+    message: error.message,
+    stack: error.stack,
+    context: { phase: 'uncaughtException' },
+  });
 });
 
 process.on('unhandledRejection', (reason) => {
+  const stackOrMsg = reason instanceof Error ? reason.stack ?? reason.message : String(reason);
   logger.error('Unhandled promise rejection in Electron main process', {
-    reason: reason instanceof Error ? reason.stack ?? reason.message : String(reason),
+    reason: stackOrMsg,
+  });
+  writeDesktopCrashReport(paths, {
+    source: 'electron-main',
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: stackOrMsg,
+    context: { phase: 'unhandledRejection' },
   });
 });
 
@@ -65,6 +96,14 @@ function broadcastStatus(snapshot: SidecarStatusSnapshot): void {
 sidecar.on('status', (snapshot: SidecarStatusSnapshot) => {
   broadcastStatus(snapshot);
   maybeWriteSmokeReadyFile(snapshot);
+  if (snapshot.state === 'error' && !isQuitting) {
+    writeDesktopCrashReport(paths, {
+      source: 'sidecar-exit',
+      message: snapshot.message,
+      stack: snapshot.errorDetails ?? '',
+      context: { state: snapshot.state },
+    });
+  }
 });
 
 function maybeWriteSmokeReadyFile(snapshot: SidecarStatusSnapshot): void {
@@ -333,6 +372,32 @@ function registerIpcHandlers(): void {
     }
   });
 
+  ipcMain.handle('recovery:status', () => launchRecoveryStatus);
+  ipcMain.handle('recovery:dismiss', () => {
+    launchRecoveryStatus = {
+      unexpectedExit: false,
+      previousStartedAtUtc: null,
+      latestCrashReportPath: null,
+      reason: null,
+    };
+    return { ok: true };
+  });
+  ipcMain.handle('recovery:report-crash', (_event, payload: CrashReportPayload) => {
+    const reportPath = writeDesktopCrashReport(paths, {
+      source: payload?.source ?? 'renderer',
+      message: String(payload?.message || 'Renderer crash'),
+      stack: payload?.stack,
+      componentStack: payload?.componentStack,
+      url: payload?.url,
+    });
+    logger.error('Renderer reported crash', {
+      source: payload?.source,
+      message: payload?.message,
+      reportPath,
+    });
+    return { ok: true, reportPath };
+  });
+
   ipcMain.handle(
     'dialog:save-file',
     async (
@@ -580,11 +645,44 @@ function registerIpcHandlers(): void {
 async function shutdownAndQuit(): Promise<void> {
   if (isQuitting) return;
   isQuitting = true;
+  clearLaunchRecoverySentinel(paths);
   await sidecar.stop();
   app.quit();
 }
 
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+app.on('render-process-gone', (_event, _webContents, details) => {
+  if (details.reason !== 'clean-exit') {
+    const reportPath = writeDesktopCrashReport(paths, {
+      source: 'renderer',
+      message: `Renderer process exited unexpectedly: ${details.reason} (exitCode=${details.exitCode})`,
+      context: { reason: details.reason, exitCode: details.exitCode },
+    });
+    logger.error('Renderer process gone', { ...details, reportPath });
+  }
+});
+
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') {
+    const reportPath = writeDesktopCrashReport(paths, {
+      source: 'electron-main',
+      message: `Child process (${details.type}) exited unexpectedly: ${details.reason}`,
+      context: { type: details.type, reason: details.reason, exitCode: details.exitCode },
+    });
+    logger.error('Child process gone', { ...details, reportPath });
+  }
+});
+
 app.whenReady().then(async () => {
+  if (!singleInstanceLock) {
+    return;
+  }
   const backendDir = sidecar.resolveBackendDir();
   const pythonBin = sidecar.resolvePythonExecutable(backendDir);
   const migrationOutcome = await runFirstLaunchMigration({
@@ -602,6 +700,13 @@ app.whenReady().then(async () => {
   }
 
   logger.ensureLogDir();
+  launchRecoveryStatus = initLaunchRecoverySentinel(paths);
+  if (launchRecoveryStatus.unexpectedExit) {
+    logger.warn('Detected unexpected exit on previous launch', {
+      previousStartedAtUtc: launchRecoveryStatus.previousStartedAtUtc,
+      latestCrashReportPath: launchRecoveryStatus.latestCrashReportPath,
+    });
+  }
   for (const notice of drainDeprecatedEnvNotices()) {
     logger.warn('Deprecated environment variable used; switch to KANDELA_*', {
       legacyName: notice.legacyName,

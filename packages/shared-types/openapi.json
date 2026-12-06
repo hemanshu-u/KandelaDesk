@@ -67,6 +67,202 @@
         }
       }
     },
+    "/api/v1/health/integrity": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Get Integrity Report",
+        "description": "Return startup integrity report (triggering one if not yet executed).",
+        "operationId": "get_integrity_report_api_v1_health_integrity_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrityReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health/integrity/run": {
+      "post": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Run Integrity Checks",
+        "description": "Re-run all SQLite, session checksum, Parquet readability, and file checks.",
+        "operationId": "run_integrity_checks_api_v1_health_integrity_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrityReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health/repair": {
+      "post": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Run Integrity Repair",
+        "description": "Execute one safe non-destructive integrity repair operation.",
+        "operationId": "run_integrity_repair_api_v1_health_repair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrityRepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrityRepairResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/info": {
       "get": {
         "tags": [
@@ -18427,6 +18623,220 @@
         ],
         "title": "InstrumentListResponse",
         "description": "Registered instruments plus available built-in JSON presets."
+      },
+      "IntegrityCheckItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "checked_count": {
+            "type": "integer",
+            "title": "Checked Count",
+            "default": 0
+          },
+          "issue_count": {
+            "type": "integer",
+            "title": "Issue Count",
+            "default": 0
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "status",
+          "summary"
+        ],
+        "title": "IntegrityCheckItem",
+        "description": "Summary of one verification domain (SQLite, session checksums, Parquet, files)."
+      },
+      "IntegrityIssueItem": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "error"
+            ],
+            "title": "Severity"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "default": ""
+          },
+          "repair_hint": {
+            "type": "string",
+            "title": "Repair Hint",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "severity",
+          "code",
+          "message"
+        ],
+        "title": "IntegrityIssueItem",
+        "description": "Concrete anomaly discovered during startup or manual integrity verification."
+      },
+      "IntegrityRepairRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "rebuild_candle_cache",
+              "reindex_and_recover"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "IntegrityRepairRequest",
+        "description": "Requested safe repair operation from Settings > Advanced > Health."
+      },
+      "IntegrityRepairResponse": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "rebuild_candle_cache",
+              "reindex_and_recover"
+            ],
+            "title": "Action"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "details": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Details"
+          },
+          "report": {
+            "$ref": "#/components/schemas/IntegrityReport"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "ok",
+          "summary",
+          "report"
+        ],
+        "title": "IntegrityRepairResponse",
+        "description": "Result after executing one safe non-destructive repair operation."
+      },
+      "IntegrityReport": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "error"
+            ],
+            "title": "Status",
+            "default": "ok"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "default": false
+          },
+          "last_checked_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At Utc"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrityCheckItem"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrityIssueItem"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "recommended_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommended Actions"
+          }
+        },
+        "type": "object",
+        "title": "IntegrityReport",
+        "description": "Full startup / on-demand health & data integrity report."
       },
       "IntrabarPolicy": {
         "type": "string",

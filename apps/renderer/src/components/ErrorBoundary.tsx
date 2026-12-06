@@ -24,6 +24,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[KandelaDesk][UI ErrorBoundary]', error, info);
     this.setState({ componentStack: info.componentStack ?? '' });
+    if (typeof window !== 'undefined') {
+      void window.kandelaDesktop?.reportRendererCrash?.({
+        source: 'renderer-boundary',
+        message: error.message || 'React ErrorBoundary caught unexpected error',
+        stack: error.stack,
+        componentStack: info.componentStack ?? undefined,
+        url: window.location.href,
+      });
+    }
   }
 
   private handleCopyDetails = async (): Promise<void> => {
@@ -79,6 +88,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               onClick={() => window.location.reload()}
             >
               Reload Window
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void window.kandelaDesktop?.openLogsFolder?.()}
+            >
+              Open Logs
             </button>
           </div>
         </div>

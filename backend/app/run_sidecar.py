@@ -8,6 +8,7 @@ import sys
 import uvicorn
 
 from app.core.config import Settings
+from app.core.crash_reports import install_backend_crash_hooks, write_crash_report
 from app.core.watchdog import ParentProcessWatchdog
 
 
@@ -89,6 +90,9 @@ def _enable_windows_job_kill_on_close() -> int | None:
 def main() -> None:
     """Validate settings, attach Windows job/parent guards, and launch Uvicorn."""
     settings = Settings()
+    paths = settings.resolve_paths()
+    paths.ensure_exists()
+    install_backend_crash_hooks(paths)
     _job_handle = _enable_windows_job_kill_on_close()
 
     # In dev mode (`reload=True`), uvicorn spawns a separate reloader supervisor process
@@ -108,6 +112,15 @@ def main() -> None:
             log_level=settings.log_level.lower(),
             ws_ping_interval=None,
         )
+    except Exception as exc:
+        write_crash_report(
+            paths,
+            source="sidecar-runner",
+            exc_type=type(exc),
+            exc_value=exc,
+            exc_tb=exc.__traceback__,
+        )
+        raise
     finally:
         if supervisor_watchdog is not None:
             supervisor_watchdog.stop()

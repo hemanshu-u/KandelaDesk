@@ -24,6 +24,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health/integrity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Integrity Report
+         * @description Return startup integrity report (triggering one if not yet executed).
+         */
+        get: operations["get_integrity_report_api_v1_health_integrity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health/integrity/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Integrity Checks
+         * @description Re-run all SQLite, session checksum, Parquet readability, and file checks.
+         */
+        post: operations["run_integrity_checks_api_v1_health_integrity_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Integrity Repair
+         * @description Execute one safe non-destructive integrity repair operation.
+         */
+        post: operations["run_integrity_repair_api_v1_health_repair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/info": {
         parameters: {
             query?: never;
@@ -5550,6 +5610,121 @@ export interface components {
             presets: components["schemas"]["Instrument"][];
         };
         /**
+         * IntegrityCheckItem
+         * @description Summary of one verification domain (SQLite, session checksums, Parquet, files).
+         */
+        IntegrityCheckItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warning" | "error";
+            /**
+             * Checked Count
+             * @default 0
+             */
+            checked_count: number;
+            /**
+             * Issue Count
+             * @default 0
+             */
+            issue_count: number;
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * IntegrityIssueItem
+         * @description Concrete anomaly discovered during startup or manual integrity verification.
+         */
+        IntegrityIssueItem: {
+            /** Check Id */
+            check_id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "ok" | "warning" | "error";
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Target
+             * @default
+             */
+            target: string;
+            /**
+             * Repair Hint
+             * @default
+             */
+            repair_hint: string;
+        };
+        /**
+         * IntegrityRepairRequest
+         * @description Requested safe repair operation from Settings > Advanced > Health.
+         */
+        IntegrityRepairRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rebuild_candle_cache" | "reindex_and_recover";
+        };
+        /**
+         * IntegrityRepairResponse
+         * @description Result after executing one safe non-destructive repair operation.
+         */
+        IntegrityRepairResponse: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rebuild_candle_cache" | "reindex_and_recover";
+            /** Ok */
+            ok: boolean;
+            /** Summary */
+            summary: string;
+            /** Details */
+            details?: {
+                [key: string]: number | string | boolean;
+            };
+            report: components["schemas"]["IntegrityReport"];
+        };
+        /**
+         * IntegrityReport
+         * @description Full startup / on-demand health & data integrity report.
+         */
+        IntegrityReport: {
+            /**
+             * Status
+             * @default ok
+             * @enum {string}
+             */
+            status: "ok" | "warning" | "error";
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /** Last Checked At Utc */
+            last_checked_at_utc?: string | null;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /** Checks */
+            checks?: components["schemas"]["IntegrityCheckItem"][];
+            /** Issues */
+            issues?: components["schemas"]["IntegrityIssueItem"][];
+            /** Recommended Actions */
+            recommended_actions?: string[];
+        };
+        /**
          * IntrabarPolicy
          * @description Policy used when a single bar hits multiple price triggers.
          * @enum {string}
@@ -10627,6 +10802,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_integrity_report_api_v1_health_integrity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrityReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_integrity_checks_api_v1_health_integrity_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrityReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_integrity_repair_api_v1_health_repair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrityRepairRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrityRepairResponse"];
                 };
             };
             /** @description Unauthorized */

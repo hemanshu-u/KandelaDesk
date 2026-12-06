@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   BRAND_RELEASES_URL,
   BRAND_VERSION,
+  type CrashRecoveryStatus,
   type KandelaDesktopBridge,
   type DailyCandleAnchor,
   type HealthResponse,
@@ -161,6 +162,12 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [dupBusy, setDupBusy] = useState(false);
   const [dupError, setDupError] = useState<string | null>(null);
   const [appToasts, setAppToasts] = useState<ToastItem[]>([]);
+  const [recoveryStatus, setRecoveryStatus] = useState<CrashRecoveryStatus | null>(null);
+  const [settingsInitialCategory, setSettingsInitialCategory] = useState<
+    SettingsSectionId | 'all'
+  >('all');
+  const [settingsMountKey, setSettingsMountKey] = useState(0);
+  const recoveryResumeAttemptedRef = useRef(false);
 
   const pushAppToast = useCallback(
     (variant: 'info' | 'warning' | 'error', title: string, detail = '') => {
@@ -385,6 +392,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const handleSelectPage = useCallback(
     (page: NavPage) => {
+      if (page === 'settings') {
+        setSettingsInitialCategory('all');
+        setSettingsMountKey((k) => k + 1);
+      }
       if (page === 'dashboard') {
         const fromAnalytics = resultsSessionId !== null || compareState !== null;
         setResultsSessionId(null);
@@ -570,6 +581,40 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           }
           return;
         }
+        if (!recoveryResumeAttemptedRef.current && bridge?.getRecoveryStatus) {
+          recoveryResumeAttemptedRef.current = true;
+          try {
+            const recStatus = await bridge.getRecoveryStatus();
+            if (!active) return;
+            if (recStatus.unexpectedExit) {
+              setRecoveryStatus(recStatus);
+              const listed = await apiClient.listSessions({
+                sortBy: 'last_opened',
+                sortDesc: true,
+                limit: 10,
+              });
+              if (!active) return;
+              const lastActive = (listed.items ?? []).find(
+                (item) => item.status === 'active' || item.status === 'paused',
+              );
+              if (lastActive) {
+                const reopened = await apiClient.openSession(lastActive.id);
+                if (!active) return;
+                setActiveSessionOpenData(reopened);
+                setActiveSessionId(reopened.session.id);
+                setActivePage('dashboard');
+                pushAppToast(
+                  'info',
+                  'Recovered Last Session',
+                  `Automatically resumed "${reopened.session.name}" from autosave after unexpected exit.`,
+                );
+                return;
+              }
+            }
+          } catch {
+            // Fall through cleanly to normal dashboard state
+          }
+        }
         setActiveSessionId(null);
       })
       .catch((err: unknown) => {
@@ -579,7 +624,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     return () => {
       active = false;
     };
-  }, [apiClient, updateLayoutPrefs, pushAppToast]);
+  }, [apiClient, bridge, updateLayoutPrefs, pushAppToast]);
 
   useEffect(() => {
     if (!activeConfig) {
@@ -903,6 +948,48 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         </div>
       )}
 
+      {recoveryStatus?.unexpectedExit && (
+        <div className="banner banner-warn" role="alert" data-testid="crash-recovery-banner">
+          <span>
+            KandelaDesk exited unexpectedly during the previous run. Your autosaved data is intact
+            and the last active session was resumed if available.
+          </span>
+          <div className="actions-row">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              data-testid="recovery-open-logs-btn"
+              onClick={handleOpenLogs}
+            >
+              Open logs
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="recovery-open-health-btn"
+              onClick={() => {
+                setSettingsInitialCategory('advanced');
+                setSettingsMountKey((k) => k + 1);
+                setActivePage('settings');
+              }}
+            >
+              Health Diagnostics
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="recovery-dismiss-btn"
+              onClick={() => {
+                setRecoveryStatus(null);
+                void bridge?.dismissRecoveryBanner?.();
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="app-body">
         <Sidebar
           activePage={activePage}
@@ -1122,6 +1209,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
           {activePage === 'settings' && (
             <SettingsPage
+              key={settingsMountKey}
+              initialCategory={settingsInitialCategory}
               apiClient={apiClient}
               bridge={bridge}
               uiTheme={uiTheme}

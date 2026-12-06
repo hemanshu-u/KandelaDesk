@@ -59,6 +59,9 @@ import type {
   ImportJobRequest,
   ImportJobSummary,
   IndicatorCatalogResponse,
+  IntegrityRepairAction,
+  IntegrityRepairResponse,
+  IntegrityReport,
   IndicatorComputeRequest,
   IndicatorComputeResponse,
   IndicatorCreateRequest,
@@ -192,6 +195,23 @@ export class KandelaApiClient {
 
   async getHealth(): Promise<HealthResponse> {
     return this.requestJson<HealthResponse>('/api/v1/health');
+  }
+
+  async getIntegrityReport(): Promise<IntegrityReport> {
+    return this.requestJson<IntegrityReport>('/api/v1/health/integrity');
+  }
+
+  async runIntegrityChecks(): Promise<IntegrityReport> {
+    return this.requestJson<IntegrityReport>('/api/v1/health/integrity/run', {
+      method: 'POST',
+    });
+  }
+
+  async runIntegrityRepair(action: IntegrityRepairAction): Promise<IntegrityRepairResponse> {
+    return this.requestJson<IntegrityRepairResponse>('/api/v1/health/repair', {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
   }
 
   async getSystemInfo(): Promise<SystemInfoResponse> {

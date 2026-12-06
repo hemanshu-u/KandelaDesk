@@ -25,6 +25,7 @@ import type {
 import type { KandelaApiClient } from '../api/client';
 import { AnchorControl } from '../components/AnchorControl';
 import { BackupsSettingsPanel } from '../components/settings/BackupsSettingsPanel';
+import { HealthDiagnosticsPanel } from '../components/settings/HealthDiagnosticsPanel';
 import { loadDrawingTemplates } from '../drawings/drawingTemplates';
 import { loadFavoriteTools } from '../drawings/favoriteTools';
 import { parseDecimal } from '../trading/decimalMath';
@@ -69,6 +70,7 @@ interface SettingsPageProps {
   onUpdateWorkspacePrefs?: (payload: UpdateWorkspacePreferencesRequest) => Promise<void>;
   onResetSettingsSection?: (section: SettingsSectionId) => Promise<void>;
   onRelaunchTour?: () => void;
+  initialCategory?: SettingsSectionId | 'all';
 }
 
 function formatStorageBytes(bytes: number): string {
@@ -99,6 +101,7 @@ export function SettingsPage({
   onUpdateWorkspacePrefs,
   onResetSettingsSection,
   onRelaunchTour,
+  initialCategory = 'all',
 }: SettingsPageProps) {
   const [localWorkspace, setLocalWorkspace] = useState<WorkspacePreferencesSchema>(
     () => externalWorkspacePrefs ?? DEFAULT_WORKSPACE_PREFERENCES,
@@ -106,7 +109,7 @@ export function SettingsPage({
   const workspace = externalWorkspacePrefs ?? localWorkspace;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<SettingsSectionId | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<SettingsSectionId | 'all'>(initialCategory);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resettingSection, setResettingSection] = useState<SettingsSectionId | null>(null);
 
@@ -1540,6 +1543,15 @@ export function SettingsPage({
                 />
                 <span>Enable developer performance &amp; diagnostics instrumentation</span>
               </label>
+
+              <HealthDiagnosticsPanel
+                apiClient={apiClient}
+                bridge={desktopBridge}
+                onNavigateToBackups={() => {
+                  setSearchQuery('');
+                  setSelectedCategory('backups');
+                }}
+              />
 
               <div className="field-group" data-testid="old-trading-astra-data-card">
                 <h3 className="settings-subtitle">Old data from Trading Astra</h3>
