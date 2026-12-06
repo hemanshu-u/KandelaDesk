@@ -5,7 +5,7 @@
   "description": "Electron main and preload for Trading Astra",
   "main": "dist/main.js",
   "author": "Trading Astra",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",

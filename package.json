@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Trading Astra — Windows desktop market replay, backtesting, and trading simulator",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "workspaces": [
     "apps/*",
     "packages/*"

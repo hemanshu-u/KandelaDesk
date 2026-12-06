@@ -6,6 +6,7 @@
 import type { components } from './generated/api-schema.js';
 
 export type { components, operations, paths } from './generated/api-schema.js';
+export * from './branding.js';
 
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type DbStatus = components['schemas']['DbStatus'];

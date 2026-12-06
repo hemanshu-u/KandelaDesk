@@ -34,3 +34,17 @@ Use Conventional Commits:
 - `docs(scope): ...` — documentation updates
 - `chore(scope): ...` — tooling, dependencies, CI/scripts
 - `test(scope): ...` — tests only
+
+## 7. Copyright & License Headers (Optional for New Files)
+- Project-wide license is **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**; see root [`LICENSE`](../LICENSE).
+- New source files may optionally include a concise SPDX header at the top (existing files do **not** require a mass header edit):
+  - **TypeScript / JavaScript:**
+    ```ts
+    // SPDX-License-Identifier: GPL-3.0-or-later
+    // KandelaDesk - Offline Bar Replay & Backtesting Workstation
+    ```
+  - **Python:**
+    ```python
+    # SPDX-License-Identifier: GPL-3.0-or-later
+    # KandelaDesk - Offline Bar Replay & Backtesting Workstation
+    ```
