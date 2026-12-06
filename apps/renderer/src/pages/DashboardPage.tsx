@@ -32,6 +32,7 @@ interface DashboardPageProps {
   apiClient: AstraApiClient | null;
   displayTimezone: string;
   activeSessionId: string | null;
+  showEmptyStateHints?: boolean;
   onSessionOpened: (
     openResponse: SessionOpenResponse,
     warnings: SessionValidationWarningSchema[],
@@ -39,6 +40,7 @@ interface DashboardPageProps {
   onSessionDeleted?: (sessionId: string) => void;
   onResumeActiveChart: () => void;
   onGoToData: () => void;
+  onLaunchTour?: () => void;
   onOpenSessionResults?: (sessionId: string) => void;
   onOpenCompare?: (sessionIds?: string[], strategyName?: string | null) => void;
   onSubscribeWs?: (listener: (envelope: WsEnvelope) => void) => () => void;
@@ -51,10 +53,12 @@ export function DashboardPage({
   apiClient,
   displayTimezone,
   activeSessionId,
+  showEmptyStateHints = true,
   onSessionOpened,
   onSessionDeleted,
   onResumeActiveChart,
   onGoToData,
+  onLaunchTour,
   onOpenSessionResults,
   onOpenCompare,
   onSubscribeWs,
@@ -610,13 +614,29 @@ export function DashboardPage({
             </button>
           </div>
         ) : (
-          <div className="empty-state-box empty-state-hero">
+          <div className="empty-state-box empty-state-hero" data-testid="dashboard-empty-hero">
             <Sparkles size={32} aria-hidden="true" />
             <h2>Start Your First Backtest Session</h2>
             <p className="muted-copy">
               Pick an imported instrument, set your date range and account balance, and replay bar by
               bar with deterministic rewindable trading state.
             </p>
+            {showEmptyStateHints && (
+              <ol className="empty-quickstart-steps">
+                <li>
+                  <strong>1. Import Historical Data:</strong> Open Data Manager to validate and index
+                  CSV/Parquet bars.
+                </li>
+                <li>
+                  <strong>2. Create a Session:</strong> Choose symbol, date range, starting capital &amp;
+                  costs.
+                </li>
+                <li>
+                  <strong>3. Replay &amp; Analyze:</strong> Trade bar-by-bar, draw setups, and inspect
+                  metrics.
+                </li>
+              </ol>
+            )}
             <div className="empty-hero-actions">
               <button
                 type="button"
@@ -629,6 +649,11 @@ export function DashboardPage({
               <button type="button" className="btn" onClick={onGoToData}>
                 Manage Imported Data
               </button>
+              {onLaunchTour && (
+                <button type="button" className="btn" onClick={onLaunchTour}>
+                  Launch Guided Tour
+                </button>
+              )}
             </div>
           </div>
         )

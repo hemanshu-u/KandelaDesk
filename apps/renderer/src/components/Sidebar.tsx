@@ -3,6 +3,7 @@ import {
   CandlestickChart,
   Database,
   FolderOpen,
+  HelpCircle,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -15,8 +16,10 @@ export type NavPage = 'dashboard' | 'chart' | 'data' | 'settings' | 'system';
 interface SidebarProps {
   activePage: NavPage;
   expanded: boolean;
+  helpOpen?: boolean;
   onToggleExpand: () => void;
   onSelectPage: (page: NavPage) => void;
+  onOpenHelp?: () => void;
   onOpenLogs: () => void;
 }
 
@@ -36,8 +39,10 @@ const NAV_ITEMS: ReadonlyArray<{
 export function Sidebar({
   activePage,
   expanded,
+  helpOpen = false,
   onToggleExpand,
   onSelectPage,
+  onOpenHelp,
   onOpenLogs,
 }: SidebarProps) {
   return (
@@ -98,6 +103,20 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar-footer">
+        {onOpenHelp && (
+          <button
+            type="button"
+            data-testid="sidebar-help-btn"
+            className={`nav-item nav-item-footer ${expanded ? '' : 'icon-only'} ${helpOpen ? 'active' : ''}`}
+            onClick={onOpenHelp}
+            aria-label="Help"
+            aria-expanded={helpOpen}
+            title="Help, Shortcuts & Tour"
+          >
+            <HelpCircle size={16} strokeWidth={1.75} className="nav-icon" aria-hidden="true" />
+            {expanded && <span className="nav-label">Help</span>}
+          </button>
+        )}
         <button
           type="button"
           className={`nav-item nav-item-footer ${expanded ? '' : 'icon-only'}`}

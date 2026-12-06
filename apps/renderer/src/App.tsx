@@ -27,6 +27,12 @@ import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
+import {
+  AboutLicensesModal,
+  HelpMenuPopover,
+  ShortcutsCheatSheetModal,
+} from './components/help/HelpModals';
+import { OnboardingTourModal } from './components/help/OnboardingTourModal';
 import { CompareSessionsView } from './components/analytics/CompareSessionsView';
 import { SessionResultsView } from './components/analytics/SessionResultsView';
 import { DuplicateSessionModal } from './components/sessions/SessionDialogs';
@@ -117,6 +123,11 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [workspacePrefs, setWorkspacePrefs] = useState<WorkspacePreferencesSchema>(
     DEFAULT_WORKSPACE_PREFERENCES,
   );
+  const [helpMenuOpen, setHelpMenuOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourAutoShownRef = useRef(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeSessionOpenData, setActiveSessionOpenData] = useState<SessionOpenResponse | null>(
     null,
@@ -439,6 +450,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         if (settingsRes?.workspace) {
           setWorkspacePrefs(settingsRes.workspace);
           updateLayoutPrefs((prev) => layoutPrefsFromWorkspace(settingsRes.workspace, prev));
+          if (!settingsRes.workspace.tour_completed && !tourAutoShownRef.current) {
+            tourAutoShownRef.current = true;
+            setTourOpen(true);
+          }
         }
         if (settingsRes?.trading) {
           setTradingSettings(settingsRes.trading);
@@ -817,8 +832,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         <Sidebar
           activePage={activePage}
           expanded={layoutPrefs.railExpanded}
+          helpOpen={helpMenuOpen}
           onToggleExpand={handleToggleRail}
           onSelectPage={handleSelectPage}
+          onOpenHelp={() => setHelpMenuOpen((v) => !v)}
           onOpenLogs={handleOpenLogs}
         />
 
@@ -843,6 +860,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               columnWidths={layoutPrefs.columnWidths}
               historyVisibleColumns={layoutPrefs.historyVisibleColumns}
               tradingSettings={tradingSettings}
+              showEmptyStateHints={workspacePrefs.show_empty_state_hints ?? true}
+              onOpenData={() => handleSelectPage('data')}
+              onLaunchTour={() => setTourOpen(true)}
               initialSessionOpenData={null}
               pendingSessionToasts={appToasts}
               onDismissPendingToast={handleDismissAppToast}
@@ -984,6 +1004,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               apiClient={apiClient}
               displayTimezone={displayTimezone}
               activeSessionId={activeSessionId}
+              showEmptyStateHints={workspacePrefs.show_empty_state_hints ?? true}
+              onLaunchTour={() => setTourOpen(true)}
               onSessionOpened={handleSessionOpened}
               onSessionDeleted={(deletedId) => {
                 if (deletedId === activeSessionId) {
@@ -1037,6 +1059,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               onUpdateTradingSettings={handleUpdateTradingSettings}
               onUpdateWorkspacePrefs={handleUpdateWorkspacePrefs}
               onResetSettingsSection={handleResetSettingsSection}
+              onRelaunchTour={() => setTourOpen(true)}
             />
           )}
         </main>
@@ -1071,6 +1094,50 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
       )}
 
       {!showFullBleedChart && <ToastContainer toasts={appToasts} />}
+
+      <HelpMenuPopover
+        open={helpMenuOpen}
+        onOpenShortcuts={() => setShortcutsModalOpen(true)}
+        onLaunchTour={() => setTourOpen(true)}
+        onOpenAbout={() => setAboutModalOpen(true)}
+        onOpenLogs={handleOpenLogs}
+        onClose={() => setHelpMenuOpen(false)}
+      />
+
+      <ShortcutsCheatSheetModal
+        open={shortcutsModalOpen}
+        tradingHotkeys={tradingSettings.hotkeys}
+        onOpenShortcutSettings={() => handleSelectPage('settings')}
+        onClose={() => setShortcutsModalOpen(false)}
+      />
+
+      <AboutLicensesModal
+        open={aboutModalOpen}
+        appVersion={appVersion}
+        backendVersion={health?.backend_version ?? '0.1.0'}
+        systemInfo={systemInfo}
+        onClose={() => setAboutModalOpen(false)}
+      />
+
+      <OnboardingTourModal
+        open={tourOpen}
+        onNavigate={(page) => {
+          setTourOpen(false);
+          tourAutoShownRef.current = true;
+          handleSelectPage(page);
+          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+        }}
+        onSkip={() => {
+          setTourOpen(false);
+          tourAutoShownRef.current = true;
+          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+        }}
+        onComplete={() => {
+          setTourOpen(false);
+          tourAutoShownRef.current = true;
+          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+        }}
+      />
     </div>
   );
 }

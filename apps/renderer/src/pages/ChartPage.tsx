@@ -168,6 +168,9 @@ interface ChartPageProps {
   onChangeDisplayTimezone?: (tz: string) => void;
   onToggleUtc?: () => void;
   onToggleTheme: () => void;
+  showEmptyStateHints?: boolean;
+  onOpenData?: () => void;
+  onLaunchTour?: () => void;
 }
 
 function buildSessionHydrationKey(openData: SessionOpenResponse): string {
@@ -269,6 +272,9 @@ export function ChartPage({
   onChangeDisplayTimezone,
   onToggleUtc,
   onToggleTheme,
+  showEmptyStateHints = true,
+  onOpenData,
+  onLaunchTour,
 }: ChartPageProps) {
   const [store] = useState(() => new ChartStore(dailyCandleAnchor));
   const [replayStore] = useState(() => new ReplayStore(store));
@@ -2832,6 +2838,33 @@ export function ChartPage({
                 }}
               />
             </ErrorBoundary>
+
+            {showEmptyStateHints &&
+              !activeSession &&
+              !state.loadingInitial &&
+              state.symbols.length === 0 && (
+                <div className="chart-empty-hint-overlay" data-testid="chart-no-data-hint">
+                  <div className="chart-empty-hint-card">
+                    <h3>Welcome to Trading Astra</h3>
+                    <p className="muted-copy">
+                      No historical instruments are imported yet. Import your own CSV or Parquet bars
+                      to explore candles, draw setups, and run backtest sessions.
+                    </p>
+                    <div className="actions-row" style={{ justifyContent: 'center' }}>
+                      {onOpenData && (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenData}>
+                          Open Data Library
+                        </button>
+                      )}
+                      {onLaunchTour && (
+                        <button type="button" className="btn btn-sm" onClick={onLaunchTour}>
+                          Launch Guided Tour
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
             <ToastContainer
               toasts={(() => {
