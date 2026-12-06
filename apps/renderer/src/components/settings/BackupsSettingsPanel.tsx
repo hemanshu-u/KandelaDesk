@@ -78,7 +78,7 @@ export function BackupsSettingsPanel({
       .listBackups()
       .then((res) => {
         if (!cancelled) {
-          setBackups(res.backups);
+          setBackups(Array.isArray(res?.backups) ? res.backups : []);
         }
       })
       .catch(() => {
@@ -96,7 +96,7 @@ export function BackupsSettingsPanel({
     setLoading(true);
     try {
       const res = await apiClient.listBackups();
-      setBackups(res.backups);
+      setBackups(Array.isArray(res?.backups) ? res.backups : []);
     } catch (err) {
       setFeedback({
         kind: 'err',
@@ -292,7 +292,7 @@ export function BackupsSettingsPanel({
         <label className="inline-check">
           <input
             type="checkbox"
-            checked={autoDaily}
+            checked={Boolean(autoDaily)}
             onChange={(e) => void onUpdateWorkspacePrefs({ backup_auto_daily: e.target.checked })}
           />
           <span>Create automatic daily backup on first launch each day</span>
@@ -307,7 +307,7 @@ export function BackupsSettingsPanel({
             type="number"
             min={1}
             max={90}
-            value={retentionDraft ?? retentionCount}
+            value={retentionDraft ?? retentionCount ?? 7}
             onChange={(e) => {
               const raw = Number(e.target.value);
               if (Number.isFinite(raw)) {

@@ -51,7 +51,7 @@ export function HealthDiagnosticsPanel({
       .getIntegrityReport()
       .then((res) => {
         if (!cancelled) {
-          setReport(res);
+          setReport(res && Array.isArray(res.checks) ? res : null);
         }
       })
       .catch(() => {
