@@ -138,8 +138,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
   {
     id: 'advanced',
     title: 'Advanced',
-    description: 'Candle cache budget, SQLite migration status, diagnostics & attributions',
-    keywords: ['advanced', 'cache', 'memory', 'sqlite', 'migration', 'localstorage', 'license', 'attribution', 'decimal'],
+    description: 'Candle cache budget, SQLite migration, legacy Trading Astra data, diagnostics & attributions',
+    keywords: ['advanced', 'cache', 'memory', 'sqlite', 'migration', 'localstorage', 'license', 'attribution', 'decimal', 'trading astra', 'old data', 'delete'],
   },
 ];
 

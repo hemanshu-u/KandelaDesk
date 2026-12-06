@@ -25,6 +25,12 @@ const bridge: KandelaDesktopBridge = {
       error?: string;
     }>,
 
+  getOldDataMigrationStatus: () =>
+    ipcRenderer.invoke('migration:old-data-status'),
+
+  deleteOldTradingAstraData: (confirmationText: string) =>
+    ipcRenderer.invoke('migration:delete-old-data', confirmationText),
+
   getAppVersion: () => ipcRenderer.invoke('system:app-version') as Promise<string>,
   selectFiles: () => ipcRenderer.invoke('dialog:open-files') as Promise<string[]>,
   selectFolder: () => ipcRenderer.invoke('dialog:open-folder') as Promise<string | null>,

@@ -8,10 +8,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AnalyticsSettingsSchema,
   DailyCandleAnchor,
+  KandelaDesktopBridge,
+  OldDataMigrationStatus,
   SessionWindowConfig,
   SettingsSectionId,
   TradingSettingsSchema,
@@ -50,6 +52,7 @@ import {
 
 interface SettingsPageProps {
   apiClient?: KandelaApiClient | null;
+  bridge?: KandelaDesktopBridge;
   uiTheme: 'dark' | 'light';
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
@@ -65,8 +68,21 @@ interface SettingsPageProps {
   onRelaunchTour?: () => void;
 }
 
+function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let val = bytes;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  return `${idx === 0 ? val : val.toFixed(2)} ${units[idx]}`;
+}
+
 export function SettingsPage({
   apiClient = null,
+  bridge: injectedBridge,
   uiTheme,
   displayTimezone,
   dailyCandleAnchor,
@@ -127,6 +143,47 @@ export function SettingsPage({
     externalWorkspacePrefs !== undefined
       ? Boolean(externalWorkspacePrefs.auto_capture_on_close)
       : autoCaptureFallback;
+
+  const desktopBridge =
+    injectedBridge ?? (typeof window !== 'undefined' ? window.kandelaDesktop : undefined);
+  const [oldDataStatus, setOldDataStatus] = useState<OldDataMigrationStatus | null>(null);
+  const [oldDataLoading, setOldDataLoading] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteTypedText, setDeleteTypedText] = useState('');
+  const [deletingOldData, setDeletingOldData] = useState(false);
+  const [oldDataFeedback, setOldDataFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const refreshOldDataStatus = useCallback(async () => {
+    if (!desktopBridge?.getOldDataMigrationStatus) return;
+    setOldDataLoading(true);
+    try {
+      const next = await desktopBridge.getOldDataMigrationStatus();
+      setOldDataStatus(next);
+    } catch {
+      setOldDataStatus(null);
+    } finally {
+      setOldDataLoading(false);
+    }
+  }, [desktopBridge]);
+
+  useEffect(() => {
+    if (!desktopBridge?.getOldDataMigrationStatus) return undefined;
+    let cancelled = false;
+    void desktopBridge
+      .getOldDataMigrationStatus()
+      .then((next) => {
+        if (!cancelled) setOldDataStatus(next);
+      })
+      .catch(() => {
+        if (!cancelled) setOldDataStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopBridge]);
 
   useEffect(() => {
     if (!apiClient || typeof apiClient.getAnalyticsSettings !== 'function') return;
@@ -1338,6 +1395,151 @@ export function SettingsPage({
                 />
                 <span>Enable developer performance &amp; diagnostics instrumentation</span>
               </label>
+
+              <div className="field-group" data-testid="old-trading-astra-data-card">
+                <h3 className="settings-subtitle">Old data from Trading Astra</h3>
+                {oldDataLoading && !oldDataStatus ? (
+                  <p className="muted-copy">Inspecting legacy Trading Astra data folders...</p>
+                ) : oldDataStatus?.oldDataPresent ? (
+                  <div className="stack-sm">
+                    <div className="actions-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                      <span
+                        className={`badge ${oldDataStatus.migrationSucceeded ? 'badge-ok' : 'badge-warn'}`}
+                        data-testid="old-data-migration-badge"
+                      >
+                        {oldDataStatus.migrationSucceeded
+                          ? `Verified Migration (${oldDataStatus.migratedFileCount} files)`
+                          : 'Migration Not Verified'}
+                      </span>
+                      <span className="muted-copy mono" data-testid="old-data-size">
+                        Size on disk: {formatStorageBytes(oldDataStatus.totalSizeBytes)}
+                      </span>
+                    </div>
+                    <div className="muted-copy mono" style={{ fontSize: 11 }}>
+                      {oldDataStatus.oldDataPaths.join(' | ')}
+                    </div>
+                    {!deleteConfirmOpen ? (
+                      <div className="actions-row">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          data-testid="delete-old-data-btn"
+                          disabled={!oldDataStatus.canDeleteOldData || deletingOldData}
+                          title={
+                            oldDataStatus.canDeleteOldData
+                              ? 'Delete legacy Trading Astra folders after verified migration'
+                              : 'Available only after first-launch migration is verified complete'
+                          }
+                          onClick={() => {
+                            setDeleteConfirmOpen(true);
+                            setDeleteTypedText('');
+                            setOldDataFeedback(null);
+                          }}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                          <span>Delete old data</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        className="stack-sm"
+                        style={{
+                          padding: 10,
+                          border: '1px solid var(--border)',
+                          borderRadius: 6,
+                        }}
+                        data-testid="delete-old-data-confirm-box"
+                      >
+                        <p className="muted-copy" style={{ margin: 0 }}>
+                          This permanently deletes the untouched legacy Trading Astra data folder(s).
+                          Type <strong className="mono">DELETE</strong> below to confirm:
+                        </p>
+                        <div className="actions-row">
+                          <input
+                            type="text"
+                            className="input mono"
+                            aria-label="Type DELETE to confirm removing old Trading Astra data"
+                            data-testid="delete-old-data-input"
+                            placeholder="DELETE"
+                            value={deleteTypedText}
+                            onChange={(e) => setDeleteTypedText(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            data-testid="confirm-delete-old-data-btn"
+                            disabled={
+                              deletingOldData ||
+                              !oldDataStatus.canDeleteOldData ||
+                              deleteTypedText.trim() !== 'DELETE' ||
+                              !desktopBridge?.deleteOldTradingAstraData
+                            }
+                            onClick={async () => {
+                              if (!desktopBridge?.deleteOldTradingAstraData) return;
+                              setDeletingOldData(true);
+                              setOldDataFeedback(null);
+                              try {
+                                const res =
+                                  await desktopBridge.deleteOldTradingAstraData(deleteTypedText);
+                                if (res.ok) {
+                                  setDeleteConfirmOpen(false);
+                                  setDeleteTypedText('');
+                                  setOldDataFeedback({
+                                    kind: 'ok',
+                                    text: `Removed old Trading Astra data (${formatStorageBytes(res.freedBytes)} freed).`,
+                                  });
+                                  await refreshOldDataStatus();
+                                } else {
+                                  setOldDataFeedback({
+                                    kind: 'err',
+                                    text: res.error ?? 'Failed to remove old Trading Astra data.',
+                                  });
+                                }
+                              } catch (err) {
+                                setOldDataFeedback({
+                                  kind: 'err',
+                                  text:
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Failed to remove old Trading Astra data.',
+                                });
+                              } finally {
+                                setDeletingOldData(false);
+                              }
+                            }}
+                          >
+                            {deletingOldData ? 'Deleting...' : 'Confirm Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={deletingOldData}
+                            onClick={() => {
+                              setDeleteConfirmOpen(false);
+                              setDeleteTypedText('');
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="muted-copy" data-testid="old-data-none-msg">
+                    No legacy Trading Astra data folders detected on disk.
+                  </p>
+                )}
+                {oldDataFeedback && (
+                  <div
+                    className={`banner ${oldDataFeedback.kind === 'ok' ? 'banner-info' : 'banner-error'}`}
+                    style={{ marginTop: 8 }}
+                    data-testid="old-data-feedback"
+                  >
+                    <span>{oldDataFeedback.text}</span>
+                  </div>
+                )}
+              </div>
 
               <div>
                 <h3 className="settings-subtitle">Third-Party Libraries &amp; Attributions</h3>

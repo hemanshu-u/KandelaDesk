@@ -7,7 +7,12 @@ import {
   type SidecarStatusSnapshot,
 } from '@kandeladesk/shared-types';
 import { drainDeprecatedEnvNotices, getEnvWithFallback } from './env.js';
-import { DesktopLogger, resolveDesktopPaths } from './logger.js';
+import { DesktopLogger, resolveDefaultDataDir, resolveDesktopPaths } from './logger.js';
+import {
+  deleteOldTradingAstraData,
+  getOldDataMigrationStatus,
+  runFirstLaunchMigration,
+} from './migration.js';
 import { BackendSidecarManager } from './sidecar.js';
 
 app.setName(BRAND_NAME);
@@ -20,12 +25,18 @@ const hasExplicitUserDataArg = process.argv.some((arg) =>
   arg.startsWith('--user-data-dir'),
 );
 if (!hasExplicitUserDataArg) {
-  app.setPath('userData', join(paths.dataDir, 'userData'));
+  const envUserData = getEnvWithFallback('KANDELA_USER_DATA_DIR', 'ASTRA_USER_DATA_DIR');
+  const targetUserData = envUserData
+    ? resolve(envUserData)
+    : paths.isCustomDataDir
+      ? resolve(`${paths.dataDir}-UserData`)
+      : resolveDefaultDataDir('KandelaDesk-UserData');
+  app.setPath('userData', targetUserData);
 }
 
 const devMode = !app.isPackaged && Boolean(process.env.VITE_DEV_SERVER_URL);
 const consoleLogFlag = getEnvWithFallback('KANDELA_CONSOLE_LOG', 'ASTRA_CONSOLE_LOG');
-const logger = new DesktopLogger(paths, devMode || consoleLogFlag === '1');
+const logger = new DesktopLogger(paths, devMode || consoleLogFlag === '1', true);
 const sidecar = new BackendSidecarManager(paths, logger, devMode);
 
 let mainWindow: BrowserWindow | null = null;
@@ -158,6 +169,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle('sidecar:status', () => sidecar.getStatus());
   ipcMain.handle('sidecar:retry', async () => sidecar.retry());
   ipcMain.handle('system:app-version', () => app.getVersion());
+  ipcMain.handle('migration:old-data-status', () => getOldDataMigrationStatus(paths));
+  ipcMain.handle('migration:delete-old-data', (_event, confirmationText: string) =>
+    deleteOldTradingAstraData(paths, String(confirmationText ?? '')),
+  );
   ipcMain.handle('system:open-logs', async () => {
     try {
       mkdirSync(paths.logsDir, { recursive: true });
@@ -453,8 +468,27 @@ async function shutdownAndQuit(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  const backendDir = sidecar.resolveBackendDir();
+  const pythonBin = sidecar.resolvePythonExecutable(backendDir);
+  const migrationOutcome = await runFirstLaunchMigration({
+    paths,
+    targetUserDataDir: app.getPath('userData'),
+    logger,
+    backendDeps: { backendDir, pythonBin },
+  });
+
+  if (migrationOutcome.action === 'abort') {
+    isQuitting = true;
+    app.exit(1);
+    return;
+  }
+
+  logger.ensureLogDir();
   for (const notice of drainDeprecatedEnvNotices()) {
-    logger.warn('Deprecated environment variable used; switch to KANDELA_*', notice);
+    logger.warn('Deprecated environment variable used; switch to KANDELA_*', {
+      legacyName: notice.legacyName,
+      primaryName: notice.primaryName,
+    });
   }
   logger.info('KandelaDesk Electron main ready', {
     pid: process.pid,
@@ -462,6 +496,7 @@ app.whenReady().then(async () => {
     dataDir: paths.dataDir,
     logsDir: paths.logsDir,
     userDataDir: app.getPath('userData'),
+    migrationAction: migrationOutcome.action,
   });
 
   registerIpcHandlers();
@@ -475,9 +510,11 @@ app.whenReady().then(async () => {
     }
   });
 }).catch((err) => {
+  logger.ensureLogDir();
   logger.error('Failed during app.whenReady', {
     error: err instanceof Error ? err.stack ?? err.message : String(err),
   });
+  app.exit(1);
 });
 
 app.on('before-quit', (event) => {

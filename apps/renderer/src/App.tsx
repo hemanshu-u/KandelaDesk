@@ -1087,6 +1087,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
           {activePage === 'settings' && (
             <SettingsPage
               apiClient={apiClient}
+              bridge={bridge}
               uiTheme={uiTheme}
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}

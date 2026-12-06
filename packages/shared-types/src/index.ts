@@ -379,11 +379,32 @@ export interface SidecarStatusSnapshot {
   config?: BackendConnectionConfig;
 }
 
+export interface OldDataMigrationStatus {
+  oldDataPresent: boolean;
+  oldDataPaths: string[];
+  totalSizeBytes: number;
+  migrationSucceeded: boolean;
+  migratedAtUtc: string | null;
+  migratedFileCount: number;
+  canDeleteOldData: boolean;
+  oldDataDir: string | null;
+  oldUserDataDirs: string[];
+}
+
+export interface DeleteOldDataResult {
+  ok: boolean;
+  deletedPaths: string[];
+  freedBytes: number;
+  error?: string;
+}
+
 export interface KandelaDesktopBridge {
   getSidecarStatus: () => Promise<SidecarStatusSnapshot>;
   onSidecarStatus: (callback: (status: SidecarStatusSnapshot) => void) => () => void;
   retryBackend: () => Promise<SidecarStatusSnapshot>;
   openLogsFolder: () => Promise<{ ok: boolean; path: string; error?: string }>;
+  getOldDataMigrationStatus?: () => Promise<OldDataMigrationStatus>;
+  deleteOldTradingAstraData?: (confirmationText: string) => Promise<DeleteOldDataResult>;
   getAppVersion: () => Promise<string>;
   selectFiles: () => Promise<string[]>;
   selectFolder: () => Promise<string | null>;
