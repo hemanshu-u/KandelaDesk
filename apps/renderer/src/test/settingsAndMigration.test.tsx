@@ -226,4 +226,87 @@ describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Sh
     const second = migrateLegacyLocalStorageKeys();
     expect(second.migratedCount).toBe(0);
   });
+
+  it('displays Old data from Trading Astra section in Advanced and requires typed DELETE after migration', async () => {
+    const deleteFn = vi.fn(async (text: string) => ({
+      ok: text === 'DELETE',
+      deletedPaths: ['C:\\Temp\\TradingAstra'],
+      freedBytes: 2_097_152,
+    }));
+    const statusFn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        oldDataPresent: true,
+        oldDataPaths: ['C:\\Temp\\TradingAstra'],
+        totalSizeBytes: 2_097_152,
+        migrationSucceeded: true,
+        migratedAtUtc: '2026-12-06T00:00:00Z',
+        migratedFileCount: 48,
+        canDeleteOldData: true,
+        oldDataDir: 'C:\\Temp\\TradingAstra',
+        oldUserDataDirs: [],
+      })
+      .mockResolvedValueOnce({
+        oldDataPresent: false,
+        oldDataPaths: [],
+        totalSizeBytes: 0,
+        migrationSucceeded: true,
+        migratedAtUtc: '2026-12-06T00:00:00Z',
+        migratedFileCount: 48,
+        canDeleteOldData: false,
+        oldDataDir: null,
+        oldUserDataDirs: [],
+      });
+
+    const mockBridge = {
+      getSidecarStatus: vi.fn(),
+      onSidecarStatus: vi.fn(() => () => {}),
+      retryBackend: vi.fn(),
+      openLogsFolder: vi.fn(),
+      getAppVersion: vi.fn().mockResolvedValue('0.1.0'),
+      selectFiles: vi.fn(),
+      selectFolder: vi.fn(),
+      saveExportFile: vi.fn(),
+      getOldDataMigrationStatus: statusFn,
+      deleteOldTradingAstraData: deleteFn,
+    };
+
+    render(
+      <SettingsPage
+        bridge={mockBridge}
+        uiTheme="dark"
+        displayTimezone="Asia/Kolkata"
+        dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
+        tradingSettings={DEFAULT_TRADING_SETTINGS}
+        workspacePrefs={DEFAULT_WORKSPACE_PREFERENCES}
+        onChangeUiTheme={vi.fn()}
+        onChangeDisplayTimezone={vi.fn()}
+        onToggleUtc={vi.fn()}
+        onChangeDailyAnchor={vi.fn().mockResolvedValue(undefined)}
+        onUpdateTradingSettings={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(await screen.findByText('Old data from Trading Astra')).toBeInTheDocument();
+    expect(await screen.findByTestId('old-data-size')).toHaveTextContent('2.00 MB');
+    expect(screen.getByTestId('old-data-migration-badge')).toHaveTextContent('Verified Migration');
+
+    fireEvent.click(screen.getByTestId('delete-old-data-btn'));
+    const confirmBtn = screen.getByTestId('confirm-delete-old-data-btn');
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('delete-old-data-input'), {
+      target: { value: 'wrong' },
+    });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('delete-old-data-input'), {
+      target: { value: 'DELETE' },
+    });
+    expect(confirmBtn).not.toBeDisabled();
+
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(deleteFn).toHaveBeenCalledWith('DELETE'));
+    expect(await screen.findByTestId('old-data-none-msg')).toBeInTheDocument();
+  });
 });

@@ -1,8 +1,10 @@
-# Trading Astra
+# KandelaDesk
 
-**Trading Astra** is a Windows desktop application for practicing and backtesting trades on historical market data with a realistic trading account simulator.
+**KandelaDesk - Offline Bar Replay & Backtesting Workstation**
 
-> **Current Stage:** Phase 2 — Data Manager + Candle Engine & Chart Viewer (headless DuckDB/Parquet candle resampling across `1m..1M` with DST-aware anchors, range-honesty guards, Parquet cache, interactive TradingView Lightweight Charts™ canvas, Dark/Light themes, Settings UI). Replay, trading, drawing tools, indicators, alerts, and MT5 live integration belong to later phases.
+An offline-first Windows desktop application for practicing and backtesting trades on historical market data with bar-by-bar replay, deterministic execution simulation, charting, analytics, and trade journaling.
+
+> **Current Stage:** Phase 11.1 Complete — Data Manager, Candle Engine (`1m..1M`), Deterministic Replay & Trading Engine, Drawing Tools, Indicators, Alerts, Analytics & Journal, Chart Templates, Explorer Watchlist, 11-Section Settings, Brand Rename (`KandelaDesk`), Safe Data Migration (`%APPDATA%\TradingAstra\` -> `%APPDATA%\KandelaDesk\`), and `GPL-3.0-or-later` licensing. MT5 live integration and strategy automation belong to Phases 13–14.
 
 ---
 
@@ -80,10 +82,16 @@ npm run dev
   ```powershell
   npm run build
   ```
-- **Build unpacked Windows desktop executable (`apps/desktop/release/win-unpacked/Trading Astra.exe`):**
+- **Build unpacked Windows desktop executable (`apps/desktop/release/win-unpacked/KandelaDesk.exe`):**
   ```powershell
   npm run build:app
   ```
+
+---
+
+## License
+
+KandelaDesk is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE) for the full license text and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for open-source dependency attributions (including TradingView Lightweight Charts™, Apache License 2.0). Note that any future proprietary broker connectors (such as the optional MetaTrader5 Python package planned for Phase 13) are not bundled and must be installed separately by the user.
 
 ---
 

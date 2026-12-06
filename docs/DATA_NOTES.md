@@ -1,6 +1,6 @@
-# Data Folder Discovery Notes (`XauUsd bot\data` -> `TradingAstra\data`)
+# Data Folder Discovery Notes (`XauUsd bot\data` -> `./data`)
 
-> **Phase 3.1 Supersession Notice:** Starting in **Phase 3.1** ([ADR-024..028](file:///c:/Users/hp/Desktop/TradingAstra/docs/DECISIONS.md)), **XAUUSD uses HistData `1m` exclusively** from the read-only git-ignored folder `C:\Users\hp\Desktop\TradingAstra\data` (`42` files). All Exness/MT5 XAUUSD files in `C:\Users\hp\Desktop\XauUsd bot\data` are retired from the app store and initial import profile (`EURUSD` and `BTCUSD` remain untouched). `C:\Users\hp\Desktop\XauUsd bot\data` remains untouched (`82/82` archived baseline SHA-256 hashes unchanged). See **Section 11** below for the complete Phase 3.1 inventory, timezone proof, Rule `2B` audit, validation report, and restore instructions.
+> **Phase 3.1 Supersession Notice:** Starting in **Phase 3.1** ([ADR-024..028](DECISIONS.md)), **XAUUSD uses HistData `1m` exclusively** from the read-only git-ignored repo-root folder `data/` (`42` files). All Exness/MT5 XAUUSD files in `XauUsd bot\data` are retired from the app store and initial import profile (`EURUSD` and `BTCUSD` remain untouched), while the archived source baseline (`82/82` hashes) stays unchanged. See **Section 11** below for the complete Phase 3.1 inventory, timezone proof, Rule `2B` audit, validation report, and restore instructions.
 
 > **Read-Only Audit (Phase 0):** Inspected `C:\Users\hp\Desktop\XauUsd bot\data` without modifying, moving, renaming, or importing any files. No data import occurs in Phase 0 (planned for Phase 1).
 
@@ -146,7 +146,7 @@ Running the month-by-month verifier on `DAT_ASCII_XAUUSD_M1_2020.csv` vs `exness
 
 ### 3. Spread Representation & Derived Spread Formula
 - **MT5 Exness exports (`mt5_exness_*.csv`)** store broker-reported integer **points** in column `spread` (`0` prior to `2021-07-02`, typically `12..35` points = `$0.12..$0.35` afterward, tagged `spread_unit='points'` / raw column).
-- **Exness Bid/Ask exports (`exness_XAUUSD_*.csv`)** provide Bid in `open/high/low/close` and Ask in `ask_open/ask_high/ask_low/ask_close`. On import, Trading Astra populates `bid_*` & `ask_*` and computes derived `spread = round(ask_close - bid_close, instrument.digits)` in **quote-currency price units** (`$0.02` on gold, `0` when bid=ask in early 2020).
+- **Exness Bid/Ask exports (`exness_XAUUSD_*.csv`)** provide Bid in `open/high/low/close` and Ask in `ask_open/ask_high/ask_low/ask_close`. On import, KandelaDesk populates `bid_*` & `ask_*` and computes derived `spread = round(ask_close - bid_close, instrument.digits)` in **quote-currency price units** (`$0.02` on gold, `0` when bid=ask in early 2020).
 
 ### 4. Initial Import Profile Summary (`scripts/run_initial_import.py`, Updated Phase 1.1)
 - **Read-Only Check:** All 50 source files in `C:\Users\hp\Desktop\XauUsd bot\data` verified identical by SHA-256 before and after import.
@@ -175,12 +175,12 @@ Verified via `scripts/verify_nfp_timezones.py` (`backend/app/ingestion/nfp_verif
 
 ## How to Add Missing 1m Years Later (2021–2026)
 
-Because Trading Astra's storage and `FileProvider` are **resolution-aware**:
+Because KandelaDesk's storage and `FileProvider` are **resolution-aware**:
 1. Obtain genuine 1-minute historical files (e.g., Dukascopy, Exness tick-derived 1m, or HistData `2021..2026`) in any supported format (`CSV`, `TSV`, `TXT`, or `Parquet`). Do **not** convert or edit coarser 5m/15m/1H data.
 2. Open the **Data** tab -> **Import Wizard** (or run the Python `ImportJobManager` programmatically).
 3. Select the new 1m files, verify their source timezone against an overlapping UTC reference (`exness_XAUUSD_H1.csv`), and set **Overlap Priority >= 200** (higher than `150`/`120`/`110`/`100` used by coarser sources).
 4. Execute the import. The importer writes native `1m` Parquet files strictly into:
-   `%APPDATA%\TradingAstra\market\<SYMBOL>\timeframe_base=1m\year=YYYY\month=MM\part-<source_id>.parquet`
+   `%APPDATA%\KandelaDesk\market\<SYMBOL>\timeframe_base=1m\year=YYYY\month=MM\part-<source_id>.parquet` (formerly `%APPDATA%\TradingAstra\market\...` prior to Phase 11.1)
    while leaving existing `resolution=5m/15m/1H/4H` segments completely intact.
 5. In the **Data Library**, the coverage timeline bar automatically updates to show green `1m` bars across `2016–2026`, and downstream Phase 2 resamplers / Phase 3 replay will automatically prefer genuine `1m` truth wherever available without any code changes or re-importing of existing years.
 
@@ -205,7 +205,7 @@ All timeframes satisfy `< 1.5 s` cold and `< 300 ms` warm targets while faithful
 
 ## 9. Phase 1.2 Backfill: True 1m XAUUSD Data (2021 to Nov 2026)
 
-In Phase 1.2, 32 newly placed files (16 HistData `1m` CSVs plus 16 companion HistData `.txt` metadata logs) were discovered in `C:\Users\hp\Desktop\XauUsd bot\data` relative to the 50-file Phase 1 baseline and hashed into [source_hashes_baseline.json](file:///c:/Users/hp/Desktop/TradingAstra/docs/source_hashes_baseline.json) (**82/82 files verified unchanged before and after import**, `mismatches=0`). All 16 CSVs were imported read-only via [run_initial_import.py](file:///c:/Users/hp/Desktop/TradingAstra/scripts/run_initial_import.py) at `priority = 190` (`America/New_York`, bar `open` convention), bumping `XAUUSD` `data_version` to `2` without re-importing any of the 13 already-loaded Phase 1/1.1 sources.
+In Phase 1.2, 32 newly placed files (16 HistData `1m` CSVs plus 16 companion HistData `.txt` metadata logs) were discovered in `C:\Users\hp\Desktop\XauUsd bot\data` relative to the 50-file Phase 1 baseline and hashed into [source_hashes_baseline.json](source_hashes_baseline.json) (**82/82 files verified unchanged before and after import**, `mismatches=0`). All 16 CSVs were imported read-only via [run_initial_import.py](../scripts/run_initial_import.py) at `priority = 190` (`America/New_York`, bar `open` convention), bumping `XAUUSD` `data_version` to `2` without re-importing any of the 13 already-loaded Phase 1/1.1 sources.
 
 ### 9.1 Discovered New Files & Import Summary
 
@@ -245,7 +245,7 @@ All 16 CSVs use HistData headerless `;`-delimited 6-column format (`YYYYMMDD HHM
 
 ### 9.4 NFP Timezone Proof (2021–2026 & Full 2016–2026)
 
-Updated [nfp_verifier.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/ingestion/nfp_verifier.py) with official 2021–2026 BLS release exceptions (including `2025-10` shutdown cancellation, `2025-11-20`, `2026-02-11`, and `2026-07-02`):
+Updated [nfp_verifier.py](../backend/app/ingestion/nfp_verifier.py) with official 2021–2026 BLS release exceptions (including `2025-10` shutdown cancellation, `2025-11-20`, `2026-02-11`, and `2026-07-02`):
 
 - **`2021–2026` (through `2026-11-13`):** **`54/70` (`77.14%`)** — `2021: 10/12`, `2022: 7/12`, `2023: 7/12`, `2024: 11/12`, `2025: 10/11`, `2026: 9/11`. Every failure is explained by either the 4 Good Friday / missing market windows (`2021-04-02`, `2023-03-10`, `2023-04-07`, `2026-04-03`), the 4 known European-DST November lag Fridays (`2021-11-05`, `2022-11-04`, `2023-11-03`, `2024-11-01` peaking at `11:30 UTC`), or 8 normal `±1..69m` gold microstructure peaks.
 - **`2016–2026` full span:** **`105/130` (`80.77%`)**.
@@ -284,11 +284,11 @@ Updated [nfp_verifier.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/i
 - **Atomic XAUUSD purge (`purge_symbol_market_data("XAUUSD")`):**
   - Removed **`676`** Parquet files, **`6`** candle cache files, **`0`** external quarantine files, **`31`** `data_segments` rows, **`27`** `data_sources` rows, **`3,334`** `validation_issues` rows, **`2,442`** `quarantined_rows` rows, and **`30`** `source_seams` rows; cleared XAUUSD `replay_last_positions` & `chart_prefs`; bumped `XAUUSD` `data_version` (`-> 3` on purge, `-> 4` on re-import).
   - Kept `XAUUSD` instrument registry entry intact; left `EURUSD` (`1` segment, `1H`, `17,295` rows) and `BTCUSD` (`1` segment, `15m`, `17,280` rows) completely untouched.
-- **Dual read-only hash baseline ([source_hashes_baseline.json](file:///c:/Users/hp/Desktop/TradingAstra/docs/source_hashes_baseline.json)):**
-  - Active folder (`C:\Users\hp\Desktop\TradingAstra\data`, git-ignored via `/data/`): **`42` files** (`21` CSV + `21` `.txt` gap logs), all SHA-256 verified identical before and after import.
-  - Archived folder (`C:\Users\hp\Desktop\XauUsd bot\data` under `"archived_sources"`): **`82` files**, all SHA-256 verified unchanged (`0` mismatches).
+- **Dual read-only hash baseline ([source_hashes_baseline.json](source_hashes_baseline.json)):**
+  - Active folder (`./data`, repo-root git-ignored via `/data/`): **`42` files** (`21` CSV + `21` `.txt` gap logs), all SHA-256 verified identical before and after import (independent of workspace parent folder name).
+  - Archived folder (`archived_sources`): **`82` files**, all SHA-256 verified unchanged (`0` mismatches).
 
-### 11.2 New Source Folder Inventory (`C:\Users\hp\Desktop\TradingAstra\data`)
+### 11.2 New Source Folder Inventory (`./data`)
 
 - **Format across all `21` CSVs:** Headerless `;`-delimited OHLCV (`YYYYMMDD HHMMSS;open;high;low;close;0`), dot decimal separator, zero-filled `volume = 0`, no spread/bid/ask columns, native `60s` (`1m`) spacing from timestamp deltas, zero extra symbols or non-`1m` files.
 - **Complete continuous range:** **`2016-01-03 18:01:00` -> `2026-11-13 16:58:00`** source clock (`2016-01-03T23:01:00Z` .. `2026-11-13T21:58:00Z` UTC). Every year (`2016–2025`) and every `2026` month (`202601–202611`) is present, with every `.csv` and `.txt` file SHA-256 byte-identical to its counterpart in the archived folder.

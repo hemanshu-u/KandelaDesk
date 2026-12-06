@@ -855,8 +855,10 @@ export async function runFirstLaunchMigration(opts: {
       renameSync(paths.dataDir, backupDir);
     }
 
-    // Perform full copy + verification with splash progress
-    const splash = createSplashWindow(hiddenTest);
+    // Perform full copy + verification with splash progress.
+    // Copy Electron userData entries BEFORE creating any BrowserWindow so Chromium never opens
+    // an empty Local Storage / IndexedDB LevelDB directory first and overwrites copied files.
+    let splash: BrowserWindow | null = null;
     const copiedUserSubpaths: string[] = [];
     try {
       mkdirSync(paths.dataDir, { recursive: true });
@@ -866,32 +868,54 @@ export async function runFirstLaunchMigration(opts: {
         'utf-8',
       );
 
-      await updateSplashProgress(splash, 5, 'Scanning Trading Astra files...');
-      const plan = buildCopyPlan(candidates, paths.dataDir, targetUserDataDir);
+      const rawPlan = buildCopyPlan(candidates, paths.dataDir, targetUserDataDir);
+      const plan = rawPlan.filter(
+        (it) => !(it.kind === 'userdata' && basename(it.src) === 'LOCK'),
+      );
+      const userDataItems = plan.filter((it) => it.kind === 'userdata');
+      const dataItems = plan.filter((it) => it.kind === 'data');
       const totalFiles = plan.length;
       const totalBytes = plan.reduce((acc, it) => acc + it.size, 0);
 
-      for (let i = 0; i < plan.length; i += 1) {
-        const item = plan[i];
+      let userDataVerifiedBytes = 0;
+      for (const item of userDataItems) {
+        mkdirSync(dirname(item.dst), { recursive: true });
+        copyFileSync(item.src, item.dst);
+        const topItem = item.relKey.split('/')[1];
+        if (topItem && !copiedUserSubpaths.includes(topItem)) {
+          copiedUserSubpaths.push(topItem);
+        }
+        if (!existsSync(item.dst)) {
+          throw new Error(`Copied userData file missing at destination: ${item.relKey}`);
+        }
+        const dstSize = statSync(item.dst).size;
+        if (dstSize !== item.size) {
+          throw new Error(
+            `Byte size mismatch for ${item.relKey}: expected ${item.size}, got ${dstSize}`,
+          );
+        }
+        userDataVerifiedBytes += dstSize;
+      }
+
+      splash = createSplashWindow(hiddenTest);
+      await updateSplashProgress(splash, 5, 'Scanning Trading Astra files...');
+
+      const dataTotal = dataItems.length;
+      for (let i = 0; i < dataTotal; i += 1) {
+        const item = dataItems[i];
         if (!item) continue;
         mkdirSync(dirname(item.dst), { recursive: true });
         copyFileSync(item.src, item.dst);
-        if (item.kind === 'userdata') {
-          const topItem = item.relKey.split('/')[1];
-          if (topItem && !copiedUserSubpaths.includes(topItem)) {
-            copiedUserSubpaths.push(topItem);
-          }
-        }
-        if (i % 15 === 0 || i === plan.length - 1) {
-          const pct = 8 + Math.round(((i + 1) / Math.max(1, totalFiles)) * 62);
+        if (i % 15 === 0 || i === dataTotal - 1) {
+          const pct = 8 + Math.round(((i + 1) / Math.max(1, dataTotal)) * 62);
           await updateSplashProgress(
             splash,
             pct,
-            `Copying ${i + 1}/${totalFiles}: ${basename(item.src)}`,
+            `Copying ${i + 1}/${dataTotal}: ${basename(item.src)}`,
           );
         }
         if (
-          i === Math.floor(plan.length / 2) &&
+          i === Math.floor(dataTotal / 2) &&
           getEnvWithFallback('KANDELA_MIGRATION_SIMULATE_FAIL', 'ASTRA_MIGRATION_SIMULATE_FAIL') ===
             'copy'
         ) {
@@ -901,8 +925,8 @@ export async function runFirstLaunchMigration(opts: {
 
       // Verification Step 1: exact file counts & byte sizes
       await updateSplashProgress(splash, 74, 'Verifying file counts and byte sizes...');
-      let verifiedBytes = 0;
-      for (const item of plan) {
+      let verifiedBytes = userDataVerifiedBytes;
+      for (const item of dataItems) {
         if (!existsSync(item.dst)) {
           throw new Error(`Copied file missing at destination: ${item.relKey}`);
         }
@@ -1030,7 +1054,7 @@ export async function runFirstLaunchMigration(opts: {
       }
 
       await updateSplashProgress(splash, 100, 'Migration verified successfully.');
-      if (!splash.isDestroyed()) splash.destroy();
+      if (splash && !splash.isDestroyed()) splash.destroy();
 
       logger.ensureLogDir();
       logger.info('First-launch migration from Trading Astra completed and verified', {
@@ -1045,7 +1069,7 @@ export async function runFirstLaunchMigration(opts: {
       return { action: 'migrated', marker };
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
-      if (!splash.isDestroyed()) splash.destroy();
+      if (splash && !splash.isDestroyed()) splash.destroy();
       const diagLogs = resolveMigrationLogsDir(paths.dataDir);
       writeMigrationDiagnosticLog(diagLogs, 'migration-error.log', {
         ts: new Date().toISOString(),

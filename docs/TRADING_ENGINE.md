@@ -1,4 +1,4 @@
-# Trading Astra — Headless Trading Engine Reference (Phase 4A + 4B)
+# KandelaDesk — Headless Trading Engine Reference (Phase 4A + 4B)
 
 ## Overview
 `TradingEngineCore` (`backend/app/engine/`) is the deterministic, symbol-agnostic, headless execution and portfolio accounting engine used identically by future manual replay trading (4C), automated strategy backtests (Phase 14), and live/paper adapters (Phase 13).
@@ -11,20 +11,20 @@ Core invariants:
 - **Zero-cost / Off-by-default Realism:** Every Phase 4B feature defaults to `Zero*` or disabled so default `AccountConfig` reproduces Phase 4A behavior identically.
 
 ## Package Layout (`backend/app/engine/`)
-- [models.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/models.py) — `AccountConfig`, `AccountState`, `Order`, `Position`, `EngineEvent`, `EquityPoint`, `EngineBar`, `InstrumentSpec`, `ActionResult`, `TrailingStopConfig`, `BreakEvenRule`, and enums (`AccountMode`, `IntrabarPolicy`, `OrderStatus`, `PositionStatus`, `CloseReason`, `EventType`, `SpreadUnit`, `DistanceUnit`, `TimeInForce`, `MarginPriceBasis`, `StopOutOrder`, `ChallengeStatus`).
-- [contracts.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/contracts.py) — Shared API contracts (`OrderSide`, `OrderType` including `stop_limit`, `OrderRequest`, `PositionSnapshot`, `AccountSnapshot`).
-- [errors.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/errors.py) — `EngineErrorCode`, `EngineError`, `EngineConfigError`, `NonMonotonicBarError`.
-- [pricing.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/pricing.py) — `SpreadModel` Protocol (`ZeroSpread` default, `FixedSpread`, `SessionSpread`, `DataSpread`), price/spread/distance quantization helpers, raw quote P&L, pip/tick helpers.
-- [costs.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/costs.py) — `CommissionModel` (`ZeroCommission` default, `FixedPerLotCommission`, `PercentNotionalCommission`), `SlippageModel` (`ZeroSlippage` default, `FixedSlippage`, `RangeProportionalSlippage`), `SwapConfig`/`SwapRate`, `MarginCallConfig`, `StopOutConfig`.
-- [risk.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/risk.py) — `RiskConfig` (`DailyLossBasis`, `DrawdownMode`, `BreachResponse`), `ChallengeConfig` (`ChallengeLockAction`, `ConsistencyRuleHook`, `MaxSingleDayProfitShareHook`).
-- [conversion.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/conversion.py) — `ConversionProvider` Protocol and `FixedRateProvider` (identity, direct, exact rational inverse, USD-preferred multi-hop triangulation across user-entered pairs, loud `MISSING_CONVERSION_RATE` error).
-- [margin.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/margin.py) — `MarginModel` Protocol and `StandardMarginModel`: `(volume * contract_size * mark_price) / leverage` converted to account currency (`MarginPriceBasis.CURRENT_PRICE` or `MarginPriceBasis.OPEN_PRICE`).
-- [orders.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/orders.py) — Order/SL/TP/limit/stop validation and modification checks across bid/ask series.
-- [fills.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/fills.py) — Pure bar-by-bar trigger evaluation, gap open detection, SL/TP triggers, and intrabar ambiguity resolution.
-- [account.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/account.py) — `AccountLedger` maintaining exact derived equity, free margin, cost totals, margin/risk/challenge statuses, and `margin_level = equity / used_margin` (`None` when `used_margin == 0`).
-- [events.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/events.py) — Monotonic `EventLog` (`1..N`) and interval-sampled `EquityRecorder`.
-- [engine.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/engine.py) — `TradingEngineCore` orchestration, cached fast paths, swap rollovers, margin/risk/challenge stages, trailing/break-even, OCO/expiry, serialization.
-- [scenarios.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/scenarios.py) — JSON scenario runner used by `backend/tests/scenarios/*.json`.
+- [models.py](../backend/app/engine/models.py) — `AccountConfig`, `AccountState`, `Order`, `Position`, `EngineEvent`, `EquityPoint`, `EngineBar`, `InstrumentSpec`, `ActionResult`, `TrailingStopConfig`, `BreakEvenRule`, and enums (`AccountMode`, `IntrabarPolicy`, `OrderStatus`, `PositionStatus`, `CloseReason`, `EventType`, `SpreadUnit`, `DistanceUnit`, `TimeInForce`, `MarginPriceBasis`, `StopOutOrder`, `ChallengeStatus`).
+- [contracts.py](../backend/app/engine/contracts.py) — Shared API contracts (`OrderSide`, `OrderType` including `stop_limit`, `OrderRequest`, `PositionSnapshot`, `AccountSnapshot`).
+- [errors.py](../backend/app/engine/errors.py) — `EngineErrorCode`, `EngineError`, `EngineConfigError`, `NonMonotonicBarError`.
+- [pricing.py](../backend/app/engine/pricing.py) — `SpreadModel` Protocol (`ZeroSpread` default, `FixedSpread`, `SessionSpread`, `DataSpread`), price/spread/distance quantization helpers, raw quote P&L, pip/tick helpers.
+- [costs.py](../backend/app/engine/costs.py) — `CommissionModel` (`ZeroCommission` default, `FixedPerLotCommission`, `PercentNotionalCommission`), `SlippageModel` (`ZeroSlippage` default, `FixedSlippage`, `RangeProportionalSlippage`), `SwapConfig`/`SwapRate`, `MarginCallConfig`, `StopOutConfig`.
+- [risk.py](../backend/app/engine/risk.py) — `RiskConfig` (`DailyLossBasis`, `DrawdownMode`, `BreachResponse`), `ChallengeConfig` (`ChallengeLockAction`, `ConsistencyRuleHook`, `MaxSingleDayProfitShareHook`).
+- [conversion.py](../backend/app/engine/conversion.py) — `ConversionProvider` Protocol and `FixedRateProvider` (identity, direct, exact rational inverse, USD-preferred multi-hop triangulation across user-entered pairs, loud `MISSING_CONVERSION_RATE` error).
+- [margin.py](../backend/app/engine/margin.py) — `MarginModel` Protocol and `StandardMarginModel`: `(volume * contract_size * mark_price) / leverage` converted to account currency (`MarginPriceBasis.CURRENT_PRICE` or `MarginPriceBasis.OPEN_PRICE`).
+- [orders.py](../backend/app/engine/orders.py) — Order/SL/TP/limit/stop validation and modification checks across bid/ask series.
+- [fills.py](../backend/app/engine/fills.py) — Pure bar-by-bar trigger evaluation, gap open detection, SL/TP triggers, and intrabar ambiguity resolution.
+- [account.py](../backend/app/engine/account.py) — `AccountLedger` maintaining exact derived equity, free margin, cost totals, margin/risk/challenge statuses, and `margin_level = equity / used_margin` (`None` when `used_margin == 0`).
+- [events.py](../backend/app/engine/events.py) — Monotonic `EventLog` (`1..N`) and interval-sampled `EquityRecorder`.
+- [engine.py](../backend/app/engine/engine.py) — `TradingEngineCore` orchestration, cached fast paths, swap rollovers, margin/risk/challenge stages, trailing/break-even, OCO/expiry, serialization.
+- [scenarios.py](../backend/app/engine/scenarios.py) — JSON scenario runner used by `backend/tests/scenarios/*.json`.
 
 ## Bar Bid/Ask Quotes & Asymmetric Execution Series
 
@@ -106,7 +106,7 @@ All Phase 4B features on `AccountConfig` preserve exact Phase 4A zero-cost / off
 ## Phase 4C Runtime, Light Snapshots & Helpers Reference
 
 ### Light Snapshots (`snapshot_light()` / `restore_light()`)
-- [LightEngineSnapshot](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/engine/calculations.py) stores only active open positions, resting pending orders, active OCO groups, scalar ledger/risk/swap state, per-symbol `last_bar` references, and integer truncation indices (`event_count`, `equity_count`, `order_history_count`, `position_history_count`).
+- [LightEngineSnapshot](../backend/app/engine/calculations.py) stores only active open positions, resting pending orders, active OCO groups, scalar ledger/risk/swap state, per-symbol `last_bar` references, and integer truncation indices (`event_count`, `equity_count`, `order_history_count`, `position_history_count`).
 - Memory and serialized byte size stay O(active positions/orders) rather than growing with closed trades or `event_log` length.
 
 ### TradingRuntime & Option A Rewind (`backend/app/trading/`)
@@ -123,12 +123,12 @@ All Phase 4B features on `AccountConfig` preserve exact Phase 4A zero-cost / off
   - Runtime excursion telemetry tracks `initial_sl`, `initial_risk_money`, `mfe_money`, `mae_money`, `mfe_price`, `mae_price`, and `r_multiple` across open and closed trades.
 
 ## Phase 5 Session Persistence & Lifecycle Notes
-- Shared config builders live in [config_builder.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/trading/config_builder.py), powering both `/api/v1/trading/attach` and Phase 5 `SessionManager.create_session` / `open_session` (`margin_price_basis="open_price"` default, `intrabar_policy="pessimistic"` default).
+- Shared config builders live in [config_builder.py](../backend/app/trading/config_builder.py), powering both `/api/v1/trading/attach` and Phase 5 `SessionManager.create_session` / `open_session` (`margin_price_basis="open_price"` default, `intrabar_policy="pessimistic"` default).
 - `TradingRuntime` supports read-only freezing (`read_only` property + `set_read_only()` persisted across checkpoints), blocking commands while still attaching via `TradingManager.attach_restored(...)` so ended sessions preserve complete ledger/trade telemetry on read-only chart inspection.
-- Exact `Decimal` session summaries (`net_pnl`, `return_percent`, `win_rate_percent`, `profit_factor`, `max_drawdown_money/percent`, costs breakdown, and `<= 500`-point downsampled equity curves) are computed in [summary.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/sessions/summary.py) with money crossed over HTTP/JSON strictly as strings.
+- Exact `Decimal` session summaries (`net_pnl`, `return_percent`, `win_rate_percent`, `profit_factor`, `max_drawdown_money/percent`, costs breakdown, and `<= 500`-point downsampled equity curves) are computed in [summary.py](../backend/app/sessions/summary.py) with money crossed over HTTP/JSON strictly as strings.
 
 ## Phase 6A UI & Trading API Extensions
-- **Pre-Trade & Bulk Endpoints ([trading.py](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/api/trading.py)):**
+- **Pre-Trade & Bulk Endpoints ([trading.py](../backend/app/api/trading.py)):**
   - `POST /api/v1/trading/sl-tp-convert`: pure backend converter translating SL/TP inputs (`price`, `pips`, `ticks`, `points`, `money`, `percent_balance`, `rr`) against the current entry price, instrument limits (`digits`, `tick_size`, `pip_size`, `pip_value_per_lot`), and account balance so the UI computes zero P&L or pip conversion math locally.
   - `POST /api/v1/trading/orders/cancel-all`: atomic pending-order clear journaled alongside existing `close_all(filter="all"|"winners"|"losers")` bulk actions.
   - Extended `GET /api/v1/trading/history` with `symbol`, `outcome`, `side`, `close_reason`, `sort_by`, `sort_desc`, `limit`, `offset`, plus server-computed `totals` over the entire matching set for virtualized paging.

@@ -1,18 +1,18 @@
-# Trading Astra — Folder Map
+# KandelaDesk — Folder Map
 
-> Note: On disk the workspace root is `TradingAstra/` (package name `trading-astra` in `package.json`), containing the monorepo layout directly without an extra nested subdirectory.
+> Note: On disk the workspace root holds the monorepo layout directly (package name `kandeladesk` in root `package.json`, scoped packages `@kandeladesk/*`) and works under any parent folder name (e.g. `KandelaDesk/`).
 
 ```text
-TradingAstra/
+KandelaDesk/
 ├── data/                         Read-only XAUUSD HistData M1 source folder (git-ignored; never modify/write into)
 ├── apps/
 │   ├── desktop/                  Electron main + preload (TypeScript -> bundled CJS)
 │   │   ├── src/main.ts           Window creation, IPC handlers, crash logging
 │   │   ├── src/sidecar.ts        Python sidecar spawn, port/token, health watch, tree kill
-│   │   ├── src/preload.ts        Context-isolated window.astraDesktop bridge
+│   │   ├── src/preload.ts        Context-isolated window.kandelaDesktop bridge
 │   │   └── src/logger.ts         Electron rotating file logger & path resolver
 │   └── renderer/                 React + Vite SPA (TypeScript strict)
-│       ├── src/api/              HTTP client (AstraApiClient) & WS client (AstraWebSocketClient)
+│       ├── src/api/              HTTP client (KandelaApiClient) & WS client (KandelaWebSocketClient)
 │       ├── src/chart/            CandleFeed contract, HistoricalCandleFeed, ReplayCandleFeed, ChartStore, anchor presets, overlays/ (TradingChartOverlayPrimitive, DrawingOverlayPrimitive, AlertOverlayPrimitive & types)
 │       ├── src/drawings/         Phase 7 DrawingStore (undo/redo, copy/paste, debounced batch autosave), decimal.js drawingMath (time-price anchors, gaps, Magnet, Fib, hit-test) & drawing types
 │       ├── src/indicators/       Phase 8 IndicatorStore (catalog/scope/compute sync, O(1) replay tick updates, O(log N) crosshair readouts) & types
@@ -66,4 +66,4 @@ TradingAstra/
 - **`backend/app/`** MUST NOT import UI libraries or depend on Electron/Node.
 - **`backend/app/instruments/`** MUST keep preset definitions in JSON data (`presets.json`), never in Python `if/else` symbol branches.
 - **`packages/shared-types/src/generated/`** MUST NOT be edited manually; always regenerate via `npm run generate:types`.
-- **Market source folders (`C:\Users\hp\Desktop\TradingAstra\data\` active git-ignored source, and archived `C:\Users\hp\Desktop\XauUsd bot\data\`)** MUST NEVER be modified, renamed, moved, or written into by any app code, script, or test; raw imports copy/convert into `%APPDATA%\TradingAstra\market\`.
+- **Market source folders (repo-root `./data/` active git-ignored source, and archived `XauUsd bot\data\`)** MUST NEVER be modified, renamed, moved, or written into by any app code, script, or test; raw imports copy/convert into `%APPDATA%\KandelaDesk\market\` (migrated safely from `%APPDATA%\TradingAstra\`).

@@ -1,4 +1,4 @@
-# Trading Astra — Coding Rules
+# KandelaDesk — Coding Rules
 
 These rules apply permanently across all phases (Phase 0 through Phase 14).
 
@@ -14,16 +14,16 @@ These rules apply permanently across all phases (Phase 0 through Phase 14).
 - **Schema sync:** Never hand-duplicate backend REST response types in `apps/renderer` or `apps/desktop`. Update Pydantic models and regenerate `packages/shared-types` via `npm run generate:types`.
 
 ## 3. Error Handling & Logging
-- **REST error envelope:** Every backend failure must flow through `AstraError` or FastAPI global exception handlers to return `{ "error": { "code", "message", "details": { "request_id", ... } } }`.
-- **Request ID correlation:** Preserve/generate `X-Request-ID` on every HTTP call and include it in backend logs (`backend.log`) and frontend `AstraApiError`.
+- **REST error envelope:** Every backend failure must flow through `KandelaError` (aliased as `AstraError`) or FastAPI global exception handlers to return `{ "error": { "code", "message", "details": { "request_id", ... } } }`.
+- **Request ID correlation:** Preserve/generate `X-Request-ID` on every HTTP call and include it in backend logs (`backend.log`) and frontend `KandelaApiError`.
 - **Never crash silently:** Global exception handlers must exist in FastAPI, Electron main (`uncaughtException` / `unhandledRejection` -> `electron.log`), and React (`ErrorBoundary` with "Copy error details").
 
 ## 4. Performance & UI Responsiveness
 - **Never block the UI thread:** Heavy market parsing, resampling, indicator math, and backtest loops belong in the Python backend (or worker threads/async tasks), never synchronously in Electron main or React render paths.
-- **File I/O safety:** Treat user-owned external raw data folders as strictly **read-only** unless explicitly writing to `%APPDATA%\TradingAstra\`.
+- **File I/O safety:** Treat user-owned external raw data folders as strictly **read-only** unless explicitly writing to `%APPDATA%\KandelaDesk\`.
 
 ## 5. Testing Expectations
-- Every backend contract, storage layer, API route, and WebSocket message type must have `pytest` tests using isolated `tmp_path` directories (`ASTRA_DATA_DIR`).
+- Every backend contract, storage layer, API route, and WebSocket message type must have `pytest` tests using isolated `tmp_path` directories (`KANDELA_DATA_DIR`, with `ASTRA_DATA_DIR` deprecated fallback supported).
 - Every frontend API/WS client and major UI shell state must have `Vitest` + React Testing Library coverage.
 - Windows sidecar lifecycle changes must pass `npm run test:integration` verifying clean quit AND forced Electron termination leave zero orphan `python.exe` processes.
 

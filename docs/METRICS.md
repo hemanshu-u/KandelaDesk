@@ -1,6 +1,6 @@
-# Trading Astra — Analytics Formulas & Metric Definitions
+# KandelaDesk — Analytics Formulas & Metric Definitions
 
-> Added in **Phase 10 (Analytics & Journal)**. All statistics are computed deterministically and headlessly in Python (`decimal.Decimal`) inside [`backend/app/analytics/`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/calculator.py). The React renderer performs **zero** metric math and displays server-supplied formatted strings and pre-binned chart series.
+> Added in **Phase 10 (Analytics & Journal)**. All statistics are computed deterministically and headlessly in Python (`decimal.Decimal`) inside [`backend/app/analytics/`](../backend/app/analytics/calculator.py). The React renderer performs **zero** metric math and displays server-supplied formatted strings and pre-binned chart series.
 
 ---
 
@@ -17,7 +17,7 @@
 
 ## 2. Headline Summary Metrics
 
-Computed from closed trades (`session_trades` or live rewind-adjusted `TradingRuntime` history) sorted by `(close_time_utc, position_id)` in [`metrics.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/metrics.py):
+Computed from closed trades (`session_trades` or live rewind-adjusted `TradingRuntime` history) sorted by `(close_time_utc, position_id)` in [`metrics.py`](../backend/app/analytics/metrics.py):
 
 | Metric | Formula / Definition |
 |---|---|
@@ -39,7 +39,7 @@ Computed from closed trades (`session_trades` or live rewind-adjusted `TradingRu
 
 ### Exposure / Time in Market
 
-To avoid overcounting simultaneous hedging positions above `100%`, [`_compute_exposure_seconds`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/metrics.py#L92-L119) merges overlapping intervals across all closed trades $(t_{\text{open}}, t_{\text{close}})$ plus currently open intervals $(t_{\text{open}}, t_{\text{cursor}})$:
+To avoid overcounting simultaneous hedging positions above `100%`, [`_compute_exposure_seconds`](../backend/app/analytics/metrics.py#L92-L119) merges overlapping intervals across all closed trades $(t_{\text{open}}, t_{\text{close}})$ plus currently open intervals $(t_{\text{open}}, t_{\text{cursor}})$:
 
 $$\text{time\_in\_market\_seconds} = \sum_{(a,b) \in \text{merge}(\mathcal{I})} (b - a)$$
 
@@ -49,7 +49,7 @@ $$\text{exposure\_percent} = \min\!\left(100,\; \frac{\text{time\_in\_market\_se
 
 ## 3. Costs & Execution Attribution
 
-Computed in [`compute_summary_metrics`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/metrics.py#L302-L336):
+Computed in [`compute_summary_metrics`](../backend/app/analytics/metrics.py#L302-L336):
 
 - `commission`, `spread`, `slippage`, and signed `swap` are summed across closed trades (falling back to session account summary spread/slippage totals for pre-Phase-10 legacy sessions where per-trade columns defaulted to zero).
 - Positive swap is a financing credit; swap cost drag is defined as:
@@ -74,7 +74,7 @@ Across closed trades that have non-null intrabar excursion telemetry (`trades_wi
 
 ## 5. Risk, Drawdown, Periodic Returns & Sharpe / Sortino
 
-Implemented strictly on the **un-downsampled** equity curve inside [`risk.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/risk.py):
+Implemented strictly on the **un-downsampled** equity curve inside [`risk.py`](../backend/app/analytics/risk.py):
 
 ### Maximum Drawdown Depth, Duration & Recovery
 
@@ -108,7 +108,7 @@ Walking every equity point $(t_k, E_k)$ chronologically starting from peak balan
 
 ## 6. Dimensional Breakdowns
 
-Implemented in [`breakdowns.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/breakdowns.py); every bucket reports `trades`, `winning_trades`, `losing_trades`, `win_rate_percent`, `net_pnl`, `gross_pnl`, `profit_factor_display`, and `expectancy_money`:
+Implemented in [`breakdowns.py`](../backend/app/analytics/breakdowns.py); every bucket reports `trades`, `winning_trades`, `losing_trades`, `win_rate_percent`, `net_pnl`, `gross_pnl`, `profit_factor_display`, and `expectancy_money`:
 
 1. **`by_hour` (`00`..`23`)** — Evaluated in `display_timezone` (`open_time_utc.astimezone(ZoneInfo(display_timezone))`), automatically adapting across EST/EDT or other DST transitions.
 2. **`by_weekday` (`Mon`..`Sun`)** — Evaluated on trade entry timestamp in `display_timezone`.
@@ -123,10 +123,10 @@ Implemented in [`breakdowns.py`](file:///c:/Users/hp/Desktop/TradingAstra/backen
 
 ## 7. Chart Series, Downsampling & Multi-Session Normalization
 
-Implemented in [`series.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/series.py) and [`service.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/service.py):
+Implemented in [`series.py`](../backend/app/analytics/series.py) and [`service.py`](../backend/app/analytics/service.py):
 
 - **Envelope Downsampling:** Long equity/drawdown series (`> max_equity_points`, default `600`, max API param `5000`) are downsampled via `_select_envelope_indices`, which guarantees preservation of the first point, last point, global peak equity point, deepest drawdown trough point, and bucket min/max extrema.
 - **Rolling Metrics (`max_points = 400`):** Sliding window over closed trades with $W = \min(20,\; \max(5,\; \lfloor N / 4 \rfloor))$ for $N \ge 8$ (or $W = N$ for $N < 8$), reporting `win_rate_percent`, `expectancy_money`, and `expectancy_r`.
 - **P&L Distribution:** Equal-width histogram across net P&L range (up to 12 bins), recording total count, winners, and losers per bin.
 - **Session Comparison Normalization (`/api/v1/analytics/compare`):** Curves align to percentage return from each session's `starting_balance`, allowing fair multi-account overlays (`best` / `worst` metric cell highlighting uses strict unrounded numeric comparison with higher-is-better or lower-is-better polarity).
-- **Analytics Cache Invalidation:** Results are cached keyed by `(session_id, history_version, display_timezone, settings_hash, max_equity_points)` in [`cache.py`](file:///c:/Users/hp/Desktop/TradingAstra/backend/app/analytics/cache.py) and automatically invalidated on any trade mutation, replay step, Option A rewind, display timezone change, or analytics settings update.
+- **Analytics Cache Invalidation:** Results are cached keyed by `(session_id, history_version, display_timezone, settings_hash, max_equity_points)` in [`cache.py`](../backend/app/analytics/cache.py) and automatically invalidated on any trade mutation, replay step, Option A rewind, display timezone change, or analytics settings update.

@@ -41,6 +41,7 @@ const sidecar = new BackendSidecarManager(paths, logger, devMode);
 
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
+let isMigrationPending = true;
 
 process.on('uncaughtException', (error) => {
   logger.error('Uncaught exception in Electron main process', {
@@ -478,6 +479,7 @@ app.whenReady().then(async () => {
   });
 
   if (migrationOutcome.action === 'abort') {
+    isMigrationPending = false;
     isQuitting = true;
     app.exit(1);
     return;
@@ -502,6 +504,7 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   const sidecarStartPromise = sidecar.start();
   mainWindow = createMainWindow();
+  isMigrationPending = false;
   await sidecarStartPromise;
 
   app.on('activate', () => {
@@ -525,6 +528,9 @@ app.on('before-quit', (event) => {
 });
 
 app.on('window-all-closed', () => {
+  if (isMigrationPending) {
+    return;
+  }
   if (process.platform !== 'darwin') {
     void shutdownAndQuit();
   }

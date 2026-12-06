@@ -1,6 +1,6 @@
-# Trading Astra — User Guide
+# KandelaDesk — User Guide
 
-Trading Astra is an offline-first single-chart desktop trading replay, paper execution, charting, and trade journaling workspace built around bar-by-bar simulation with zero future look-ahead.
+KandelaDesk is an offline-first single-chart desktop trading replay, paper execution, charting, and trade journaling workspace built around bar-by-bar simulation with zero future look-ahead.
 
 ---
 
@@ -14,7 +14,7 @@ Trading Astra is an offline-first single-chart desktop trading replay, paper exe
 ## 2. Importing Market Data (Data Library)
 
 1. Open **Data** from the left navigation rail.
-2. Add CSV or Parquet files via **Import Market Data**. Source files are **never modified**; Trading Astra reads them read-only and stores normalized UTC Parquet partitions in its app data folder.
+2. Add CSV or Parquet files via **Import Market Data**. Source files are **never modified**; KandelaDesk reads them read-only and stores normalized UTC Parquet partitions in its app data folder.
 3. Review **Verify Timezone** when broker source offsets or DST switches are uncertain (for example, HistData EST/EDT vs UTC), inspect dual-timezone previews, and check the 10-point **Validation Report** & quality score.
 
 ---
@@ -82,10 +82,10 @@ Trading Astra is an offline-first single-chart desktop trading replay, paper exe
 
 ## 8. Analytics, Journal & Exports
 
-- Click **View Results** from Dashboard, `SessionHeader`, or end-of-session confirmation to open full analytics across **Overview**, **Trades**, **Breakdowns** (8 timezone-aware & UTC session dimensions), **Journal**, and **Costs & Execution**, with `$` / `%` toggle and full formulas documented in [METRICS.md](file:///c:/Users/hp/Desktop/TradingAstra/docs/METRICS.md).
+- Click **View Results** from Dashboard, `SessionHeader`, or end-of-session confirmation to open full analytics across **Overview**, **Trades**, **Breakdowns** (8 timezone-aware & UTC session dimensions), **Journal**, and **Costs & Execution**, with `$` / `%` toggle and full formulas documented in [METRICS.md](METRICS.md).
 - Open **Journal Drawer** on any closed or open trade to record setups, emotion, 1–5 star rating, Markdown notes, mistake tags, and one-click chart **Screenshots**. Journal annotations remain editable even after ending a session.
 - **Compare:** Select 2+ sessions (or click **Compare** from **Dashboard -> Strategies**) for normalized `% Return` curves and side-by-side metrics.
-- **Exports:** Export **PDF Report** (light printable vector layout with inline charts & thumbnails), **CSV All Trades**, **CSV Equity Curve**, or **JSON Results** directly from Results -> **Export** (plus an automatic copy in `%APPDATA%\TradingAstra\exports\`).
+- **Exports:** Export **PDF Report** (light printable vector layout with inline charts & thumbnails), **CSV All Trades**, **CSV Equity Curve**, or **JSON Results** directly from Results -> **Export** (plus an automatic copy in `%APPDATA%\KandelaDesk\exports\`).
 
 ---
 
@@ -125,5 +125,5 @@ View live conflict status anytime under **Help (?) -> Shortcuts Cheat Sheet** or
 ## 10. Troubleshooting & Logs
 
 - **Open Logs:** Click the **Folder** icon in the bottom-left sidebar or **Help (?) -> Open Logs Folder** to inspect rotating Electron and Python sidecar logs.
-- **Automatic Backend Recovery:** If the local Python sidecar unexpectedly exits while a session is open, Trading Astra automatically shows a reconnecting banner, restarts the backend process cleanly, and resumes your open session and state without data loss.
+- **Automatic Backend Recovery:** If the local Python sidecar unexpectedly exits while a session is open, KandelaDesk automatically shows a reconnecting banner, restarts the backend process cleanly, and resumes your open session and state without data loss.
 - **Scale & Display Options:** Switch **Dark / Light Theme**, **Display Timezone** (`IST`, `UTC`, or any IANA zone), and **Daily Candle Anchor** (`NY 17:00`, `UTC 00:00`, `IST 00:00`, or custom) via Chart Settings or **Settings -> General**.
