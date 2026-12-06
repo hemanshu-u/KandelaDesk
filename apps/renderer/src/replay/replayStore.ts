@@ -301,6 +301,12 @@ export class ReplayStore {
       }
     }
     this.lastNoticeTimes.set(key, now);
+    if (this.lastNoticeTimes.size > 128) {
+      const oldestKey = this.lastNoticeTimes.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.lastNoticeTimes.delete(oldestKey);
+      }
+    }
 
     if (
       this.state.notice &&

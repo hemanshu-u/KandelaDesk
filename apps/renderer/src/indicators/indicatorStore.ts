@@ -44,10 +44,14 @@ function binarySearchTime(times: readonly number[], targetSec: number): number {
   return -1;
 }
 
+const MAX_LIVE_INDICATOR_POINTS = 5000;
+const LIVE_INDICATOR_TRIM_TARGET = 4000;
+
 export class IndicatorStore {
   private state: IndicatorStoreState = emptyState();
   private readonly listeners = new Set<() => void>();
   private readonly tickListeners = new Set<(updates: IndicatorTickPoint[]) => void>();
+  private readonly trimListeners = new Set<() => void>();
   private apiClient: AstraApiClient | null = null;
   private lastTarget: IndicatorSyncTarget | null = null;
   private scopeGeneration = 0;
@@ -66,6 +70,13 @@ export class IndicatorStore {
     this.tickListeners.add(listener);
     return () => {
       this.tickListeners.delete(listener);
+    };
+  };
+
+  subscribeTrim = (listener: () => void): (() => void) => {
+    this.trimListeners.add(listener);
+    return () => {
+      this.trimListeners.delete(listener);
     };
   };
 
@@ -477,6 +488,7 @@ export class IndicatorStore {
   applyTickUpdates(updates: IndicatorTickPoint[]): void {
     if (updates.length === 0 || !this.state.hasAuthoritativeConfig) return;
     let changed = false;
+    let didTrim = false;
 
     for (const u of updates) {
       const series = this.state.seriesById[u.indicator_id];
@@ -524,19 +536,37 @@ export class IndicatorStore {
         continue;
       }
 
+      if (times.length > MAX_LIVE_INDICATOR_POINTS) {
+        const trimCount = times.length - LIVE_INDICATOR_TRIM_TARGET;
+        times.splice(0, trimCount);
+        for (const arr of Object.values(series.values)) {
+          arr.splice(0, trimCount);
+        }
+        for (const arr of Object.values(series.colors)) {
+          arr.splice(0, trimCount);
+        }
+        didTrim = true;
+      }
+
       series.latestValues = { ...series.latestValues, ...(u.values ?? {}) };
       changed = true;
     }
 
     if (!changed) return;
 
-    // Notify chart series adapters directly first so canvas stays sub-frame on 60 bars/s
+    this.state = {
+      ...this.state,
+      tickGeneration: this.state.tickGeneration + 1,
+    };
+    if (didTrim) {
+      for (const trimListener of this.trimListeners) {
+        trimListener();
+      }
+    }
+    // Notify chart series & legends directly so 60Hz ticks skip top-level ChartPage re-renders
     for (const listener of this.tickListeners) {
       listener(updates);
     }
-    this.setState({
-      tickGeneration: this.state.tickGeneration + 1,
-    });
   }
 
   getDefinitionForType(indicatorType: string): IndicatorDefinitionSchema | undefined {

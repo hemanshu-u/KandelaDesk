@@ -111,6 +111,7 @@ import {
   DEFAULT_TRADING_SETTINGS,
   TradingStore,
   type SessionTicketPrefs,
+  type TradingHistoryQuery,
   type TradingNotice,
 } from '../trading/tradingStore';
 import {
@@ -197,13 +198,21 @@ function LiveOhlcLegend({
 
 function LiveIndicatorLegendOverlay({
   chartStore,
+  indicatorStore,
   ...rest
-}: LiveHoverStoreProps & Omit<ComponentProps<typeof IndicatorLegendOverlay>, 'hoverTimeSec'>) {
+}: LiveHoverStoreProps & { indicatorStore: IndicatorStore } & Omit<
+  ComponentProps<typeof IndicatorLegendOverlay>,
+  'hoverTimeSec'
+>) {
   const hoveredBar = useSyncExternalStore(
     chartStore.subscribeHover,
     chartStore.getHoveredBar,
     chartStore.getHoveredBar,
   );
+  const [, setTickRev] = useState(0);
+  useEffect(() => indicatorStore.subscribeTickUpdates(() => setTickRev((n) => (n + 1) & 0x3fffffff)), [
+    indicatorStore,
+  ]);
   return <IndicatorLegendOverlay {...rest} hoverTimeSec={hoveredBar?.time ?? null} />;
 }
 
@@ -333,13 +342,14 @@ export function ChartPage({
 
   const resolveSmartPriceAlertCondition = useCallback(
     (priceStr: string): 'cross_above' | 'cross_below' => {
-      const lastBar = state.bars[state.bars.length - 1];
+      const bars = store.getState().bars;
+      const lastBar = bars[bars.length - 1];
       const latestCloseStr = lastBar ? String(lastBar.close) : null;
       const targetDec = parseDecimal(priceStr);
       const closeDec = parseDecimal(latestCloseStr);
       return targetDec && closeDec && targetDec.lt(closeDec) ? 'cross_below' : 'cross_above';
     },
-    [state.bars],
+    [store],
   );
 
   const chartTrading = useChartTradingController({
@@ -479,34 +489,42 @@ export function ChartPage({
     }
   }, [bridge]);
 
-  const handleOpenTradeJournal = async (
-    positionId: string,
-    passedPos?: PositionSchema | null,
-  ) => {
-    if (!apiClient || !activeSession) return;
-    const tradeObj =
-      passedPos ??
-      trading.openPositions.find((p) => p.id === positionId) ??
-      trading.closedPositions.find((p) => p.id === positionId) ??
-      trading.chartMarkerClosed.find((p) => p.id === positionId) ??
-      null;
-    setJournalModal({ positionId, trade: tradeObj, entry: null });
-    try {
-      const [jRes, sugg, cfg] = await Promise.all([
-        apiClient.listSessionJournal(activeSession.id),
-        apiClient.getJournalTagSuggestions(),
-        apiClient.getAnalyticsSettings(),
-      ]);
-      const found = (jRes.entries ?? []).find((e) => e.position_id === positionId) ?? null;
-      setJournalSuggestions(sugg);
-      setJournalAnalyticsCfg(cfg);
-      setJournalModal((prev) =>
-        prev && prev.positionId === positionId ? { ...prev, entry: found } : prev,
-      );
-    } catch {
-      // leave modal editable cleanly even if prefetch had transient error
-    }
-  };
+  const handleOpenTradeJournal = useCallback(
+    async (positionId: string, passedPos?: PositionSchema | null) => {
+      if (!apiClient || !activeSession) return;
+      const tState = tradingStore.getState();
+      const tradeObj =
+        passedPos ??
+        tState.openPositions.find((p) => p.id === positionId) ??
+        tState.closedPositions.find((p) => p.id === positionId) ??
+        tState.chartMarkerClosed.find((p) => p.id === positionId) ??
+        null;
+      setJournalModal({ positionId, trade: tradeObj, entry: null });
+      try {
+        const [jRes, sugg, cfg] = await Promise.all([
+          apiClient.listSessionJournal(activeSession.id),
+          apiClient.getJournalTagSuggestions(),
+          apiClient.getAnalyticsSettings(),
+        ]);
+        const found = (jRes.entries ?? []).find((e) => e.position_id === positionId) ?? null;
+        setJournalSuggestions(sugg);
+        setJournalAnalyticsCfg(cfg);
+        setJournalModal((prev) =>
+          prev && prev.positionId === positionId ? { ...prev, entry: found } : prev,
+        );
+      } catch {
+        // leave modal editable cleanly even if prefetch had transient error
+      }
+    },
+    [
+      activeSession,
+      apiClient,
+      setJournalAnalyticsCfg,
+      setJournalModal,
+      setJournalSuggestions,
+      tradingStore,
+    ],
+  );
 
   // Optional auto-capture screenshot at trade close (strictly current on-screen canvas)
   useEffect(() => {
@@ -624,8 +642,12 @@ export function ChartPage({
     }
   }, [apiClient]);
 
+  const watchlistOpen = watchlistOpenProp ?? localWatchlistOpen;
+  const shouldLoadWatchlist = !activeSession || watchlistOpen;
   useEffect(() => {
-    if (!apiClient || typeof apiClient.getWatchlist !== 'function') return;
+    if (!shouldLoadWatchlist || !apiClient || typeof apiClient.getWatchlist !== 'function') {
+      return;
+    }
     let active = true;
     void apiClient
       .getWatchlist()
@@ -642,7 +664,7 @@ export function ChartPage({
     return () => {
       active = false;
     };
-  }, [apiClient]);
+  }, [apiClient, shouldLoadWatchlist]);
 
   const effectiveWatchlistItems = useMemo<WatchlistItemSchema[]>(() => {
     if (watchlistItems.length > 0) return watchlistItems;
@@ -665,7 +687,6 @@ export function ChartPage({
     }));
   }, [watchlistItems, watchlistFavorites, state.symbols]);
 
-  const watchlistOpen = watchlistOpenProp ?? localWatchlistOpen;
   const handleToggleWatchlist = useCallback(() => {
     if (onToggleWatchlistProp) {
       onToggleWatchlistProp();
@@ -755,6 +776,9 @@ export function ChartPage({
     const unsubStoreTicks = indicatorStore.subscribeTickUpdates((updates) => {
       paneRef.current?.applyIndicatorTickUpdates(updates);
     });
+    const unsubIndTrim = indicatorStore.subscribeTrim(() => {
+      paneRef.current?.reapplyIndicatorSeries(indicatorStore.getState().seriesById);
+    });
     const unsubResync = replayStore.subscribeIndicatorResync(() => {
       const ctx = indicatorSyncCtxRef.current;
       void indicatorStore.syncCompute({
@@ -773,6 +797,7 @@ export function ChartPage({
     return () => {
       unsubReplayTicks();
       unsubStoreTicks();
+      unsubIndTrim();
       unsubResync();
       unsubAlertEvents();
       unsubAlertRefresh();
@@ -1375,7 +1400,7 @@ export function ChartPage({
       theme: uiTheme,
       readOnly: alertState.readOnly,
     });
-  }, [alertState.rules, alertState.selectedRuleId, alertState.readOnly, digits, uiTheme, state.bars.length]);
+  }, [alertState.rules, alertState.selectedRuleId, alertState.readOnly, digits, uiTheme]);
 
   useEffect(
     () => () => {
@@ -1392,6 +1417,7 @@ export function ChartPage({
     dataVersion: number;
     replayId: string | null;
     firstTime: number | null;
+    lastTime: number | null;
     barsLen: number;
   } | null>(null);
 
@@ -1408,9 +1434,13 @@ export function ChartPage({
       prev.anchorKey === anchorKey &&
       prev.dataVersion === state.dataVersion &&
       prev.replayId === replayId &&
-      prev.firstTime === firstTime &&
+      prev.firstTime !== null &&
+      firstTime !== null &&
+      prev.lastTime !== null &&
+      lastTime !== null &&
+      (firstTime === prev.firstTime ||
+        (firstTime > prev.firstTime && lastTime >= prev.lastTime && state.bars.length >= 3500)) &&
       prev.barsLen > 0 &&
-      state.bars.length >= prev.barsLen &&
       state.bars.length <= prev.barsLen + 16;
 
     prevIndWindowRef.current = {
@@ -1420,6 +1450,7 @@ export function ChartPage({
       dataVersion: state.dataVersion,
       replayId,
       firstTime,
+      lastTime,
       barsLen: state.bars.length,
     };
 
@@ -1601,36 +1632,50 @@ export function ChartPage({
     });
   };
 
-  const resolveActiveJumpCenterSec = (): number | null => {
-    if (state.focusTargetSec !== null) {
-      return state.focusTargetSec;
+  const resolveActiveJumpCenterSec = useCallback((): number | null => {
+    const snap = store.getState();
+    if (snap.focusTargetSec !== null) {
+      return snap.focusTargetSec;
     }
-    if (state.bars.length === 0 && state.visibleRangeSec) {
-      return Math.floor((state.visibleRangeSec.from + state.visibleRangeSec.to) / 2);
+    if (snap.bars.length === 0 && snap.visibleRangeSec) {
+      return Math.floor((snap.visibleRangeSec.from + snap.visibleRangeSec.to) / 2);
     }
     return null;
-  };
+  }, [store]);
 
-  const handleSelectTimeframe = (tf: Timeframe, preserveCenterSec?: number | null) => {
-    if (!apiClient || !state.activeSymbol) return;
-    if (replay.active) {
-      if (activeSession) {
-        syncSessionChartPrefs({ timeframe: tf });
+  const handleSelectTimeframe = useCallback(
+    (tf: Timeframe, preserveCenterSec?: number | null) => {
+      const snap = store.getState();
+      if (!apiClient || !snap.activeSymbol) return;
+      if (replayStore.getState().active) {
+        if (activeSession) {
+          syncSessionChartPrefs({ timeframe: tf });
+        }
+        void replayStore.setViewedTimeframe(tf);
+        return;
       }
-      void replayStore.setViewedTimeframe(tf);
-      return;
-    }
-    persistPrefs({ timeframe: tf });
-    const jumpSec =
-      preserveCenterSec !== undefined ? preserveCenterSec : resolveActiveJumpCenterSec();
-    void store.loadSymbolAndTimeframe({
+      persistPrefs({ timeframe: tf });
+      const jumpSec =
+        preserveCenterSec !== undefined ? preserveCenterSec : resolveActiveJumpCenterSec();
+      void store.loadSymbolAndTimeframe({
+        apiClient,
+        symbol: snap.activeSymbol,
+        timeframe: tf,
+        anchor: dailyCandleAnchor,
+        jumpCenterSec: jumpSec,
+      });
+    },
+    [
+      activeSession,
       apiClient,
-      symbol: state.activeSymbol,
-      timeframe: tf,
-      anchor: dailyCandleAnchor,
-      jumpCenterSec: jumpSec,
-    });
-  };
+      dailyCandleAnchor,
+      persistPrefs,
+      replayStore,
+      resolveActiveJumpCenterSec,
+      store,
+      syncSessionChartPrefs,
+    ],
+  );
 
   const handleAnchorChange = async (payload: UpdateDailyCandleAnchorRequest) => {
     if (!apiClient) return;
@@ -2266,7 +2311,8 @@ export function ChartPage({
   const handleQuickCreateAlert = useCallback(
     async (priceStr: string) => {
       if (sessionReadOnly || !alertState.scope) return;
-      const lastBar = state.bars[state.bars.length - 1];
+      const curBars = store.getState().bars;
+      const lastBar = curBars[curBars.length - 1];
       const latestCloseStr = lastBar ? String(lastBar.close) : undefined;
       const condition = resolveSmartPriceAlertCondition(priceStr);
       const sym = alertState.scope.symbol || state.activeSymbol;
@@ -2302,9 +2348,279 @@ export function ChartPage({
       sessionReadOnly,
       state.activeSymbol,
       state.activeTimeframe,
-      state.bars,
+      store,
     ],
   );
+
+  const handleGetReplayCursorUtc = useCallback(
+    () => replayStore.getState().replayState?.cursor_utc,
+    [replayStore],
+  );
+  const handleToolbarSelectTimeframe = useCallback(
+    (tf: Timeframe) => handleSelectTimeframe(tf),
+    [handleSelectTimeframe],
+  );
+  const handleToolbarTogglePin = useCallback(
+    (tf: Timeframe) => onTogglePinTimeframe?.(tf),
+    [onTogglePinTimeframe],
+  );
+  const handleToolbarToggleReplay = useCallback(() => {
+    setReplayPanelOpen((prev) => {
+      const next = !prev;
+      if (!next && replayStore.getState().pickStartMode) {
+        replayStore.setPickStartMode(false);
+      }
+      return next;
+    });
+  }, [replayStore, setReplayPanelOpen]);
+  const handleToolbarChangeTimeText = useCallback(
+    (val: string) => {
+      setJumpTimeInput(val);
+      setDateError(null);
+    },
+    [setDateError, setJumpTimeInput],
+  );
+  const handleResetChartView = useCallback(() => paneRef.current?.resetView(), []);
+  const handleToolbarDisplayTz = useCallback(
+    (tz: string) => onChangeDisplayTimezone?.(tz),
+    [onChangeDisplayTimezone],
+  );
+  const handleToolbarToggleUtc = useCallback(() => onToggleUtc?.(), [onToggleUtc]);
+  const handleToolbarOpenIndicators = useCallback(
+    () => indicatorStore.openPicker(),
+    [indicatorStore],
+  );
+  const handleToolbarOpenAlerts = useCallback(() => {
+    const hasRules = alertStore.getState().rules.length > 0;
+    alertStore.openModal(hasRules ? 'rules' : 'create');
+  }, [alertStore]);
+  const handleWatchlistToggleFavCb = useCallback(
+    (sym: string) => void handleToggleWatchlistFavorite(sym),
+    [handleToggleWatchlistFavorite],
+  );
+  const handleWatchlistRetryCb = useCallback(() => void loadWatchlist(), [loadWatchlist]);
+  const handleWatchlistCloseCb = useCallback(() => {
+    if (watchlistOpen) handleToggleWatchlist();
+  }, [watchlistOpen, handleToggleWatchlist]);
+  const handleJumpToResCb = useCallback(
+    (tf: Timeframe, centerSec?: number) => handleSelectTimeframe(tf, centerSec ?? null),
+    [handleSelectTimeframe],
+  );
+  const handleToggleIndVisCb = useCallback(
+    (id: string) => void indicatorStore.toggleVisibility(id),
+    [indicatorStore],
+  );
+  const handleOpenIndSettingsCb = useCallback(
+    (id: string) => indicatorStore.openSettings(id),
+    [indicatorStore],
+  );
+  const handleRemoveIndCb = useCallback(
+    (id: string) => void indicatorStore.removeIndicator(id),
+    [indicatorStore],
+  );
+  const handleRemoveAllIndCb = useCallback(
+    () => void indicatorStore.removeAllIndicators(),
+    [indicatorStore],
+  );
+  const handleDockSelectTab = useCallback((tab: BottomDockTab) => onSelectDockTab?.(tab), [onSelectDockTab]);
+  const handleDockClose = useCallback(() => onCloseDock?.(), [onCloseDock]);
+  const handleDockResize = useCallback((h: number) => onResizeBottomDock?.(h), [onResizeBottomDock]);
+  const handleDockResizeCol = useCallback(
+    (tbl: string, col: string, w: number) => onResizeColumn?.(tbl, col, w),
+    [onResizeColumn],
+  );
+  const handleDockVisCols = useCallback(
+    (cols: string[] | null) => onChangeVisibleColumns?.(cols),
+    [onChangeVisibleColumns],
+  );
+  const handleTradeSelectPos = useCallback((id: string) => tradingStore.selectPosition(id), [tradingStore]);
+  const handleTradeHistoryQuery = useCallback(
+    (partial: Partial<TradingHistoryQuery>) => void tradingStore.setHistoryQuery(partial),
+    [tradingStore],
+  );
+  const handleTradeMutationState = useCallback(
+    (nextState: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) =>
+      tradingStore.applyMutationState(nextState, toast),
+    [tradingStore],
+  );
+  const handleTradeActionError = useCallback(
+    (err: unknown, title?: string) => tradingStore.reportActionError(err, title),
+    [tradingStore],
+  );
+  const handleTradeUpdatePrefs = useCallback(
+    (partial: SessionTicketPrefs) => tradingStore.updateTicketPrefs(partial),
+    [tradingStore],
+  );
+  const handleTradePanelToggle = useCallback(() => onToggleTradePanel?.(), [onToggleTradePanel]);
+  const handleTradePanelResize = useCallback(
+    (nextWidth: number) => onResizeTradePanel?.(nextWidth),
+    [onResizeTradePanel],
+  );
+  const handleTradeViewAllPos = useCallback(() => onSelectDockTab?.('positions'), [onSelectDockTab]);
+  const handleTradeUpdateSettings = useCallback(
+    async (oneClick: boolean) => {
+      await onUpdateOneClickTrading?.(oneClick);
+    },
+    [onUpdateOneClickTrading],
+  );
+  const handleAlertCreateModal = useCallback(() => alertStore.openModal('create'), [alertStore]);
+  const handleAlertEditRule = useCallback((id: string) => alertStore.openEditRule(id), [alertStore]);
+  const handleAlertSelectRule = useCallback((id: string) => alertStore.selectRule(id), [alertStore]);
+  const handleAlertToggleRule = useCallback(
+    (id: string) => void alertStore.toggleRuleEnabled(id),
+    [alertStore],
+  );
+  const handleAlertDeleteRule = useCallback(
+    (id: string) => void alertStore.deleteRule(id),
+    [alertStore],
+  );
+  const handleAlertAckAll = useCallback(
+    (clearAll?: boolean) => void alertStore.acknowledgeAll(clearAll),
+    [alertStore],
+  );
+  const handleOpenTradeJournalCb = useCallback(
+    (pid: string, pos?: PositionSchema | null) => void handleOpenTradeJournal(pid, pos),
+    [handleOpenTradeJournal],
+  );
+  const handleReplayEnterPick = useCallback(() => replayStore.setPickStartMode(true), [replayStore]);
+  const handleReplayCancelPick = useCallback(() => replayStore.setPickStartMode(false), [replayStore]);
+  const handleReplayResumeLast = useCallback(
+    () =>
+      void replayStore.startReplay({
+        symbol: store.getState().activeSymbol,
+        resume: true,
+      }),
+    [replayStore, store],
+  );
+  const handleReplayStartAtUtc = useCallback(
+    (utcIso: string) => {
+      if (activeSession) {
+        void replayStore.seek(utcIso);
+        return;
+      }
+      const snap = store.getState();
+      void replayStore.startReplay({
+        symbol: snap.activeSymbol,
+        startUtc: utcIso,
+        viewedTimeframe: snap.activeTimeframe,
+      });
+    },
+    [activeSession, replayStore, store],
+  );
+  const handleReplayPlayPause = useCallback(() => void replayStore.togglePlayPause(), [replayStore]);
+  const handleReplayStepBack = useCallback(() => void replayStore.stepBack(1), [replayStore]);
+  const handleReplayStepFwd = useCallback(() => void replayStore.stepForward(1), [replayStore]);
+  const handleReplayNextDay = useCallback(() => void replayStore.nextDayOpen(), [replayStore]);
+  const handleReplaySeekUtc = useCallback((utcIso: string) => void replayStore.seek(utcIso), [replayStore]);
+  const handleReplaySpeed = useCallback(
+    (speed: number, mode: 'bars_per_sec' | 'timeframe_per_sec') =>
+      void replayStore.setSpeed(speed, mode),
+    [replayStore],
+  );
+  const handleReplayStepUnit = useCallback(
+    (unit: 'native' | 'timeframe') => void replayStore.setStepUnit(unit),
+    [replayStore],
+  );
+  const handleReplayAutoFollow = useCallback(
+    () => replayStore.setAutoFollow(!replayStore.getState().autoFollow),
+    [replayStore],
+  );
+  const handleReplayToggleShortcuts = useCallback(
+    () => replayStore.setShortcutsOpen(!replayStore.getState().shortcutsOpen),
+    [replayStore],
+  );
+  const handleReplayExit = useCallback(() => {
+    setReplayPanelOpen(false);
+    void replayStore.exitReplay();
+  }, [replayStore, setReplayPanelOpen]);
+
+  const toastItems = useMemo<ToastItem[]>(() => {
+    const items: ToastItem[] = [];
+    if (state.bannerNotice) {
+      const bannerNotice = state.bannerNotice;
+      const targetTf = bannerNotice.suggestedTimeframe;
+      items.push({
+        id: `honesty-${bannerNotice.title}`,
+        dedupeKey: `honesty::${bannerNotice.title}::${bannerNotice.detail}`,
+        severity: bannerNotice.severity,
+        title: bannerNotice.title,
+        detail: bannerNotice.detail,
+        actionLabel: targetTf ? `Switch to ${targetTf}` : undefined,
+        onAction: targetTf
+          ? () => {
+              const curRange = store.getState().visibleRangeSec;
+              const targetCenter =
+                resolveActiveJumpCenterSec() ??
+                (curRange ? Math.floor((curRange.from + curRange.to) / 2) : null);
+              handleSelectTimeframe(targetTf, targetCenter);
+            }
+          : undefined,
+        onDismiss: () => store.dismissBannerNotice(),
+        autoDismissMs: 5500,
+      });
+    }
+    if (replay.notice) {
+      const rNotice = replay.notice;
+      items.push({
+        id: `replay-${rNotice.id}`,
+        dedupeKey: `replay::${rNotice.title}::${rNotice.detail}`,
+        severity: rNotice.severity,
+        title: rNotice.title,
+        detail: rNotice.detail,
+        onDismiss: () => replayStore.dismissNotice(),
+        autoDismissMs: 4500,
+      });
+    }
+    for (const tNotice of trading.notices) {
+      items.push({
+        id: tNotice.id,
+        dedupeKey: tNotice.dedupeKey,
+        severity: tNotice.severity,
+        title: tNotice.title,
+        detail: tNotice.detail,
+        onDismiss: () => tradingStore.dismissNotice(tNotice.dedupeKey),
+        autoDismissMs: tNotice.autoDismissMs ?? 4500,
+      });
+    }
+    for (const sToast of pendingSessionToasts) {
+      items.push({
+        id: sToast.id,
+        dedupeKey: `sess::${sToast.severity}::${sToast.title}::${sToast.detail}`,
+        severity: sToast.severity,
+        title: sToast.title,
+        detail: sToast.detail,
+        onDismiss: () => onDismissPendingToast?.(sToast.id),
+        autoDismissMs: 5000,
+      });
+    }
+    for (const aNotice of alertState.notices) {
+      items.push({
+        id: aNotice.id,
+        dedupeKey: aNotice.dedupeKey,
+        severity: 'info',
+        title: aNotice.title,
+        detail: aNotice.detail,
+        actionLabel: 'Alerts',
+        onAction: () => alertStore.openModal('log'),
+        onDismiss: () => alertStore.dismissNotice(aNotice.id),
+        autoDismissMs: aNotice.autoDismissMs ?? 7000,
+      });
+    }
+    return items;
+  }, [
+    state.bannerNotice,
+    replay.notice,
+    trading.notices,
+    pendingSessionToasts,
+    alertState.notices,
+    store,
+    replayStore,
+    tradingStore,
+    alertStore,
+    onDismissPendingToast,
+    handleSelectTimeframe,
+    resolveActiveJumpCenterSec,
+  ]);
 
   return (
     <div className="chart-page">
@@ -2357,49 +2673,36 @@ export function ChartPage({
         replayPanelOpen={replayPanelOpen}
         replayAvailableTimeframes={replay.availableTimeframes}
         replayNativeRes={replay.replayState?.native_resolution_at_cursor}
-        replayCursorUtc={replay.replayState?.cursor_utc}
+        getReplayCursorUtc={handleGetReplayCursorUtc}
         jumpDateInput={jumpDateInput}
         jumpTimeInput={jumpTimeInput}
         calendarIsoValue={calendarIsoValue}
         dateError={dateError}
         onSelectSymbol={handleSelectSymbol}
-        onSelectTimeframe={(tf) => handleSelectTimeframe(tf)}
-        onTogglePinTimeframe={(tf) => onTogglePinTimeframe?.(tf)}
-        onToggleReplay={() => {
-          setReplayPanelOpen((prev) => {
-            const next = !prev;
-            if (!next && replay.pickStartMode) {
-              replayStore.setPickStartMode(false);
-            }
-            return next;
-          });
-        }}
+        onSelectTimeframe={handleToolbarSelectTimeframe}
+        onTogglePinTimeframe={handleToolbarTogglePin}
+        onToggleReplay={handleToolbarToggleReplay}
         onChangeJumpDateText={handleDateTextChange}
-        onChangeJumpTimeText={(val) => {
-          setJumpTimeInput(val);
-          setDateError(null);
-        }}
+        onChangeJumpTimeText={handleToolbarChangeTimeText}
         onCalendarPick={handleCalendarPick}
         onSubmitJumpToDate={handleJumpToDate}
         onJumpFirst={handleJumpFirst}
         onJumpLast={handleJumpLast}
-        onResetView={() => paneRef.current?.resetView()}
+        onResetView={handleResetChartView}
         onChangeAnchor={handleAnchorChange}
         onToggleAutoScale={handleAutoScaleToggle}
         onChangeScaleMode={handleScaleModeChange}
         onToggleInvert={handleInvertToggle}
         onToggleTheme={onToggleTheme}
-        onChangeDisplayTimezone={(tz) => onChangeDisplayTimezone?.(tz)}
-        onToggleUtc={() => onToggleUtc?.()}
+        onChangeDisplayTimezone={handleToolbarDisplayTz}
+        onToggleUtc={handleToolbarToggleUtc}
         indicatorCount={indicators.instances.length}
         indicatorsOpen={indicators.pickerOpen}
-        onOpenIndicators={() => indicatorStore.openPicker()}
+        onOpenIndicators={handleToolbarOpenIndicators}
         alertCount={alertState.rules.length}
         alertUnreadCount={alertState.unacknowledgedCount}
         alertsOpen={alertState.modalOpen}
-        onOpenAlerts={() =>
-          alertStore.openModal(alertState.rules.length > 0 ? 'rules' : 'create')
-        }
+        onOpenAlerts={handleToolbarOpenAlerts}
         tradingSettings={tradingSettings}
         tradingActive={trading.attached && trading.mode !== 'no_session'}
         onUpdateTradingSettings={onUpdateTradingSettings}
@@ -2467,11 +2770,9 @@ export function ChartPage({
           error={watchlistError}
           displayTimezone={displayTimezone}
           onSelectSymbol={handleSelectSymbol}
-          onToggleFavorite={(sym) => void handleToggleWatchlistFavorite(sym)}
-          onRetry={() => void loadWatchlist()}
-          onClose={() => {
-            if (watchlistOpen) handleToggleWatchlist();
-          }}
+          onToggleFavorite={handleWatchlistToggleFavCb}
+          onRetry={handleWatchlistRetryCb}
+          onClose={handleWatchlistCloseCb}
         />
 
         <div className="chart-main-column">
@@ -2488,7 +2789,7 @@ export function ChartPage({
               anchor={state.anchor}
               coverage={state.coverage}
               symbolRange={state.symbolRange}
-              onJumpToResolution={(tf, centerSec) => handleSelectTimeframe(tf, centerSec)}
+              onJumpToResolution={handleJumpToResCb}
             />
 
             <div className="chart-buysell-slot" data-slot="buy-sell-overlay">
@@ -2629,6 +2930,7 @@ export function ChartPage({
                   <>
                     <LiveIndicatorLegendOverlay
                       chartStore={store}
+                      indicatorStore={indicatorStore}
                       instances={indicators.instances}
                       seriesById={indicators.seriesById}
                       paneLayouts={indicatorPaneLayouts}
@@ -2638,9 +2940,9 @@ export function ChartPage({
                       readOnly={indicators.readOnly}
                       visible={state.chartLegend.show_indicator_legend ?? true}
                       hasQuickTradeOverlay={trading.attached && trading.mode !== 'no_session'}
-                      onToggleVisible={(id) => void indicatorStore.toggleVisibility(id)}
-                      onOpenSettings={(id) => indicatorStore.openSettings(id)}
-                      onRemoveIndicator={(id) => void indicatorStore.removeIndicator(id)}
+                      onToggleVisible={handleToggleIndVisCb}
+                      onOpenSettings={handleOpenIndSettingsCb}
+                      onRemoveIndicator={handleRemoveIndCb}
                     />
                     {chartTrading.contextMenu.open && (
                       <LiveChartOrderContextMenu
@@ -2654,7 +2956,7 @@ export function ChartPage({
                         actions={chartTrading.contextMenu.actions}
                         onSelectAction={chartTrading.onSelectContextMenuAction}
                         onSelectAlert={chartTrading.onSelectContextMenuAlert}
-                        onResetView={() => paneRef.current?.resetView()}
+                        onResetView={handleResetChartView}
                         onCopyPrice={handleCopyContextPrice}
                         onOpenOrderTicketAtPrice={handleOpenOrderTicketAtPrice}
                         canPlaceOrderTicket={trading.attached && trading.mode === 'active'}
@@ -2665,7 +2967,7 @@ export function ChartPage({
                         onRemoveAllDrawings={handleRequestDeleteAll}
                         indicatorCount={indicators.instances.length}
                         indicatorsReadOnly={indicators.readOnly}
-                        onRemoveAllIndicators={() => void indicatorStore.removeAllIndicators()}
+                        onRemoveAllIndicators={handleRemoveAllIndCb}
                         onOpenSettings={onOpenSettings}
                         onClose={chartTrading.onCloseContextMenu}
                       />
@@ -2866,85 +3168,7 @@ export function ChartPage({
                 </div>
               )}
 
-            <ToastContainer
-              toasts={(() => {
-                const items: ToastItem[] = [];
-                if (state.bannerNotice) {
-                  const bannerNotice = state.bannerNotice;
-                  const targetTf = bannerNotice.suggestedTimeframe;
-                  items.push({
-                    id: `honesty-${bannerNotice.title}`,
-                    dedupeKey: `honesty::${bannerNotice.title}::${bannerNotice.detail}`,
-                    severity: bannerNotice.severity,
-                    title: bannerNotice.title,
-                    detail: bannerNotice.detail,
-                    actionLabel: targetTf ? `Switch to ${targetTf}` : undefined,
-                    onAction: targetTf
-                      ? () => {
-                          const targetCenter =
-                            resolveActiveJumpCenterSec() ??
-                            (state.visibleRangeSec
-                              ? Math.floor(
-                                  (state.visibleRangeSec.from + state.visibleRangeSec.to) / 2,
-                                )
-                              : null);
-                          handleSelectTimeframe(targetTf, targetCenter);
-                        }
-                      : undefined,
-                    onDismiss: () => store.dismissBannerNotice(),
-                    autoDismissMs: 5500,
-                  });
-                }
-                if (replay.notice) {
-                  const rNotice = replay.notice;
-                  items.push({
-                    id: `replay-${rNotice.id}`,
-                    dedupeKey: `replay::${rNotice.title}::${rNotice.detail}`,
-                    severity: rNotice.severity,
-                    title: rNotice.title,
-                    detail: rNotice.detail,
-                    onDismiss: () => replayStore.dismissNotice(),
-                    autoDismissMs: 4500,
-                  });
-                }
-                for (const tNotice of trading.notices) {
-                  items.push({
-                    id: tNotice.id,
-                    dedupeKey: tNotice.dedupeKey,
-                    severity: tNotice.severity,
-                    title: tNotice.title,
-                    detail: tNotice.detail,
-                    onDismiss: () => tradingStore.dismissNotice(tNotice.dedupeKey),
-                    autoDismissMs: tNotice.autoDismissMs ?? 4500,
-                  });
-                }
-                for (const sToast of pendingSessionToasts) {
-                  items.push({
-                    id: sToast.id,
-                    dedupeKey: `sess::${sToast.severity}::${sToast.title}::${sToast.detail}`,
-                    severity: sToast.severity,
-                    title: sToast.title,
-                    detail: sToast.detail,
-                    onDismiss: () => onDismissPendingToast?.(sToast.id),
-                    autoDismissMs: 5000,
-                  });
-                }
-                for (const aNotice of alertState.notices) {
-                  items.push({
-                    id: aNotice.id,
-                    dedupeKey: aNotice.dedupeKey,
-                    severity: 'info',
-                    title: aNotice.title,
-                    detail: aNotice.detail,
-                    actionLabel: 'Alerts',
-                    onAction: () => alertStore.openModal('log'),
-                    onDismiss: () => alertStore.dismissNotice(aNotice.id),
-                    autoDismissMs: aNotice.autoDismissMs ?? 7000,
-                  });
-                }
-                return items;
-              })()}
-            />
+            <ToastContainer toasts={toastItems} />
           </div>
 
           {replayPanelOpen && (
@@ -2956,38 +3180,20 @@ export function ChartPage({
                 replay={replay}
                 sessionActive={Boolean(activeSession)}
                 sessionReadOnly={sessionReadOnly}
-                onEnterPickMode={() => replayStore.setPickStartMode(true)}
-                onCancelPickMode={() => replayStore.setPickStartMode(false)}
-                onResumeLast={() =>
-                  void replayStore.startReplay({
-                    symbol: state.activeSymbol,
-                    resume: true,
-                  })
-                }
-                onStartAtUtc={(utcIso) => {
-                  if (activeSession) {
-                    void replayStore.seek(utcIso);
-                    return;
-                  }
-                  void replayStore.startReplay({
-                    symbol: state.activeSymbol,
-                    startUtc: utcIso,
-                    viewedTimeframe: state.activeTimeframe,
-                  });
-                }}
-                onPlayPause={() => void replayStore.togglePlayPause()}
-                onStepBack={() => void replayStore.stepBack(1)}
-                onStepForward={() => void replayStore.stepForward(1)}
-                onNextDay={() => void replayStore.nextDayOpen()}
-                onSeekUtc={(utcIso) => void replayStore.seek(utcIso)}
-                onChangeSpeed={(speed, mode) => void replayStore.setSpeed(speed, mode)}
-                onChangeStepUnit={(unit) => void replayStore.setStepUnit(unit)}
-                onToggleAutoFollow={() => replayStore.setAutoFollow(!replay.autoFollow)}
-                onToggleShortcuts={() => replayStore.setShortcutsOpen(!replay.shortcutsOpen)}
-                onExitReplay={() => {
-                  setReplayPanelOpen(false);
-                  void replayStore.exitReplay();
-                }}
+                onEnterPickMode={handleReplayEnterPick}
+                onCancelPickMode={handleReplayCancelPick}
+                onResumeLast={handleReplayResumeLast}
+                onStartAtUtc={handleReplayStartAtUtc}
+                onPlayPause={handleReplayPlayPause}
+                onStepBack={handleReplayStepBack}
+                onStepForward={handleReplayStepFwd}
+                onNextDay={handleReplayNextDay}
+                onSeekUtc={handleReplaySeekUtc}
+                onChangeSpeed={handleReplaySpeed}
+                onChangeStepUnit={handleReplayStepUnit}
+                onToggleAutoFollow={handleReplayAutoFollow}
+                onToggleShortcuts={handleReplayToggleShortcuts}
+                onExitReplay={handleReplayExit}
               />
             </ErrorBoundary>
           )}
@@ -3003,30 +3209,28 @@ export function ChartPage({
             displayTimezone={displayTimezone}
             columnWidths={columnWidths}
             historyVisibleColumns={historyVisibleColumns}
-            onSelectTab={(tab) => onSelectDockTab?.(tab)}
-            onClose={() => onCloseDock?.()}
-            onResizeHeight={(h) => onResizeBottomDock?.(h)}
-            onResizeColumn={(tbl, col, w) => onResizeColumn?.(tbl, col, w)}
-            onChangeVisibleColumns={(cols) => onChangeVisibleColumns?.(cols)}
-            onSelectPosition={(id) => tradingStore.selectPosition(id)}
-            onChangeHistoryQuery={(partial) => void tradingStore.setHistoryQuery(partial)}
-            onMutationState={(nextState: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) =>
-              tradingStore.applyMutationState(nextState, toast)
-            }
-            onActionError={(err, title) => tradingStore.reportActionError(err, title)}
+            onSelectTab={handleDockSelectTab}
+            onClose={handleDockClose}
+            onResizeHeight={handleDockResize}
+            onResizeColumn={handleDockResizeCol}
+            onChangeVisibleColumns={handleDockVisCols}
+            onSelectPosition={handleTradeSelectPos}
+            onChangeHistoryQuery={handleTradeHistoryQuery}
+            onMutationState={handleTradeMutationState}
+            onActionError={handleTradeActionError}
             drawingDigits={digits}
             tradingSettings={tradingSettings}
             onUpdateTradingSettings={onUpdateTradingSettings}
             onRequestDeleteAllDrawings={handleRequestDeleteAll}
             alerts={alertState}
-            onCreateAlert={() => alertStore.openModal('create')}
-            onEditAlertRule={(id) => alertStore.openEditRule(id)}
-            onSelectAlertRule={(id) => alertStore.selectRule(id)}
-            onToggleAlertRule={(id) => void alertStore.toggleRuleEnabled(id)}
-            onDeleteAlertRule={(id) => void alertStore.deleteRule(id)}
-            onAckAllAlertEvents={(clearAll) => void alertStore.acknowledgeAll(clearAll)}
+            onCreateAlert={handleAlertCreateModal}
+            onEditAlertRule={handleAlertEditRule}
+            onSelectAlertRule={handleAlertSelectRule}
+            onToggleAlertRule={handleAlertToggleRule}
+            onDeleteAlertRule={handleAlertDeleteRule}
+            onAckAllAlertEvents={handleAlertAckAll}
             sessionId={activeSession?.id ?? null}
-            onOpenTradeJournal={(pid, pos) => void handleOpenTradeJournal(pid, pos)}
+            onOpenTradeJournal={handleOpenTradeJournalCb}
           />
         </div>
 
@@ -3039,19 +3243,15 @@ export function ChartPage({
             trading={trading}
             tradingSettings={tradingSettings}
             displayTimezone={displayTimezone}
-            onToggleOpen={() => onToggleTradePanel?.()}
-            onResizeWidth={(nextWidth) => onResizeTradePanel?.(nextWidth)}
+            onToggleOpen={handleTradePanelToggle}
+            onResizeWidth={handleTradePanelResize}
             onGoToDashboard={onReturnToDashboard}
-            onViewAllPositions={() => onSelectDockTab?.('positions')}
-            onUpdateTicketPrefs={(partial) => tradingStore.updateTicketPrefs(partial)}
-            onUpdateTradingSettings={async (oneClick) => {
-              await onUpdateOneClickTrading?.(oneClick);
-            }}
-            onMutationState={(nextState: TradingStateResponse, toast?: Omit<TradingNotice, 'id'>) =>
-              tradingStore.applyMutationState(nextState, toast)
-            }
-            onActionError={(err, title) => tradingStore.reportActionError(err, title)}
-            onSelectPosition={(id) => tradingStore.selectPosition(id)}
+            onViewAllPositions={handleTradeViewAllPos}
+            onUpdateTicketPrefs={handleTradeUpdatePrefs}
+            onUpdateTradingSettings={handleTradeUpdateSettings}
+            onMutationState={handleTradeMutationState}
+            onActionError={handleTradeActionError}
+            onSelectPosition={handleTradeSelectPos}
             onOpenSettings={onOpenSettings}
             onDraftOverlayChange={setDraftOrder}
             onLotSyncedChange={chartTrading.onChangeSyncedLot}

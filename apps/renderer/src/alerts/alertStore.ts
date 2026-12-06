@@ -423,6 +423,10 @@ export class AlertStore {
     for (const evt of incomingEvents) {
       if (this.seenEventIds.has(evt.id)) continue;
       this.seenEventIds.add(evt.id);
+      if (this.seenEventIds.size > 2000) {
+        const oldest = this.seenEventIds.values().next().value;
+        if (oldest !== undefined) this.seenEventIds.delete(oldest);
+      }
       freshEvents.push(evt);
     }
 

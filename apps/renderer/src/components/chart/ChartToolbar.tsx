@@ -66,6 +66,7 @@ interface ChartToolbarProps {
   replayAvailableTimeframes: readonly Timeframe[];
   replayNativeRes?: string;
   replayCursorUtc?: string;
+  getReplayCursorUtc?: () => string | undefined;
   jumpDateInput: string;
   jumpTimeInput: string;
   calendarIsoValue: string;
@@ -163,6 +164,7 @@ export const ChartToolbar = memo(function ChartToolbar({
   replayAvailableTimeframes,
   replayNativeRes,
   replayCursorUtc,
+  getReplayCursorUtc,
   jumpDateInput,
   jumpTimeInput,
   calendarIsoValue,
@@ -577,11 +579,15 @@ export const ChartToolbar = memo(function ChartToolbar({
                     <X size={13} strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 </div>
-                {replayActive && replayCursorUtc && (
-                  <div className="popover-info-note">
-                    Replay active ({formatUtcInTimeZone(replayCursorUtc, displayTimezone, { includeSeconds: false })} cursor): dates up to cursor route via Replay seek; future dates cannot be previewed.
-                  </div>
-                )}
+                {(() => {
+                  const cursorUtcValue = getReplayCursorUtc ? getReplayCursorUtc() : replayCursorUtc;
+                  if (!replayActive || !cursorUtcValue) return null;
+                  return (
+                    <div className="popover-info-note">
+                      Replay active ({formatUtcInTimeZone(cursorUtcValue, displayTimezone, { includeSeconds: false })} cursor): dates up to cursor route via Replay seek; future dates cannot be previewed.
+                    </div>
+                  );
+                })()}
                 <form
                   className="date-popover-form"
                   onSubmit={(e) => {

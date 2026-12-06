@@ -288,6 +288,26 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   private pendingMainCatchup = false;
   private readonly view: DrawingPaneView;
   private readonly paneViewsArr: readonly IPrimitivePaneView[];
+  private paintParamsScratch: {
+    ctx: CanvasRenderingContext2D;
+    drawing: ChartDrawingSchema;
+    props: DrawingProps;
+    pts: readonly ScreenPoint[];
+    ptCount: number;
+    firstPriceFallback?: number;
+    precomputedFibLevels: readonly ComputedFibLevel[] | null;
+    metrics: ChartTimeMetrics;
+    digits: number;
+    tickSize: string;
+    width: number;
+    height: number;
+    theme: 'dark' | 'light';
+    isSelected: boolean;
+    isHovered: boolean;
+    hoveredHandleIndex: number | null;
+    readOnly: boolean;
+    isPreview?: boolean;
+  } | null = null;
 
   constructor() {
     this.view = new DrawingPaneView(this);
@@ -965,7 +985,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         if (ptCount <= 0) continue;
 
         const props = item.props;
-        // Fast viewport cull for strictly bounded non-extended 2-point shapes
+        // Fast viewport cull for strictly bounded non-extended shapes
         if (
           !isDragged &&
           ptCount >= 2 &&
@@ -977,12 +997,24 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
         ) {
           let minX = Infinity;
           let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
           for (let j = 0; j < ptCount; j += 1) {
-            const sx = this.scratchPts[j]?.x ?? 0;
+            const pt = this.scratchPts[j];
+            const sx = pt?.x ?? 0;
+            const sy = pt?.y ?? 0;
             if (sx < minX) minX = sx;
             if (sx > maxX) maxX = sx;
+            if (sy < minY) minY = sy;
+            if (sy > maxY) maxY = sy;
           }
           if (maxX < -48 || minX > width + 48) {
+            continue;
+          }
+          if (
+            (d.tool_type === 'rectangle' || d.tool_type === 'trendline') &&
+            (maxY < -48 || minY > height + 48)
+          ) {
             continue;
           }
         }
@@ -999,25 +1031,49 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
           axisTarget = { toolType: d.tool_type, epochs, prices, pts: capturedPts };
         }
 
-        this.paintSingleDrawing({
-          ctx: context,
-          drawing: d,
-          props,
-          pts: this.scratchPts,
-          ptCount,
-          firstPriceFallback: prices[0],
-          precomputedFibLevels: fibLevels,
-          metrics,
-          digits: snap.digits,
-          tickSize: snap.tickSize,
-          width,
-          height,
-          theme: snap.theme,
-          isSelected,
-          isHovered,
-          hoveredHandleIndex: isHovered ? effectiveHoverHandle : null,
-          readOnly: snap.readOnly,
-        });
+        let pScratch = this.paintParamsScratch;
+        if (!pScratch) {
+          pScratch = {
+            ctx: context,
+            drawing: d,
+            props,
+            pts: this.scratchPts,
+            ptCount,
+            firstPriceFallback: prices[0],
+            precomputedFibLevels: fibLevels,
+            metrics,
+            digits: snap.digits,
+            tickSize: snap.tickSize,
+            width,
+            height,
+            theme: snap.theme,
+            isSelected,
+            isHovered,
+            hoveredHandleIndex: isHovered ? effectiveHoverHandle : null,
+            readOnly: snap.readOnly,
+          };
+          this.paintParamsScratch = pScratch;
+        } else {
+          pScratch.ctx = context;
+          pScratch.drawing = d;
+          pScratch.props = props;
+          pScratch.pts = this.scratchPts;
+          pScratch.ptCount = ptCount;
+          pScratch.firstPriceFallback = prices[0];
+          pScratch.precomputedFibLevels = fibLevels;
+          pScratch.metrics = metrics;
+          pScratch.digits = snap.digits;
+          pScratch.tickSize = snap.tickSize;
+          pScratch.width = width;
+          pScratch.height = height;
+          pScratch.theme = snap.theme;
+          pScratch.isSelected = isSelected;
+          pScratch.isHovered = isHovered;
+          pScratch.hoveredHandleIndex = isHovered ? effectiveHoverHandle : null;
+          pScratch.readOnly = snap.readOnly;
+          pScratch.isPreview = undefined;
+        }
+        this.paintSingleDrawing(pScratch);
         drawnCount += 1;
       }
 

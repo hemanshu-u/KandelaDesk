@@ -11,7 +11,7 @@
 
   --text-primary: #e8eef7;
   --text-secondary: #9aa9be;
-  --text-muted: #7f91ab;
+  --text-muted: #8da1bd;
 
   --accent: #38bdf8;
   --accent-strong: #0ea5e9;
@@ -56,10 +56,10 @@
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #5c6c82;
+  --text-muted: #516176;
 
-  --accent: #0284c7;
-  --accent-strong: #0369a1;
+  --accent: #0369a1;
+  --accent-strong: #075985;
   --accent-muted: rgba(2, 132, 199, 0.12);
 
   --status-ok: #15803d;

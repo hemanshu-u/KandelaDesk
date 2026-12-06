@@ -113,6 +113,7 @@ export interface ChartPaneHandle {
   getPlotRect: () => DOMRect | null;
   getMainPaneHeight: () => number | null;
   applyIndicatorTickUpdates: (updates: IndicatorTickPoint[]) => void;
+  reapplyIndicatorSeries: (seriesById: Record<string, ComputedIndicatorSeries>) => void;
 }
 
 interface ChartPaneProps {
@@ -801,6 +802,23 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
           }
         }
       },
+      reapplyIndicatorSeries: (seriesById) => {
+        for (const [instId, entry] of managedIndicatorsRef.current.entries()) {
+          const ser = seriesById[instId];
+          if (!ser) continue;
+          for (const outSpec of ser.definition.outputs_schema ?? []) {
+            const outMeta = entry.outputs.get(outSpec.key);
+            if (!outMeta || typeof outMeta.series.setData !== 'function') continue;
+            if (outMeta.seriesType === 'histogram') {
+              (outMeta.series as ISeriesApi<'Histogram'>).setData(
+                toHistogramDataList(ser, outSpec.key),
+              );
+            } else {
+              (outMeta.series as ISeriesApi<'Line'>).setData(toLineDataList(ser, outSpec.key));
+            }
+          }
+        }
+      },
     }),
     [],
   );
@@ -1140,6 +1158,113 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     const candleSeries = candleSeriesRef.current;
     if (!chart || !candleSeries) return;
 
+    const prevMeta = prevMetaRef.current;
+    const feedKey = feed?.key ?? '';
+    const cmdSeq = viewportCommand?.seq ?? 0;
+    const cmdChanged = cmdSeq > 0 && cmdSeq !== prevMeta.cmdSeq;
+    const firstTime = bars[0]?.time ?? null;
+    const lastTime = bars[bars.length - 1]?.time ?? null;
+
+    const hasSeriesUpdate =
+      typeof (candleSeries as { update?: unknown }).update === 'function' &&
+      (!volumeSeriesRef.current ||
+        typeof (volumeSeriesRef.current as { update?: unknown }).update === 'function');
+    const prevEdgeBar = prevMeta.length > 0 ? bars[prevMeta.length - 1] : undefined;
+
+    if (
+      hasSeriesUpdate &&
+      !cmdChanged &&
+      prevMeta.feedKey === feedKey &&
+      prevMeta.length > 0 &&
+      bars.length >= prevMeta.length &&
+      bars.length <= prevMeta.length + 16 &&
+      firstTime !== null &&
+      firstTime === prevMeta.firstTime &&
+      prevMeta.lastTime !== null &&
+      prevEdgeBar !== undefined &&
+      prevEdgeBar.time >= prevMeta.lastTime
+    ) {
+      const startIdx = Math.max(0, prevMeta.length - 1);
+      let tailHasVolume = false;
+      for (let i = startIdx; i < bars.length; i += 1) {
+        if (bars[i]?.volume !== null) {
+          tailHasVolume = true;
+          break;
+        }
+      }
+      const nextHasAnyVolume = prevMeta.hasAnyVolume || tailHasVolume;
+      const shouldUseLegacyVolume =
+        nextHasAnyVolume && allowLegacyVolumeFallback && !indicatorHasAuthoritativeConfig;
+      const legacySeriesPresent = volumeSeriesRef.current !== null;
+
+      if (nextHasAnyVolume === prevMeta.hasAnyVolume && legacySeriesPresent === shouldUseLegacyVolume) {
+        for (let i = startIdx; i < bars.length; i += 1) {
+          const bar = bars[i];
+          if (!bar) continue;
+          barMapRef.current.set(bar.time, bar);
+          const ts = bar.time as UTCTimestamp;
+          candleSeries.update({
+            time: ts,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+          });
+          if (bar.volume !== null && volumeSeriesRef.current) {
+            volumeSeriesRef.current.update({
+              time: ts,
+              value: bar.volume,
+              color: bar.close >= bar.open ? colors.volUp : colors.volDown,
+            });
+          }
+        }
+        drawingPrimitiveRef.current.setBarsMeta(bars, timeframeSecondsRef.current);
+
+        if (bars.length > prevMeta.length && autoFollowRef.current) {
+          const ts = chart.timeScale();
+          const curRange = ts.getVisibleLogicalRange();
+          const lastIdx = bars.length - 1;
+          const added = bars.length - prevMeta.length;
+          if (curRange && (lastIdx > curRange.to - 4 || lastIdx < curRange.from)) {
+            ts.setVisibleLogicalRange({
+              from: curRange.from + added,
+              to: Math.max(curRange.to + added, lastIdx + 6),
+            });
+          }
+        }
+        prevMetaRef.current = {
+          feedKey,
+          firstTime,
+          lastTime,
+          hasAnyVolume: nextHasAnyVolume,
+          length: bars.length,
+          cmdSeq,
+        };
+        return;
+      }
+    }
+
+    let headRemovedCount = 0;
+    if (
+      !cmdChanged &&
+      prevMeta.feedKey === feedKey &&
+      prevMeta.length > 0 &&
+      firstTime !== null &&
+      prevMeta.firstTime !== null &&
+      firstTime > prevMeta.firstTime &&
+      lastTime !== null &&
+      prevMeta.lastTime !== null &&
+      lastTime >= prevMeta.lastTime
+    ) {
+      for (const k of barMapRef.current.keys()) {
+        if (k < firstTime) {
+          headRemovedCount += 1;
+        } else {
+          break;
+        }
+      }
+    }
+
     const nextMap = new Map<number, ChartBar>();
     const candleData: CandlestickData<UTCTimestamp>[] = [];
     const volumeData: HistogramData<UTCTimestamp>[] = [];
@@ -1167,12 +1292,6 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     barMapRef.current = nextMap;
     drawingPrimitiveRef.current.setBarsMeta(bars, timeframeSecondsRef.current);
 
-    const prevMeta = prevMetaRef.current;
-    const feedKey = feed?.key ?? '';
-    const cmdSeq = viewportCommand?.seq ?? 0;
-    const cmdChanged = cmdSeq > 0 && cmdSeq !== prevMeta.cmdSeq;
-    const firstTime = bars[0]?.time ?? null;
-    const lastTime = bars[bars.length - 1]?.time ?? null;
     const isLeftPrepend =
       !cmdChanged &&
       prevMeta.feedKey === feedKey &&
@@ -1184,60 +1303,6 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
 
     const shouldUseLegacyVolume =
       hasAnyVolume && allowLegacyVolumeFallback && !indicatorHasAuthoritativeConfig;
-    const legacySeriesPresent = volumeSeriesRef.current !== null;
-    const hasSeriesUpdate =
-      typeof (candleSeries as { update?: unknown }).update === 'function' &&
-      (!volumeSeriesRef.current ||
-        typeof (volumeSeriesRef.current as { update?: unknown }).update === 'function');
-    const prevEdgeBar = prevMeta.length > 0 ? bars[prevMeta.length - 1] : undefined;
-    const isTailIncrementalUpdate =
-      hasSeriesUpdate &&
-      !cmdChanged &&
-      prevMeta.feedKey === feedKey &&
-      prevMeta.length > 0 &&
-      bars.length >= prevMeta.length &&
-      bars.length <= prevMeta.length + 16 &&
-      firstTime === prevMeta.firstTime &&
-      prevMeta.lastTime !== null &&
-      prevEdgeBar !== undefined &&
-      prevEdgeBar.time >= prevMeta.lastTime &&
-      prevMeta.hasAnyVolume === hasAnyVolume &&
-      legacySeriesPresent === shouldUseLegacyVolume;
-
-    if (isTailIncrementalUpdate) {
-      const startIdx = Math.max(0, prevMeta.length - 1);
-      for (let i = startIdx; i < candleData.length; i += 1) {
-        const cItem = candleData[i];
-        if (cItem) {
-          candleSeries.update(cItem);
-        }
-        const vItem = volumeData[i];
-        if (vItem && volumeSeriesRef.current) {
-          volumeSeriesRef.current.update(vItem);
-        }
-      }
-      if (bars.length > prevMeta.length && autoFollowRef.current) {
-        const ts = chart.timeScale();
-        const curRange = ts.getVisibleLogicalRange();
-        const lastIdx = bars.length - 1;
-        const added = bars.length - prevMeta.length;
-        if (curRange && (lastIdx > curRange.to - 4 || lastIdx < curRange.from)) {
-          ts.setVisibleLogicalRange({
-            from: curRange.from + added,
-            to: Math.max(curRange.to + added, lastIdx + 6),
-          });
-        }
-      }
-      prevMetaRef.current = {
-        feedKey,
-        firstTime,
-        lastTime,
-        hasAnyVolume,
-        length: bars.length,
-        cmdSeq,
-      };
-      return;
-    }
 
     const preserveSameFeedViewport =
       !cmdChanged && prevMeta.length > 0 && prevMeta.feedKey === feedKey;
@@ -1290,19 +1355,27 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
           to: prevRange.to + addedCount,
         });
       } else if (preserveSameFeedViewport && prevRange) {
-        if (bars.length > prevMeta.length && autoFollowRef.current) {
+        const adjustedFrom = prevRange.from - headRemovedCount;
+        const adjustedTo = prevRange.to - headRemovedCount;
+        const netAdded = bars.length - (prevMeta.length - headRemovedCount);
+        if (netAdded > 0 && autoFollowRef.current) {
           const lastIdx = bars.length - 1;
-          const added = bars.length - prevMeta.length;
-          if (lastIdx > prevRange.to - 4 || lastIdx < prevRange.from) {
+          if (lastIdx > adjustedTo - 4 || lastIdx < adjustedFrom) {
             chart.timeScale().setVisibleLogicalRange({
-              from: prevRange.from + added,
-              to: Math.max(prevRange.to + added, lastIdx + 6),
+              from: adjustedFrom + netAdded,
+              to: Math.max(adjustedTo + netAdded, lastIdx + 6),
             });
           } else {
-            chart.timeScale().setVisibleLogicalRange(prevRange);
+            chart.timeScale().setVisibleLogicalRange({
+              from: adjustedFrom,
+              to: adjustedTo,
+            });
           }
         } else {
-          chart.timeScale().setVisibleLogicalRange(prevRange);
+          chart.timeScale().setVisibleLogicalRange({
+            from: adjustedFrom,
+            to: adjustedTo,
+          });
         }
       } else if ((cmdChanged || prevMeta.feedKey !== feedKey) && bars.length > 0) {
         if (viewportCommand?.mode === 'center' && viewportCommand.centerSec !== undefined) {

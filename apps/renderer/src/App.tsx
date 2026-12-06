@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AstraDesktopBridge,
   DailyCandleAnchor,
@@ -27,21 +27,49 @@ import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
-import {
-  AboutLicensesModal,
-  HelpMenuPopover,
-  ShortcutsCheatSheetModal,
-} from './components/help/HelpModals';
-import { OnboardingTourModal } from './components/help/OnboardingTourModal';
-import { CompareSessionsView } from './components/analytics/CompareSessionsView';
-import { SessionResultsView } from './components/analytics/SessionResultsView';
+import { HelpMenuPopover } from './components/help/HelpModals';
 import { DuplicateSessionModal } from './components/sessions/SessionDialogs';
 import { StatusBar } from './components/StatusBar';
-import { ChartPage } from './pages/ChartPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { DataPage } from './pages/DataPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SystemPage, type HeartbeatSnapshot } from './pages/SystemPage';
+import type { HeartbeatSnapshot } from './pages/SystemPage';
+
+const ChartPage = lazy(() =>
+  import('./pages/ChartPage').then((m) => ({ default: m.ChartPage })),
+);
+const DataPage = lazy(() =>
+  import('./pages/DataPage').then((m) => ({ default: m.DataPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const SystemPage = lazy(() =>
+  import('./pages/SystemPage').then((m) => ({ default: m.SystemPage })),
+);
+const SessionResultsView = lazy(() =>
+  import('./components/analytics/SessionResultsView').then((m) => ({
+    default: m.SessionResultsView,
+  })),
+);
+const CompareSessionsView = lazy(() =>
+  import('./components/analytics/CompareSessionsView').then((m) => ({
+    default: m.CompareSessionsView,
+  })),
+);
+const ShortcutsCheatSheetModal = lazy(() =>
+  import('./components/help/HelpModals').then((m) => ({
+    default: m.ShortcutsCheatSheetModal,
+  })),
+);
+const AboutLicensesModal = lazy(() =>
+  import('./components/help/HelpModals').then((m) => ({
+    default: m.AboutLicensesModal,
+  })),
+);
+const OnboardingTourModal = lazy(() =>
+  import('./components/help/OnboardingTourModal').then((m) => ({
+    default: m.OnboardingTourModal,
+  })),
+);
 import { DEFAULT_TRADING_SETTINGS } from './trading/tradingStore';
 import {
   LAYOUT_PREFS_STORAGE_KEY,
@@ -420,8 +448,19 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   useEffect(() => {
     if (!apiClient) return;
     let active = true;
-    void Promise.all([apiClient.getHealth(), apiClient.getSystemInfo(), apiClient.getSettings()])
-      .then(async ([h, info, initialSettingsRes]) => {
+    void apiClient
+      .getSystemInfo()
+      .then((info) => {
+        if (active) setSystemInfo(info);
+      })
+      .catch(() => undefined);
+
+    void Promise.all([
+      apiClient.getHealth(),
+      apiClient.getSettings(),
+      apiClient.getActiveSession().catch(() => null),
+    ])
+      .then(async ([h, initialSettingsRes, activeRes]) => {
         if (!active) return;
         let settingsRes = initialSettingsRes;
         if (settingsRes && typeof apiClient.updateWorkspacePreferences === 'function') {
@@ -434,7 +473,6 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         if (!active) return;
         setApiError(null);
         setHealth(h);
-        setSystemInfo(info);
         if (settingsRes?.display_timezone) {
           setDisplayTimezone(settingsRes.display_timezone);
           if (settingsRes.display_timezone !== 'UTC') {
@@ -469,9 +507,6 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             }));
           }
         }
-        return apiClient.getActiveSession().catch(() => null);
-      })
-      .then(async (activeRes) => {
         if (!active || !activeRes) return;
         const wasConnected = hasConnectedOnceRef.current;
         hasConnectedOnceRef.current = true;
@@ -491,6 +526,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               setActiveSessionId(
                 reopened.session.status === 'ended' ? null : reopened.session.id,
               );
+              if (wasConnected) {
+                pushAppToast('info', 'Backend Reconnected', `Resumed "${reopened.session.name}" cleanly.`);
+              }
             } catch {
               // ChartPage onSessionNotFound recovery handles any remaining stale id
             }
@@ -505,6 +543,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             setActiveSessionId(
               reopened.session.status === 'ended' ? null : reopened.session.id,
             );
+            if (wasConnected) {
+              pushAppToast('info', 'Backend Reconnected', `Resumed "${reopened.session.name}" cleanly.`);
+            }
           } catch (err: unknown) {
             if (!active) return;
             if (err instanceof AstraApiError && err.status === 404) {
@@ -538,7 +579,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     return () => {
       active = false;
     };
-  }, [apiClient, updateLayoutPrefs]);
+  }, [apiClient, updateLayoutPrefs, pushAppToast]);
 
   useEffect(() => {
     if (!activeConfig) {
@@ -840,6 +881,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         />
 
         <main className={`main-content ${showFullBleedChart ? 'main-content-chart' : ''}`}>
+          <Suspense fallback={<div className="empty-state">Loading workspace...</div>}>
           {activePage === 'chart' && (
             <ChartPage
               key="explorer"
@@ -1062,6 +1104,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               onRelaunchTour={() => setTourOpen(true)}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -1104,40 +1147,52 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         onClose={() => setHelpMenuOpen(false)}
       />
 
-      <ShortcutsCheatSheetModal
-        open={shortcutsModalOpen}
-        tradingHotkeys={tradingSettings.hotkeys}
-        onOpenShortcutSettings={() => handleSelectPage('settings')}
-        onClose={() => setShortcutsModalOpen(false)}
-      />
+      {shortcutsModalOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsCheatSheetModal
+            open={shortcutsModalOpen}
+            tradingHotkeys={tradingSettings.hotkeys}
+            onOpenShortcutSettings={() => handleSelectPage('settings')}
+            onClose={() => setShortcutsModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <AboutLicensesModal
-        open={aboutModalOpen}
-        appVersion={appVersion}
-        backendVersion={health?.backend_version ?? '0.1.0'}
-        systemInfo={systemInfo}
-        onClose={() => setAboutModalOpen(false)}
-      />
+      {aboutModalOpen && (
+        <Suspense fallback={null}>
+          <AboutLicensesModal
+            open={aboutModalOpen}
+            appVersion={appVersion}
+            backendVersion={health?.backend_version ?? '0.1.0'}
+            systemInfo={systemInfo}
+            onClose={() => setAboutModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <OnboardingTourModal
-        open={tourOpen}
-        onNavigate={(page) => {
-          setTourOpen(false);
-          tourAutoShownRef.current = true;
-          handleSelectPage(page);
-          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
-        }}
-        onSkip={() => {
-          setTourOpen(false);
-          tourAutoShownRef.current = true;
-          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
-        }}
-        onComplete={() => {
-          setTourOpen(false);
-          tourAutoShownRef.current = true;
-          void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
-        }}
-      />
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <OnboardingTourModal
+            open={tourOpen}
+            onNavigate={(page) => {
+              setTourOpen(false);
+              tourAutoShownRef.current = true;
+              handleSelectPage(page);
+              void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+            }}
+            onSkip={() => {
+              setTourOpen(false);
+              tourAutoShownRef.current = true;
+              void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+            }}
+            onComplete={() => {
+              setTourOpen(false);
+              tourAutoShownRef.current = true;
+              void handleUpdateWorkspacePrefs({ tour_completed: true }).catch(() => undefined);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

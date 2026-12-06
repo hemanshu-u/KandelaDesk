@@ -247,6 +247,8 @@ export class ChartStore {
   }
 
   applyLiveBar(bar: ChartBar): void {
+    const maxLiveBars = 5000;
+    const trimTarget = 4000;
     const existing = this.state.bars;
     const last = existing[existing.length - 1];
     if (!last) {
@@ -260,10 +262,26 @@ export class ChartStore {
       return;
     }
     if (bar.time > last.time) {
-      this.setState({ bars: [...existing, bar] });
+      const next = [...existing, bar];
+      if (next.length > maxLiveBars) {
+        this.setState({
+          bars: next.slice(next.length - trimTarget),
+          hasMoreLeft: true,
+        });
+        return;
+      }
+      this.setState({ bars: next });
       return;
     }
-    this.setState({ bars: mergeSortedBars(existing, [bar]) });
+    const merged = mergeSortedBars(existing, [bar]);
+    if (merged.length > maxLiveBars) {
+      this.setState({
+        bars: merged.slice(merged.length - trimTarget),
+        hasMoreLeft: true,
+      });
+      return;
+    }
+    this.setState({ bars: merged });
   }
 
   replaceReplayBars(bars: ChartBar[]): void {
