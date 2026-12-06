@@ -13,7 +13,7 @@ import type { DesktopLogger, DesktopPaths } from './logger.js';
 
 const MAX_RESTART_ATTEMPTS = 3;
 const DEFAULT_STARTUP_TIMEOUT_MS = 20_000;
-const HEALTH_POLL_INTERVAL_MS = 200;
+const HEALTH_POLL_INTERVAL_MS = 40;
 const RUNTIME_WATCH_INTERVAL_MS = 5_000;
 const HEALTH_PROBE_TIMEOUT_MS = 4_000;
 const MAX_CONSECUTIVE_HEALTH_FAILURES = 4;

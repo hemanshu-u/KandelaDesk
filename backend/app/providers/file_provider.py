@@ -107,8 +107,7 @@ class FileProvider(DataProvider):
         end: datetime,
         effective_res: Timeframe,
     ) -> list[Bar]:
-        glob_pattern = self._store.symbol_resolution_glob(symbol, effective_res)
-        files = self._store.resolve_glob_files(glob_pattern)
+        files = self._store.resolve_window_files(symbol, effective_res, start, end)
         if not files:
             return []
 
@@ -136,41 +135,111 @@ class FileProvider(DataProvider):
         if "is_active" in available_cols:
             where_clauses.append("COALESCE(is_active, TRUE) = TRUE")
 
-        rows = self._store.query_parquet_files(
-            files,
-            columns=", ".join(select_cols),
-            where_sql=" AND ".join(where_clauses),
-            params=[start, end],
-            order_by="time_utc ASC",
+        sql = (
+            f"SELECT {', '.join(select_cols)} "
+            "FROM read_parquet(?, hive_partitioning = true, union_by_name = true) "
+            f"WHERE {' AND '.join(where_clauses)} "
+            "ORDER BY time_utc ASC"
         )
+        with self._store.connect() as conn:
+            rows = conn.execute(sql, [files, start, end]).fetchall()
 
         bars: list[Bar] = []
-        for row in rows:
-            raw_ts = row["time_utc"]
+        for (
+            raw_ts,
+            open_v,
+            high_v,
+            low_v,
+            close_v,
+            vol_v,
+            spread_v,
+            bo_v,
+            bh_v,
+            bl_v,
+            bc_v,
+            ao_v,
+            ah_v,
+            al_v,
+            ac_v,
+            sid_v,
+            src_v,
+        ) in rows:
             if not isinstance(raw_ts, datetime):
                 raise TypeError(f"Expected datetime for time_utc, got {type(raw_ts)!r}")
             bars.append(
                 Bar(
                     time_utc=ensure_utc(raw_ts, assume_utc_if_naive=True),
-                    open=float(row["open"]),
-                    high=float(row["high"]),
-                    low=float(row["low"]),
-                    close=float(row["close"]),
-                    volume=float(row["volume"]) if row["volume"] is not None else None,
-                    spread=float(row["spread"]) if row["spread"] is not None else None,
-                    bid_open=float(row["bid_open"]) if row["bid_open"] is not None else None,
-                    bid_high=float(row["bid_high"]) if row["bid_high"] is not None else None,
-                    bid_low=float(row["bid_low"]) if row["bid_low"] is not None else None,
-                    bid_close=float(row["bid_close"]) if row["bid_close"] is not None else None,
-                    ask_open=float(row["ask_open"]) if row["ask_open"] is not None else None,
-                    ask_high=float(row["ask_high"]) if row["ask_high"] is not None else None,
-                    ask_low=float(row["ask_low"]) if row["ask_low"] is not None else None,
-                    ask_close=float(row["ask_close"]) if row["ask_close"] is not None else None,
-                    source_id=str(row["source_id"]) if row["source_id"] is not None else None,
-                    source=str(row["source"]) if row["source"] is not None else None,
+                    open=float(open_v),
+                    high=float(high_v),
+                    low=float(low_v),
+                    close=float(close_v),
+                    volume=float(vol_v) if vol_v is not None else None,
+                    spread=float(spread_v) if spread_v is not None else None,
+                    bid_open=float(bo_v) if bo_v is not None else None,
+                    bid_high=float(bh_v) if bh_v is not None else None,
+                    bid_low=float(bl_v) if bl_v is not None else None,
+                    bid_close=float(bc_v) if bc_v is not None else None,
+                    ask_open=float(ao_v) if ao_v is not None else None,
+                    ask_high=float(ah_v) if ah_v is not None else None,
+                    ask_low=float(al_v) if al_v is not None else None,
+                    ask_close=float(ac_v) if ac_v is not None else None,
+                    source_id=str(sid_v) if sid_v is not None else None,
+                    source=str(src_v) if src_v is not None else None,
                 )
             )
         return bars
+
+    def _get_edge_bar_time_sync(
+        self,
+        symbol: str,
+        start_utc: datetime,
+        end_utc: datetime,
+        effective_res: Timeframe,
+        *,
+        find_latest: bool,
+    ) -> datetime | None:
+        start = ensure_utc(start_utc, assume_utc_if_naive=False)
+        end = ensure_utc(end_utc, assume_utc_if_naive=False)
+        if end < start:
+            return None
+        files = self._store.resolve_window_files(symbol, effective_res, start, end)
+        if not files:
+            return None
+        ordered_files = list(reversed(files)) if find_latest else files
+        agg = "MAX(time_utc)" if find_latest else "MIN(time_utc)"
+        for file_path in ordered_files:
+            cols = self._store.describe_parquet_columns([file_path])
+            where_clauses = ["time_utc >= ?", "time_utc <= ?"]
+            if "is_active" in cols:
+                where_clauses.append("COALESCE(is_active, TRUE) = TRUE")
+            sql = (
+                f"SELECT {agg} FROM read_parquet(?, hive_partitioning = true, "
+                f"union_by_name = true) WHERE {' AND '.join(where_clauses)}"
+            )
+            with self._store.connect() as conn:
+                row = conn.execute(sql, [[file_path], start, end]).fetchone()
+            if row and isinstance(row[0], datetime):
+                return ensure_utc(row[0], assume_utc_if_naive=True)
+        return None
+
+    async def get_edge_bar_time(
+        self,
+        symbol: str,
+        start_utc: datetime,
+        end_utc: datetime,
+        *,
+        resolution: Timeframe,
+        find_latest: bool = False,
+    ) -> datetime | None:
+        """Return earliest or latest active bar open timestamp in `[start_utc, end_utc]`."""
+        return await asyncio.to_thread(
+            self._get_edge_bar_time_sync,
+            symbol,
+            start_utc,
+            end_utc,
+            resolution,
+            find_latest=find_latest,
+        )
 
     def _get_range_sync(self, symbol: str) -> tuple[datetime, datetime] | None:
         resolutions = self._store.list_symbol_resolutions(symbol)
@@ -183,23 +252,30 @@ class FileProvider(DataProvider):
             files = self._store.resolve_glob_files(self._store.symbol_resolution_glob(symbol, tf))
             if not files:
                 continue
-            available_cols = self._store.describe_parquet_columns(files)
-            where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in available_cols else ""
-            rows = self._store.query_parquet_files(
-                files,
-                columns="MIN(time_utc) AS first_utc, MAX(time_utc) AS last_utc",
-                where_sql=where_sql,
-            )
-            if not rows:
-                continue
-            first_raw = rows[0].get("first_utc")
-            last_raw = rows[0].get("last_utc")
-            if first_raw is None or last_raw is None:
-                continue
-            if not isinstance(first_raw, datetime) or not isinstance(last_raw, datetime):
-                raise TypeError("Expected datetime bounds from DuckDB Parquet range query.")
-            bounds_first.append(ensure_utc(first_raw, assume_utc_if_naive=True))
-            bounds_last.append(ensure_utc(last_raw, assume_utc_if_naive=True))
+            for file_path in files:
+                cols = self._store.describe_parquet_columns([file_path])
+                where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in cols else ""
+                rows = self._store.query_parquet_files(
+                    [file_path],
+                    columns="MIN(time_utc) AS first_utc",
+                    where_sql=where_sql,
+                )
+                first_raw = rows[0].get("first_utc") if rows else None
+                if isinstance(first_raw, datetime):
+                    bounds_first.append(ensure_utc(first_raw, assume_utc_if_naive=True))
+                    break
+            for file_path in reversed(files):
+                cols = self._store.describe_parquet_columns([file_path])
+                where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in cols else ""
+                rows = self._store.query_parquet_files(
+                    [file_path],
+                    columns="MAX(time_utc) AS last_utc",
+                    where_sql=where_sql,
+                )
+                last_raw = rows[0].get("last_utc") if rows else None
+                if isinstance(last_raw, datetime):
+                    bounds_last.append(ensure_utc(last_raw, assume_utc_if_naive=True))
+                    break
 
         if not bounds_first or not bounds_last:
             return None

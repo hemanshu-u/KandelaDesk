@@ -345,6 +345,11 @@ def seed_heavy_fixture(target_dir: Path) -> dict[str, object]:
 
         client.post(f"/api/v1/sessions/{session_id}/pause", headers=headers).raise_for_status()
         client.post(f"/api/v1/sessions/{session_id}/save", headers=headers).raise_for_status()
+        client.put(
+            "/api/v1/settings/workspace",
+            headers=headers,
+            json={"tour_completed": True, "watchlist_open": False},
+        ).raise_for_status()
 
     elapsed_s = round(time.perf_counter() - t_start, 2)
     return {

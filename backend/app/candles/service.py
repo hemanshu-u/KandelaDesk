@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections import OrderedDict
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -39,7 +40,7 @@ from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
 from app.providers.base import DataProvider
-from app.providers.models import Bar
+from app.providers.models import Bar, ResolutionCoverageSegment
 
 ALL_CHART_TIMEFRAMES: tuple[Timeframe, ...] = tuple(Timeframe)
 
@@ -70,6 +71,28 @@ class CandleService:
         self._registry = registry
         self._cache = cache
         self._cache_build_lock = threading.Lock()
+        self._mem_lock = threading.Lock()
+        self._candles_mem_cache: OrderedDict[tuple[object, ...], ColumnarCandles] = OrderedDict()
+        self._range_mem_cache: OrderedDict[tuple[object, ...], SymbolRangeInfo] = OrderedDict()
+        self._coverage_mem_cache: OrderedDict[
+            tuple[object, ...], list[TimeframeCoverageSummary]
+        ] = OrderedDict()
+
+    def current_anchor(self, override: DailyCandleAnchor | None = None) -> DailyCandleAnchor:
+        """Return currently active daily candle anchor."""
+        return self._active_anchor(override)
+
+    def current_data_version(self, symbol: str) -> int:
+        """Return catalog `data_version` for normalized symbol string."""
+        cleaned = symbol.strip().upper()
+        return self._catalog.get_symbol_data_version(cleaned) if cleaned else 1
+
+    def clear_memory_caches(self) -> None:
+        """Clear bounded in-memory candle/range/coverage LRU caches."""
+        with self._mem_lock:
+            self._candles_mem_cache.clear()
+            self._range_mem_cache.clear()
+            self._coverage_mem_cache.clear()
 
     async def _require_known_symbol(self, symbol: str) -> str:
         cleaned = symbol.strip().upper()
@@ -101,12 +124,23 @@ class CandleService:
     ) -> SymbolRangeInfo:
         """Return earliest/latest revealed bar timestamps, resolutions, and cache version."""
         sym = await self._require_known_symbol(symbol)
-        segments = await self._provider.get_resolution_coverage(sym)
-        active = [s for s in segments if s.is_active and s.row_count > 0]
         as_of_norm = ensure_utc(as_of_utc, assume_utc_if_naive=False) if as_of_utc else None
         min_norm = ensure_utc(min_utc, assume_utc_if_naive=False) if min_utc else None
         data_version = self._catalog.get_symbol_data_version(sym)
+        segments = await self._provider.get_resolution_coverage(sym)
+        active = [s for s in segments if s.is_active and s.row_count > 0]
+        seg_sig = tuple(
+            (s.segment_id, s.native_resolution.value, s.row_count, s.start_utc, s.end_utc)
+            for s in active
+        )
+        range_key: tuple[object, ...] = (sym, data_version, as_of_norm, min_norm, seg_sig)
+        with self._mem_lock:
+            cached_rng = self._range_mem_cache.get(range_key)
+            if cached_rng is not None:
+                self._range_mem_cache.move_to_end(range_key)
+                return cached_rng
 
+        result: SymbolRangeInfo
         if as_of_norm is None and min_norm is None:
             resolutions: list[Timeframe] = []
             seen: set[Timeframe] = set()
@@ -116,68 +150,89 @@ class CandleService:
                     resolutions.append(seg.native_resolution)
             rng = await self._provider.get_range(sym)
             first_utc, last_utc = rng if rng is not None else (None, None)
-            return SymbolRangeInfo(
+            result = SymbolRangeInfo(
                 symbol=sym,
                 first_bar_utc=first_utc,
                 last_bar_utc=last_utc,
                 available_resolutions=resolutions,
                 data_version=data_version,
             )
+        else:
+            slices = plan_finest_native_slices(active, as_of_utc=as_of_norm, min_utc=min_norm)
+            if not slices:
+                result = SymbolRangeInfo(
+                    symbol=sym,
+                    first_bar_utc=None,
+                    last_bar_utc=None,
+                    available_resolutions=[],
+                    data_version=data_version,
+                )
+            else:
+                resolutions = []
+                seen = set()
+                for seg in active:
+                    step_s = native_step_seconds(seg.native_resolution)
+                    seg_end = seg.end_utc + timedelta(seconds=step_s)
+                    if min_norm is not None and seg_end <= min_norm:
+                        continue
+                    if (
+                        as_of_norm is None
+                        or seg.start_utc + timedelta(seconds=step_s) <= as_of_norm
+                    ) and (seg.native_resolution not in seen):
+                        seen.add(seg.native_resolution)
+                        resolutions.append(seg.native_resolution)
 
-        slices = plan_finest_native_slices(active, as_of_utc=as_of_norm, min_utc=min_norm)
-        if not slices:
-            return SymbolRangeInfo(
-                symbol=sym,
-                first_bar_utc=None,
-                last_bar_utc=None,
-                available_resolutions=[],
-                data_version=data_version,
-            )
+                first_utc = (
+                    await self._find_first_revealed_open_utc(sym, slices)
+                    if min_norm is not None
+                    else slices[0].start_utc
+                )
+                last_utc = await self._find_last_revealed_open_utc(sym, slices)
+                if first_utc is None or last_utc is None or first_utc > last_utc:
+                    result = SymbolRangeInfo(
+                        symbol=sym,
+                        first_bar_utc=None,
+                        last_bar_utc=None,
+                        available_resolutions=[],
+                        data_version=data_version,
+                    )
+                else:
+                    result = SymbolRangeInfo(
+                        symbol=sym,
+                        first_bar_utc=first_utc,
+                        last_bar_utc=last_utc,
+                        available_resolutions=resolutions,
+                        data_version=data_version,
+                    )
 
-        resolutions = []
-        seen = set()
-        for seg in active:
-            step_s = native_step_seconds(seg.native_resolution)
-            seg_end = seg.end_utc + timedelta(seconds=step_s)
-            if min_norm is not None and seg_end <= min_norm:
-                continue
-            if (as_of_norm is None or seg.start_utc + timedelta(seconds=step_s) <= as_of_norm) and (
-                seg.native_resolution not in seen
-            ):
-                seen.add(seg.native_resolution)
-                resolutions.append(seg.native_resolution)
-
-        first_utc = (
-            await self._find_first_revealed_open_utc(sym, slices)
-            if min_norm is not None
-            else slices[0].start_utc
-        )
-        last_utc = await self._find_last_revealed_open_utc(sym, slices)
-        if first_utc is None or last_utc is None or first_utc > last_utc:
-            return SymbolRangeInfo(
-                symbol=sym,
-                first_bar_utc=None,
-                last_bar_utc=None,
-                available_resolutions=[],
-                data_version=data_version,
-            )
-        return SymbolRangeInfo(
-            symbol=sym,
-            first_bar_utc=first_utc,
-            last_bar_utc=last_utc,
-            available_resolutions=resolutions,
-            data_version=data_version,
-        )
+        with self._mem_lock:
+            self._range_mem_cache[range_key] = result
+            self._range_mem_cache.move_to_end(range_key)
+            while len(self._range_mem_cache) > 64:
+                self._range_mem_cache.popitem(last=False)
+        return result
 
     async def _find_first_revealed_open_utc(
         self,
         symbol: str,
         slices: list[PlannedSourceSlice],
     ) -> datetime | None:
+        edge_getter = getattr(self._provider, "get_edge_bar_time", None)
         for slc in slices:
             step_s = native_step_seconds(slc.native_resolution)
             max_open = slc.end_utc_excl - timedelta(seconds=step_s)
             if max_open < slc.start_utc:
+                continue
+            if edge_getter is not None:
+                found = await edge_getter(
+                    symbol,
+                    slc.start_utc,
+                    max_open,
+                    resolution=slc.native_resolution,
+                    find_latest=False,
+                )
+                if isinstance(found, datetime) and slc.start_utc <= found <= max_open:
+                    return found
                 continue
             window_days = 7 if step_s <= 3600 else 60
             probe_end = min(max_open, slc.start_utc + timedelta(days=window_days))
@@ -207,10 +262,22 @@ class CandleService:
         symbol: str,
         slices: list[PlannedSourceSlice],
     ) -> datetime | None:
+        edge_getter = getattr(self._provider, "get_edge_bar_time", None)
         for slc in reversed(slices):
             step_s = native_step_seconds(slc.native_resolution)
             max_open = slc.end_utc_excl - timedelta(seconds=step_s)
             if max_open < slc.start_utc:
+                continue
+            if edge_getter is not None:
+                found = await edge_getter(
+                    symbol,
+                    slc.start_utc,
+                    max_open,
+                    resolution=slc.native_resolution,
+                    find_latest=True,
+                )
+                if isinstance(found, datetime) and slc.start_utc <= found <= max_open:
+                    return found
                 continue
             window_days = 7 if step_s <= 3600 else 60
             probe_start = max(slc.start_utc, max_open - timedelta(days=window_days))
@@ -248,12 +315,30 @@ class CandleService:
         as_of_norm = ensure_utc(as_of_utc, assume_utc_if_naive=False) if as_of_utc else None
         min_norm = ensure_utc(min_utc, assume_utc_if_naive=False) if min_utc else None
         segments = await self._provider.get_resolution_coverage(sym)
-        return [
+        data_version = self._catalog.get_symbol_data_version(sym)
+        seg_sig = tuple(
+            (s.segment_id, s.native_resolution.value, s.row_count, s.start_utc, s.end_utc)
+            for s in segments
+        )
+        cov_key: tuple[object, ...] = (sym, data_version, as_of_norm, min_norm, seg_sig)
+        with self._mem_lock:
+            cached_cov = self._coverage_mem_cache.get(cov_key)
+            if cached_cov is not None:
+                self._coverage_mem_cache.move_to_end(cov_key)
+                return list(cached_cov)
+
+        summaries = [
             summarize_timeframe_coverage(
                 segments, tf, as_of_utc=as_of_norm, min_utc=min_norm
             )
             for tf in ALL_CHART_TIMEFRAMES
         ]
+        with self._mem_lock:
+            self._coverage_mem_cache[cov_key] = summaries
+            self._coverage_mem_cache.move_to_end(cov_key)
+            while len(self._coverage_mem_cache) > 64:
+                self._coverage_mem_cache.popitem(last=False)
+        return list(summaries)
 
     async def get_candles(
         self,
@@ -290,6 +375,67 @@ class CandleService:
         anchor = self._active_anchor(anchor_override)
         data_version = self._catalog.get_symbol_data_version(sym)
         segments = await self._provider.get_resolution_coverage(sym)
+        seg_sig = tuple(
+            (s.segment_id, s.native_resolution.value, s.row_count, s.start_utc, s.end_utc)
+            for s in segments
+        )
+        candles_key: tuple[object, ...] = (
+            sym,
+            timeframe.value,
+            anchor.cache_key,
+            data_version,
+            seg_sig,
+            from_norm,
+            to_norm,
+            before_norm,
+            limit,
+            as_of_norm,
+            min_norm,
+        )
+        if not force_rebuild:
+            with self._mem_lock:
+                cached = self._candles_mem_cache.get(candles_key)
+                if cached is not None:
+                    self._candles_mem_cache.move_to_end(candles_key)
+                    return cached
+
+        result = await self._compute_candles_uncached(
+            sym=sym,
+            timeframe=timeframe,
+            anchor=anchor,
+            data_version=data_version,
+            segments=segments,
+            from_norm=from_norm,
+            to_norm=to_norm,
+            before_norm=before_norm,
+            limit=limit,
+            force_rebuild=force_rebuild,
+            as_of_norm=as_of_norm,
+            min_norm=min_norm,
+        )
+        with self._mem_lock:
+            self._candles_mem_cache[candles_key] = result
+            self._candles_mem_cache.move_to_end(candles_key)
+            while len(self._candles_mem_cache) > 32:
+                self._candles_mem_cache.popitem(last=False)
+        return result
+
+    async def _compute_candles_uncached(
+        self,
+        *,
+        sym: str,
+        timeframe: Timeframe,
+        anchor: DailyCandleAnchor,
+        data_version: int,
+        segments: list[ResolutionCoverageSegment],
+        from_norm: datetime | None,
+        to_norm: datetime | None,
+        before_norm: datetime | None,
+        limit: int,
+        force_rebuild: bool,
+        as_of_norm: datetime | None,
+        min_norm: datetime | None,
+    ) -> ColumnarCandles:
         plan = plan_resolution_coverage(
             segments, timeframe, as_of_utc=as_of_norm, min_utc=min_norm
         )
@@ -740,6 +886,7 @@ class CandleService:
 
     def invalidate_for_anchor_change(self, new_anchor: DailyCandleAnchor) -> int:
         """Delete stale cached Parquet files whose anchor diverges from `new_anchor`."""
+        self.clear_memory_caches()
         return self._cache.invalidate_anchor_aligned(active_anchor=new_anchor)
 
 

@@ -61,51 +61,55 @@ def reconcile_symbol_overlaps(
             # Winner is highest source priority, tie-broken by most recent imported_at.
             file_strs = [f.as_posix() for f in part_files]
             with store.connect() as conn:
-                conn.execute(
-                    "CREATE TEMP TABLE src_prio "
-                    "(source_id VARCHAR, priority INTEGER, imported_at VARCHAR);"
-                )
-                for sid, sdata in sources.items():
+                try:
                     conn.execute(
-                        "INSERT INTO src_prio VALUES (?, ?, ?);",
-                        [sid, int(sdata["priority"]), str(sdata["imported_at"])],
+                        "CREATE OR REPLACE TEMP TABLE src_prio "
+                        "(source_id VARCHAR, priority INTEGER, imported_at VARCHAR);"
                     )
-                conn.execute(
-                    """
-                    CREATE TEMP TABLE ranked AS
-                    SELECT p.*,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY p.time_utc
-                               ORDER BY COALESCE(sp.priority, 0) DESC,
-                                        COALESCE(sp.imported_at, '') DESC,
-                                        p.source_id DESC
-                           ) AS rn
-                    FROM read_parquet(?, union_by_name = true) p
-                    LEFT JOIN src_prio sp ON sp.source_id = p.source_id;
-                    """,
-                    [file_strs],
-                )
-                for pf in part_files:
-                    sid_guess = pf.stem.removeprefix("part-")
-                    rows = conn.execute(
+                    for sid, sdata in sources.items():
+                        conn.execute(
+                            "INSERT INTO src_prio VALUES (?, ?, ?);",
+                            [sid, int(sdata["priority"]), str(sdata["imported_at"])],
+                        )
+                    conn.execute(
                         """
-                        SELECT time_utc, open, high, low, close, volume, spread,
-                               bid_open, bid_high, bid_low, bid_close,
-                               ask_open, ask_high, ask_low, ask_close,
-                               source_id, (rn = 1) AS is_active
-                        FROM ranked
-                        WHERE source_id = ?
-                        ORDER BY time_utc ASC;
+                        CREATE OR REPLACE TEMP TABLE ranked AS
+                        SELECT p.*,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY p.time_utc
+                                   ORDER BY COALESCE(sp.priority, 0) DESC,
+                                            COALESCE(sp.imported_at, '') DESC,
+                                            p.source_id DESC
+                               ) AS rn
+                        FROM read_parquet(?, union_by_name = true) p
+                        LEFT JOIN src_prio sp ON sp.source_id = p.source_id;
                         """,
-                        [sid_guess],
-                    ).fetchall()
-                    if not rows:
-                        continue
-                    active_in_file = sum(1 for r in rows if bool(r[-1]))
-                    active_counts_by_source[sid_guess] = (
-                        active_counts_by_source.get(sid_guess, 0) + active_in_file
+                        [file_strs],
                     )
-                    _rewrite_partition_rows_atomic(pf, rows, staging_root)
+                    for pf in part_files:
+                        sid_guess = pf.stem.removeprefix("part-")
+                        rows = conn.execute(
+                            """
+                            SELECT time_utc, open, high, low, close, volume, spread,
+                                   bid_open, bid_high, bid_low, bid_close,
+                                   ask_open, ask_high, ask_low, ask_close,
+                                   source_id, (rn = 1) AS is_active
+                            FROM ranked
+                            WHERE source_id = ?
+                            ORDER BY time_utc ASC;
+                            """,
+                            [sid_guess],
+                        ).fetchall()
+                        if not rows:
+                            continue
+                        active_in_file = sum(1 for r in rows if bool(r[-1]))
+                        active_counts_by_source[sid_guess] = (
+                            active_counts_by_source.get(sid_guess, 0) + active_in_file
+                        )
+                        _rewrite_partition_rows_atomic(pf, rows, staging_root)
+                finally:
+                    conn.execute("DROP TABLE IF EXISTS ranked;")
+                    conn.execute("DROP TABLE IF EXISTS src_prio;")
 
         # Update segment is_active flags (True if at least 1 active row remains for that source+res)
         for seg in segments:

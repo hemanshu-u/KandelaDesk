@@ -248,6 +248,7 @@ def create_app(
             await session_manager.shutdown()
             await trading_manager.shutdown()
             await replay_manager.shutdown()
+            duckdb_store.close_all()
             if watchdog is not None:
                 watchdog.stop()
             logger.info("Trading Astra backend shutdown complete.")

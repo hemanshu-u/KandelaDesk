@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -46,13 +48,20 @@ class IndicatorRuntime:
         self._registry = registry
         self._candle_service = candle_service
         self._replay_cache: dict[str, _CachedReplayIndicators] = {}
+        self._compute_cache: OrderedDict[tuple[object, ...], IndicatorComputeResponse] = (
+            OrderedDict()
+        )
 
     def invalidate_replay_cache(self, replay_id: str | None = None) -> None:
         """Clear incremental replay tail cache (e.g., on rewind, seek, or scope stop)."""
         if replay_id is None:
             self._replay_cache.clear()
+            self._compute_cache.clear()
         else:
             self._replay_cache.pop(replay_id, None)
+            stale_keys = [k for k in self._compute_cache if k[0] == replay_id]
+            for key in stale_keys:
+                self._compute_cache.pop(key, None)
 
     async def compute_window(
         self,
@@ -81,6 +90,41 @@ class IndicatorRuntime:
                 time=[],
                 items=[],
             )
+
+        data_ver = self._candle_service.current_data_version(req.symbol)
+        anchor = self._candle_service.current_anchor()
+        inst_sig = tuple(
+            (
+                inst.id,
+                inst.indicator_type,
+                inst.visible,
+                json.dumps(inst.params, sort_keys=True),
+                json.dumps(inst.styles, sort_keys=True),
+            )
+            for inst in instances
+        )
+        compute_cache_key: tuple[object, ...] = (
+            req.replay_id,
+            req.scope_type.value,
+            req.session_id,
+            req.symbol.upper(),
+            req.timeframe.value,
+            data_ver,
+            anchor.cache_key,
+            req.from_utc.isoformat() if req.from_utc else None,
+            req.to_utc.isoformat() if req.to_utc else None,
+            req.before_utc.isoformat() if req.before_utc else None,
+            req.limit,
+            min_utc.isoformat() if min_utc else None,
+            as_of_utc.isoformat() if as_of_utc else None,
+            inst_sig,
+        )
+        cached_resp = self._compute_cache.get(compute_cache_key)
+        if cached_resp is not None and not (
+            req.replay_id and req.before_utc is None and req.instance_ids is None
+        ):
+            self._compute_cache.move_to_end(compute_cache_key)
+            return cached_resp
 
         calcs_and_insts: list[tuple[IndicatorCalculator, ChartIndicatorSchema]] = []
         max_warmup = 0
@@ -185,13 +229,18 @@ class IndicatorRuntime:
                 states=inc_states,
             )
 
-        return IndicatorComputeResponse(
+        resp = IndicatorComputeResponse(
             symbol=candles.symbol,
             timeframe=candles.timeframe,
             data_version=candles.data_version,
             time=vis_times,
             items=items,
         )
+        self._compute_cache[compute_cache_key] = resp
+        self._compute_cache.move_to_end(compute_cache_key)
+        while len(self._compute_cache) > 24:
+            self._compute_cache.popitem(last=False)
+        return resp
 
     def step_replay_tick(
         self,

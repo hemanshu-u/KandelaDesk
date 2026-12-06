@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import glob
+import os
 import shutil
 import threading
 from collections import OrderedDict
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,15 @@ class DuckDBMarketStore:
 
     def __init__(self, market_dir: Path) -> None:
         self._market_dir = market_dir
+        self._market_root_abs = os.path.abspath(str(market_dir))
+        self._conn_lock = threading.Lock()
+        self._thread_conns: dict[int, duckdb.DuckDBPyConnection] = {}
+        self._schema_lock = threading.Lock()
+        self._schema_cache: OrderedDict[
+            tuple[str, int, int], tuple[str, ...]
+        ] = OrderedDict()
+        self._partition_layout_lock = threading.Lock()
+        self._partition_layout_cache: OrderedDict[str, tuple[int, bool]] = OrderedDict()
         self._latest_close_lock = threading.Lock()
         self._latest_close_cache: OrderedDict[
             tuple[str, str, int], tuple[float, datetime] | None
@@ -58,22 +68,47 @@ class DuckDBMarketStore:
         """Return the root `market/` directory."""
         return self._market_dir
 
+    def close_all(self) -> None:
+        """Close all thread-local in-memory DuckDB connections held by this store."""
+        with self._conn_lock:
+            conns = list(self._thread_conns.values())
+            self._thread_conns.clear()
+        for conn in conns:
+            with suppress(Exception):
+                conn.close()
+
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:
-        """Yield an in-memory DuckDB connection configured for UTC queries."""
-        conn: duckdb.DuckDBPyConnection | None = None
+        """Yield a pooled per-thread in-memory DuckDB connection configured for UTC queries."""
+        tid = threading.get_ident()
+        with self._conn_lock:
+            conn = self._thread_conns.get(tid)
+        if conn is None:
+            try:
+                conn = duckdb.connect(database=":memory:")
+                conn.execute("SET TimeZone = 'UTC';")
+                with self._conn_lock:
+                    self._thread_conns[tid] = conn
+            except duckdb.Error as exc:
+                if conn is not None:
+                    with suppress(Exception):
+                        conn.close()
+                raise StorageError(
+                    f"DuckDB error: {exc}",
+                    details={"market_dir": str(self._market_dir)},
+                ) from exc
+
         try:
-            conn = duckdb.connect(database=":memory:")
-            conn.execute("SET TimeZone = 'UTC';")
             yield conn
         except duckdb.Error as exc:
+            with self._conn_lock:
+                self._thread_conns.pop(tid, None)
+            with suppress(Exception):
+                conn.close()
             raise StorageError(
                 f"DuckDB error: {exc}",
                 details={"market_dir": str(self._market_dir)},
             ) from exc
-        finally:
-            if conn is not None:
-                conn.close()
 
     def health_check(self) -> bool:
         """Return True if DuckDB initializes and executes a trivial UTC query."""
@@ -151,12 +186,126 @@ class DuckDBMarketStore:
     def delete_symbol_files(self, symbol: str) -> None:
         """Delete all Parquet files stored for `symbol` inside `market_dir`."""
         cleaned = self._validate_symbol(symbol)
+        self.close_all()
         sym_dir = self._market_dir / cleaned
         if sym_dir.exists():
             shutil.rmtree(sym_dir)
         with self._latest_close_lock:
             for key in [k for k in self._latest_close_cache if k[0] == cleaned]:
                 self._latest_close_cache.pop(key, None)
+        with self._partition_layout_lock:
+            self._partition_layout_cache.clear()
+        with self._schema_lock:
+            self._schema_cache.clear()
+
+    def _validate_safe_paths(self, matched_paths: list[str], source_label: str) -> list[str]:
+        market_root = self._market_root_abs
+        resolved_root: Path | None = None
+        safe_files: list[str] = []
+        for raw in matched_paths:
+            abs_path = os.path.abspath(raw)
+            try:
+                common = os.path.commonpath([market_root, abs_path])
+            except ValueError as exc:
+                raise BadRequestError(
+                    "Parquet glob matched file outside market directory.",
+                    details={"glob": source_label},
+                ) from exc
+            if common != market_root:
+                raise BadRequestError(
+                    "Parquet glob matched file outside market directory.",
+                    details={"glob": source_label},
+                )
+            p = Path(abs_path)
+            if p.is_symlink():
+                if resolved_root is None:
+                    resolved_root = self._market_dir.resolve()
+                real = p.resolve()
+                if resolved_root not in real.parents or not real.is_file():
+                    raise BadRequestError(
+                        "Parquet glob matched file outside market directory.",
+                        details={"glob": source_label},
+                    )
+                safe_files.append(real.as_posix())
+            else:
+                safe_files.append(p.as_posix())
+        return safe_files
+
+    def _has_only_ym_partitions(self, res_dir: Path) -> bool:
+        if not res_dir.is_dir():
+            return False
+        try:
+            dir_mtime_ns = res_dir.stat().st_mtime_ns
+        except OSError:
+            return False
+        cache_key = str(res_dir)
+        with self._partition_layout_lock:
+            cached = self._partition_layout_cache.get(cache_key)
+            if cached is not None and cached[0] == dir_mtime_ns:
+                self._partition_layout_cache.move_to_end(cache_key)
+                return cached[1]
+        only_ym = True
+        try:
+            with os.scandir(res_dir) as it:
+                for entry in it:
+                    if not entry.is_dir() or not entry.name.startswith("year="):
+                        only_ym = False
+                        break
+        except OSError:
+            only_ym = False
+        with self._partition_layout_lock:
+            self._partition_layout_cache[cache_key] = (dir_mtime_ns, only_ym)
+            while len(self._partition_layout_cache) > 128:
+                self._partition_layout_cache.popitem(last=False)
+        return only_ym
+
+    def resolve_window_files(
+        self,
+        symbol: str,
+        resolution: Timeframe,
+        start_utc: datetime | None = None,
+        end_utc: datetime | None = None,
+    ) -> list[str]:
+        """Resolve only `year=YYYY/month=MM` Parquet files overlapping `[start_utc, end_utc]`."""
+        if start_utc is None or end_utc is None:
+            return self.resolve_glob_files(self.symbol_resolution_glob(symbol, resolution))
+        start = ensure_utc(start_utc, assume_utc_if_naive=False)
+        end = ensure_utc(end_utc, assume_utc_if_naive=False)
+        if end < start:
+            return []
+        res_dir = self.resolution_dir(symbol, resolution)
+        if not res_dir.exists() or not self._has_only_ym_partitions(res_dir):
+            return self.resolve_glob_files(self.symbol_resolution_glob(symbol, resolution))
+
+        months_span = (end.year - start.year) * 12 + (end.month - start.month) + 1
+        if months_span > 24:
+            return self.resolve_glob_files(self.symbol_resolution_glob(symbol, resolution))
+
+        raw_matches: list[str] = []
+        y, m = start.year, start.month
+        for _ in range(months_span):
+            m_dir = res_dir / f"year={y:04d}" / f"month={m:02d}"
+            if m_dir.is_dir():
+                try:
+                    with os.scandir(m_dir) as it:
+                        for entry in it:
+                            if (
+                                entry.name.startswith("part-")
+                                and entry.name.endswith(".parquet")
+                                and entry.is_file()
+                            ):
+                                raw_matches.append(entry.path)
+                except OSError:
+                    pass
+            m += 1
+            if m > 12:
+                y += 1
+                m = 1
+        raw_matches.sort()
+        return self._validate_safe_paths(
+            raw_matches,
+            self.symbol_resolution_glob(symbol, resolution),
+        )
 
     def resolve_glob_files(self, relative_or_absolute_glob: str) -> list[str]:
         """Expand a Parquet glob inside `market_dir` safely, returning sorted POSIX paths."""
@@ -164,33 +313,52 @@ class DuckDBMarketStore:
         full_pattern = (
             candidate if candidate.is_absolute() else (self._market_dir / candidate)
         )
-        matched = sorted(
-            Path(p).resolve() for p in glob.glob(str(full_pattern), recursive=True)
-        )
-        market_root = self._market_dir.resolve()
-        safe_files: list[str] = []
-        for path in matched:
-            if not path.is_file():
-                continue
-            if market_root not in path.parents:
-                raise BadRequestError(
-                    "Parquet glob matched file outside market directory.",
-                    details={"glob": relative_or_absolute_glob},
-                )
-            safe_files.append(path.as_posix())
-        return safe_files
+        matched = sorted(glob.glob(str(full_pattern), recursive=True))
+        file_paths = [p for p in matched if os.path.isfile(p)]
+        return self._validate_safe_paths(file_paths, relative_or_absolute_glob)
 
     def describe_parquet_columns(self, files: list[str]) -> set[str]:
-        """Return the union of column names present across the supplied Parquet files."""
+        """Return union of column names using stat-validated PyArrow schema footers."""
         if not files:
             return set()
-        with self.connect() as conn:
-            rows = conn.execute(
-                "DESCRIBE SELECT * FROM read_parquet(?, hive_partitioning = true, "
-                "union_by_name = true);",
-                [files],
-            ).fetchall()
-        return {str(r[0]) for r in rows}
+        import pyarrow.parquet as pq
+
+        union_cols: set[str] = set()
+        uncached_files: list[str] = []
+        for path in files:
+            try:
+                st = os.stat(path)
+                s_key = (path, st.st_mtime_ns, st.st_size)
+            except OSError:
+                uncached_files.append(path)
+                continue
+            with self._schema_lock:
+                cached = self._schema_cache.get(s_key)
+                if cached is not None:
+                    self._schema_cache.move_to_end(s_key)
+                    union_cols.update(cached)
+                    continue
+            try:
+                names = tuple(pq.read_schema(path).names)
+            except Exception:
+                uncached_files.append(path)
+                continue
+            union_cols.update(names)
+            with self._schema_lock:
+                self._schema_cache[s_key] = names
+                self._schema_cache.move_to_end(s_key)
+                while len(self._schema_cache) > 512:
+                    self._schema_cache.popitem(last=False)
+
+        if uncached_files:
+            with self.connect() as conn:
+                rows = conn.execute(
+                    "DESCRIBE SELECT * FROM read_parquet(?, hive_partitioning = true, "
+                    "union_by_name = true);",
+                    [uncached_files],
+                ).fetchall()
+            union_cols.update(str(r[0]) for r in rows)
+        return union_cols
 
     def query_parquet_files(
         self,
