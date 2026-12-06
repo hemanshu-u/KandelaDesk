@@ -28,6 +28,7 @@ import type {
   TradingStateResponse,
   UpdateDailyCandleAnchorRequest,
   UpdateTradingSettingsRequest,
+  WatchlistItemSchema,
   WsEnvelope,
   WsSessionEndOfRangePayload,
   WsSessionFinishedPayload,
@@ -47,6 +48,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
 import { ChartPane, type ChartPaneHandle } from '../components/chart/ChartPane';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
+import { WatchlistPanel } from '../components/chart/WatchlistPanel';
 import {
   LiveBottomDock,
   LiveDeleteAllDrawingsConfirm,
@@ -136,6 +138,8 @@ interface ChartPageProps {
   bottomDockHeight?: number;
   tradePanelOpen?: boolean;
   tradePanelWidth?: number;
+  watchlistOpen?: boolean;
+  onToggleWatchlist?: () => void;
   columnWidths?: Record<string, Record<string, number>>;
   historyVisibleColumns?: readonly string[] | null;
   tradingSettings?: TradingSettingsSchema;
@@ -200,6 +204,28 @@ function LiveIndicatorLegendOverlay({
   return <IndicatorLegendOverlay {...rest} hoverTimeSec={hoveredBar?.time ?? null} />;
 }
 
+function LiveChartOrderContextMenu({
+  drawingStore,
+  drawingsReadOnly,
+  ...rest
+}: { drawingStore: DrawingStore; drawingsReadOnly: boolean } & Omit<
+  ComponentProps<typeof ChartOrderContextMenu>,
+  'drawingCount' | 'drawingsReadOnly'
+>) {
+  const drawingSnap = useSyncExternalStore(
+    drawingStore.subscribe,
+    drawingStore.getSnapshot,
+    drawingStore.getSnapshot,
+  );
+  return (
+    <ChartOrderContextMenu
+      {...rest}
+      drawingCount={drawingSnap.drawings.length}
+      drawingsReadOnly={drawingsReadOnly}
+    />
+  );
+}
+
 export function ChartPage({
   apiClient,
   bridge,
@@ -213,6 +239,8 @@ export function ChartPage({
   bottomDockHeight = 250,
   tradePanelOpen = true,
   tradePanelWidth = 320,
+  watchlistOpen: watchlistOpenProp,
+  onToggleWatchlist: onToggleWatchlistProp,
   columnWidths = {},
   historyVisibleColumns = null,
   tradingSettings = DEFAULT_TRADING_SETTINGS,
@@ -272,6 +300,13 @@ export function ChartPage({
   const [alertHoveredCursor, setAlertHoveredCursor] = useState<string | null>(null);
   const [chartTemplates, setChartTemplates] = useState<ChartTemplateSchema[]>([]);
   const [chartTemplateBusy, setChartTemplateBusy] = useState(false);
+  const [localWatchlistOpen, setLocalWatchlistOpen] = useState<boolean>(
+    () => !initialSessionOpenData,
+  );
+  const [watchlistItems, setWatchlistItems] = useState<WatchlistItemSchema[]>([]);
+  const [watchlistFavorites, setWatchlistFavorites] = useState<string[]>([]);
+  const [watchlistLoading, setWatchlistLoading] = useState(false);
+  const [watchlistError, setWatchlistError] = useState<string | null>(null);
   const alertDragCleanupRef = useRef<(() => void) | null>(null);
   const [indicatorPaneLayouts, setIndicatorPaneLayouts] = useState<IndicatorPaneLayout[]>([]);
   const paneRef = useRef<ChartPaneHandle | null>(null);
@@ -567,6 +602,121 @@ export function ChartPage({
       active = false;
     };
   }, [apiClient]);
+
+  const loadWatchlist = useCallback(async () => {
+    if (!apiClient || typeof apiClient.getWatchlist !== 'function') return;
+    setWatchlistLoading(true);
+    setWatchlistError(null);
+    try {
+      const res = await apiClient.getWatchlist();
+      setWatchlistItems(res.items ?? []);
+      setWatchlistFavorites(res.favorites ?? []);
+    } catch (err) {
+      setWatchlistError(err instanceof Error ? err.message : 'Failed to load watchlist.');
+    } finally {
+      setWatchlistLoading(false);
+    }
+  }, [apiClient]);
+
+  useEffect(() => {
+    if (!apiClient || typeof apiClient.getWatchlist !== 'function') return;
+    let active = true;
+    void apiClient
+      .getWatchlist()
+      .then((res) => {
+        if (!active) return;
+        setWatchlistItems(res.items ?? []);
+        setWatchlistFavorites(res.favorites ?? []);
+        setWatchlistError(null);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setWatchlistError(err instanceof Error ? err.message : 'Failed to load watchlist.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiClient]);
+
+  const effectiveWatchlistItems = useMemo<WatchlistItemSchema[]>(() => {
+    if (watchlistItems.length > 0) return watchlistItems;
+    const favSet = new Set(watchlistFavorites.map((s) => s.toUpperCase()));
+    return state.symbols.map((inst) => ({
+      symbol: inst.symbol,
+      display_name: inst.display_name || inst.symbol,
+      native_resolution: null,
+      resolutions: [],
+      start_utc: null,
+      end_utc: null,
+      total_rows: 0,
+      overall_quality_score: 100,
+      last_stored_price: null,
+      last_stored_price_utc: null,
+      price_source: 'stored_history',
+      is_favorite: favSet.has(inst.symbol.toUpperCase()),
+      digits: inst.digits ?? 2,
+      asset_class: inst.asset_class ?? 'other',
+    }));
+  }, [watchlistItems, watchlistFavorites, state.symbols]);
+
+  const watchlistOpen = watchlistOpenProp ?? localWatchlistOpen;
+  const handleToggleWatchlist = useCallback(() => {
+    if (onToggleWatchlistProp) {
+      onToggleWatchlistProp();
+    } else {
+      setLocalWatchlistOpen((v) => !v);
+    }
+  }, [onToggleWatchlistProp]);
+
+  const handleToggleWatchlistFavorite = useCallback(
+    async (symbol: string) => {
+      const sym = symbol.trim().toUpperCase();
+      if (!sym) return;
+      const exists = watchlistFavorites.some((s) => s.toUpperCase() === sym);
+      const nextFavs = exists
+        ? watchlistFavorites.filter((s) => s.toUpperCase() !== sym)
+        : [...watchlistFavorites, sym];
+      setWatchlistFavorites(nextFavs);
+      setWatchlistItems((prev) =>
+        prev.map((it) =>
+          it.symbol.toUpperCase() === sym ? { ...it, is_favorite: !exists } : it,
+        ),
+      );
+      if (!apiClient || typeof apiClient.updateWatchlistFavorites !== 'function') return;
+      try {
+        const updated = await apiClient.updateWatchlistFavorites(nextFavs);
+        setWatchlistItems(updated.items ?? []);
+        setWatchlistFavorites(updated.favorites ?? nextFavs);
+      } catch (err) {
+        setWatchlistError(err instanceof Error ? err.message : 'Failed to update favorites.');
+      }
+    },
+    [apiClient, watchlistFavorites],
+  );
+
+  const handleCopyContextPrice = useCallback(
+    (priceStr: string) => {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(priceStr).catch(() => undefined);
+      }
+      replayStore.pushNotice('info', 'Price Copied', `Copied ${priceStr} to clipboard.`);
+    },
+    [replayStore],
+  );
+
+  const handleOpenOrderTicketAtPrice = useCallback(
+    (priceStr: string) => {
+      if (activeSession && !tradePanelOpen) {
+        onToggleTradePanel?.();
+      }
+      tradePanelRef.current?.prefillFromChart({
+        side: 'buy',
+        orderType: 'limit',
+        entryPriceStr: priceStr,
+      });
+    },
+    [activeSession, onToggleTradePanel, tradePanelOpen],
+  );
 
   useEffect(() => {
     alertStore.setDesktopBridge(bridge);
@@ -2195,6 +2345,8 @@ export function ChartPage({
         invertScale={state.invertScale}
         hasFirstBar={Boolean(state.symbolRange?.first_bar_utc)}
         symbolLocked={Boolean(activeSession)}
+        watchlistOpen={watchlistOpen}
+        onToggleWatchlist={handleToggleWatchlist}
         replayActive={replay.active}
         replayPanelOpen={replayPanelOpen}
         replayAvailableTimeframes={replay.availableTimeframes}
@@ -2297,6 +2449,23 @@ export function ChartPage({
           externalStarPickerSignal={starPickerSignal}
           onToggleFavoriteTool={handleToggleFavoriteTool}
           onToggleFavoritesBarVisible={handleToggleFavoritesBarVisible}
+        />
+
+        <WatchlistPanel
+          open={watchlistOpen}
+          items={effectiveWatchlistItems}
+          favorites={watchlistFavorites}
+          activeSymbol={state.activeSymbol}
+          symbolLocked={Boolean(activeSession)}
+          loading={watchlistLoading}
+          error={watchlistError}
+          displayTimezone={displayTimezone}
+          onSelectSymbol={handleSelectSymbol}
+          onToggleFavorite={(sym) => void handleToggleWatchlistFavorite(sym)}
+          onRetry={() => void loadWatchlist()}
+          onClose={() => {
+            if (watchlistOpen) handleToggleWatchlist();
+          }}
         />
 
         <div className="chart-main-column">
@@ -2467,17 +2636,34 @@ export function ChartPage({
                       onOpenSettings={(id) => indicatorStore.openSettings(id)}
                       onRemoveIndicator={(id) => void indicatorStore.removeIndicator(id)}
                     />
-                    <ChartOrderContextMenu
-                      open={chartTrading.contextMenu.open}
-                      x={chartTrading.contextMenu.x}
-                      y={chartTrading.contextMenu.y}
-                      symbol={trading.symbol || state.activeSymbol}
-                      priceLabel={chartTrading.contextMenu.priceStr}
-                      actions={chartTrading.contextMenu.actions}
-                      onSelectAction={chartTrading.onSelectContextMenuAction}
-                      onSelectAlert={chartTrading.onSelectContextMenuAlert}
-                      onClose={chartTrading.onCloseContextMenu}
-                    />
+                    {chartTrading.contextMenu.open && (
+                      <LiveChartOrderContextMenu
+                        drawingStore={drawingStore}
+                        drawingsReadOnly={sessionReadOnly}
+                        open={chartTrading.contextMenu.open}
+                        x={chartTrading.contextMenu.x}
+                        y={chartTrading.contextMenu.y}
+                        symbol={trading.symbol || state.activeSymbol}
+                        priceLabel={chartTrading.contextMenu.priceStr}
+                        actions={chartTrading.contextMenu.actions}
+                        onSelectAction={chartTrading.onSelectContextMenuAction}
+                        onSelectAlert={chartTrading.onSelectContextMenuAlert}
+                        onResetView={() => paneRef.current?.resetView()}
+                        onCopyPrice={handleCopyContextPrice}
+                        onOpenOrderTicketAtPrice={handleOpenOrderTicketAtPrice}
+                        canPlaceOrderTicket={trading.attached && trading.mode === 'active'}
+                        chartTemplates={chartTemplates}
+                        activeTemplateId={state.activeTemplateId}
+                        templatesReadOnly={sessionReadOnly}
+                        onApplyChartTemplate={handleApplyChartTemplate}
+                        onRemoveAllDrawings={handleRequestDeleteAll}
+                        indicatorCount={indicators.instances.length}
+                        indicatorsReadOnly={indicators.readOnly}
+                        onRemoveAllIndicators={() => void indicatorStore.removeAllIndicators()}
+                        onOpenSettings={onOpenSettings}
+                        onClose={chartTrading.onCloseContextMenu}
+                      />
+                    )}
 
                     {chartTrading.dragBadge && (
                       <div

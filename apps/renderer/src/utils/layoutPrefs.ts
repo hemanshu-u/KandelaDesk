@@ -16,6 +16,7 @@ export interface UiLayoutPrefs {
   bottomDockHeight: number;
   tradePanelOpen: boolean;
   tradePanelWidth: number;
+  watchlistOpen: boolean;
   pinnedTimeframes: Timeframe[];
   columnWidths: Record<string, Record<string, number>>;
   historyVisibleColumns: string[] | null;
@@ -49,6 +50,7 @@ export const DEFAULT_LAYOUT_PREFS: UiLayoutPrefs = {
   bottomDockHeight: 250,
   tradePanelOpen: true,
   tradePanelWidth: 320,
+  watchlistOpen: true,
   pinnedTimeframes: [...DEFAULT_PINNED_TIMEFRAMES],
   columnWidths: {},
   historyVisibleColumns: null,
@@ -143,6 +145,10 @@ export function loadLayoutPrefs(): UiLayoutPrefs {
         280,
         420,
       ),
+      watchlistOpen:
+        typeof parsed.watchlistOpen === 'boolean'
+          ? parsed.watchlistOpen
+          : DEFAULT_LAYOUT_PREFS.watchlistOpen,
       pinnedTimeframes: sanitizePinnedTimeframes(parsed.pinnedTimeframes),
       columnWidths: sanitizeColumnWidths(parsed.columnWidths),
       historyVisibleColumns: Array.isArray(parsed.historyVisibleColumns)

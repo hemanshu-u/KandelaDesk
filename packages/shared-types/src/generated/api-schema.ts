@@ -404,6 +404,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Explorer Watchlist
+         * @description Return Explorer watchlist items for imported symbols with stored prices & favorites.
+         */
+        get: operations["get_explorer_watchlist_api_v1_data_watchlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/watchlist/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Watchlist Favorites
+         * @description Persist favorite watchlist symbols in SQLite settings and return sorted watchlist.
+         */
+        put: operations["update_watchlist_favorites_api_v1_data_watchlist_favorites_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data/library/{symbol}": {
         parameters: {
             query?: never;
@@ -8140,6 +8180,8 @@ export interface components {
             instrument?: components["schemas"]["Instrument"] | null;
             /** Resolutions */
             resolutions: string[];
+            /** Native Resolution */
+            native_resolution?: string | null;
             /** Start Utc */
             start_utc?: string | null;
             /** End Utc */
@@ -8150,6 +8192,10 @@ export interface components {
             segment_count: number;
             /** Overall Quality Score */
             overall_quality_score: number;
+            /** Last Stored Price */
+            last_stored_price?: number | null;
+            /** Last Stored Price Utc */
+            last_stored_price_utc?: string | null;
             /** Has Spread */
             has_spread: boolean;
             /** Spread From Utc */
@@ -9285,6 +9331,82 @@ export interface components {
             target_file: string;
             /** Reference File */
             reference_file: string;
+        };
+        /**
+         * WatchlistFavoritesUpdateRequest
+         * @description Persist pinned watchlist favorite symbols.
+         */
+        WatchlistFavoritesUpdateRequest: {
+            /** Favorites */
+            favorites?: string[];
+        };
+        /**
+         * WatchlistItemSchema
+         * @description Explorer watchlist symbol entry with stored price metadata.
+         */
+        WatchlistItemSchema: {
+            /** Symbol */
+            symbol: string;
+            /** Display Name */
+            display_name: string;
+            /** Native Resolution */
+            native_resolution?: string | null;
+            /** Resolutions */
+            resolutions: string[];
+            /** Start Utc */
+            start_utc?: string | null;
+            /** End Utc */
+            end_utc?: string | null;
+            /** Total Rows */
+            total_rows: number;
+            /** Overall Quality Score */
+            overall_quality_score: number;
+            /** Last Stored Price */
+            last_stored_price?: number | null;
+            /** Last Stored Price Utc */
+            last_stored_price_utc?: string | null;
+            /**
+             * Price Source
+             * @default stored_history
+             * @constant
+             */
+            price_source: "stored_history";
+            /**
+             * Is Favorite
+             * @default false
+             */
+            is_favorite: boolean;
+            /**
+             * Digits
+             * @default 2
+             */
+            digits: number;
+            /**
+             * Asset Class
+             * @default other
+             */
+            asset_class: string;
+        };
+        /**
+         * WatchlistResponse
+         * @description Explorer watchlist response including pinned favorites and Phase 13 extension info.
+         */
+        WatchlistResponse: {
+            /** Items */
+            items: components["schemas"]["WatchlistItemSchema"][];
+            /** Favorites */
+            favorites?: string[];
+            /**
+             * Price Source
+             * @default stored_history
+             * @constant
+             */
+            price_source: "stored_history";
+            /**
+             * Live Feed Extension Point
+             * @default phase_13_live_quote_provider
+             */
+            live_feed_extension_point: string;
         };
         /**
          * AccountSnapshot
@@ -11191,6 +11313,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DataLibraryListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_explorer_watchlist_api_v1_data_watchlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_watchlist_favorites_api_v1_data_watchlist_favorites_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchlistFavoritesUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistResponse"];
                 };
             };
             /** @description Unauthorized */

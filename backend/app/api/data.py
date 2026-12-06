@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -30,12 +31,15 @@ from app.api.schemas import (
     UpdateSourcePriorityResponse,
     ValidationIssueItem,
     VerifyTimezoneRequest,
+    WatchlistFavoritesUpdateRequest,
+    WatchlistItemSchema,
+    WatchlistResponse,
 )
 from app.candles import CandleCache
 from app.core.errors import BadRequestError, NotFoundError
 from app.core.paths import AstraPaths
 from app.core.timeframes import format_iso_utc
-from app.db.repositories import DataCatalogRepository
+from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.ingestion.detector import inspect_data_file, scan_folder_for_data_files
 from app.ingestion.importer import ImportJobManager
 from app.ingestion.models import ImportJobRequest, ImportJobSummary, TimezoneVerificationReport
@@ -65,6 +69,7 @@ def _build_symbol_summary(
     *,
     catalog: DataCatalogRepository,
     registry: SqliteInstrumentRegistry,
+    duckdb: DuckDBMarketStore | None = None,
 ) -> SymbolLibrarySummary:
     segments = catalog.get_segments_for_symbol(symbol)
     if not segments:
@@ -92,16 +97,32 @@ def _build_symbol_summary(
     sev_counts = dict(Counter(str(i["severity"]) for i in issues))
     quarantined_count = catalog.count_quarantined_rows(symbol=symbol)
     seams = catalog.list_seams_for_symbol(symbol)
+    last_price: float | None = None
+    last_price_utc: str | None = None
+    if duckdb is not None and active:
+        latest_seg = max(active, key=lambda s: s.end_utc)
+        data_ver = catalog.get_symbol_data_version(symbol)
+        latest = duckdb.get_latest_close(
+            symbol,
+            latest_seg.native_resolution,
+            data_version=data_ver,
+        )
+        if latest is not None:
+            last_price, latest_dt = latest
+            last_price_utc = format_iso_utc(latest_dt)
 
     return SymbolLibrarySummary(
         symbol=symbol,
         instrument=registry.get(symbol),
         resolutions=[r.value for r in ordered_res],
+        native_resolution=ordered_res[0].value if ordered_res else None,
         start_utc=format_iso_utc(min(s.start_utc for s in active)),
         end_utc=format_iso_utc(max(s.end_utc for s in active)),
         total_rows=total_rows,
         segment_count=len(segments),
         overall_quality_score=round(weighted_score, 2),
+        last_stored_price=last_price,
+        last_stored_price_utc=last_price_utc,
         has_spread=any(s.has_spread for s in active),
         spread_from_utc=format_iso_utc(min_spread_start) if min_spread_start else None,
         has_volume=any(s.has_volume for s in active),
@@ -112,13 +133,37 @@ def _build_symbol_summary(
     )
 
 
+def _read_watchlist_favorites(settings_repo: SettingsRepository | None) -> list[str]:
+    if settings_repo is None:
+        return []
+    raw = settings_repo.get("watchlist.favorites")
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in parsed:
+        if isinstance(item, str):
+            norm = item.strip().upper()
+            if norm and norm not in seen:
+                seen.add(norm)
+                out.append(norm)
+    return out
+
+
 def _build_symbol_detail(
     symbol: str,
     *,
     catalog: DataCatalogRepository,
     registry: SqliteInstrumentRegistry,
+    duckdb: DuckDBMarketStore | None = None,
 ) -> SymbolLibraryDetailResponse:
-    summary = _build_symbol_summary(symbol, catalog=catalog, registry=registry)
+    summary = _build_symbol_summary(symbol, catalog=catalog, registry=registry, duckdb=duckdb)
     sources = [DataSourceSummary.model_validate(s) for s in catalog.list_sources_for_symbol(symbol)]
     seams = [SourceSeamSummary.model_validate(s) for s in catalog.list_seams_for_symbol(symbol)]
     issues = [ValidationIssueItem.model_validate(i) for i in catalog.list_issues(symbol=symbol)]
@@ -234,12 +279,74 @@ def list_library(request: Request) -> DataLibraryListResponse:
     """Return summary cards and resolution coverage for all imported instruments."""
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
+    duckdb = cast(DuckDBMarketStore, request.app.state.duckdb)
     symbols = catalog.list_symbols_with_data()
     summaries = [
-        _build_symbol_summary(sym, catalog=catalog, registry=registry)
+        _build_symbol_summary(sym, catalog=catalog, registry=registry, duckdb=duckdb)
         for sym in symbols
     ]
     return DataLibraryListResponse(symbols=summaries)
+
+
+@router.get("/watchlist", response_model=WatchlistResponse)
+def get_explorer_watchlist(request: Request) -> WatchlistResponse:
+    """Return Explorer watchlist items for imported symbols with stored prices & favorites."""
+    catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
+    registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
+    duckdb = cast(DuckDBMarketStore, request.app.state.duckdb)
+    settings_repo = cast(
+        SettingsRepository | None, getattr(request.app.state, "settings_repo", None)
+    )
+    favorites = _read_watchlist_favorites(settings_repo)
+    fav_set = set(favorites)
+    symbols = catalog.list_symbols_with_data()
+    items: list[WatchlistItemSchema] = []
+    for sym in symbols:
+        summary = _build_symbol_summary(sym, catalog=catalog, registry=registry, duckdb=duckdb)
+        inst = summary.instrument
+        items.append(
+            WatchlistItemSchema(
+                symbol=summary.symbol,
+                display_name=inst.display_name if inst is not None else summary.symbol,
+                native_resolution=summary.native_resolution,
+                resolutions=summary.resolutions,
+                start_utc=summary.start_utc,
+                end_utc=summary.end_utc,
+                total_rows=summary.total_rows,
+                overall_quality_score=summary.overall_quality_score,
+                last_stored_price=summary.last_stored_price,
+                last_stored_price_utc=summary.last_stored_price_utc,
+                price_source="stored_history",
+                is_favorite=summary.symbol in fav_set,
+                digits=inst.digits if inst is not None else 2,
+                asset_class=inst.asset_class if inst is not None else "other",
+            )
+        )
+    items.sort(key=lambda it: (0 if it.is_favorite else 1, it.symbol))
+    return WatchlistResponse(
+        items=items,
+        favorites=favorites,
+        price_source="stored_history",
+        live_feed_extension_point="phase_13_live_quote_provider",
+    )
+
+
+@router.put("/watchlist/favorites", response_model=WatchlistResponse)
+def update_watchlist_favorites(
+    payload: WatchlistFavoritesUpdateRequest,
+    request: Request,
+) -> WatchlistResponse:
+    """Persist favorite watchlist symbols in SQLite settings and return sorted watchlist."""
+    settings_repo = cast(SettingsRepository, request.app.state.settings_repo)
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for sym in payload.favorites:
+        norm = sym.strip().upper()
+        if norm and norm not in seen:
+            seen.add(norm)
+            cleaned.append(norm)
+    settings_repo.set("watchlist.favorites", json.dumps(cleaned))
+    return get_explorer_watchlist(request)
 
 
 @router.get("/library/{symbol}", response_model=SymbolLibraryDetailResponse)
@@ -248,7 +355,8 @@ def get_library_detail(symbol: str, request: Request) -> SymbolLibraryDetailResp
     sym = _normalize_symbol(symbol)
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
-    return _build_symbol_detail(sym, catalog=catalog, registry=registry)
+    duckdb = cast(DuckDBMarketStore, request.app.state.duckdb)
+    return _build_symbol_detail(sym, catalog=catalog, registry=registry, duckdb=duckdb)
 
 
 @router.post("/library/{symbol}/revalidate", response_model=RevalidateSymbolResponse)
@@ -258,9 +366,10 @@ def revalidate_symbol(symbol: str, request: Request) -> RevalidateSymbolResponse
     manager = cast(ImportJobManager, request.app.state.import_manager)
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
+    duckdb = cast(DuckDBMarketStore, request.app.state.duckdb)
 
     results = manager.revalidate_symbol(sym)
-    detail = _build_symbol_detail(sym, catalog=catalog, registry=registry)
+    detail = _build_symbol_detail(sym, catalog=catalog, registry=registry, duckdb=duckdb)
     return RevalidateSymbolResponse(
         symbol=sym,
         revalidated_segments=results,

@@ -105,6 +105,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   }));
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
   const [layoutPrefs, setLayoutPrefs] = useState<UiLayoutPrefs>(() => loadLayoutPrefs());
+  const [sessionWatchlistOpen, setSessionWatchlistOpen] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeSessionOpenData, setActiveSessionOpenData] = useState<SessionOpenResponse | null>(
     null,
@@ -236,6 +237,10 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const handleToggleTradePanel = useCallback(() => {
     updateLayoutPrefs((prev) => ({ ...prev, tradePanelOpen: !prev.tradePanelOpen }));
+  }, [updateLayoutPrefs]);
+
+  const handleToggleWatchlist = useCallback(() => {
+    updateLayoutPrefs((prev) => ({ ...prev, watchlistOpen: !prev.watchlistOpen }));
   }, [updateLayoutPrefs]);
 
   const handleSetTradePanelOpen = useCallback(
@@ -773,6 +778,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               bottomDockHeight={layoutPrefs.bottomDockHeight}
               tradePanelOpen={layoutPrefs.tradePanelOpen}
               tradePanelWidth={layoutPrefs.tradePanelWidth}
+              watchlistOpen={layoutPrefs.watchlistOpen}
+              onToggleWatchlist={handleToggleWatchlist}
               columnWidths={layoutPrefs.columnWidths}
               historyVisibleColumns={layoutPrefs.historyVisibleColumns}
               tradingSettings={tradingSettings}
@@ -836,6 +843,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               bottomDockHeight={layoutPrefs.bottomDockHeight}
               tradePanelOpen={layoutPrefs.tradePanelOpen}
               tradePanelWidth={layoutPrefs.tradePanelWidth}
+              watchlistOpen={sessionWatchlistOpen}
+              onToggleWatchlist={() => setSessionWatchlistOpen((v) => !v)}
               columnWidths={layoutPrefs.columnWidths}
               historyVisibleColumns={layoutPrefs.historyVisibleColumns}
               tradingSettings={tradingSettings}

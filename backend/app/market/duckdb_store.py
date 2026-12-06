@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import glob
 import shutil
+import threading
+from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +16,7 @@ import duckdb
 import pyarrow as pa
 
 from app.core.errors import BadRequestError, StorageError
-from app.core.timeframes import Timeframe
+from app.core.timeframes import Timeframe, ensure_utc
 
 PARQUET_ARROW_SCHEMA = pa.schema(
     [
@@ -45,6 +48,10 @@ class DuckDBMarketStore:
 
     def __init__(self, market_dir: Path) -> None:
         self._market_dir = market_dir
+        self._latest_close_lock = threading.Lock()
+        self._latest_close_cache: OrderedDict[
+            tuple[str, str, int], tuple[float, datetime] | None
+        ] = OrderedDict()
 
     @property
     def market_dir(self) -> Path:
@@ -143,9 +150,13 @@ class DuckDBMarketStore:
 
     def delete_symbol_files(self, symbol: str) -> None:
         """Delete all Parquet files stored for `symbol` inside `market_dir`."""
-        sym_dir = self.symbol_dir(symbol)
+        cleaned = self._validate_symbol(symbol)
+        sym_dir = self._market_dir / cleaned
         if sym_dir.exists():
             shutil.rmtree(sym_dir)
+        with self._latest_close_lock:
+            for key in [k for k in self._latest_close_cache if k[0] == cleaned]:
+                self._latest_close_cache.pop(key, None)
 
     def resolve_glob_files(self, relative_or_absolute_glob: str) -> list[str]:
         """Expand a Parquet glob inside `market_dir` safely, returning sorted POSIX paths."""
@@ -234,3 +245,51 @@ class DuckDBMarketStore:
             params=params,
             order_by=order_by,
         )
+
+    def get_latest_close(
+        self,
+        symbol: str,
+        native_resolution: Timeframe,
+        *,
+        data_version: int = 1,
+    ) -> tuple[float, datetime] | None:
+        """Return `(close, time_utc)` of the latest active bar, scanning only tail files."""
+        cleaned = self._validate_symbol(symbol)
+        cache_key = (cleaned, native_resolution.value, int(data_version))
+        with self._latest_close_lock:
+            if cache_key in self._latest_close_cache:
+                self._latest_close_cache.move_to_end(cache_key)
+                return self._latest_close_cache[cache_key]
+
+        files = self.resolve_glob_files(self.symbol_resolution_glob(cleaned, native_resolution))
+        result: tuple[float, datetime] | None = None
+        if files:
+            cols = self.describe_parquet_columns(files[-2:])
+            where_sql = "COALESCE(is_active, TRUE) = TRUE" if "is_active" in cols else ""
+            candidate_groups = [files[-2:], files] if len(files) > 2 else [files]
+            for candidate in candidate_groups:
+                rows = self.query_parquet_files(
+                    candidate,
+                    columns="time_utc, close",
+                    where_sql=where_sql,
+                    order_by="time_utc DESC LIMIT 1",
+                )
+                if (
+                    rows
+                    and rows[0].get("close") is not None
+                    and rows[0].get("time_utc") is not None
+                ):
+                    raw_dt = rows[0]["time_utc"]
+                    if isinstance(raw_dt, datetime):
+                        result = (
+                            float(rows[0]["close"]),
+                            ensure_utc(raw_dt, assume_utc_if_naive=True),
+                        )
+                        break
+
+        with self._latest_close_lock:
+            self._latest_close_cache[cache_key] = result
+            self._latest_close_cache.move_to_end(cache_key)
+            while len(self._latest_close_cache) > 256:
+                self._latest_close_cache.popitem(last=False)
+        return result

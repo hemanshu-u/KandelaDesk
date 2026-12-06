@@ -141,6 +141,7 @@ import type {
   UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
   UpdateTradingSettingsRequest,
+  WatchlistResponse,
 } from '@trading-astra/shared-types';
 
 export class AstraApiError extends Error {
@@ -444,6 +445,17 @@ export class AstraApiClient {
 
   async listLibrary(): Promise<DataLibraryListResponse> {
     return this.requestJson<DataLibraryListResponse>('/api/v1/data/library');
+  }
+
+  async getWatchlist(): Promise<WatchlistResponse> {
+    return this.requestJson<WatchlistResponse>('/api/v1/data/watchlist');
+  }
+
+  async updateWatchlistFavorites(favorites: string[]): Promise<WatchlistResponse> {
+    return this.requestJson<WatchlistResponse>('/api/v1/data/watchlist/favorites', {
+      method: 'PUT',
+      body: JSON.stringify({ favorites }),
+    });
   }
 
   async getLibraryDetail(symbol: string): Promise<SymbolLibraryDetailResponse> {

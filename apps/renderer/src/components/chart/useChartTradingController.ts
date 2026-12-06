@@ -1273,8 +1273,8 @@ export function useChartTradingController({
         alertDisabledReason: 'Read-only ended session.',
       });
 
-      const clampedX = Math.max(8, Math.min(Math.max(8, rect.width - 240), lx));
-      const clampedY = Math.max(8, Math.min(Math.max(8, rect.height - 260), ly));
+      const clampedX = Math.max(8, Math.min(Math.max(8, rect.width - 252), lx));
+      const clampedY = Math.max(8, Math.min(Math.max(8, rect.height - 390), ly));
       setContextMenuState({
         scope: activeScopeKey,
         menu: {

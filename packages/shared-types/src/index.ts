@@ -185,6 +185,23 @@ export type ChartTemplateListResponse = components['schemas']['ChartTemplateList
 export type ChartTemplateDeleteResponse = components['schemas']['ChartTemplateDeleteResponse'];
 export type ChartTemplateApplyRequest = components['schemas']['ChartTemplateApplyRequest'];
 export type ChartTemplateApplyResponse = components['schemas']['ChartTemplateApplyResponse'];
+export type WatchlistItemSchema = components['schemas']['WatchlistItemSchema'];
+export type WatchlistResponse = components['schemas']['WatchlistResponse'];
+export type WatchlistFavoritesUpdateRequest =
+  components['schemas']['WatchlistFavoritesUpdateRequest'];
+
+/** Phase 13 extension contract for future live quote feeds (not active in Phase 11). */
+export interface LiveQuoteTick {
+  symbol: string;
+  bid: number;
+  ask: number;
+  timestampUtc: string;
+}
+
+export interface LiveQuoteFeedExtension {
+  readonly mode: 'stored_history' | 'live_feed';
+  subscribe?(symbols: string[], onTick: (tick: LiveQuoteTick) => void): () => void;
+}
 export type SymbolRangeInfo = components['schemas']['SymbolRangeInfo'];
 export type InstrumentItemResponse = components['schemas']['InstrumentItemResponse'];
 export type InstrumentListResponse = components['schemas']['InstrumentListResponse'];

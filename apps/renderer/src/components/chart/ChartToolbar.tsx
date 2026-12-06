@@ -7,6 +7,7 @@ import {
   History,
   LayoutTemplate,
   LineChart,
+  ListFilter,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -111,6 +112,8 @@ interface ChartToolbarProps {
   onDeleteChartTemplate?: (templateId: string) => Promise<void>;
   onUpdateChartColors?: (next: ChartTemplateColorsSchema) => void;
   onUpdateChartLegend?: (next: ChartTemplateLegendOptionsSchema) => void;
+  watchlistOpen?: boolean;
+  onToggleWatchlist?: () => void;
 }
 
 function formatCoverageTooltip(
@@ -206,6 +209,8 @@ export const ChartToolbar = memo(function ChartToolbar({
   onDeleteChartTemplate,
   onUpdateChartColors,
   onUpdateChartLegend,
+  watchlistOpen = false,
+  onToggleWatchlist,
 }: ChartToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [openPopover, setOpenPopover] = useState<ActivePopover>(null);
@@ -333,6 +338,21 @@ export const ChartToolbar = memo(function ChartToolbar({
       aria-label="Chart controls"
     >
       <div className="toolbar-cluster toolbar-left">
+        {onToggleWatchlist && (
+          <button
+            type="button"
+            data-testid="chart-watchlist-toggle"
+            className={`tb-btn ${watchlistOpen ? 'active' : ''}`}
+            aria-label="Toggle Watchlist"
+            aria-pressed={watchlistOpen}
+            title={watchlistOpen ? 'Hide Watchlist panel' : 'Show Watchlist panel'}
+            onClick={onToggleWatchlist}
+          >
+            <ListFilter size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>Watchlist</span>
+          </button>
+        )}
+
         <select
           aria-label="Chart symbol"
           className="toolbar-select chart-symbol-select"

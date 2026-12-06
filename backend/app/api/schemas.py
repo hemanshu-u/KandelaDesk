@@ -283,11 +283,14 @@ class SymbolLibrarySummary(BaseModel):
     symbol: str
     instrument: Instrument | None = None
     resolutions: list[str]
+    native_resolution: str | None = None
     start_utc: str | None = None
     end_utc: str | None = None
     total_rows: int
     segment_count: int
     overall_quality_score: float
+    last_stored_price: float | None = None
+    last_stored_price_utc: str | None = None
     has_spread: bool
     spread_from_utc: str | None = None
     has_volume: bool
@@ -295,6 +298,40 @@ class SymbolLibrarySummary(BaseModel):
     quarantined_count: int = 0
     seam_count: int = 0
     segments: list[ResolutionCoverageSegment] = Field(default_factory=list)
+
+
+class WatchlistItemSchema(BaseModel):
+    """Explorer watchlist symbol entry with stored price metadata."""
+
+    symbol: str
+    display_name: str
+    native_resolution: str | None = None
+    resolutions: list[str]
+    start_utc: str | None = None
+    end_utc: str | None = None
+    total_rows: int
+    overall_quality_score: float
+    last_stored_price: float | None = None
+    last_stored_price_utc: str | None = None
+    price_source: Literal["stored_history"] = "stored_history"
+    is_favorite: bool = False
+    digits: int = 2
+    asset_class: str = "other"
+
+
+class WatchlistResponse(BaseModel):
+    """Explorer watchlist response including pinned favorites and Phase 13 extension info."""
+
+    items: list[WatchlistItemSchema]
+    favorites: list[str] = Field(default_factory=list)
+    price_source: Literal["stored_history"] = "stored_history"
+    live_feed_extension_point: str = "phase_13_live_quote_provider"
+
+
+class WatchlistFavoritesUpdateRequest(BaseModel):
+    """Persist pinned watchlist favorite symbols."""
+
+    favorites: list[str] = Field(default_factory=list)
 
 
 class DataLibraryListResponse(BaseModel):

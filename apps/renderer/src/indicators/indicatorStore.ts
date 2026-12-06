@@ -423,6 +423,54 @@ export class IndicatorStore {
     }
   }
 
+  async removeAllIndicators(): Promise<number> {
+    if (this.state.readOnly) {
+      this.setState({ error: 'Session is read-only; indicators cannot be removed.' });
+      return 0;
+    }
+    const client = this.apiClient;
+    const targets = [...this.state.instances];
+    if (!client || targets.length === 0) return 0;
+    this.setState({ busy: true, error: null });
+    let removedCount = 0;
+    const removedIds = new Set<string>();
+    try {
+      for (const inst of targets) {
+        const res = await client.deleteIndicator(inst.id);
+        if (res.deleted) {
+          removedCount += 1;
+          removedIds.add(inst.id);
+        }
+      }
+      const nextSeries = Object.fromEntries(
+        Object.entries(this.state.seriesById).filter(([k]) => !removedIds.has(k)),
+      );
+      this.setState({
+        busy: false,
+        instances: this.state.instances.filter((item) => !removedIds.has(item.id)),
+        seriesById: nextSeries,
+        settingsTargetId:
+          this.state.settingsTargetId && removedIds.has(this.state.settingsTargetId)
+            ? null
+            : this.state.settingsTargetId,
+        dataRevision: this.state.dataRevision + 1,
+      });
+      return removedCount;
+    } catch (err) {
+      const nextSeries = Object.fromEntries(
+        Object.entries(this.state.seriesById).filter(([k]) => !removedIds.has(k)),
+      );
+      this.setState({
+        busy: false,
+        instances: this.state.instances.filter((item) => !removedIds.has(item.id)),
+        seriesById: nextSeries,
+        error: this.formatError(err),
+        dataRevision: this.state.dataRevision + 1,
+      });
+      return removedCount;
+    }
+  }
+
   /**
    * Apply O(1) incremental bar/forming-tail updates emitted by Python backend replay engine.
    */

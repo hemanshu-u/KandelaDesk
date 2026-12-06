@@ -1683,6 +1683,140 @@
         }
       }
     },
+    "/api/v1/data/watchlist": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Explorer Watchlist",
+        "description": "Return Explorer watchlist items for imported symbols with stored prices & favorites.",
+        "operationId": "get_explorer_watchlist_api_v1_data_watchlist_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/data/watchlist/favorites": {
+      "put": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Update Watchlist Favorites",
+        "description": "Persist favorite watchlist symbols in SQLite settings and return sorted watchlist.",
+        "operationId": "update_watchlist_favorites_api_v1_data_watchlist_favorites_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistFavoritesUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/data/library/{symbol}": {
       "get": {
         "tags": [
@@ -24112,6 +24246,17 @@
             "type": "array",
             "title": "Resolutions"
           },
+          "native_resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Resolution"
+          },
           "start_utc": {
             "anyOf": [
               {
@@ -24145,6 +24290,28 @@
           "overall_quality_score": {
             "type": "number",
             "title": "Overall Quality Score"
+          },
+          "last_stored_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stored Price"
+          },
+          "last_stored_price_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stored Price Utc"
           },
           "has_spread": {
             "type": "boolean",
@@ -27184,6 +27351,168 @@
         ],
         "title": "VerifyTimezoneRequest",
         "description": "Request to compare a target source file against a known-UTC reference."
+      },
+      "WatchlistFavoritesUpdateRequest": {
+        "properties": {
+          "favorites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Favorites"
+          }
+        },
+        "type": "object",
+        "title": "WatchlistFavoritesUpdateRequest",
+        "description": "Persist pinned watchlist favorite symbols."
+      },
+      "WatchlistItemSchema": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "native_resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Resolution"
+          },
+          "resolutions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resolutions"
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Utc"
+          },
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "overall_quality_score": {
+            "type": "number",
+            "title": "Overall Quality Score"
+          },
+          "last_stored_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stored Price"
+          },
+          "last_stored_price_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stored Price Utc"
+          },
+          "price_source": {
+            "type": "string",
+            "const": "stored_history",
+            "title": "Price Source",
+            "default": "stored_history"
+          },
+          "is_favorite": {
+            "type": "boolean",
+            "title": "Is Favorite",
+            "default": false
+          },
+          "digits": {
+            "type": "integer",
+            "title": "Digits",
+            "default": 2
+          },
+          "asset_class": {
+            "type": "string",
+            "title": "Asset Class",
+            "default": "other"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "display_name",
+          "resolutions",
+          "total_rows",
+          "overall_quality_score"
+        ],
+        "title": "WatchlistItemSchema",
+        "description": "Explorer watchlist symbol entry with stored price metadata."
+      },
+      "WatchlistResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WatchlistItemSchema"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "favorites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Favorites"
+          },
+          "price_source": {
+            "type": "string",
+            "const": "stored_history",
+            "title": "Price Source",
+            "default": "stored_history"
+          },
+          "live_feed_extension_point": {
+            "type": "string",
+            "title": "Live Feed Extension Point",
+            "default": "phase_13_live_quote_provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "WatchlistResponse",
+        "description": "Explorer watchlist response including pinned favorites and Phase 13 extension info."
       },
       "AccountSnapshot": {
         "description": "Account balance, equity, margin, and currency snapshot.",
