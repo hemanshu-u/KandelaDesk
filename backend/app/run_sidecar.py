@@ -9,7 +9,9 @@ import uvicorn
 
 from app.core.config import Settings
 from app.core.crash_reports import install_backend_crash_hooks, write_crash_report
+from app.core.migration_verify import main as migration_verify_main
 from app.core.watchdog import ParentProcessWatchdog
+from app.main import create_app
 
 
 def _enable_windows_job_kill_on_close() -> int | None:
@@ -88,7 +90,10 @@ def _enable_windows_job_kill_on_close() -> int | None:
 
 
 def main() -> None:
-    """Validate settings, attach Windows job/parent guards, and launch Uvicorn."""
+    """Validate settings, handle optional CLI subcommands, and launch Uvicorn."""
+    if len(sys.argv) > 1 and sys.argv[1] == "--verify-migration":
+        sys.exit(migration_verify_main(sys.argv[2:]))
+
     settings = Settings()
     paths = settings.resolve_paths()
     paths.ensure_exists()
@@ -103,12 +108,14 @@ def main() -> None:
         supervisor_watchdog.start()
 
     try:
+        is_frozen = bool(getattr(sys, "frozen", False))
+        use_reload = settings.dev_mode and not is_frozen
         uvicorn.run(
-            "app.main:create_app",
+            "app.main:create_app" if use_reload else create_app,
             factory=True,
             host=settings.host,
             port=settings.port,
-            reload=settings.dev_mode,
+            reload=use_reload,
             log_level=settings.log_level.lower(),
             ws_ping_interval=None,
         )

@@ -11,7 +11,9 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspace=@kandeladesk/shared-types && npm run build --workspace=@kandeladesk/renderer && npm run build --workspace=@kandeladesk/desktop",
-    "build:app": "npm run build && npm run package --workspace=@kandeladesk/desktop",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "build:app": "npm run build && npm run build:sidecar && npm run package --workspace=@kandeladesk/desktop",
+    "dist:win": "npm run version:sync && npm run build && npm run build:sidecar && npm run dist:win --workspace=@kandeladesk/desktop && node scripts/generate-checksums.mjs",
     "lint": "eslint . && npm run lint:backend",
     "lint:backend": "node scripts/run-backend-tool.mjs -m ruff check app tests",
     "typecheck": "npm run typecheck --workspace=@kandeladesk/shared-types && npm run typecheck --workspace=@kandeladesk/renderer && npm run typecheck --workspace=@kandeladesk/desktop && npm run typecheck:backend",

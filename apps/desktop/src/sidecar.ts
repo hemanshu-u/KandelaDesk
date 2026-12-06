@@ -66,6 +66,17 @@ export interface SidecarRuntimeInfo {
   baseUrl: string | null;
 }
 
+export interface SidecarLaunchTarget {
+  mode: 'bundled' | 'python';
+  executable: string;
+  argsPrefix: string[];
+  verifyArgsPrefix: string[];
+  cwd: string;
+  backendDir: string;
+  pythonBin?: string;
+  sidecarExe?: string;
+}
+
 export class BackendSidecarManager extends EventEmitter {
   private readonly paths: DesktopPaths;
   private readonly logger: DesktopLogger;
@@ -124,6 +135,64 @@ export class BackendSidecarManager extends EventEmitter {
         this.outputTail.shift();
       }
     }
+  }
+
+  resolveBundledSidecarExecutable(): string | null {
+    const exeName = process.platform === 'win32' ? 'kandeladesk-sidecar.exe' : 'kandeladesk-sidecar';
+    const envExe = getEnvWithFallback('KANDELA_SIDECAR_EXE', 'ASTRA_SIDECAR_EXE');
+    if (envExe && existsSync(envExe)) {
+      return resolve(envExe);
+    }
+    if (app.isPackaged) {
+      const packagedExe = join(process.resourcesPath, 'sidecar', exeName);
+      if (existsSync(packagedExe)) {
+        return packagedExe;
+      }
+    }
+    return null;
+  }
+
+  resolveLaunchTarget(): SidecarLaunchTarget {
+    const envPython = getEnvWithFallback('KANDELA_PYTHON_PATH', 'ASTRA_PYTHON_PATH');
+    const envBackend = getEnvWithFallback('KANDELA_BACKEND_DIR', 'ASTRA_BACKEND_DIR');
+    if (!envPython && !envBackend) {
+      const bundledExe = this.resolveBundledSidecarExecutable();
+      if (bundledExe) {
+        return {
+          mode: 'bundled',
+          executable: bundledExe,
+          argsPrefix: [],
+          verifyArgsPrefix: ['--verify-migration'],
+          cwd: dirname(bundledExe),
+          backendDir: dirname(bundledExe),
+          sidecarExe: bundledExe,
+        };
+      }
+    }
+
+    if (app.isPackaged && !envPython && !envBackend) {
+      const exeName = process.platform === 'win32' ? 'kandeladesk-sidecar.exe' : 'kandeladesk-sidecar';
+      const packagedRawMain = join(process.resourcesPath, 'backend', 'app', 'main.py');
+      if (!existsSync(packagedRawMain)) {
+        const expectedExe = join(process.resourcesPath, 'sidecar', exeName);
+        throw new Error(
+          `Bundled backend sidecar executable was not found at "${expectedExe}". ` +
+            'Please reinstall KandelaDesk or check if security software quarantined it.',
+        );
+      }
+    }
+
+    const backendDir = this.resolveBackendDir();
+    const pythonBin = this.resolvePythonExecutable(backendDir);
+    return {
+      mode: 'python',
+      executable: pythonBin,
+      argsPrefix: ['-m', 'app.run_sidecar'],
+      verifyArgsPrefix: ['-m', 'app.core.migration_verify'],
+      cwd: backendDir,
+      backendDir,
+      pythonBin,
+    };
   }
 
   resolveBackendDir(): string {
@@ -203,8 +272,7 @@ export class BackendSidecarManager extends EventEmitter {
 
     try {
       await this.terminateChildTree();
-      const backendDir = this.resolveBackendDir();
-      const pythonBin = this.resolvePythonExecutable(backendDir);
+      const target = this.resolveLaunchTarget();
       const port = await findFreeLoopbackPort();
       const token = randomBytes(32).toString('hex');
 
@@ -221,8 +289,9 @@ export class BackendSidecarManager extends EventEmitter {
       });
 
       this.logger.info('Spawning backend sidecar', {
-        pythonBin,
-        backendDir,
+        mode: target.mode,
+        executable: target.executable,
+        cwd: target.cwd,
         port,
         devMode: this.devMode,
         parentPid: process.pid,
@@ -237,12 +306,14 @@ export class BackendSidecarManager extends EventEmitter {
         KANDELA_LOG_DIR: this.paths.logsDir,
         KANDELA_PARENT_PID: String(process.pid),
         KANDELA_DEV_MODE: this.devMode ? '1' : '0',
-        PYTHONPATH: backendDir,
         PYTHONUNBUFFERED: '1',
       };
+      if (target.mode === 'python') {
+        env.PYTHONPATH = target.backendDir;
+      }
 
-      const child = spawn(pythonBin, ['-m', 'app.run_sidecar'], {
-        cwd: backendDir,
+      const child = spawn(target.executable, target.argsPrefix, {
+        cwd: target.cwd,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,

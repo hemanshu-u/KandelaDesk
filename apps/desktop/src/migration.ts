@@ -732,7 +732,8 @@ function cleanupPartialTargetSafely(
 
 export interface MigrationVerifyBackendDeps {
   backendDir: string;
-  pythonBin: string;
+  pythonBin?: string;
+  sidecarExe?: string;
 }
 
 export async function runFirstLaunchMigration(opts: {
@@ -972,9 +973,7 @@ export async function runFirstLaunchMigration(opts: {
 
       // Verification Step 3: Python SQLite PRAGMA integrity_check, session openability, path check
       await updateSplashProgress(splash, 90, 'Checking SQLite integrity and sessions...');
-      const pyArgs = [
-        '-m',
-        'app.core.migration_verify',
+      const commonArgs = [
         '--target',
         paths.dataDir,
         ...(candidates.oldDataDir ? ['--source', candidates.oldDataDir] : []),
@@ -984,12 +983,21 @@ export async function runFirstLaunchMigration(opts: {
           ? ['--old-userdata', candidates.primaryOldUserDataDir]
           : []),
       ];
-      const pyRes = spawnSync(backendDeps.pythonBin, pyArgs, {
+      const verifyExecutable = backendDeps.sidecarExe || backendDeps.pythonBin;
+      if (!verifyExecutable) {
+        throw new Error('No sidecar or Python executable available to verify migrated data.');
+      }
+      const pyArgs = backendDeps.sidecarExe
+        ? ['--verify-migration', ...commonArgs]
+        : ['-m', 'app.core.migration_verify', ...commonArgs];
+      const pyRes = spawnSync(verifyExecutable, pyArgs, {
         cwd: backendDeps.backendDir,
-        env: {
-          ...process.env,
-          PYTHONPATH: backendDeps.backendDir,
-        },
+        env: backendDeps.sidecarExe
+          ? { ...process.env }
+          : {
+              ...process.env,
+              PYTHONPATH: backendDeps.backendDir,
+            },
         encoding: 'utf-8',
         windowsHide: true,
       });

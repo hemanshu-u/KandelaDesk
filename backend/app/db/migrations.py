@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from pathlib import Path
 
 from app.core.errors import StorageError
@@ -12,7 +13,20 @@ from app.db.connection import SQLiteConnectionManager
 
 logger = logging.getLogger("kandeladesk.db.migrations")
 
-DEFAULT_MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+
+def _resolve_default_migrations_dir() -> Path:
+    local = Path(__file__).resolve().parent / "migrations"
+    if local.is_dir():
+        return local
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "app" / "db" / "migrations"
+        if bundled.is_dir():
+            return bundled
+    return local
+
+
+DEFAULT_MIGRATIONS_DIR = _resolve_default_migrations_dir()
 _MIGRATION_FILENAME_RE = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 
 

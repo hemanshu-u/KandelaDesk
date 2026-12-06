@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -12,7 +13,20 @@ from app.core.timeframes import format_iso_utc, utc_now
 from app.db.connection import SQLiteConnectionManager
 from app.instruments.models import AssetClass, Instrument, MarginMode, TradingHoursHint
 
-DEFAULT_PRESETS_PATH = Path(__file__).resolve().parent / "presets.json"
+
+def _resolve_default_presets_path() -> Path:
+    local = Path(__file__).resolve().parent / "presets.json"
+    if local.is_file():
+        return local
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "app" / "instruments" / "presets.json"
+        if bundled.is_file():
+            return bundled
+    return local
+
+
+DEFAULT_PRESETS_PATH = _resolve_default_presets_path()
 
 
 @runtime_checkable

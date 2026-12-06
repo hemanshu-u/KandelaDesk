@@ -9,11 +9,13 @@ from app.core._version import APP_VERSION as _FALLBACK_VERSION
 
 def _read_authoritative_version() -> str:
     # Check workspace root VERSION first (source runs); fall back to synced `_version.py` (frozen).
-    root_version_file = Path(__file__).resolve().parents[3] / "VERSION"
-    if root_version_file.is_file():
-        text = root_version_file.read_text(encoding="utf-8").strip()
-        if text:
-            return text
+    resolved = Path(__file__).resolve()
+    if len(resolved.parents) > 3:
+        root_version_file = resolved.parents[3] / "VERSION"
+        if root_version_file.is_file():
+            text = root_version_file.read_text(encoding="utf-8").strip()
+            if text:
+                return text
     return _FALLBACK_VERSION
 
 

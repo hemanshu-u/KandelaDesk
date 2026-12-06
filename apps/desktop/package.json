@@ -4,12 +4,13 @@
   "private": true,
   "description": "Electron main and preload for KandelaDesk",
   "main": "dist/main.js",
-  "author": "KandelaDesk Contributors",
+  "author": "HEMANSHU KUMAR",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "package": "electron-builder --win --dir"
+    "package": "electron-builder --win --dir",
+    "dist:win": "electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@kandeladesk/shared-types": "0.1.0"
@@ -23,12 +24,15 @@
   "build": {
     "appId": "com.kandeladesk.desktop",
     "productName": "KandelaDesk",
+    "copyright": "Copyright © 2026 HEMANSHU KUMAR (GPL-3.0-or-later)",
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
-      "package.json"
+      "package.json",
+      "!dist/**/*.map",
+      "!**/node_modules/**/*"
     ],
     "extraResources": [
       {
@@ -36,17 +40,49 @@
         "to": "renderer"
       },
       {
-        "from": "../../backend/app",
-        "to": "backend/app"
+        "from": "build/sidecar",
+        "to": "sidecar"
       },
       {
         "from": "assets",
         "to": "assets"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../THIRD_PARTY_LICENSES.md",
+        "to": "THIRD_PARTY_LICENSES.md"
       }
     ],
     "win": {
-      "target": "dir",
-      "icon": "assets/icon.ico"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "legalTrademarks": "KandelaDesk is licensed under GPL-3.0-or-later."
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "KandelaDesk",
+      "uninstallDisplayName": "KandelaDesk ${version}",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "include": "packaging/installer.nsh"
     },
     "asar": true
   }

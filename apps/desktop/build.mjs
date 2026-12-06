@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const isWatch = process.argv.includes('--watch');
+const includeSourcemap = isWatch || process.argv.includes('--sourcemap') || process.env.NODE_ENV === 'development';
 
 const commonOptions = {
   bundle: true,
   platform: 'node',
   target: 'node22',
   format: 'cjs',
-  sourcemap: true,
+  sourcemap: includeSourcemap,
   external: ['electron'],
   logLevel: 'info',
 };

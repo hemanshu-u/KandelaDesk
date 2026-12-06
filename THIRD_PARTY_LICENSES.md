@@ -2,7 +2,7 @@
 
 **KandelaDesk** is released under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE).
 
-This inventory was generated from the exact installed `node_modules` and `backend/.venv` package metadata for Phase 11.1. A complete binary/redistribution legal audit (including PyInstaller/embed packaging and transitive license notices) will run in **Phase 12**.
+This inventory was generated from the exact installed `node_modules` and `backend/.venv` package metadata and verified against the packaged Phase 12 Windows installer (`app.asar`, `resources/renderer/`, `resources/sidecar/_internal/`).
 
 ---
 
@@ -10,29 +10,31 @@ This inventory was generated from the exact installed `node_modules` and `backen
 
 | Component | Version | License | Role & Attribution Note |
 |---|---|---|---|
-| **TradingView Lightweight Charts™** (`lightweight-charts`) | `5.3.0` | `Apache-2.0` | Canvas OHLC/volume/indicator financial charting library by TradingView, Inc. (visible chart & Settings attribution preserved; `Apache-2.0` is compatible with `GPL-3.0-or-later`). |
+| **TradingView Lightweight Charts™** (`lightweight-charts`) | `5.3.0` | `Apache-2.0` | Canvas OHLC/volume/indicator financial charting library by TradingView, Inc. (visible chart & Settings/About attributions preserved; `Apache-2.0` is compatible with `GPL-3.0-or-later`). |
 | **decimal.js** | `10.6.0` | `MIT` | Exact base-10 arithmetic for renderer price/lot/margin display formatting. |
 | **Lucide React** (`lucide-react`) | `1.85.0` | `ISC` | Original vector UI icons across toolbars, dock, settings, and workspace navigation. |
-| **Electron / React / Vite** | `45.5.0` / `19.3.1` / `8.4.0` | `MIT` | Cross-platform desktop shell, UI framework, and bundler. |
+| **Electron / Chromium / React / Vite** | `45.5.0` / `19.3.1` / `8.4.0` | `MIT` / Chromium BSD-style | Cross-platform desktop shell, UI framework, and bundler (`LICENSES.chromium.html` ships beside the Electron executable). |
+| **Python 3.13 Runtime & OpenSSL 3** | `3.13.18` | `PSF-2.0` / `Apache-2.0` | Embedded via PyInstaller (`GPL-2.0-or-later WITH Bootloader-exception`, build-time freezer only — excluded from runtime sidecar). |
 | **FastAPI / Pydantic / Starlette / Uvicorn** | `0.165.0` / `2.14.4` / `1.10.0` / `0.55.0` | `MIT` / `BSD-3-Clause` | Localhost REST & WebSocket Python sidecar runtime. |
 | **DuckDB / Apache Arrow (PyArrow) / tzdata / SQLite** | `2.0.1` / `26.0.1` / `2026.6` / stdlib | `MIT` / `Apache-2.0` / `Public Domain` | Columnar Parquet analytics, timezone database, and embedded WAL relational storage. |
-| **KandelaDesk AnalyticsCanvasCharts** | Internal | `GPL-3.0-or-later` | Zero-dependency internal HTML5 Canvas2D breakdown/histogram charts (originally authored MIT/internal, now covered under KandelaDesk `GPL-3.0-or-later`). |
+| **KandelaDesk AnalyticsCanvasCharts** | Internal | `GPL-3.0-or-later` | Zero-dependency internal HTML5 Canvas2D breakdown/histogram charts covered under KandelaDesk `GPL-3.0-or-later`. |
 
 ---
 
-## 2. GPLv3 Compatibility Review & Flagged Items
+## 2. GPLv3 Compatibility Review & Phase 12 Bundle Audit
 
-- **Total scanned npm packages (`node_modules`):** `519` (`1` flagged for review).
-- **Total scanned Python packages (`backend/.venv`):** `42` (`0` flagged for review).
-- **`Apache-2.0` & `MPL-2.0` compatibility:** `Apache-2.0` (including `lightweight-charts`, `pyarrow`, `tzdata`, `typescript`) and `MPL-2.0` (`certifi`, `pathspec`, `lightningcss`) are compatible with `GPL-3.0-or-later`.
-- **Flagged Dependency (`caniuse-lite@1.0.30001829` — `CC-BY-4.0`):** Transitive `devDependency` browser-support dataset pulled by Vite/Browserslist toolchain. Not shipped or imported in runtime application code; flagged for clean exclusion verification in Phase 12 binary packaging.
-- **Proprietary External Dependency Planned for Phase 13 (`MetaTrader5` Python package):** **NOT installed and NEVER bundled.** The `MetaTrader5` Python package carries proprietary terms from MetaQuotes Ltd that are incompatible with GPLv3 bundling. Per `ADR-079`, Phase 13 MT5 live integration will remain optional and require end users to install `MetaTrader5` directly into their environment at runtime rather than redistributing it with KandelaDesk installers or releases.
+- **Shipped npm runtime packages (`npm ls --omit=dev`):** `12` entries (`react`, `react-dom`, `scheduler`, `csstype`, `decimal.js`, `lightweight-charts`, `fancy-canvas`, `lucide-react`, plus workspace packages) — **100% GPLv3-compatible** (`MIT`, `ISC`, `Apache-2.0`).
+- **Dev-only `caniuse-lite` (`CC-BY-4.0`) verification:** Confirmed **NOT present** in production `npm ls --omit=dev`, `app.asar`, `resources/renderer/`, or installed files. Build-time CSS tooling only.
+- **Total scanned workspace `node_modules` (including dev tools):** `519` (`1` dev-only flagged `caniuse-lite`, excluded from installer).
+- **Shipped Python runtime & transitive dependencies:** `fastapi`, `starlette`, `uvicorn`, `httptools`, `websockets`, `watchfiles`, `click`, `anyio`, `h11`, `idna`, `pydantic`, `pydantic_core`, `pydantic-settings`, `python-dotenv`, `PyYAML`, `annotated-doc`, `annotated-types`, `typing_extensions`, `typing-inspection`, `duckdb`, `pyarrow`, `tzdata` — all use `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `PSF-2.0`, or `MPL-2.0`, all **GPLv3-compatible**.
+- **Excluded dev/build Python packages & test fixtures:** `pytest`, `mypy`, `ruff`, `httpx`, `httpx2`, `httpcore`, `httpcore2`, `Pygments`, `iniconfig`, `pluggy`, `pyinstaller`, `setuptools`, `pefile`, `altgraph`, `pywin32-ctypes`, `pyarrow.tests`, and `pyarrow/include` are explicitly excluded from the PyInstaller sidecar bundle.
+- **Proprietary External Dependency Planned for Phase 13 (`MetaTrader5` Python package):** **Confirmed NOT installed and NEVER bundled.** The `MetaTrader5` Python package carries proprietary terms from MetaQuotes Ltd that are incompatible with GPLv3 bundling. Per `ADR-079`, Phase 13 MT5 live integration will remain optional and require end users to install `MetaTrader5` directly into their environment at runtime rather than redistributing it with KandelaDesk installers or releases.
 
-### Flagged / Non-Standard License Entries
+### Flagged / Non-Standard License Entries Resolved
 
-| Ecosystem | Package | Version | License | Review Note |
+| Ecosystem | Package | Version | License | Resolution |
 |---|---|---|---|---|
-| npm | `caniuse-lite` | `1.0.30001829` | `CC-BY-4.0` | FLAGGED (CC-BY-4.0; dev build-time data only, verify attribution/non-bundling) |
+| npm | `caniuse-lite` | `1.0.30001829` | `CC-BY-4.0` | Dev build-time browserlist data only — confirmed excluded from installer (`app.asar` & `renderer/`) via `scripts/audit_licenses_and_bundle.mjs`. |
 
 ---
 

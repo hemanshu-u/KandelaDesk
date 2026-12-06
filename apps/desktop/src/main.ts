@@ -683,13 +683,26 @@ app.whenReady().then(async () => {
   if (!singleInstanceLock) {
     return;
   }
-  const backendDir = sidecar.resolveBackendDir();
-  const pythonBin = sidecar.resolvePythonExecutable(backendDir);
+  let migrationBackendDeps: { backendDir: string; pythonBin?: string; sidecarExe?: string } = {
+    backendDir: process.cwd(),
+  };
+  try {
+    const launch = sidecar.resolveLaunchTarget();
+    migrationBackendDeps = {
+      backendDir: launch.backendDir,
+      pythonBin: launch.pythonBin,
+      sidecarExe: launch.sidecarExe,
+    };
+  } catch (err) {
+    logger.warn('Sidecar executable precheck failed before migration', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
   const migrationOutcome = await runFirstLaunchMigration({
     paths,
     targetUserDataDir: app.getPath('userData'),
     logger,
-    backendDeps: { backendDir, pythonBin },
+    backendDeps: migrationBackendDeps,
   });
 
   if (migrationOutcome.action === 'abort') {
