@@ -1351,6 +1351,46 @@ pre,
   padding: 0;
 }
 
+.tpl-tb-label {
+  display: inline-block;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-toolbar-compact {
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+.chart-toolbar-compact .toolbar-cluster {
+  gap: 3px;
+}
+
+.chart-toolbar-compact .toolbar-sep {
+  margin: 0 2px;
+}
+
+.chart-toolbar-compact .chart-symbol-select {
+  min-width: 84px;
+  max-width: 112px;
+  padding: 0 5px;
+}
+
+.chart-toolbar-compact .tb-btn:not(.tb-btn-icon-only) {
+  padding: 0 7px;
+  gap: 4px;
+}
+
+.chart-toolbar-compact .tb-label-compact-hide {
+  display: none;
+}
+
+.chart-toolbar-compact .tpl-tb-label {
+  max-width: 88px;
+}
+
 .tb-btn:hover:not(:disabled) {
   background-color: var(--bg-hover);
   border-color: var(--border-strong);
@@ -2473,6 +2513,52 @@ pre,
   z-index: 15;
   will-change: transform, opacity;
   animation: replayCutWipe 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.replay-bar-compact .rb-label-optional {
+  display: none;
+}
+
+.replay-bar-compact {
+  gap: 5px;
+  padding: 0 6px;
+}
+
+.replay-bar-compact .rb-btn:not(.rb-btn-icon):not(.rb-btn-play) {
+  padding: 0 6px;
+}
+
+.replay-bar-compact .rb-unit-btn {
+  padding: 0 5px;
+}
+
+.replay-bar-tight {
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.replay-bar-tight .rb-label-select-bar,
+.replay-bar-tight .replay-mode-pill {
+  display: none;
+}
+
+.replay-bar-tight .rb-btn-select {
+  width: 26px;
+  padding: 0;
+}
+
+.replay-bar-tight .rb-btn-chevron {
+  padding: 0 3px;
+}
+
+.replay-bar-tight .rb-select {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.replay-bar-tight .replay-clock-readout {
+  padding: 2px 6px;
+  font-size: 11px;
 }
 
 @media (max-width: 960px) {

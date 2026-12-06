@@ -271,9 +271,10 @@ export const ChartToolbar = memo(function ChartToolbar({
         : 1280;
 
   // Collapse secondary items cleanly into "More" overflow menu at narrower widths instead of wrapping
-  const hideEdgeJumps = effectiveWidth < 940;
-  const hidePlaceholdersAndReset = effectiveWidth < 860;
-  const hideDateInline = effectiveWidth < 760;
+  const hideEdgeJumps = effectiveWidth < 1180;
+  const hidePlaceholdersAndReset = effectiveWidth < 1010;
+  const hideDateInline = effectiveWidth < 840;
+  const isCompactToolbar = effectiveWidth < 1180;
   const hasOverflowItems = hideEdgeJumps || hidePlaceholdersAndReset || hideDateInline;
 
   const isUtc = displayTimezone === 'UTC' || displayTimezone === 'Etc/UTC';
@@ -331,10 +332,34 @@ export const ChartToolbar = memo(function ChartToolbar({
     ? [...pinnedTimeframes, activeTimeframe]
     : [...pinnedTimeframes];
 
+  const renderTemplatesPopover = () =>
+    onSaveChartTemplate ? (
+      <ChartTemplatesPopover
+        templates={chartTemplates}
+        activeTemplateId={activeTemplateId}
+        busy={chartTemplateBusy}
+        readOnly={chartTemplateReadOnly}
+        chartColors={chartColors}
+        chartLegend={chartLegend}
+        scaleMode={scaleMode}
+        autoScale={autoScale}
+        invertScale={invertScale}
+        indicatorCount={indicatorCount}
+        onSaveTemplate={onSaveChartTemplate}
+        onApplyTemplate={onApplyChartTemplate ?? (async () => {})}
+        onRenameTemplate={onRenameChartTemplate ?? (async () => {})}
+        onSetDefaultTemplate={onSetDefaultChartTemplate ?? (async () => {})}
+        onDeleteTemplate={onDeleteChartTemplate ?? (async () => {})}
+        onUpdateColors={onUpdateChartColors ?? (() => {})}
+        onUpdateLegend={onUpdateChartLegend ?? (() => {})}
+        onClose={() => setOpenPopover(null)}
+      />
+    ) : null;
+
   return (
     <div
       ref={toolbarRef}
-      className="chart-toolbar"
+      className={`chart-toolbar ${isCompactToolbar ? 'chart-toolbar-compact' : ''}`}
       data-slot="top-toolbar"
       role="toolbar"
       aria-label="Chart controls"
@@ -351,7 +376,7 @@ export const ChartToolbar = memo(function ChartToolbar({
             onClick={onToggleWatchlist}
           >
             <ListFilter size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>Watchlist</span>
+            <span className="tb-label-compact-hide">Watchlist</span>
           </button>
         )}
 
@@ -508,38 +533,11 @@ export const ChartToolbar = memo(function ChartToolbar({
                   }
                 >
                   <LayoutTemplate size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{activeTemplateName ? `Template: ${activeTemplateName}` : 'Templates'}</span>
+                  <span className="tpl-tb-label">
+                    {activeTemplateName ? `Template: ${activeTemplateName}` : 'Templates'}
+                  </span>
                 </button>
-                {openPopover === 'templates' && (
-                  <ChartTemplatesPopover
-                    templates={chartTemplates}
-                    activeTemplateId={activeTemplateId}
-                    busy={chartTemplateBusy}
-                    readOnly={chartTemplateReadOnly}
-                    chartColors={chartColors}
-                    chartLegend={chartLegend}
-                    scaleMode={scaleMode}
-                    autoScale={autoScale}
-                    invertScale={invertScale}
-                    indicatorCount={indicatorCount}
-                    onSaveTemplate={onSaveChartTemplate}
-                    onApplyTemplate={
-                      onApplyChartTemplate ?? (async () => {})
-                    }
-                    onRenameTemplate={
-                      onRenameChartTemplate ?? (async () => {})
-                    }
-                    onSetDefaultTemplate={
-                      onSetDefaultChartTemplate ?? (async () => {})
-                    }
-                    onDeleteTemplate={
-                      onDeleteChartTemplate ?? (async () => {})
-                    }
-                    onUpdateColors={onUpdateChartColors ?? (() => {})}
-                    onUpdateLegend={onUpdateChartLegend ?? (() => {})}
-                    onClose={() => setOpenPopover(null)}
-                  />
-                )}
+                {openPopover === 'templates' && renderTemplatesPopover()}
               </div>
             )}
           </>
@@ -808,6 +806,9 @@ export const ChartToolbar = memo(function ChartToolbar({
                 </div>
               </div>
             )}
+            {hidePlaceholdersAndReset &&
+              openPopover === 'templates' &&
+              renderTemplatesPopover()}
           </div>
         )}
 

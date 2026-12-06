@@ -123,10 +123,30 @@ export const ReplayControlsBar = memo(function ReplayControlsBar({
 }: ReplayControlsBarProps) {
   const rs = replay.replayState;
   const barRef = useRef<HTMLDivElement | null>(null);
+  const [barWidth, setBarWidth] = useState<number>(0);
   const [openPopover, setOpenPopover] = useState<ReplayPopover>(null);
   const [dateInput, setDateInput] = useState<string>('');
   const [jumpInput, setJumpInput] = useState<string>('');
   const [formErr, setFormErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const syncWidth = (w: number) => {
+      const floored = Math.floor(w);
+      if (floored > 0) setBarWidth(floored);
+    };
+    syncWidth(el.clientWidth);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) syncWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const isCompactBar = barWidth > 0 && barWidth < 860;
+  const isTightBar = barWidth > 0 && barWidth < 740;
 
   useEffect(() => {
     if (!openPopover) return undefined;
@@ -222,7 +242,9 @@ export const ReplayControlsBar = memo(function ReplayControlsBar({
   return (
     <div
       ref={barRef}
-      className={`replay-bar ${rs ? 'replay-bar-active' : 'replay-bar-idle'}`}
+      className={`replay-bar ${rs ? 'replay-bar-active' : 'replay-bar-idle'} ${
+        isCompactBar ? 'replay-bar-compact' : ''
+      } ${isTightBar ? 'replay-bar-tight' : ''}`}
       data-slot="replay-bar"
       aria-label="Bar replay controls"
     >
@@ -251,7 +273,9 @@ export const ReplayControlsBar = memo(function ReplayControlsBar({
             }
           >
             <Scissors size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span>{replay.pickStartMode ? 'Cancel pick' : 'Select bar'}</span>
+            <span className="rb-label-select-bar">
+              {replay.pickStartMode ? 'Cancel pick' : 'Select bar'}
+            </span>
           </button>
           <button
             type="button"
