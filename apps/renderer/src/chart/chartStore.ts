@@ -1,11 +1,66 @@
-import type { DailyCandleAnchor, Timeframe } from '@trading-astra/shared-types';
+import type {
+  ChartTemplateColorsSchema,
+  ChartTemplateLegendOptionsSchema,
+  DailyCandleAnchor,
+  Timeframe,
+} from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
 import {
   buildVisibleRangeHonestyNotice,
   computeCenteredJumpWindow,
 } from './coverageHonesty';
 import { HistoricalCandleFeed, type PageLruCache } from './historicalFeed';
-import type { CandleFeed, ChartBar, ChartScaleMode, ChartStoreState } from './types';
+import {
+  DEFAULT_CHART_COLORS,
+  DEFAULT_CHART_LEGEND,
+  type CandleFeed,
+  type ChartBar,
+  type ChartScaleMode,
+  type ChartStoreState,
+} from './types';
+
+function sanitizeChartColors(raw: unknown): ChartTemplateColorsSchema {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CHART_COLORS };
+  const obj = raw as Record<string, unknown>;
+  const pickHex = (k: keyof ChartTemplateColorsSchema): string | null => {
+    const val = obj[k];
+    return typeof val === 'string' && val.trim() ? val.trim() : null;
+  };
+  return {
+    up_color: pickHex('up_color'),
+    down_color: pickHex('down_color'),
+    wick_up_color: pickHex('wick_up_color'),
+    wick_down_color: pickHex('wick_down_color'),
+    border_up_color: pickHex('border_up_color'),
+    border_down_color: pickHex('border_down_color'),
+    background_color: pickHex('background_color'),
+    grid_color: pickHex('grid_color'),
+  };
+}
+
+function sanitizeChartLegend(raw: unknown): ChartTemplateLegendOptionsSchema {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CHART_LEGEND };
+  const obj = raw as Record<string, unknown>;
+  const mode = obj.chart_trade_label_mode;
+  return {
+    show_ohlc_legend:
+      typeof obj.show_ohlc_legend === 'boolean' ? obj.show_ohlc_legend : true,
+    show_indicator_legend:
+      typeof obj.show_indicator_legend === 'boolean' ? obj.show_indicator_legend : true,
+    chart_show_trade_lines:
+      typeof obj.chart_show_trade_lines === 'boolean' ? obj.chart_show_trade_lines : true,
+    chart_trade_label_mode:
+      mode === 'money' || mode === 'pips' || mode === 'both' ? mode : 'both',
+    chart_show_trade_markers:
+      typeof obj.chart_show_trade_markers === 'boolean' ? obj.chart_show_trade_markers : true,
+    chart_show_pending_markers:
+      typeof obj.chart_show_pending_markers === 'boolean'
+        ? obj.chart_show_pending_markers
+        : false,
+    chart_show_total_pnl_chip:
+      typeof obj.chart_show_total_pnl_chip === 'boolean' ? obj.chart_show_total_pnl_chip : false,
+  };
+}
 
 const DEFAULT_CHUNK_SIZE = 2000;
 
@@ -56,6 +111,10 @@ export class ChartStore {
       scaleMode: 'normal',
       autoScale: true,
       invertScale: false,
+      chartColors: { ...DEFAULT_CHART_COLORS },
+      chartLegend: { ...DEFAULT_CHART_LEGEND },
+      activeTemplateId: null,
+      activeTemplateName: null,
       hoveredBar: null,
       visibleRangeSec: null,
       focusTargetSec: null,
@@ -122,14 +181,42 @@ export class ChartStore {
     this.setState({ invertScale: !this.state.invertScale });
   }
 
+  setChartColors(chartColors: ChartTemplateColorsSchema): void {
+    this.setState({ chartColors: sanitizeChartColors(chartColors) });
+  }
+
+  setChartLegend(chartLegend: ChartTemplateLegendOptionsSchema): void {
+    this.setState({ chartLegend: sanitizeChartLegend(chartLegend) });
+  }
+
+  applyTemplateAppearance(params: {
+    templateId: string | null;
+    templateName: string | null;
+    scaleMode: ChartScaleMode;
+    autoScale: boolean;
+    invertScale: boolean;
+    colors: ChartTemplateColorsSchema;
+    legend: ChartTemplateLegendOptionsSchema;
+  }): void {
+    this.setState({
+      scaleMode: params.scaleMode,
+      autoScale: params.autoScale,
+      invertScale: params.invertScale,
+      chartColors: sanitizeChartColors(params.colors),
+      chartLegend: sanitizeChartLegend(params.legend),
+      activeTemplateId: params.templateId,
+      activeTemplateName: params.templateName,
+    });
+  }
+
   applySessionChartState(chartState: Record<string, unknown> | null | undefined): void {
     if (!chartState) return;
-    const partial: Partial<{
-      scaleMode: ChartScaleMode;
-      autoScale: boolean;
-      invertScale: boolean;
-    }> = {};
-    if (chartState.scale_mode === 'normal' || chartState.scale_mode === 'log') {
+    const partial: Partial<ChartStoreState> = {};
+    if (
+      chartState.scale_mode === 'normal' ||
+      chartState.scale_mode === 'log' ||
+      chartState.scale_mode === 'percent'
+    ) {
       partial.scaleMode = chartState.scale_mode;
     }
     if (typeof chartState.auto_scale === 'boolean') {
@@ -137,6 +224,22 @@ export class ChartStore {
     }
     if (typeof chartState.invert_scale === 'boolean') {
       partial.invertScale = chartState.invert_scale;
+    }
+    if (chartState.colors && typeof chartState.colors === 'object') {
+      partial.chartColors = sanitizeChartColors(chartState.colors);
+    }
+    if (chartState.legend && typeof chartState.legend === 'object') {
+      partial.chartLegend = sanitizeChartLegend(chartState.legend);
+    }
+    if (typeof chartState.chart_template_id === 'string') {
+      partial.activeTemplateId = chartState.chart_template_id;
+    } else if ('chart_template_id' in chartState && chartState.chart_template_id === null) {
+      partial.activeTemplateId = null;
+    }
+    if (typeof chartState.chart_template_name === 'string') {
+      partial.activeTemplateName = chartState.chart_template_name;
+    } else if ('chart_template_name' in chartState && chartState.chart_template_name === null) {
+      partial.activeTemplateName = null;
     }
     if (Object.keys(partial).length > 0) {
       this.setState(partial);
@@ -306,7 +409,13 @@ export class ChartStore {
       const resolvedTf = params.timeframe ?? prefs?.timeframe ?? this.state.activeTimeframe;
       const scaleMode =
         prefs?.scale_mode === 'log' || prefs?.scale_mode === 'percent' ? prefs.scale_mode : 'normal';
+      const autoScale =
+        typeof prefs?.auto_scale === 'boolean' ? prefs.auto_scale : this.state.autoScale;
       const invertScale = prefs?.invert_scale ?? this.state.invertScale;
+      const prefAppearance =
+        prefs?.appearance && typeof prefs.appearance === 'object'
+          ? (prefs.appearance as Record<string, unknown>)
+          : null;
 
       let queryFrom: number | undefined;
       let queryTo: number | undefined;
@@ -399,7 +508,22 @@ export class ChartStore {
         anchor: page.anchor,
         dataVersion: page.dataVersion,
         scaleMode: params.loadSavedPrefs ? scaleMode : this.state.scaleMode,
+        autoScale: params.loadSavedPrefs ? autoScale : this.state.autoScale,
         invertScale: params.loadSavedPrefs ? invertScale : this.state.invertScale,
+        ...(params.loadSavedPrefs && prefAppearance
+          ? {
+              chartColors: sanitizeChartColors(prefAppearance.colors),
+              chartLegend: sanitizeChartLegend(prefAppearance.legend),
+              activeTemplateId:
+                typeof prefAppearance.chart_template_id === 'string'
+                  ? prefAppearance.chart_template_id
+                  : null,
+              activeTemplateName:
+                typeof prefAppearance.chart_template_name === 'string'
+                  ? prefAppearance.chart_template_name
+                  : null,
+            }
+          : {}),
         visibleRangeSec: resolvedVisibleRange,
         focusTargetSec: nextFocusSec,
         viewportCommand: {

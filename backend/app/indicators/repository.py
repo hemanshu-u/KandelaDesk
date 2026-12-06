@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Sequence
+from typing import Any
 
 from app.core.errors import FieldValidationError, NotFoundError, SessionReadOnlyError
 from app.core.timeframes import parse_iso_utc, utc_now
@@ -162,29 +164,85 @@ class IndicatorRepository:
                     now_iso=now_iso,
                 )
                 if session_ok:
-                    calc = self._registry.get("volume")
-                    params, styles, name = calc.normalize_params_and_styles({}, {})
-                    ind_id = f"ind_{uuid.uuid4().hex[:12]}"
-                    conn.execute(
-                        """
-                        INSERT INTO chart_indicators (
-                            id, schema_version, scope_type, session_id, symbol,
-                            indicator_type, name, params_json, styles_json,
-                            visible, z_order, created_at_utc, updated_at_utc
-                        ) VALUES (?, 1, ?, ?, ?, 'volume', ?, ?, ?, 1, 0, ?, ?);
-                        """,
-                        (
-                            ind_id,
-                            scope_type.value,
-                            clean_sid,
-                            norm_sym,
-                            name,
-                            json.dumps(params, separators=(",", ":")),
-                            json.dumps(styles, separators=(",", ":")),
-                            now_iso,
-                            now_iso,
-                        ),
+                    seed_specs: list[
+                        tuple[str, dict[str, Any], dict[str, Any], str, bool, int]
+                    ] = []
+                    has_tpl_table = conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='chart_templates';"
+                    ).fetchone()
+                    tpl_row = (
+                        conn.execute(
+                            """
+                            SELECT config_json FROM chart_templates
+                            WHERE is_default = 1
+                            ORDER BY updated_at_utc DESC
+                            LIMIT 1;
+                            """
+                        ).fetchone()
+                        if has_tpl_table is not None
+                        else None
                     )
+                    if tpl_row is not None:
+                        tpl_cfg = json.loads(str(tpl_row["config_json"] or "{}"))
+                        raw_inds = tpl_cfg.get("indicators", [])
+                        if isinstance(raw_inds, list):
+                            for idx, raw_spec in enumerate(raw_inds):
+                                if not isinstance(raw_spec, dict):
+                                    continue
+                                itype = str(raw_spec.get("indicator_type") or "").strip()
+                                if not itype:
+                                    continue
+                                try:
+                                    calc = self._registry.get(itype)
+                                except KeyError:
+                                    continue
+                                params, styles, auto_name = calc.normalize_params_and_styles(
+                                    dict(raw_spec.get("params") or {}),
+                                    dict(raw_spec.get("styles") or {}),
+                                    str(raw_spec.get("name") or ""),
+                                )
+                                seed_specs.append(
+                                    (
+                                        calc.definition.indicator_type,
+                                        params,
+                                        styles,
+                                        auto_name,
+                                        bool(raw_spec.get("visible", True)),
+                                        int(raw_spec.get("z_order", idx)),
+                                    )
+                                )
+                    else:
+                        calc = self._registry.get("volume")
+                        params, styles, name = calc.normalize_params_and_styles({}, {})
+                        seed_specs.append(
+                            ("volume", params, styles, name, True, 0)
+                        )
+
+                    for itype, params, styles, name, vis, z_ord in seed_specs:
+                        ind_id = f"ind_{uuid.uuid4().hex[:12]}"
+                        conn.execute(
+                            """
+                            INSERT INTO chart_indicators (
+                                id, schema_version, scope_type, session_id, symbol,
+                                indicator_type, name, params_json, styles_json,
+                                visible, z_order, created_at_utc, updated_at_utc
+                            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            """,
+                            (
+                                ind_id,
+                                scope_type.value,
+                                clean_sid,
+                                norm_sym,
+                                itype,
+                                name,
+                                json.dumps(params, separators=(",", ":")),
+                                json.dumps(styles, separators=(",", ":")),
+                                1 if vis else 0,
+                                z_ord,
+                                now_iso,
+                                now_iso,
+                            ),
+                        )
                     existing = self._list_scope_conn(
                         conn, scope_type=scope_type, symbol=norm_sym, session_id=clean_sid
                     )
@@ -407,3 +465,99 @@ class IndicatorRepository:
                 )
                 id_map[old_id] = new_id
             return id_map
+
+    def replace_scope_indicators(
+        self,
+        *,
+        scope_type: IndicatorScopeType,
+        session_id: str | None,
+        symbol: str,
+        specs: Sequence[tuple[str, str, dict[str, Any], dict[str, Any], bool, int]],
+    ) -> list[ChartIndicatorSchema]:
+        """Atomically replace all indicators in a scope (used when applying Chart Templates)."""
+        norm_sym = normalize_indicator_symbol(symbol)
+        clean_sid = session_id.strip() if session_id is not None else None
+        if clean_sid == "":
+            clean_sid = None
+        if scope_type == IndicatorScopeType.SESSION and clean_sid is None:
+            raise FieldValidationError(
+                "session_id is required for session scope.", details={"field": "session_id"}
+            )
+        if scope_type == IndicatorScopeType.EXPLORER and clean_sid is not None:
+            raise FieldValidationError(
+                "session_id must be omitted for explorer scope.", details={"field": "session_id"}
+            )
+
+        normalized: list[tuple[str, str, dict[str, Any], dict[str, Any], bool, int]] = []
+        for idx, (itype, name, params, styles, visible, z_order) in enumerate(specs):
+            calc = self._registry.get(itype)
+            norm_p, norm_s, norm_n = calc.normalize_params_and_styles(params, styles, name)
+            normalized.append(
+                (
+                    calc.definition.indicator_type,
+                    norm_n,
+                    norm_p,
+                    norm_s,
+                    bool(visible),
+                    int(z_order if z_order is not None else idx),
+                )
+            )
+
+        now_iso = utc_now().isoformat().replace("+00:00", "Z")
+        with self._conn_mgr.transaction() as conn:
+            if scope_type == IndicatorScopeType.SESSION:
+                assert clean_sid is not None
+                self._assert_session_writable(conn, clean_sid)
+                conn.execute(
+                    """
+                    DELETE FROM chart_indicators
+                    WHERE scope_type = 'session' AND session_id = ? AND symbol = ?;
+                    """,
+                    (clean_sid, norm_sym),
+                )
+            else:
+                conn.execute(
+                    """
+                    DELETE FROM chart_indicators
+                    WHERE scope_type = 'explorer' AND session_id IS NULL AND symbol = ?;
+                    """,
+                    (norm_sym,),
+                )
+
+            self._mark_scope_initialized(
+                conn,
+                scope_type=scope_type,
+                session_id=clean_sid,
+                symbol=norm_sym,
+                now_iso=now_iso,
+            )
+
+            for itype, norm_n, norm_p, norm_s, vis, z_ord in normalized:
+                ind_id = f"ind_{uuid.uuid4().hex[:12]}"
+                conn.execute(
+                    """
+                    INSERT INTO chart_indicators (
+                        id, schema_version, scope_type, session_id, symbol,
+                        indicator_type, name, params_json, styles_json,
+                        visible, z_order, created_at_utc, updated_at_utc
+                    ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """,
+                    (
+                        ind_id,
+                        scope_type.value,
+                        clean_sid,
+                        norm_sym,
+                        itype,
+                        norm_n,
+                        json.dumps(norm_p, separators=(",", ":")),
+                        json.dumps(norm_s, separators=(",", ":")),
+                        1 if vis else 0,
+                        z_ord,
+                        now_iso,
+                        now_iso,
+                    ),
+                )
+
+            return self._list_scope_conn(
+                conn, scope_type=scope_type, symbol=norm_sym, session_id=clean_sid
+            )

@@ -19,6 +19,7 @@ interface OhlcLegendProps {
   digits: number;
   bar: ChartBar | null;
   loading?: boolean;
+  visible?: boolean;
   displayTimezone: string;
   anchor: DailyCandleAnchor;
   coverage: ChartCoverageResponse | null;
@@ -36,6 +37,7 @@ export function OhlcLegend({
   digits,
   bar,
   loading = false,
+  visible = true,
   displayTimezone,
   anchor,
   coverage,
@@ -47,6 +49,8 @@ export function OhlcLegend({
   const mixedCoverage = isMixedResolutionCoverage(coverage);
   const mergedSegments = buildMergedCoverageSegments(coverage, displayTimezone);
   const badgeRes = bar?.nativeResolution ?? mergedSegments[0]?.resolution ?? timeframe;
+
+  if (!visible) return null;
 
   const renderCoveragePopover = () => {
     if (!coverageOpen) return null;

@@ -2455,6 +2455,448 @@
         }
       }
     },
+    "/api/v1/chart-templates": {
+      "get": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "List Chart Templates",
+        "description": "List saved chart appearance templates (default first, then alphabetical).",
+        "operationId": "list_chart_templates_api_v1_chart_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "Create Chart Template",
+        "description": "Save a chart's appearance (indicators, scale mode, colors, legend options).",
+        "operationId": "create_chart_template_api_v1_chart_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartTemplateCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chart-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "Update Chart Template",
+        "description": "Rename, overwrite appearance config, or toggle default status for a chart template.",
+        "operationId": "update_chart_template_api_v1_chart_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartTemplateUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "Delete Chart Template",
+        "description": "Delete a saved chart template without modifying any applied session/Explorer states.",
+        "operationId": "delete_chart_template_api_v1_chart_templates__template_id__delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/chart-templates/{template_id}/default": {
+      "post": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "Set Default Chart Template",
+        "description": "Mark one saved chart template as the default for new charts/sessions.",
+        "operationId": "set_default_chart_template_api_v1_chart_templates__template_id__default_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateSchema"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/chart-templates/{template_id}/apply": {
+      "post": {
+        "tags": [
+          "chart-templates"
+        ],
+        "summary": "Apply Chart Template",
+        "description": "Apply a chart template cleanly to any Explorer symbol or writable Session.",
+        "operationId": "apply_chart_template_api_v1_chart_templates__template_id__apply_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartTemplateApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartTemplateApplyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/v1/replay/start": {
       "post": {
         "tags": [
@@ -12977,10 +13419,20 @@
             "title": "Scale Mode",
             "default": "normal"
           },
+          "auto_scale": {
+            "type": "boolean",
+            "title": "Auto Scale",
+            "default": true
+          },
           "invert_scale": {
             "type": "boolean",
             "title": "Invert Scale",
             "default": false
+          },
+          "appearance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Appearance"
           },
           "updated_at_utc": {
             "anyOf": [
@@ -13000,7 +13452,469 @@
           "timeframe"
         ],
         "title": "ChartSymbolPrefsResponse",
-        "description": "Persisted chart viewport preferences per symbol."
+        "description": "Persisted chart viewport and appearance preferences per symbol."
+      },
+      "ChartTemplateApplyRequest": {
+        "properties": {
+          "scope_type": {
+            "$ref": "#/components/schemas/ChartTemplateScopeType"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Symbol"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_type",
+          "symbol"
+        ],
+        "title": "ChartTemplateApplyRequest",
+        "description": "Apply a saved chart template to any Explorer symbol or writable Session."
+      },
+      "ChartTemplateApplyResponse": {
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/ChartTemplateSchema"
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/ChartIndicatorSchema"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "scale_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "log",
+              "percent"
+            ],
+            "title": "Scale Mode"
+          },
+          "auto_scale": {
+            "type": "boolean",
+            "title": "Auto Scale"
+          },
+          "invert_scale": {
+            "type": "boolean",
+            "title": "Invert Scale"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/ChartTemplateColorsSchema"
+          },
+          "legend": {
+            "$ref": "#/components/schemas/ChartTemplateLegendOptionsSchema"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template",
+          "scale_mode",
+          "auto_scale",
+          "invert_scale",
+          "colors",
+          "legend"
+        ],
+        "title": "ChartTemplateApplyResponse",
+        "description": "Applied appearance state and recreated scoped indicator instances."
+      },
+      "ChartTemplateColorsSchema": {
+        "properties": {
+          "up_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up Color"
+          },
+          "down_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Color"
+          },
+          "wick_up_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wick Up Color"
+          },
+          "wick_down_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wick Down Color"
+          },
+          "border_up_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Border Up Color"
+          },
+          "border_down_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Border Down Color"
+          },
+          "background_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Color"
+          },
+          "grid_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grid Color"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChartTemplateColorsSchema",
+        "description": "Optional chart candle & surface color overrides (null inherits dark/light UI theme)."
+      },
+      "ChartTemplateConfigSchema": {
+        "properties": {
+          "scale_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "log",
+              "percent"
+            ],
+            "title": "Scale Mode",
+            "default": "normal"
+          },
+          "auto_scale": {
+            "type": "boolean",
+            "title": "Auto Scale",
+            "default": true
+          },
+          "invert_scale": {
+            "type": "boolean",
+            "title": "Invert Scale",
+            "default": false
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/ChartTemplateIndicatorSpec"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Indicators"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/ChartTemplateColorsSchema"
+          },
+          "legend": {
+            "$ref": "#/components/schemas/ChartTemplateLegendOptionsSchema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChartTemplateConfigSchema",
+        "description": "Full appearance configuration saved by a Chart Template (zero drawings or trades)."
+      },
+      "ChartTemplateCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChartTemplateConfigSchema"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "config"
+        ],
+        "title": "ChartTemplateCreateRequest",
+        "description": "Save a new chart template (`POST /api/v1/chart-templates`)."
+      },
+      "ChartTemplateDeleteResponse": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "deleted"
+        ],
+        "title": "ChartTemplateDeleteResponse",
+        "description": "Response confirming deletion of a chart template."
+      },
+      "ChartTemplateIndicatorSpec": {
+        "properties": {
+          "indicator_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Indicator Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "styles": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Styles"
+          },
+          "visible": {
+            "type": "boolean",
+            "title": "Visible",
+            "default": true
+          },
+          "z_order": {
+            "type": "integer",
+            "title": "Z Order",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indicator_type"
+        ],
+        "title": "ChartTemplateIndicatorSpec",
+        "description": "Serializable indicator definition inside a Chart Template (scope-agnostic)."
+      },
+      "ChartTemplateLegendOptionsSchema": {
+        "properties": {
+          "show_ohlc_legend": {
+            "type": "boolean",
+            "title": "Show Ohlc Legend",
+            "default": true
+          },
+          "show_indicator_legend": {
+            "type": "boolean",
+            "title": "Show Indicator Legend",
+            "default": true
+          },
+          "chart_show_trade_lines": {
+            "type": "boolean",
+            "title": "Chart Show Trade Lines",
+            "default": true
+          },
+          "chart_trade_label_mode": {
+            "type": "string",
+            "enum": [
+              "money",
+              "pips",
+              "both"
+            ],
+            "title": "Chart Trade Label Mode",
+            "default": "both"
+          },
+          "chart_show_trade_markers": {
+            "type": "boolean",
+            "title": "Chart Show Trade Markers",
+            "default": true
+          },
+          "chart_show_pending_markers": {
+            "type": "boolean",
+            "title": "Chart Show Pending Markers",
+            "default": false
+          },
+          "chart_show_total_pnl_chip": {
+            "type": "boolean",
+            "title": "Chart Show Total Pnl Chip",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChartTemplateLegendOptionsSchema",
+        "description": "Chart overlay & legend display toggles stored per template."
+      },
+      "ChartTemplateListResponse": {
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/ChartTemplateSchema"
+            },
+            "type": "array",
+            "title": "Templates"
+          }
+        },
+        "type": "object",
+        "title": "ChartTemplateListResponse",
+        "description": "Ordered list of saved chart templates (default first, then alphabetical)."
+      },
+      "ChartTemplateSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version",
+            "default": 1
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChartTemplateConfigSchema"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "config",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "ChartTemplateSchema",
+        "description": "Persisted chart appearance template returned over REST."
+      },
+      "ChartTemplateScopeType": {
+        "type": "string",
+        "enum": [
+          "session",
+          "explorer"
+        ],
+        "title": "ChartTemplateScopeType",
+        "description": "Target chart scope when applying a saved chart template."
+      },
+      "ChartTemplateUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartTemplateConfigSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChartTemplateUpdateRequest",
+        "description": "Rename, update config, or toggle default on an existing chart template."
       },
       "CloseAllPositionsRequest": {
         "properties": {
@@ -20590,6 +21504,63 @@
               }
             ],
             "title": "Ticket Prefs"
+          },
+          "colors": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colors"
+          },
+          "legend": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legend"
+          },
+          "chart_template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Template Id"
+          },
+          "chart_template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Template Name"
+          },
+          "clear_chart_template": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Chart Template"
           }
         },
         "type": "object",
@@ -20995,6 +21966,11 @@
           "copy_alerts": {
             "type": "boolean",
             "title": "Copy Alerts",
+            "default": true
+          },
+          "copy_chart_template": {
+            "type": "boolean",
+            "title": "Copy Chart Template",
             "default": true
           },
           "copy_journal": {
@@ -21562,6 +22538,11 @@
             },
             "type": "object",
             "title": "Conversion Rates"
+          },
+          "chart_appearance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Chart Appearance"
           },
           "schema_version": {
             "type": "integer",
@@ -25737,15 +26718,32 @@
             "title": "Scale Mode",
             "default": "normal"
           },
+          "auto_scale": {
+            "type": "boolean",
+            "title": "Auto Scale",
+            "default": true
+          },
           "invert_scale": {
             "type": "boolean",
             "title": "Invert Scale",
             "default": false
+          },
+          "appearance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appearance"
           }
         },
         "type": "object",
         "title": "UpdateChartSymbolPrefsRequest",
-        "description": "Payload updating remembered chart timeframe/range/scale preferences for a symbol."
+        "description": "Payload updating remembered chart timeframe/range/scale and appearance preferences."
       },
       "UpdateDailyCandleAnchorRequest": {
         "properties": {

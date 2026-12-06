@@ -350,6 +350,25 @@ export class IndicatorStore {
     }
   }
 
+  async replaceInstances(
+    instances: ChartIndicatorSchema[],
+    target?: IndicatorSyncTarget | null,
+  ): Promise<void> {
+    this.setState({
+      instances,
+      seriesById: {},
+      hasAuthoritativeConfig: true,
+      legacyFallbackMode: false,
+      settingsTargetId: null,
+      error: null,
+      dataRevision: this.state.dataRevision + 1,
+    });
+    if (target) {
+      this.lastTarget = target;
+    }
+    await this.syncCompute(target ?? undefined);
+  }
+
   async toggleVisibility(indicatorId: string): Promise<void> {
     const inst = this.state.instances.find((item) => item.id === indicatorId);
     if (!inst) return;

@@ -22,6 +22,7 @@ from app.analytics import AnalyticsService, AnalyticsSettingsRepository
 from app.api.alerts import router as alerts_router
 from app.api.analytics import router as analytics_router
 from app.api.chart import router as chart_router
+from app.api.chart_templates import router as chart_templates_router
 from app.api.data import router as data_router
 from app.api.drawings import router as drawings_router
 from app.api.health import router as health_router
@@ -38,6 +39,7 @@ from app.api.system import router as system_router
 from app.api.trading import TradingWsBroadcaster
 from app.api.trading import router as trading_router
 from app.candles import CandleCache, CandleService
+from app.chart_templates import ChartTemplateRepository
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
 from app.core.errors import AstraError, ErrorBody, ErrorCode, ErrorResponse
@@ -191,6 +193,7 @@ def create_app(
     session_repo = SessionRepository(sqlite_mgr, paths.sessions_dir)
     journal_repo = JournalRepository(sqlite_mgr, paths.sessions_dir)
     analytics_settings_repo = AnalyticsSettingsRepository(sqlite_mgr)
+    chart_template_repo = ChartTemplateRepository(sqlite_mgr, indicator_registry)
     session_broadcaster = SessionWsBroadcaster(ws_hub)
     session_manager = SessionManager(
         repo=session_repo,
@@ -205,6 +208,7 @@ def create_app(
         indicator_repo=indicator_repo,
         alert_repo=alert_repo,
         journal_repo=journal_repo,
+        chart_template_repo=chart_template_repo,
         on_session_state=session_broadcaster.on_session_state,
         on_end_of_range=session_broadcaster.on_end_of_range,
         on_session_finished=session_broadcaster.on_session_finished,
@@ -288,6 +292,7 @@ def create_app(
     app.state.session_manager = session_manager
     app.state.journal_repo = journal_repo
     app.state.analytics_settings_repo = analytics_settings_repo
+    app.state.chart_template_repo = chart_template_repo
     app.state.analytics_service = analytics_service
     app.state.started_monotonic = time.monotonic()
     app.state.shutdown_callback = shutdown_callback or _default_shutdown_trigger
@@ -377,6 +382,7 @@ def create_app(
     app.include_router(instruments_router, prefix=API_V1_PREFIX)
     app.include_router(data_router, prefix=API_V1_PREFIX)
     app.include_router(chart_router, prefix=API_V1_PREFIX)
+    app.include_router(chart_templates_router, prefix=API_V1_PREFIX)
     app.include_router(replay_router, prefix=API_V1_PREFIX)
     app.include_router(trading_router, prefix=API_V1_PREFIX)
     app.include_router(sessions_router, prefix=API_V1_PREFIX)

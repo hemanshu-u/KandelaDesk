@@ -133,6 +133,11 @@ class SessionChartStateUpdateRequest(BaseModel):
     visible_from_sec: int | None = None
     visible_to_sec: int | None = None
     ticket_prefs: dict[str, Any] | None = None
+    colors: dict[str, Any] | None = None
+    legend: dict[str, Any] | None = None
+    chart_template_id: str | None = None
+    chart_template_name: str | None = None
+    clear_chart_template: bool | None = None
 
 
 class SessionEndRequest(BaseModel):
@@ -152,6 +157,7 @@ class SessionDuplicateRequest(BaseModel):
     copy_drawings: bool = True
     copy_indicators: bool = True
     copy_alerts: bool = True
+    copy_chart_template: bool = True
     copy_journal: bool = False
     copy_journal_screenshots: bool = False
     date_range_start_utc: datetime | None = None

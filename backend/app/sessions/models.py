@@ -141,6 +141,7 @@ class SessionRecord(BaseModel):
     risk_config: dict[str, Any] = Field(default_factory=dict)
     challenge_config: dict[str, Any] = Field(default_factory=dict)
     conversion_rates: dict[str, str] = Field(default_factory=dict)
+    chart_appearance: dict[str, Any] = Field(default_factory=dict)
     schema_version: int = 1
     data_version: int = 1
     summary: SessionSummary = Field(default_factory=SessionSummary)

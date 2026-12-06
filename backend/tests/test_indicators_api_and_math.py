@@ -96,14 +96,14 @@ def test_migration_0009_upgrade_from_0008_and_extensibility(tmp_path: Path) -> N
     pre_dir = tmp_path / "m_0008"
     pre_dir.mkdir()
     for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
-        if not path.name.startswith(("0009_", "0010_", "0011_")):
+        if int(path.name.split("_", 1)[0]) < 9:
             shutil.copy2(path, pre_dir / path.name)
 
     mgr = SQLiteConnectionManager(tmp_path / "indicators_upgrade.db")
     assert run_migrations(mgr, migrations_dir=pre_dir) == 8
-    assert run_migrations(mgr) == 11
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    assert run_migrations(mgr) == 11
+    assert run_migrations(mgr) == 12
+    assert get_applied_versions(mgr) == list(range(1, 13))
+    assert run_migrations(mgr) == 12
 
     with mgr.connect() as conn:
         tables = {

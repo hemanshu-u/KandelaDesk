@@ -50,8 +50,8 @@ def _seed_session(conn_mgr: SQLiteConnectionManager, sid: str = "sess_test_1") -
 
 def test_journal_rewind_hide_restore_purge_and_screenshots(tmp_path: Path) -> None:
     db = SQLiteConnectionManager(tmp_path / "db" / "app.db")
-    assert run_migrations(db) == 11
-    assert get_applied_versions(db)[-1] == 11
+    assert run_migrations(db) == 12
+    assert get_applied_versions(db)[-1] == 12
     sessions_dir = tmp_path / "sessions"
     _seed_session(db, "sess_a")
 

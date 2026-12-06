@@ -5,6 +5,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   History,
+  LayoutTemplate,
   LineChart,
   Maximize2,
   Minimize2,
@@ -19,6 +20,9 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import type {
+  ChartTemplateColorsSchema,
+  ChartTemplateLegendOptionsSchema,
+  ChartTemplateSchema,
   DailyCandleAnchor,
   Instrument,
   Timeframe,
@@ -27,11 +31,17 @@ import type {
   UpdateDailyCandleAnchorRequest,
   UpdateTradingSettingsRequest,
 } from '@trading-astra/shared-types';
-import { ALL_TIMEFRAMES, type ChartScaleMode } from '../../chart/types';
+import {
+  ALL_TIMEFRAMES,
+  DEFAULT_CHART_COLORS,
+  DEFAULT_CHART_LEGEND,
+  type ChartScaleMode,
+} from '../../chart/types';
 import { formatUtcInTimeZone, getTimeZoneDisplayLabel, COMMON_IANA_TIMEZONES } from '../../utils/timezone';
 import { AnchorControl } from '../AnchorControl';
+import { ChartTemplatesPopover } from './ChartTemplatesPopover';
 
-type ActivePopover = 'tf' | 'date' | 'settings' | 'more' | null;
+type ActivePopover = 'tf' | 'date' | 'settings' | 'templates' | 'more' | null;
 
 interface ChartToolbarProps {
   symbols: Instrument[];
@@ -87,6 +97,20 @@ interface ChartToolbarProps {
   tradingSettings?: TradingSettingsSchema;
   tradingActive?: boolean;
   onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
+  chartTemplates?: ChartTemplateSchema[];
+  activeTemplateId?: string | null;
+  activeTemplateName?: string | null;
+  chartTemplateBusy?: boolean;
+  chartTemplateReadOnly?: boolean;
+  chartColors?: ChartTemplateColorsSchema;
+  chartLegend?: ChartTemplateLegendOptionsSchema;
+  onSaveChartTemplate?: (name: string, isDefault: boolean) => Promise<void>;
+  onApplyChartTemplate?: (templateId: string) => Promise<void>;
+  onRenameChartTemplate?: (templateId: string, name: string) => Promise<void>;
+  onSetDefaultChartTemplate?: (templateId: string) => Promise<void>;
+  onDeleteChartTemplate?: (templateId: string) => Promise<void>;
+  onUpdateChartColors?: (next: ChartTemplateColorsSchema) => void;
+  onUpdateChartLegend?: (next: ChartTemplateLegendOptionsSchema) => void;
 }
 
 function formatCoverageTooltip(
@@ -168,6 +192,20 @@ export const ChartToolbar = memo(function ChartToolbar({
   tradingSettings,
   tradingActive = false,
   onUpdateTradingSettings,
+  chartTemplates = [],
+  activeTemplateId = null,
+  activeTemplateName = null,
+  chartTemplateBusy = false,
+  chartTemplateReadOnly = false,
+  chartColors = DEFAULT_CHART_COLORS,
+  chartLegend = DEFAULT_CHART_LEGEND,
+  onSaveChartTemplate,
+  onApplyChartTemplate,
+  onRenameChartTemplate,
+  onSetDefaultChartTemplate,
+  onDeleteChartTemplate,
+  onUpdateChartColors,
+  onUpdateChartLegend,
 }: ChartToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [openPopover, setOpenPopover] = useState<ActivePopover>(null);
@@ -433,6 +471,55 @@ export const ChartToolbar = memo(function ChartToolbar({
                 <span className="alert-toolbar-unread-dot" aria-label={`${alertUnreadCount} unread alerts`} />
               )}
             </button>
+            {onSaveChartTemplate && (
+              <div className="popover-anchor">
+                <button
+                  type="button"
+                  className={`tb-btn ${openPopover === 'templates' ? 'active' : ''}`}
+                  onClick={() => setOpenPopover((p) => (p === 'templates' ? null : 'templates'))}
+                  aria-label="Chart templates"
+                  aria-expanded={openPopover === 'templates'}
+                  title={
+                    activeTemplateName
+                      ? `Chart Templates (active: ${activeTemplateName})`
+                      : 'Chart Templates (save & apply appearance)'
+                  }
+                >
+                  <LayoutTemplate size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{activeTemplateName ? `Template: ${activeTemplateName}` : 'Templates'}</span>
+                </button>
+                {openPopover === 'templates' && (
+                  <ChartTemplatesPopover
+                    templates={chartTemplates}
+                    activeTemplateId={activeTemplateId}
+                    busy={chartTemplateBusy}
+                    readOnly={chartTemplateReadOnly}
+                    chartColors={chartColors}
+                    chartLegend={chartLegend}
+                    scaleMode={scaleMode}
+                    autoScale={autoScale}
+                    invertScale={invertScale}
+                    indicatorCount={indicatorCount}
+                    onSaveTemplate={onSaveChartTemplate}
+                    onApplyTemplate={
+                      onApplyChartTemplate ?? (async () => {})
+                    }
+                    onRenameTemplate={
+                      onRenameChartTemplate ?? (async () => {})
+                    }
+                    onSetDefaultTemplate={
+                      onSetDefaultChartTemplate ?? (async () => {})
+                    }
+                    onDeleteTemplate={
+                      onDeleteChartTemplate ?? (async () => {})
+                    }
+                    onUpdateColors={onUpdateChartColors ?? (() => {})}
+                    onUpdateLegend={onUpdateChartLegend ?? (() => {})}
+                    onClose={() => setOpenPopover(null)}
+                  />
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -680,6 +767,16 @@ export const ChartToolbar = memo(function ChartToolbar({
                         <Bell size={14} strokeWidth={1.75} aria-hidden="true" />
                         <span>Alerts{alertCount > 0 ? ` (${alertCount})` : ''}</span>
                       </button>
+                      {onSaveChartTemplate && (
+                        <button
+                          type="button"
+                          className="overflow-menu-item"
+                          onClick={() => setOpenPopover('templates')}
+                        >
+                          <LayoutTemplate size={14} strokeWidth={1.75} aria-hidden="true" />
+                          <span>Chart Templates...</span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -877,6 +974,25 @@ export const ChartToolbar = memo(function ChartToolbar({
                       <span>Total floating P&amp;L chip</span>
                     </label>
                   </div>
+                </div>
+              )}
+
+              {onSaveChartTemplate && (
+                <div className="settings-menu-section">
+                  <div className="field-label">Chart Templates</div>
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    style={{ width: '100%', justifyContent: 'space-between' }}
+                    onClick={() => setOpenPopover('templates')}
+                  >
+                    <span>
+                      {activeTemplateName
+                        ? `Manage Templates (${activeTemplateName})`
+                        : 'Save / Apply Chart Templates...'}
+                    </span>
+                    <LayoutTemplate size={13} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
                 </div>
               )}
 

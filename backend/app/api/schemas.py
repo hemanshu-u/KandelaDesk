@@ -385,25 +385,29 @@ class UpdateUiThemeRequest(BaseModel):
 
 
 class ChartSymbolPrefsResponse(BaseModel):
-    """Persisted chart viewport preferences per symbol."""
+    """Persisted chart viewport and appearance preferences per symbol."""
 
     symbol: str
     timeframe: Timeframe
     visible_from_utc: str | None = None
     visible_to_utc: str | None = None
     scale_mode: Literal["normal", "log", "percent"] = "normal"
+    auto_scale: bool = True
     invert_scale: bool = False
+    appearance: dict[str, Any] = Field(default_factory=dict)
     updated_at_utc: str | None = None
 
 
 class UpdateChartSymbolPrefsRequest(BaseModel):
-    """Payload updating remembered chart timeframe/range/scale preferences for a symbol."""
+    """Payload updating remembered chart timeframe/range/scale and appearance preferences."""
 
     timeframe: Timeframe = Timeframe.H1
     visible_from_utc: str | None = None
     visible_to_utc: str | None = None
     scale_mode: Literal["normal", "log", "percent"] = "normal"
+    auto_scale: bool = True
     invert_scale: bool = False
+    appearance: dict[str, Any] | None = None
 
 
 class ChartCoverageResponse(BaseModel):

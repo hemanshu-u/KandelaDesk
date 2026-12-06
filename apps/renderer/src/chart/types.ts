@@ -1,6 +1,8 @@
 import type {
   Candle,
   ChartCoverageResponse,
+  ChartTemplateColorsSchema,
+  ChartTemplateLegendOptionsSchema,
   ColumnarCandles,
   CoverageSpan,
   DailyCandleAnchor,
@@ -11,6 +13,27 @@ import type {
 } from '@trading-astra/shared-types';
 
 export type ChartScaleMode = 'normal' | 'log' | 'percent';
+
+export const DEFAULT_CHART_COLORS: ChartTemplateColorsSchema = {
+  up_color: null,
+  down_color: null,
+  wick_up_color: null,
+  wick_down_color: null,
+  border_up_color: null,
+  border_down_color: null,
+  background_color: null,
+  grid_color: null,
+};
+
+export const DEFAULT_CHART_LEGEND: ChartTemplateLegendOptionsSchema = {
+  show_ohlc_legend: true,
+  show_indicator_legend: true,
+  chart_show_trade_lines: true,
+  chart_trade_label_mode: 'both',
+  chart_show_trade_markers: true,
+  chart_show_pending_markers: false,
+  chart_show_total_pnl_chip: false,
+};
 
 export const ALL_TIMEFRAMES: readonly Timeframe[] = [
   '1m',
@@ -102,6 +125,10 @@ export interface ChartStoreState {
   scaleMode: ChartScaleMode;
   autoScale: boolean;
   invertScale: boolean;
+  chartColors: ChartTemplateColorsSchema;
+  chartLegend: ChartTemplateLegendOptionsSchema;
+  activeTemplateId: string | null;
+  activeTemplateName: string | null;
   hoveredBar: ChartBar | null;
   visibleRangeSec: { from: number; to: number } | null;
   focusTargetSec: number | null;

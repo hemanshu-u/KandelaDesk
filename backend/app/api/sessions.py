@@ -290,6 +290,11 @@ async def update_session_chart_state(
         visible_from_sec=payload.visible_from_sec,
         visible_to_sec=payload.visible_to_sec,
         ticket_prefs=payload.ticket_prefs,
+        colors=payload.colors,
+        legend=payload.legend,
+        chart_template_id=payload.chart_template_id,
+        chart_template_name=payload.chart_template_name,
+        clear_chart_template=bool(payload.clear_chart_template),
     )
     return {"session_id": session_id, "chart_state": state}
 
@@ -374,6 +379,7 @@ async def duplicate_session(
         copy_drawings=req.copy_drawings,
         copy_indicators=req.copy_indicators,
         copy_alerts=req.copy_alerts,
+        copy_chart_template=req.copy_chart_template,
         copy_journal=req.copy_journal,
         copy_journal_screenshots=req.copy_journal_screenshots,
         date_range_start_utc=req.date_range_start_utc,

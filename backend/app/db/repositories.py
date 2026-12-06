@@ -280,8 +280,7 @@ class SettingsRepository:
         with self._conn_mgr.connect() as conn:
             row = conn.execute(
                 """
-                SELECT symbol, timeframe, visible_from_utc, visible_to_utc,
-                       scale_mode, invert_scale, updated_at_utc
+                SELECT *
                 FROM chart_symbol_prefs
                 WHERE symbol = ?;
                 """,
@@ -289,13 +288,21 @@ class SettingsRepository:
             ).fetchone()
             if row is None:
                 return None
+            cols = set(row.keys())
+            raw_app = row["appearance_json"] if "appearance_json" in cols else "{}"
+            try:
+                app_dict = dict(json.loads(str(raw_app or "{}")))
+            except ValueError:
+                app_dict = {}
             return {
                 "symbol": str(row["symbol"]),
                 "timeframe": str(row["timeframe"]),
                 "visible_from_utc": row["visible_from_utc"],
                 "visible_to_utc": row["visible_to_utc"],
                 "scale_mode": str(row["scale_mode"]),
+                "auto_scale": bool(row["auto_scale"]) if "auto_scale" in cols else True,
                 "invert_scale": bool(row["invert_scale"]),
+                "appearance": app_dict,
                 "updated_at_utc": str(row["updated_at_utc"]),
             }
 
@@ -307,7 +314,9 @@ class SettingsRepository:
         visible_from_utc: str | None = None,
         visible_to_utc: str | None = None,
         scale_mode: str = "normal",
+        auto_scale: bool = True,
         invert_scale: bool = False,
+        appearance: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         cleaned = symbol.strip().upper()
         if not cleaned:
@@ -320,19 +329,30 @@ class SettingsRepository:
                 details={"scale_mode": scale_mode},
             )
         now = format_iso_utc(utc_now())
+        existing = self.get_chart_symbol_prefs(cleaned)
+        merged_appearance = (
+            dict(appearance)
+            if appearance is not None
+            else dict(existing.get("appearance") or {})
+            if existing is not None
+            else {}
+        )
+        appearance_json = json.dumps(merged_appearance, separators=(",", ":"))
         with self._conn_mgr.transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO chart_symbol_prefs (
                     symbol, timeframe, visible_from_utc, visible_to_utc,
-                    scale_mode, invert_scale, updated_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    scale_mode, auto_scale, invert_scale, appearance_json, updated_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(symbol) DO UPDATE SET
                     timeframe = excluded.timeframe,
                     visible_from_utc = excluded.visible_from_utc,
                     visible_to_utc = excluded.visible_to_utc,
                     scale_mode = excluded.scale_mode,
+                    auto_scale = excluded.auto_scale,
                     invert_scale = excluded.invert_scale,
+                    appearance_json = excluded.appearance_json,
                     updated_at_utc = excluded.updated_at_utc;
                 """,
                 (
@@ -341,7 +361,9 @@ class SettingsRepository:
                     visible_from_utc,
                     visible_to_utc,
                     valid_scale,
+                    1 if auto_scale else 0,
                     1 if invert_scale else 0,
+                    appearance_json,
                     now,
                 ),
             )
@@ -351,7 +373,9 @@ class SettingsRepository:
             "visible_from_utc": visible_from_utc,
             "visible_to_utc": visible_to_utc,
             "scale_mode": valid_scale,
+            "auto_scale": auto_scale,
             "invert_scale": invert_scale,
+            "appearance": merged_appearance,
             "updated_at_utc": now,
         }
 

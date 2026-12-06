@@ -47,6 +47,7 @@ import {
 import { TradingChartOverlayPrimitive } from '../../chart/overlays/TradingChartOverlayPrimitive';
 import type { OverlayHitResult, TradingOverlaySnapshot } from '../../chart/overlays/overlayTypes';
 import type {
+  ChartTemplateColorsSchema,
   DrawingAnchorSchema,
   IndicatorTickPoint,
 } from '@trading-astra/shared-types';
@@ -125,6 +126,7 @@ interface ChartPaneProps {
   timeframeSeconds?: number;
   displayTimezone: string;
   theme: 'dark' | 'light';
+  customColors?: ChartTemplateColorsSchema | null;
   scaleMode: ChartScaleMode;
   autoScale: boolean;
   invertScale: boolean;
@@ -260,34 +262,63 @@ interface ThemeColors {
   crosshair: string;
   up: string;
   down: string;
+  wickUp: string;
+  wickDown: string;
+  borderUp: string;
+  borderDown: string;
   volUp: string;
   volDown: string;
 }
 
-function getThemeColors(theme: 'dark' | 'light'): ThemeColors {
-  if (theme === 'light') {
-    return {
-      bg: '#ffffff',
-      text: '#334155',
-      border: '#cbd5e1',
-      grid: 'rgba(148, 163, 184, 0.28)',
-      crosshair: '#64748b',
-      up: '#16a34a',
-      down: '#dc2626',
-      volUp: 'rgba(22, 163, 74, 0.35)',
-      volDown: 'rgba(220, 38, 38, 0.35)',
-    };
-  }
+function getThemeColors(
+  theme: 'dark' | 'light',
+  custom?: ChartTemplateColorsSchema | null,
+): ThemeColors {
+  const base: ThemeColors =
+    theme === 'light'
+      ? {
+          bg: '#ffffff',
+          text: '#334155',
+          border: '#cbd5e1',
+          grid: 'rgba(148, 163, 184, 0.28)',
+          crosshair: '#64748b',
+          up: '#16a34a',
+          down: '#dc2626',
+          wickUp: '#16a34a',
+          wickDown: '#dc2626',
+          borderUp: '#16a34a',
+          borderDown: '#dc2626',
+          volUp: 'rgba(22, 163, 74, 0.35)',
+          volDown: 'rgba(220, 38, 38, 0.35)',
+        }
+      : {
+          bg: '#0e131b',
+          text: '#9aa9be',
+          border: '#273447',
+          grid: 'rgba(45, 59, 80, 0.45)',
+          crosshair: '#64748b',
+          up: '#22c55e',
+          down: '#ef4444',
+          wickUp: '#22c55e',
+          wickDown: '#ef4444',
+          borderUp: '#22c55e',
+          borderDown: '#ef4444',
+          volUp: 'rgba(34, 197, 94, 0.42)',
+          volDown: 'rgba(239, 68, 68, 0.42)',
+        };
+  if (!custom) return base;
+  const up = custom.up_color ?? base.up;
+  const down = custom.down_color ?? base.down;
   return {
-    bg: '#0e131b',
-    text: '#9aa9be',
-    border: '#273447',
-    grid: 'rgba(45, 59, 80, 0.45)',
-    crosshair: '#64748b',
-    up: '#22c55e',
-    down: '#ef4444',
-    volUp: 'rgba(34, 197, 94, 0.42)',
-    volDown: 'rgba(239, 68, 68, 0.42)',
+    ...base,
+    bg: custom.background_color ?? base.bg,
+    grid: custom.grid_color ?? base.grid,
+    up,
+    down,
+    wickUp: custom.wick_up_color ?? up,
+    wickDown: custom.wick_down_color ?? down,
+    borderUp: custom.border_up_color ?? up,
+    borderDown: custom.border_down_color ?? down,
   };
 }
 
@@ -309,6 +340,7 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     timeframeSeconds = 60,
     displayTimezone,
     theme,
+    customColors = null,
     scaleMode,
     autoScale,
     invertScale,
@@ -616,7 +648,10 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     }
   };
 
-  const colors = useMemo(() => getThemeColors(theme), [theme]);
+  const colors = useMemo(
+    () => getThemeColors(theme, customColors),
+    [theme, customColors],
+  );
 
   useImperativeHandle(
     ref,
@@ -781,7 +816,7 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     const initHeight = Math.max(240, Math.floor(rect.height || container.clientHeight || 480));
     lastSizeRef.current = { width: initWidth, height: initHeight };
 
-    const initialColors = getThemeColors(theme);
+    const initialColors = getThemeColors(theme, customColors);
     const chart = createChart(container, {
       width: initWidth,
       height: initHeight,
@@ -825,10 +860,10 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
       {
         upColor: initialColors.up,
         downColor: initialColors.down,
-        borderUpColor: initialColors.up,
-        borderDownColor: initialColors.down,
-        wickUpColor: initialColors.up,
-        wickDownColor: initialColors.down,
+        borderUpColor: initialColors.borderUp,
+        borderDownColor: initialColors.borderDown,
+        wickUpColor: initialColors.wickUp,
+        wickDownColor: initialColors.wickDown,
         priceFormat: {
           type: 'price',
           precision: digits,
@@ -1087,10 +1122,10 @@ export const ChartPane = memo(forwardRef<ChartPaneHandle, ChartPaneProps>(functi
     candleSeries.applyOptions({
       upColor: colors.up,
       downColor: colors.down,
-      borderUpColor: colors.up,
-      borderDownColor: colors.down,
-      wickUpColor: colors.up,
-      wickDownColor: colors.down,
+      borderUpColor: colors.borderUp,
+      borderDownColor: colors.borderDown,
+      wickUpColor: colors.wickUp,
+      wickDownColor: colors.wickDown,
       priceFormat: {
         type: 'price',
         precision: digits,

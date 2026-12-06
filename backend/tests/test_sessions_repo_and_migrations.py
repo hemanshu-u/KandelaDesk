@@ -136,15 +136,15 @@ def test_migration_0007_fresh_upgrade_from_0006_and_idempotency(tmp_path: Path) 
     # 1. Empty DB runs all migrations cleanly and idempotently
     db1 = SQLiteConnectionManager(tmp_path / "fresh.db")
     v1 = run_migrations(db1)
-    assert v1 == 11
-    assert get_applied_versions(db1) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    assert run_migrations(db1) == 11
+    assert v1 == 12
+    assert get_applied_versions(db1) == list(range(1, 13))
+    assert run_migrations(db1) == 12
 
     # 2. Upgrade from schema v6 preserves earlier rows cleanly
     pre_dir = tmp_path / "m_0006"
     pre_dir.mkdir()
     for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
-        if not path.name.startswith(("0007_", "0008_", "0009_", "0010_", "0011_")):
+        if int(path.name.split("_", 1)[0]) < 7:
             shutil.copy2(path, pre_dir / path.name)
 
     db2 = SQLiteConnectionManager(tmp_path / "upgrade.db")
@@ -162,8 +162,8 @@ def test_migration_0007_fresh_upgrade_from_0006_and_idempotency(tmp_path: Path) 
             """
         )
 
-    assert run_migrations(db2) == 11
-    assert get_applied_versions(db2) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert run_migrations(db2) == 12
+    assert get_applied_versions(db2) == list(range(1, 13))
     with db2.connect() as conn:
         row = conn.execute(
             "SELECT symbol FROM replay_last_positions WHERE symbol = 'XAUUSD';"

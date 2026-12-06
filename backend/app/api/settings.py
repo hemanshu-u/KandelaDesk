@@ -199,7 +199,9 @@ async def update_chart_symbol_prefs(
         visible_from_utc=payload.visible_from_utc,
         visible_to_utc=payload.visible_to_utc,
         scale_mode=payload.scale_mode,
+        auto_scale=payload.auto_scale,
         invert_scale=payload.invert_scale,
+        appearance=payload.appearance,
     )
     sm = getattr(request.app.state, "session_manager", None)
     if (
@@ -212,6 +214,7 @@ async def update_chart_symbol_prefs(
             sm.active_session_id,
             timeframe=payload.timeframe,
             scale_mode=payload.scale_mode,
+            auto_scale=payload.auto_scale,
             invert_scale=payload.invert_scale,
         )
     return ChartSymbolPrefsResponse.model_validate(saved)

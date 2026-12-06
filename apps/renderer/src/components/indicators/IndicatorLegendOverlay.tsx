@@ -15,6 +15,7 @@ interface IndicatorLegendOverlayProps {
     timeSec: number | null,
   ) => Record<string, number | null>;
   readOnly: boolean;
+  visible?: boolean;
   hasOverlayTopPadding?: boolean;
   hasQuickTradeOverlay?: boolean;
   onToggleVisible: (indicatorId: string) => void;
@@ -155,12 +156,17 @@ export function IndicatorLegendOverlay({
   onToggleVisible,
   onOpenSettings,
   onRemoveIndicator,
+  visible = true,
 }: IndicatorLegendOverlayProps) {
   if (instances.length === 0) return null;
 
   const paneLayoutById = new Map<string, IndicatorPaneLayout>();
   for (const layout of paneLayouts) {
     paneLayoutById.set(layout.instanceId, layout);
+  }
+  const showLegend = visible !== false;
+  if (!showLegend) {
+    return null;
   }
 
   // Overlays + any hidden sub-pane instances sit in the main-pane stacked legend column so they

@@ -19,6 +19,13 @@ import type {
   ChartDrawingSchema,
   ChartIndicatorSchema,
   ChartSymbolPrefsResponse,
+  ChartTemplateApplyRequest,
+  ChartTemplateApplyResponse,
+  ChartTemplateCreateRequest,
+  ChartTemplateDeleteResponse,
+  ChartTemplateListResponse,
+  ChartTemplateSchema,
+  ChartTemplateUpdateRequest,
   CloseAllPositionsRequest,
   ClosePositionRequest,
   ColumnarCandles,
@@ -666,6 +673,62 @@ export class AstraApiClient {
     return this.requestJson<SessionTemplateDeleteResponse>(
       `/api/v1/session-templates/${encodeURIComponent(templateId)}`,
       { method: 'DELETE' },
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Phase 11: Chart Templates
+  // ------------------------------------------------------------------
+  async listChartTemplates(): Promise<ChartTemplateListResponse> {
+    return this.requestJson<ChartTemplateListResponse>('/api/v1/chart-templates');
+  }
+
+  async createChartTemplate(
+    payload: ChartTemplateCreateRequest,
+  ): Promise<ChartTemplateSchema> {
+    return this.requestJson<ChartTemplateSchema>('/api/v1/chart-templates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateChartTemplate(
+    templateId: string,
+    payload: ChartTemplateUpdateRequest,
+  ): Promise<ChartTemplateSchema> {
+    return this.requestJson<ChartTemplateSchema>(
+      `/api/v1/chart-templates/${encodeURIComponent(templateId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async setDefaultChartTemplate(templateId: string): Promise<ChartTemplateSchema> {
+    return this.requestJson<ChartTemplateSchema>(
+      `/api/v1/chart-templates/${encodeURIComponent(templateId)}/default`,
+      { method: 'POST' },
+    );
+  }
+
+  async deleteChartTemplate(templateId: string): Promise<ChartTemplateDeleteResponse> {
+    return this.requestJson<ChartTemplateDeleteResponse>(
+      `/api/v1/chart-templates/${encodeURIComponent(templateId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async applyChartTemplate(
+    templateId: string,
+    payload: ChartTemplateApplyRequest,
+  ): Promise<ChartTemplateApplyResponse> {
+    return this.requestJson<ChartTemplateApplyResponse>(
+      `/api/v1/chart-templates/${encodeURIComponent(templateId)}/apply`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
     );
   }
 

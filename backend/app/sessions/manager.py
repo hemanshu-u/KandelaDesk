@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.alerts.repository import AlertRepository
 from app.candles.service import CandleService
+from app.chart_templates.repository import ChartTemplateRepository
 from app.core.errors import ConflictError, NotFoundError, SessionReadOnlyError
 from app.core.timeframes import Timeframe, ensure_utc
 from app.db.repositories import DataCatalogRepository, SettingsRepository
@@ -92,6 +93,27 @@ def _decimal_to_str2(val: Decimal) -> str:
     return str(val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _extract_chart_appearance(raw: dict[str, Any] | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    out: dict[str, Any] = {}
+    if isinstance(raw.get("scale_mode"), str):
+        out["scale_mode"] = raw["scale_mode"]
+    if isinstance(raw.get("auto_scale"), bool):
+        out["auto_scale"] = raw["auto_scale"]
+    if isinstance(raw.get("invert_scale"), bool):
+        out["invert_scale"] = raw["invert_scale"]
+    if isinstance(raw.get("colors"), dict):
+        out["colors"] = dict(raw["colors"])
+    if isinstance(raw.get("legend"), dict):
+        out["legend"] = dict(raw["legend"])
+    if isinstance(raw.get("chart_template_id"), str) and raw["chart_template_id"].strip():
+        out["chart_template_id"] = raw["chart_template_id"].strip()
+    if isinstance(raw.get("chart_template_name"), str) and raw["chart_template_name"].strip():
+        out["chart_template_name"] = raw["chart_template_name"].strip()
+    return out
+
+
 class SessionManager:
     """Orchestrates formal replay+trading backtest sessions cleanly & crash-safely."""
 
@@ -110,6 +132,7 @@ class SessionManager:
         indicator_repo: IndicatorRepository | None = None,
         alert_repo: AlertRepository | None = None,
         journal_repo: JournalRepository | None = None,
+        chart_template_repo: ChartTemplateRepository | None = None,
         autosave_interval_seconds: float = 15.0,
         on_session_state: SessionStateNotifyCallback | None = None,
         on_end_of_range: SessionEndOfRangeCallback | None = None,
@@ -127,6 +150,7 @@ class SessionManager:
         self._indicator_repo = indicator_repo
         self._alert_repo = alert_repo
         self._journal_repo = journal_repo
+        self._chart_template_repo = chart_template_repo
         self._analytics_service: AnalyticsService | None = None
         self._journal_last_pos_ids: frozenset[str] | None = None
         self._autosave_interval_seconds = max(0.01, float(autosave_interval_seconds))
@@ -484,7 +508,10 @@ class SessionManager:
         )
 
     async def create_session(
-        self, payload: SessionCreateRequest
+        self,
+        payload: SessionCreateRequest,
+        *,
+        chart_appearance_override: dict[str, Any] | None = None,
     ) -> tuple[SessionRecord, list[SessionValidationWarningSchema]]:
         """Validate all inputs cleanly and persist a new draft backtest session."""
         validated = await validate_session_create(
@@ -518,6 +545,22 @@ class SessionManager:
             challenge=payload.challenge,
             wipeout_floor=payload.wipeout_floor,
         )
+        chart_appearance: dict[str, Any] = {}
+        if chart_appearance_override is not None:
+            chart_appearance = _extract_chart_appearance(chart_appearance_override)
+        elif self._chart_template_repo is not None:
+            default_tpl = self._chart_template_repo.get_default_template()
+            if default_tpl is not None:
+                chart_appearance = {
+                    "chart_template_id": default_tpl.id,
+                    "chart_template_name": default_tpl.name,
+                    "scale_mode": default_tpl.config.scale_mode,
+                    "auto_scale": default_tpl.config.auto_scale,
+                    "invert_scale": default_tpl.config.invert_scale,
+                    "colors": default_tpl.config.colors.model_dump(mode="json"),
+                    "legend": default_tpl.config.legend.model_dump(mode="json"),
+                }
+
         now = datetime.now(tz=UTC)
         session_id = f"ses_{uuid.uuid4().hex[:16]}"
         record = SessionRecord(
@@ -539,6 +582,7 @@ class SessionManager:
             risk_config=validated.risk_config_dict,
             challenge_config=validated.challenge_config_dict,
             conversion_rates=validated.conversion_rates_str,
+            chart_appearance=chart_appearance,
             schema_version=1,
             data_version=validated.data_version,
             summary=SessionSummary(
@@ -761,6 +805,7 @@ class SessionManager:
                     timeframe=eng.snapshot().viewed_timeframe.value,
                     anchor=anchor.model_dump(mode="json"),
                     existing=bundle.chart_state,
+                    appearance_defaults=rec.chart_appearance,
                 )
                 self._last_saved_at_utc = bundle.saved_at_utc
                 self._last_state_version = bundle.state_version
@@ -794,6 +839,7 @@ class SessionManager:
                     symbol=rec.symbol,
                     timeframe=eng.snapshot().viewed_timeframe.value,
                     anchor=anchor.model_dump(mode="json"),
+                    appearance_defaults=rec.chart_appearance,
                 )
                 self._last_saved_at_utc = None
                 self._last_state_version = 0
@@ -963,6 +1009,11 @@ class SessionManager:
         visible_from_sec: int | None = None,
         visible_to_sec: int | None = None,
         ticket_prefs: dict[str, Any] | None = None,
+        colors: dict[str, Any] | None = None,
+        legend: dict[str, Any] | None = None,
+        chart_template_id: str | None = None,
+        chart_template_name: str | None = None,
+        clear_chart_template: bool | None = None,
     ) -> dict[str, Any]:
         """Update and trigger autosave for chart state on the currently open session."""
         rec = self._repo.get_session_or_raise(session_id)
@@ -987,9 +1038,54 @@ class SessionManager:
             merged_ticket = dict(state.get("ticket_prefs") or {})
             merged_ticket.update(ticket_prefs)
             state["ticket_prefs"] = merged_ticket
+        if colors is not None:
+            state["colors"] = dict(colors)
+        if legend is not None:
+            state["legend"] = dict(legend)
+        if clear_chart_template:
+            state.pop("chart_template_id", None)
+            state.pop("chart_template_name", None)
+        else:
+            if chart_template_id is not None:
+                state["chart_template_id"] = chart_template_id
+            if chart_template_name is not None:
+                state["chart_template_name"] = chart_template_name
         self._active_chart_state = state
+        self._repo.update_chart_appearance(session_id, _extract_chart_appearance(state))
         await self.trigger_immediate_autosave()
         return dict(self._active_chart_state)
+
+    async def apply_chart_appearance(
+        self, session_id: str, appearance: dict[str, Any]
+    ) -> None:
+        """Apply Chart Template appearance properties to an active or saved writable session."""
+        rec = self._repo.get_session_or_raise(session_id)
+        if rec.status == SessionStatus.ENDED:
+            raise SessionReadOnlyError(session_id=session_id)
+        clean = _extract_chart_appearance(appearance)
+        self._repo.update_chart_appearance(session_id, clean)
+        if self._active_session_id == session_id:
+            state = dict(self._active_chart_state)
+            state.update(clean)
+            self._active_chart_state = state
+            await self.trigger_immediate_autosave()
+        else:
+            bundle = await asyncio.to_thread(self._repo.load_state, session_id)
+            if bundle is not None:
+                merged_chart = dict(bundle.chart_state)
+                merged_chart.update(clean)
+                trades = self._repo.list_trades(session_id)
+                equity = self._repo.list_equity_points(session_id)
+                await asyncio.to_thread(
+                    self._repo.save_state,
+                    session_id=session_id,
+                    replay_state=bundle.replay_state,
+                    runtime_state=bundle.runtime_state,
+                    chart_state=merged_chart,
+                    summary=rec.summary,
+                    trades=trades,
+                    equity_points=equity,
+                )
 
     async def end_session(
         self,
@@ -1165,6 +1261,7 @@ class SessionManager:
         copy_drawings: bool = True,
         copy_indicators: bool = True,
         copy_alerts: bool = True,
+        copy_chart_template: bool = True,
         copy_journal: bool = False,
         copy_journal_screenshots: bool = False,
         date_range_start_utc: datetime | None = None,
@@ -1247,7 +1344,19 @@ class SessionManager:
             ),
             wipeout_floor=acc.get("wipeout_floor"),
         )
-        created, warnings = await self.create_session(req)
+        appearance_override: dict[str, Any] = {}
+        if copy_chart_template:
+            if source_session_id == self._active_session_id:
+                appearance_override = _extract_chart_appearance(self._active_chart_state)
+            else:
+                src_bundle = await asyncio.to_thread(self._repo.load_state, source_session_id)
+                merged_src = dict(src.chart_appearance)
+                if src_bundle is not None:
+                    merged_src.update(_extract_chart_appearance(src_bundle.chart_state))
+                appearance_override = _extract_chart_appearance(merged_src)
+        created, warnings = await self.create_session(
+            req, chart_appearance_override=appearance_override
+        )
         if copy_drawings and self._drawing_repo is not None:
             self._drawing_repo.clone_session_drawings(source_session_id, created.id)
         ind_id_map: dict[str, str] = {}

@@ -13,16 +13,16 @@ def test_migrations_create_expected_tables_and_are_idempotent(tmp_path: Path) ->
     mgr = SQLiteConnectionManager(db_path)
 
     version_first = run_migrations(mgr)
-    assert version_first == 11
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert version_first == 12
+    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     version_second = run_migrations(mgr)
-    assert version_second == 11
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert version_second == 12
+    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     healthy, schema_version = mgr.health_check()
     assert healthy is True
-    assert schema_version == 11
+    assert schema_version == 12
 
     with mgr.connect() as conn:
         tables = {
@@ -51,6 +51,7 @@ def test_migrations_create_expected_tables_and_are_idempotent(tmp_path: Path) ->
             "session_trades",
             "session_equity",
             "session_templates",
+            "chart_templates",
             "chart_drawings",
             "drawing_tool_defaults",
             "chart_indicators",
@@ -119,7 +120,7 @@ def test_migration_0004_preserves_customized_legacy_anchor(tmp_path: Path) -> No
             "WHERE key = 'daily_candle_anchor';"
         )
 
-    assert run_migrations(mgr) == 11
+    assert run_migrations(mgr) == 12
     with mgr.connect() as conn:
         row = conn.execute(
             "SELECT value FROM settings WHERE key = 'daily_candle_anchor';"

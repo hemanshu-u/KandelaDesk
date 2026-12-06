@@ -548,6 +548,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chart-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chart Templates
+         * @description List saved chart appearance templates (default first, then alphabetical).
+         */
+        get: operations["list_chart_templates_api_v1_chart_templates_get"];
+        put?: never;
+        /**
+         * Create Chart Template
+         * @description Save a chart's appearance (indicators, scale mode, colors, legend options).
+         */
+        post: operations["create_chart_template_api_v1_chart_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chart-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Chart Template
+         * @description Delete a saved chart template without modifying any applied session/Explorer states.
+         */
+        delete: operations["delete_chart_template_api_v1_chart_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Chart Template
+         * @description Rename, overwrite appearance config, or toggle default status for a chart template.
+         */
+        patch: operations["update_chart_template_api_v1_chart_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/chart-templates/{template_id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Default Chart Template
+         * @description Mark one saved chart template as the default for new charts/sessions.
+         */
+        post: operations["set_default_chart_template_api_v1_chart_templates__template_id__default_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chart-templates/{template_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Chart Template
+         * @description Apply a chart template cleanly to any Explorer symbol or writable Session.
+         */
+        post: operations["apply_chart_template_api_v1_chart_templates__template_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/replay/start": {
         parameters: {
             query?: never;
@@ -3429,7 +3517,7 @@ export interface components {
         };
         /**
          * ChartSymbolPrefsResponse
-         * @description Persisted chart viewport preferences per symbol.
+         * @description Persisted chart viewport and appearance preferences per symbol.
          */
         ChartSymbolPrefsResponse: {
             /** Symbol */
@@ -3446,12 +3534,253 @@ export interface components {
              */
             scale_mode: "normal" | "log" | "percent";
             /**
+             * Auto Scale
+             * @default true
+             */
+            auto_scale: boolean;
+            /**
              * Invert Scale
              * @default false
              */
             invert_scale: boolean;
+            /** Appearance */
+            appearance?: {
+                [key: string]: unknown;
+            };
             /** Updated At Utc */
             updated_at_utc?: string | null;
+        };
+        /**
+         * ChartTemplateApplyRequest
+         * @description Apply a saved chart template to any Explorer symbol or writable Session.
+         */
+        ChartTemplateApplyRequest: {
+            scope_type: components["schemas"]["ChartTemplateScopeType"];
+            /** Session Id */
+            session_id?: string | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /**
+         * ChartTemplateApplyResponse
+         * @description Applied appearance state and recreated scoped indicator instances.
+         */
+        ChartTemplateApplyResponse: {
+            template: components["schemas"]["ChartTemplateSchema"];
+            /** Indicators */
+            indicators?: components["schemas"]["ChartIndicatorSchema"][];
+            /**
+             * Scale Mode
+             * @enum {string}
+             */
+            scale_mode: "normal" | "log" | "percent";
+            /** Auto Scale */
+            auto_scale: boolean;
+            /** Invert Scale */
+            invert_scale: boolean;
+            colors: components["schemas"]["ChartTemplateColorsSchema"];
+            legend: components["schemas"]["ChartTemplateLegendOptionsSchema"];
+        };
+        /**
+         * ChartTemplateColorsSchema
+         * @description Optional chart candle & surface color overrides (null inherits dark/light UI theme).
+         */
+        ChartTemplateColorsSchema: {
+            /** Up Color */
+            up_color?: string | null;
+            /** Down Color */
+            down_color?: string | null;
+            /** Wick Up Color */
+            wick_up_color?: string | null;
+            /** Wick Down Color */
+            wick_down_color?: string | null;
+            /** Border Up Color */
+            border_up_color?: string | null;
+            /** Border Down Color */
+            border_down_color?: string | null;
+            /** Background Color */
+            background_color?: string | null;
+            /** Grid Color */
+            grid_color?: string | null;
+        };
+        /**
+         * ChartTemplateConfigSchema
+         * @description Full appearance configuration saved by a Chart Template (zero drawings or trades).
+         */
+        ChartTemplateConfigSchema: {
+            /**
+             * Scale Mode
+             * @default normal
+             * @enum {string}
+             */
+            scale_mode: "normal" | "log" | "percent";
+            /**
+             * Auto Scale
+             * @default true
+             */
+            auto_scale: boolean;
+            /**
+             * Invert Scale
+             * @default false
+             */
+            invert_scale: boolean;
+            /** Indicators */
+            indicators?: components["schemas"]["ChartTemplateIndicatorSpec"][];
+            colors?: components["schemas"]["ChartTemplateColorsSchema"];
+            legend?: components["schemas"]["ChartTemplateLegendOptionsSchema"];
+        };
+        /**
+         * ChartTemplateCreateRequest
+         * @description Save a new chart template (`POST /api/v1/chart-templates`).
+         */
+        ChartTemplateCreateRequest: {
+            /** Name */
+            name: string;
+            config: components["schemas"]["ChartTemplateConfigSchema"];
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+        };
+        /**
+         * ChartTemplateDeleteResponse
+         * @description Response confirming deletion of a chart template.
+         */
+        ChartTemplateDeleteResponse: {
+            /** Template Id */
+            template_id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * ChartTemplateIndicatorSpec
+         * @description Serializable indicator definition inside a Chart Template (scope-agnostic).
+         */
+        ChartTemplateIndicatorSpec: {
+            /** Indicator Type */
+            indicator_type: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Styles */
+            styles?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Z Order
+             * @default 0
+             */
+            z_order: number;
+        };
+        /**
+         * ChartTemplateLegendOptionsSchema
+         * @description Chart overlay & legend display toggles stored per template.
+         */
+        ChartTemplateLegendOptionsSchema: {
+            /**
+             * Show Ohlc Legend
+             * @default true
+             */
+            show_ohlc_legend: boolean;
+            /**
+             * Show Indicator Legend
+             * @default true
+             */
+            show_indicator_legend: boolean;
+            /**
+             * Chart Show Trade Lines
+             * @default true
+             */
+            chart_show_trade_lines: boolean;
+            /**
+             * Chart Trade Label Mode
+             * @default both
+             * @enum {string}
+             */
+            chart_trade_label_mode: "money" | "pips" | "both";
+            /**
+             * Chart Show Trade Markers
+             * @default true
+             */
+            chart_show_trade_markers: boolean;
+            /**
+             * Chart Show Pending Markers
+             * @default false
+             */
+            chart_show_pending_markers: boolean;
+            /**
+             * Chart Show Total Pnl Chip
+             * @default false
+             */
+            chart_show_total_pnl_chip: boolean;
+        };
+        /**
+         * ChartTemplateListResponse
+         * @description Ordered list of saved chart templates (default first, then alphabetical).
+         */
+        ChartTemplateListResponse: {
+            /** Templates */
+            templates?: components["schemas"]["ChartTemplateSchema"][];
+        };
+        /**
+         * ChartTemplateSchema
+         * @description Persisted chart appearance template returned over REST.
+         */
+        ChartTemplateSchema: {
+            /** Id */
+            id: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /** Name */
+            name: string;
+            config: components["schemas"]["ChartTemplateConfigSchema"];
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /**
+             * Created At Utc
+             * Format: date-time
+             */
+            created_at_utc: string;
+            /**
+             * Updated At Utc
+             * Format: date-time
+             */
+            updated_at_utc: string;
+        };
+        /**
+         * ChartTemplateScopeType
+         * @description Target chart scope when applying a saved chart template.
+         * @enum {string}
+         */
+        ChartTemplateScopeType: "session" | "explorer";
+        /**
+         * ChartTemplateUpdateRequest
+         * @description Rename, update config, or toggle default on an existing chart template.
+         */
+        ChartTemplateUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            config?: components["schemas"]["ChartTemplateConfigSchema"] | null;
+            /** Is Default */
+            is_default?: boolean | null;
         };
         /**
          * CloseAllPositionsRequest
@@ -6543,6 +6872,20 @@ export interface components {
             ticket_prefs?: {
                 [key: string]: unknown;
             } | null;
+            /** Colors */
+            colors?: {
+                [key: string]: unknown;
+            } | null;
+            /** Legend */
+            legend?: {
+                [key: string]: unknown;
+            } | null;
+            /** Chart Template Id */
+            chart_template_id?: string | null;
+            /** Chart Template Name */
+            chart_template_name?: string | null;
+            /** Clear Chart Template */
+            clear_chart_template?: boolean | null;
         };
         /**
          * SessionCreateRequest
@@ -6723,6 +7066,11 @@ export interface components {
              * @default true
              */
             copy_alerts: boolean;
+            /**
+             * Copy Chart Template
+             * @default true
+             */
+            copy_chart_template: boolean;
             /**
              * Copy Journal
              * @default false
@@ -6999,6 +7347,10 @@ export interface components {
             /** Conversion Rates */
             conversion_rates?: {
                 [key: string]: string;
+            };
+            /** Chart Appearance */
+            chart_appearance?: {
+                [key: string]: unknown;
             };
             /**
              * Schema Version
@@ -8762,7 +9114,7 @@ export interface components {
         };
         /**
          * UpdateChartSymbolPrefsRequest
-         * @description Payload updating remembered chart timeframe/range/scale preferences for a symbol.
+         * @description Payload updating remembered chart timeframe/range/scale and appearance preferences.
          */
         UpdateChartSymbolPrefsRequest: {
             /** @default 1H */
@@ -8778,10 +9130,19 @@ export interface components {
              */
             scale_mode: "normal" | "log" | "percent";
             /**
+             * Auto Scale
+             * @default true
+             */
+            auto_scale: boolean;
+            /**
              * Invert Scale
              * @default false
              */
             invert_scale: boolean;
+            /** Appearance */
+            appearance?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * UpdateDailyCandleAnchorRequest
@@ -11311,6 +11672,362 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SymbolRangeInfo"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_chart_templates_api_v1_chart_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_chart_template_api_v1_chart_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartTemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_chart_template_api_v1_chart_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateDeleteResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_chart_template_api_v1_chart_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartTemplateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_default_chart_template_api_v1_chart_templates__template_id__default_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    apply_chart_template_api_v1_chart_templates__template_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartTemplateApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartTemplateApplyResponse"];
                 };
             };
             /** @description Unauthorized */

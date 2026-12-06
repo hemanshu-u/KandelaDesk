@@ -11,6 +11,9 @@ import type {
   AnalyticsSettingsSchema,
   AstraDesktopBridge,
   ChartDrawingSchema,
+  ChartTemplateColorsSchema,
+  ChartTemplateLegendOptionsSchema,
+  ChartTemplateSchema,
   DailyCandleAnchor,
   DrawingToolType,
   JournalTagSuggestionsResponse,
@@ -267,6 +270,8 @@ export function ChartPage({
     alertStore.getState,
   );
   const [alertHoveredCursor, setAlertHoveredCursor] = useState<string | null>(null);
+  const [chartTemplates, setChartTemplates] = useState<ChartTemplateSchema[]>([]);
+  const [chartTemplateBusy, setChartTemplateBusy] = useState(false);
   const alertDragCleanupRef = useRef<(() => void) | null>(null);
   const [indicatorPaneLayouts, setIndicatorPaneLayouts] = useState<IndicatorPaneLayout[]>([]);
   const paneRef = useRef<ChartPaneHandle | null>(null);
@@ -546,6 +551,22 @@ export function ChartPage({
     indicatorStore.setApiClient(apiClient);
     alertStore.setApiClient(apiClient);
   }, [replayStore, tradingStore, drawingStore, indicatorStore, alertStore, apiClient]);
+
+  useEffect(() => {
+    if (!apiClient || typeof apiClient.listChartTemplates !== 'function') return;
+    let active = true;
+    void apiClient
+      .listChartTemplates()
+      .then((res) => {
+        if (active && Array.isArray(res?.templates)) {
+          setChartTemplates(res.templates);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [apiClient]);
 
   useEffect(() => {
     alertStore.setDesktopBridge(bridge);
@@ -1301,6 +1322,11 @@ export function ChartPage({
       scaleMode?: ChartScaleMode;
       autoScale?: boolean;
       invertScale?: boolean;
+      colors?: ChartTemplateColorsSchema;
+      legend?: ChartTemplateLegendOptionsSchema;
+      chartTemplateId?: string | null;
+      chartTemplateName?: string | null;
+      clearChartTemplate?: boolean;
     }) => {
       if (!apiClient || !activeSession || sessionReadOnly) return;
       void apiClient
@@ -1309,6 +1335,11 @@ export function ChartPage({
           scale_mode: next.scaleMode ?? state.scaleMode,
           auto_scale: next.autoScale ?? state.autoScale,
           invert_scale: next.invertScale ?? state.invertScale,
+          colors: next.colors,
+          legend: next.legend,
+          chart_template_id: next.chartTemplateId ?? undefined,
+          chart_template_name: next.chartTemplateName ?? undefined,
+          clear_chart_template: next.clearChartTemplate,
         })
         .catch(() => {
           // Non-fatal session chart state sync
@@ -1329,24 +1360,44 @@ export function ChartPage({
     (next: {
       timeframe?: Timeframe;
       scaleMode?: ChartScaleMode;
+      autoScale?: boolean;
       invertScale?: boolean;
+      colors?: ChartTemplateColorsSchema;
+      legend?: ChartTemplateLegendOptionsSchema;
+      chartTemplateId?: string | null;
+      chartTemplateName?: string | null;
     }) => {
       if (!apiClient || !state.activeSymbol) return;
       if (activeSession) {
         syncSessionChartPrefs({
           timeframe: next.timeframe,
           scaleMode: next.scaleMode,
+          autoScale: next.autoScale,
           invertScale: next.invertScale,
+          colors: next.colors,
+          legend: next.legend,
+          chartTemplateId: next.chartTemplateId,
+          chartTemplateName: next.chartTemplateName,
         });
         return;
       }
       const firstBar = state.bars[0];
       const lastBar = state.bars[state.bars.length - 1];
+      const nextAppearance = {
+        chart_template_id:
+          next.chartTemplateId !== undefined ? next.chartTemplateId : state.activeTemplateId,
+        chart_template_name:
+          next.chartTemplateName !== undefined ? next.chartTemplateName : state.activeTemplateName,
+        colors: next.colors ?? state.chartColors,
+        legend: next.legend ?? state.chartLegend,
+      };
       void apiClient
         .setChartSymbolPrefs(state.activeSymbol, {
           timeframe: next.timeframe ?? state.activeTimeframe,
           scale_mode: next.scaleMode ?? state.scaleMode,
+          auto_scale: next.autoScale ?? state.autoScale,
           invert_scale: next.invertScale ?? state.invertScale,
+          appearance: nextAppearance,
           visible_from_utc: firstBar ? new Date(firstBar.time * 1000).toISOString() : null,
           visible_to_utc: lastBar ? new Date(lastBar.time * 1000).toISOString() : null,
         })
@@ -1358,10 +1409,15 @@ export function ChartPage({
       activeSession,
       apiClient,
       state.activeSymbol,
+      state.activeTemplateId,
+      state.activeTemplateName,
       state.activeTimeframe,
-      state.scaleMode,
-      state.invertScale,
+      state.autoScale,
       state.bars,
+      state.chartColors,
+      state.chartLegend,
+      state.invertScale,
+      state.scaleMode,
       syncSessionChartPrefs,
     ],
   );
@@ -1547,6 +1603,201 @@ export function ChartPage({
     const next = !state.invertScale;
     store.toggleInvertScale();
     persistPrefs({ invertScale: next });
+  };
+
+  const handleAutoScaleToggle = () => {
+    const next = !state.autoScale;
+    store.toggleAutoScale();
+    persistPrefs({ autoScale: next });
+  };
+
+  const handleUpdateChartColors = (nextColors: ChartTemplateColorsSchema) => {
+    store.setChartColors(nextColors);
+    persistPrefs({ colors: nextColors });
+  };
+
+  const handleUpdateChartLegend = (nextLegend: ChartTemplateLegendOptionsSchema) => {
+    store.setChartLegend(nextLegend);
+    persistPrefs({ legend: nextLegend });
+  };
+
+  const handleSaveChartTemplate = async (name: string, isDefault: boolean) => {
+    if (!apiClient) return;
+    setChartTemplateBusy(true);
+    try {
+      const mergedLegend: ChartTemplateLegendOptionsSchema = {
+        show_ohlc_legend: state.chartLegend.show_ohlc_legend ?? true,
+        show_indicator_legend: state.chartLegend.show_indicator_legend ?? true,
+        chart_show_trade_lines:
+          tradingSettings.chart_show_trade_lines ?? state.chartLegend.chart_show_trade_lines ?? true,
+        chart_trade_label_mode:
+          tradingSettings.chart_trade_label_mode ?? state.chartLegend.chart_trade_label_mode ?? 'both',
+        chart_show_trade_markers:
+          tradingSettings.chart_show_trade_markers ??
+          state.chartLegend.chart_show_trade_markers ??
+          true,
+        chart_show_pending_markers:
+          tradingSettings.chart_show_pending_markers ??
+          state.chartLegend.chart_show_pending_markers ??
+          false,
+        chart_show_total_pnl_chip:
+          tradingSettings.chart_show_total_pnl_chip ??
+          state.chartLegend.chart_show_total_pnl_chip ??
+          false,
+      };
+      const created = await apiClient.createChartTemplate({
+        name,
+        is_default: isDefault,
+        config: {
+          scale_mode: state.scaleMode,
+          auto_scale: state.autoScale,
+          invert_scale: state.invertScale,
+          indicators: indicators.instances.map((inst) => ({
+            indicator_type: inst.indicator_type,
+            name: inst.name,
+            params: inst.params ?? {},
+            styles: inst.styles ?? {},
+            visible: inst.visible,
+            z_order: inst.z_order,
+          })),
+          colors: state.chartColors,
+          legend: mergedLegend,
+        },
+      });
+      const listRes = await apiClient.listChartTemplates().catch(() => null);
+      if (listRes?.templates) {
+        setChartTemplates(listRes.templates);
+      } else {
+        setChartTemplates((prev) => [created, ...prev]);
+      }
+      store.applyTemplateAppearance({
+        templateId: created.id,
+        templateName: created.name,
+        scaleMode: created.config.scale_mode ?? state.scaleMode,
+        autoScale: created.config.auto_scale ?? state.autoScale,
+        invertScale: created.config.invert_scale ?? state.invertScale,
+        colors: created.config.colors ?? state.chartColors,
+        legend: created.config.legend ?? mergedLegend,
+      });
+      if (!sessionReadOnly) {
+        persistPrefs({
+          chartTemplateId: created.id,
+          chartTemplateName: created.name,
+        });
+      }
+      replayStore.pushNotice('info', 'Chart Template Saved', `"${created.name}" saved.`);
+    } finally {
+      setChartTemplateBusy(false);
+    }
+  };
+
+  const handleApplyChartTemplate = async (templateId: string) => {
+    if (!apiClient || !state.activeSymbol || sessionReadOnly) return;
+    setChartTemplateBusy(true);
+    try {
+      const resp = await apiClient.applyChartTemplate(templateId, {
+        scope_type: activeSession ? 'session' : 'explorer',
+        session_id: activeSession?.id ?? null,
+        symbol: state.activeSymbol,
+      });
+      store.applyTemplateAppearance({
+        templateId: resp.template.id,
+        templateName: resp.template.name,
+        scaleMode: resp.scale_mode,
+        autoScale: resp.auto_scale,
+        invertScale: resp.invert_scale,
+        colors: resp.colors,
+        legend: resp.legend,
+      });
+      const appliedIndicators = resp.indicators ?? [];
+      await indicatorStore.replaceInstances(appliedIndicators, indicatorSyncCtxRef.current);
+      if (onUpdateTradingSettings && resp.legend) {
+        await onUpdateTradingSettings({
+          chart_show_trade_lines: resp.legend.chart_show_trade_lines,
+          chart_trade_label_mode: resp.legend.chart_trade_label_mode,
+          chart_show_trade_markers: resp.legend.chart_show_trade_markers,
+          chart_show_pending_markers: resp.legend.chart_show_pending_markers,
+          chart_show_total_pnl_chip: resp.legend.chart_show_total_pnl_chip,
+        }).catch(() => undefined);
+      }
+      replayStore.pushNotice(
+        'info',
+        'Chart Template Applied',
+        `Applied "${resp.template.name}" (${appliedIndicators.length} indicator${appliedIndicators.length === 1 ? '' : 's'}).`,
+      );
+    } finally {
+      setChartTemplateBusy(false);
+    }
+  };
+
+  const handleRenameChartTemplate = async (templateId: string, name: string) => {
+    if (!apiClient) return;
+    setChartTemplateBusy(true);
+    try {
+      const updated = await apiClient.updateChartTemplate(templateId, { name });
+      const listRes = await apiClient.listChartTemplates().catch(() => null);
+      if (listRes?.templates) {
+        setChartTemplates(listRes.templates);
+      } else {
+        setChartTemplates((prev) => prev.map((t) => (t.id === templateId ? updated : t)));
+      }
+      if (state.activeTemplateId === templateId) {
+        store.applyTemplateAppearance({
+          templateId: updated.id,
+          templateName: updated.name,
+          scaleMode: state.scaleMode,
+          autoScale: state.autoScale,
+          invertScale: state.invertScale,
+          colors: state.chartColors,
+          legend: state.chartLegend,
+        });
+      }
+    } finally {
+      setChartTemplateBusy(false);
+    }
+  };
+
+  const handleSetDefaultChartTemplate = async (templateId: string) => {
+    if (!apiClient) return;
+    setChartTemplateBusy(true);
+    try {
+      const updated = await apiClient.setDefaultChartTemplate(templateId);
+      const listRes = await apiClient.listChartTemplates().catch(() => null);
+      if (listRes?.templates) {
+        setChartTemplates(listRes.templates);
+      } else {
+        setChartTemplates((prev) =>
+          prev.map((t) => ({ ...t, is_default: t.id === updated.id })),
+        );
+      }
+      replayStore.pushNotice('info', 'Default Chart Template', `"${updated.name}" set as default.`);
+    } finally {
+      setChartTemplateBusy(false);
+    }
+  };
+
+  const handleDeleteChartTemplate = async (templateId: string) => {
+    if (!apiClient) return;
+    setChartTemplateBusy(true);
+    try {
+      const res = await apiClient.deleteChartTemplate(templateId);
+      if (res.deleted) {
+        setChartTemplates((prev) => prev.filter((t) => t.id !== templateId));
+        if (state.activeTemplateId === templateId) {
+          store.applyTemplateAppearance({
+            templateId: null,
+            templateName: null,
+            scaleMode: state.scaleMode,
+            autoScale: state.autoScale,
+            invertScale: state.invertScale,
+            colors: state.chartColors,
+            legend: state.chartLegend,
+          });
+        }
+      }
+    } finally {
+      setChartTemplateBusy(false);
+    }
   };
 
   const sessionProgressPercent = useMemo(() => {
@@ -1976,7 +2227,7 @@ export function ChartPage({
         onJumpLast={handleJumpLast}
         onResetView={() => paneRef.current?.resetView()}
         onChangeAnchor={handleAnchorChange}
-        onToggleAutoScale={() => store.toggleAutoScale()}
+        onToggleAutoScale={handleAutoScaleToggle}
         onChangeScaleMode={handleScaleModeChange}
         onToggleInvert={handleInvertToggle}
         onToggleTheme={onToggleTheme}
@@ -1994,6 +2245,20 @@ export function ChartPage({
         tradingSettings={tradingSettings}
         tradingActive={trading.attached && trading.mode !== 'no_session'}
         onUpdateTradingSettings={onUpdateTradingSettings}
+        chartTemplates={chartTemplates}
+        activeTemplateId={state.activeTemplateId}
+        activeTemplateName={state.activeTemplateName}
+        chartTemplateBusy={chartTemplateBusy}
+        chartTemplateReadOnly={sessionReadOnly}
+        chartColors={state.chartColors}
+        chartLegend={state.chartLegend}
+        onSaveChartTemplate={handleSaveChartTemplate}
+        onApplyChartTemplate={handleApplyChartTemplate}
+        onRenameChartTemplate={handleRenameChartTemplate}
+        onSetDefaultChartTemplate={handleSetDefaultChartTemplate}
+        onDeleteChartTemplate={handleDeleteChartTemplate}
+        onUpdateChartColors={handleUpdateChartColors}
+        onUpdateChartLegend={handleUpdateChartLegend}
       />
 
       {state.error && (
@@ -2043,6 +2308,7 @@ export function ChartPage({
               digits={digits}
               fallbackBar={displayBar}
               loading={state.loadingInitial}
+              visible={state.chartLegend.show_ohlc_legend ?? true}
               displayTimezone={displayTimezone}
               anchor={state.anchor}
               coverage={state.coverage}
@@ -2096,6 +2362,7 @@ export function ChartPage({
                 timeframeSeconds={timeframeToSeconds(state.activeTimeframe)}
                 displayTimezone={displayTimezone}
                 theme={uiTheme}
+                customColors={state.chartColors}
                 scaleMode={state.scaleMode}
                 autoScale={state.autoScale}
                 invertScale={state.invertScale}
@@ -2194,6 +2461,7 @@ export function ChartPage({
                         indicatorStore.getReadoutValuesAtTime(id, t)
                       }
                       readOnly={indicators.readOnly}
+                      visible={state.chartLegend.show_indicator_legend ?? true}
                       hasQuickTradeOverlay={trading.attached && trading.mode !== 'no_session'}
                       onToggleVisible={(id) => void indicatorStore.toggleVisibility(id)}
                       onOpenSettings={(id) => indicatorStore.openSettings(id)}

@@ -87,14 +87,14 @@ def test_migration_0008_upgrade_from_0007_and_constraints(tmp_path: Path) -> Non
     pre_dir = tmp_path / "m_0007"
     pre_dir.mkdir()
     for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
-        if not path.name.startswith(("0008_", "0009_", "0010_", "0011_")):
+        if int(path.name.split("_", 1)[0]) < 8:
             shutil.copy2(path, pre_dir / path.name)
 
     mgr = SQLiteConnectionManager(tmp_path / "drawings_upgrade.db")
     assert run_migrations(mgr, migrations_dir=pre_dir) == 7
-    assert run_migrations(mgr) == 11
-    assert get_applied_versions(mgr) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    assert run_migrations(mgr) == 11
+    assert run_migrations(mgr) == 12
+    assert get_applied_versions(mgr) == list(range(1, 13))
+    assert run_migrations(mgr) == 12
 
 
 def test_drawings_crud_validation_isolation_and_restart_persistence(tmp_path: Path) -> None:

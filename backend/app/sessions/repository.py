@@ -100,6 +100,11 @@ class SessionRepository:
                 str(k): str(v)
                 for k, v in dict(json.loads(str(row["conversion_rates_json"]))).items()
             },
+            chart_appearance=(
+                dict(json.loads(str(row["chart_appearance_json"] or "{}")))
+                if "chart_appearance_json" in row.keys()  # noqa: SIM118
+                else {}
+            ),
             schema_version=int(row["schema_version"]),
             data_version=int(row["data_version"]),
             summary=SessionSummary.model_validate(summary_raw) if summary_raw else SessionSummary(),
@@ -130,10 +135,12 @@ class SessionRepository:
                     replay_start_utc, status, pre_archive_status, created_at_utc,
                     updated_at_utc, last_opened_at_utc, ended_at_utc, end_reason,
                     account_config_json, cost_config_json, risk_config_json,
-                    challenge_config_json, conversion_rates_json,
+                    challenge_config_json, conversion_rates_json, chart_appearance_json,
                     schema_version, data_version, summary_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                );
                 """,
                 (
                     session.id,
@@ -160,6 +167,7 @@ class SessionRepository:
                     json.dumps(session.risk_config),
                     json.dumps(session.challenge_config),
                     json.dumps(session.conversion_rates),
+                    json.dumps(session.chart_appearance),
                     session.schema_version,
                     session.data_version,
                     session.summary.model_dump_json(),
@@ -305,6 +313,19 @@ class SessionRepository:
                 ),
             )
         return self.get_session_or_raise(session_id)
+
+    def update_chart_appearance(self, session_id: str, appearance: dict[str, Any]) -> None:
+        """Persist session chart appearance (scale, colors, legend, template attribution)."""
+        now = format_iso_utc(utc_now())
+        with self._conn_mgr.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE sessions
+                SET chart_appearance_json = ?, updated_at_utc = ?
+                WHERE id = ?;
+                """,
+                (json.dumps(appearance, separators=(",", ":")), now, session_id),
+            )
 
     def update_lifecycle(
         self,

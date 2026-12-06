@@ -235,9 +235,12 @@ def build_session_chart_state(
     timeframe: str,
     anchor: dict[str, Any],
     existing: dict[str, Any] | None = None,
+    appearance_defaults: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Produce normalized `chart_state_json` payload preserving scale/visible range."""
-    base = dict(existing or {})
+    """Produce normalized `chart_state_json` payload preserving scale/visible range & appearance."""
+    base = dict(appearance_defaults or {})
+    if existing:
+        base.update(existing)
     base.update(
         {
             "symbol": symbol,
