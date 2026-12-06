@@ -10,7 +10,10 @@ const venvPython =
     ? resolve(backendDir, '.venv', 'Scripts', 'python.exe')
     : resolve(backendDir, '.venv', 'bin', 'python');
 
-const pythonBin = process.env.ASTRA_PYTHON_PATH || (existsSync(venvPython) ? venvPython : 'python');
+const pythonBin =
+  process.env.KANDELA_PYTHON_PATH ||
+  process.env.ASTRA_PYTHON_PATH ||
+  (existsSync(venvPython) ? venvPython : 'python');
 const args = process.argv.slice(2);
 
 const result = spawnSync(pythonBin, args, {

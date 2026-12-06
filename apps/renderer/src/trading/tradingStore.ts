@@ -18,8 +18,8 @@ import type {
   WsTradingRewoundPayload,
   WsTradingStatePayload,
   WsTradingUpdatePayload,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
 import { formatReplayClockDisplay } from '../replay/replayDateUtils';
 import { compareDecimalStrings, formatMoney, sumDecimalStrings } from './decimalMath';
@@ -276,7 +276,7 @@ export class TradingStore {
   private snapshot: TradingStoreState = this.live;
   private readonly listeners = new Set<() => void>();
 
-  private apiClient: AstraApiClient | null = null;
+  private apiClient: KandelaApiClient | null = null;
   private displayTimezone = 'Asia/Kolkata';
   private settings: TradingSettingsSchema = { ...DEFAULT_TRADING_SETTINGS };
   private prevWsState: WsConnectionState = 'disconnected';
@@ -319,7 +319,7 @@ export class TradingStore {
     };
   };
 
-  setApiClient(client: AstraApiClient | null): void {
+  setApiClient(client: KandelaApiClient | null): void {
     this.apiClient = client;
   }
 
@@ -451,7 +451,7 @@ export class TradingStore {
   }
 
   reportActionError(err: unknown, fallbackTitle = 'Trading Error'): void {
-    if (err instanceof AstraApiError) {
+    if (err instanceof KandelaApiError) {
       this.live.lastError = { code: err.code, message: err.message };
       this.pushNotice({
         dedupeKey: `trd-err-${err.code}`,

@@ -15,8 +15,8 @@ import type {
   PositionSchema,
   TradingPreviewResponse,
   TradingSettingsSchema,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../../api/client';
 import type { ChartBar } from '../../chart/types';
 import type {
   ActiveLineDragState,
@@ -97,7 +97,7 @@ interface LevelMetricEntry {
 }
 
 interface TradingControllerLiveSnapshot {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   bars: readonly ChartBar[];
   timeframe: string;
   theme: 'dark' | 'light';
@@ -141,7 +141,7 @@ interface TradingControllerLiveSnapshot {
 }
 
 interface UseChartTradingControllerParams {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   paneRef: RefObject<ChartPaneHandle | null>;
   bars: readonly ChartBar[];
   timeframe: string;
@@ -637,7 +637,7 @@ export function useChartTradingController({
 
       if (!preview.valid) {
         tradingStore.reportActionError(
-          new AstraApiError({
+          new KandelaApiError({
             code: preview.rejection_code ?? 'INVALID_ORDER',
             message: preview.rejection_reason ?? 'Order rejected by trading engine preview.',
             status: 400,
@@ -1012,7 +1012,7 @@ export function useChartTradingController({
         const check = await runDragPreview(ctx);
         if (!check.valid) {
           tradingStore.reportActionError(
-            new AstraApiError({
+            new KandelaApiError({
               code: 'INVALID_LEVEL',
               message: check.reason ?? 'Level lies on the wrong side of price.',
               status: 400,
@@ -1023,7 +1023,7 @@ export function useChartTradingController({
         }
       } else if (!ctx.valid) {
         tradingStore.reportActionError(
-          new AstraApiError({
+          new KandelaApiError({
             code: 'INVALID_LEVEL',
             message: ctx.rejectionReason ?? 'Level lies on the wrong side of price.',
             status: 400,

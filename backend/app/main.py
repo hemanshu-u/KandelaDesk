@@ -42,7 +42,7 @@ from app.candles import CandleCache, CandleService
 from app.chart_templates import ChartTemplateRepository
 from app.core.config import Settings
 from app.core.constants import API_V1_PREFIX, APP_NAME, REQUEST_ID_HEADER
-from app.core.errors import AstraError, ErrorBody, ErrorCode, ErrorResponse
+from app.core.errors import ErrorBody, ErrorCode, ErrorResponse, KandelaError
 from app.core.logging import close_logging, configure_logging, reset_request_id, set_request_id
 from app.core.watchdog import ParentProcessWatchdog
 from app.db.connection import SQLiteConnectionManager
@@ -65,7 +65,7 @@ from app.trading import TradingManager
 from app.ws.hub import WebSocketHub
 from app.ws.hub import router as ws_router
 
-logger = logging.getLogger("trading_astra.main")
+logger = logging.getLogger("kandeladesk.main")
 
 
 def _error_json_response(
@@ -115,6 +115,12 @@ def create_app(
         level=resolved_settings.log_level,
         console=enable_console,
     )
+    for legacy_name, primary_name in resolved_settings.deprecated_env_vars_used:
+        logger.warning(
+            "Environment variable %s is deprecated; use %s instead.",
+            legacy_name,
+            primary_name,
+        )
 
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     schema_version = run_migrations(sqlite_mgr)
@@ -251,11 +257,11 @@ def create_app(
             duckdb_store.close_all()
             if watchdog is not None:
                 watchdog.stop()
-            logger.info("Trading Astra backend shutdown complete.")
+            logger.info("KandelaDesk backend shutdown complete.")
             close_logging()
 
     app = FastAPI(
-        title="Trading Astra Backend API",
+        title="KandelaDesk Backend API",
         version=resolved_settings.backend_version,
         lifespan=lifespan,
         docs_url="/docs" if resolved_settings.dev_mode else None,
@@ -324,11 +330,11 @@ def create_app(
         finally:
             reset_request_id(token)
 
-    @app.exception_handler(AstraError)
-    async def handle_astra_error(request: Request, exc: AstraError) -> JSONResponse:
+    @app.exception_handler(KandelaError)
+    async def handle_kandela_error(request: Request, exc: KandelaError) -> JSONResponse:
         request_id = getattr(request.state, "request_id", "-")
         err_code = exc.api_code or exc.code.value
-        logger.warning("AstraError [%s]: %s", err_code, exc.message)
+        logger.warning("KandelaError [%s]: %s", err_code, exc.message)
         return _error_json_response(
             status_code=exc.status_code,
             code=err_code,

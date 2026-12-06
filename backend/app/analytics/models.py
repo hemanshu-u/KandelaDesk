@@ -427,7 +427,7 @@ class CompareSessionsRequest(BaseModel):
 
 
 class ExportCopyRequest(BaseModel):
-    """Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`."""
+    """Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/KandelaDesk/exports`."""
 
     filename: str
     content_base64: str | None = None

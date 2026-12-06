@@ -1,1 +1,1 @@
-"""Trading Astra backend package."""
+"""KandelaDesk backend package."""

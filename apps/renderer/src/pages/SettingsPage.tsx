@@ -19,8 +19,8 @@ import type {
   UpdateTradingSettingsRequest,
   UpdateWorkspacePreferencesRequest,
   WorkspacePreferencesSchema,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import { AnchorControl } from '../components/AnchorControl';
 import { loadDrawingTemplates } from '../drawings/drawingTemplates';
 import { loadFavoriteTools } from '../drawings/favoriteTools';
@@ -49,7 +49,7 @@ import {
 } from '../utils/timezone';
 
 interface SettingsPageProps {
-  apiClient?: AstraApiClient | null;
+  apiClient?: KandelaApiClient | null;
   uiTheme: 'dark' | 'light';
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AstraDesktopBridge, SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge, SidecarStatusSnapshot } from '@kandeladesk/shared-types';
 import { App } from '../App';
 import {
   formatReplayClockDisplay,
@@ -113,7 +113,7 @@ class ReplayMockWebSocket {
   }
 }
 
-function createBridge(): AstraDesktopBridge {
+function createBridge(): KandelaDesktopBridge {
   const ready: SidecarStatusSnapshot = {
     state: 'ready',
     attempt: 1,

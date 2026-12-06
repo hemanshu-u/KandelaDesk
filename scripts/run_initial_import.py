@@ -1,7 +1,8 @@
-"""Repeatable HistData-only XAUUSD M1 import profile for Trading Astra (Phase 3.1).
+"""Repeatable HistData-only XAUUSD M1 import profile for KandelaDesk (Phase 3.1).
 
-Reads strictly in read-only mode from `C:\\Users\\hp\\Desktop\\TradingAstra\\data`
-(verified by SHA-256 hashes before and after execution) and imports:
+Reads strictly in read-only mode from `<repo>/data` (relative to project root;
+independent of parent Desktop folder name, verified by SHA-256 hashes before and
+after execution) and imports:
   - XAUUSD 2016-2018: HistData M1 (`America/New_York`, bar open time, priority 200, native 1m)
   - XAUUSD 2019-2026-11: HistData M1 (`EST5EDT_EU`, EU-DST UTC-5/-4, bar open, priority 200)
 
@@ -88,9 +89,16 @@ def build_histdata_profile(source_dir: Path) -> list[tuple[Path, str, str, int]]
     return targets
 
 
+def _portable_source_dir_label(source_dir: Path) -> str:
+    try:
+        return source_dir.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return source_dir.as_posix()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run Trading Astra HistData-only XAUUSD M1 import profile."
+        description="Run KandelaDesk HistData-only XAUUSD M1 import profile."
     )
     parser.add_argument(
         "--source-dir",
@@ -102,7 +110,7 @@ def main() -> int:
         "--data-dir",
         type=Path,
         default=None,
-        help="Optional override for Trading Astra app data directory (defaults to APPDATA).",
+        help="Optional override for KandelaDesk app data directory (defaults to APPDATA).",
     )
     parser.add_argument(
         "--update-baseline",
@@ -210,7 +218,7 @@ def main() -> int:
         if DEFAULT_BASELINE_PATH.is_file():
             existing_baseline = json.loads(DEFAULT_BASELINE_PATH.read_text(encoding="utf-8"))
         out_baseline: dict[str, Any] = {
-            "source_dir": str(source_dir),
+            "source_dir": _portable_source_dir_label(source_dir),
             "total_files": len(hashes_after),
             "files": hashes_after,
         }

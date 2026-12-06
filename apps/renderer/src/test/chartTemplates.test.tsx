@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ChartTemplateSchema, SessionOpenResponse, SessionRecord } from '@trading-astra/shared-types';
+import type { ChartTemplateSchema, SessionOpenResponse, SessionRecord } from '@kandeladesk/shared-types';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('lightweight-charts', async () => {
@@ -30,7 +30,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import { DuplicateSessionModal } from '../components/sessions/SessionDialogs';
 import { ChartPage } from '../pages/ChartPage';
 
@@ -275,7 +275,7 @@ function makeExplorerMockClient(initialTemplates: ChartTemplateSchema[]) {
   };
 
   return {
-    apiClient: apiClient as unknown as AstraApiClient,
+    apiClient: apiClient as unknown as KandelaApiClient,
     calls,
   };
 }

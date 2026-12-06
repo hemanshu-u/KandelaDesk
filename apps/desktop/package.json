@@ -1,10 +1,10 @@
 {
-  "name": "@trading-astra/desktop",
+  "name": "@kandeladesk/desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Electron main and preload for Trading Astra",
+  "description": "Electron main and preload for KandelaDesk",
   "main": "dist/main.js",
-  "author": "Trading Astra",
+  "author": "KandelaDesk Contributors",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node build.mjs",
@@ -12,7 +12,7 @@
     "package": "electron-builder --win --dir"
   },
   "dependencies": {
-    "@trading-astra/shared-types": "0.1.0"
+    "@kandeladesk/shared-types": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
@@ -21,8 +21,8 @@
     "esbuild": "0.28.2"
   },
   "build": {
-    "appId": "com.tradingastra.desktop",
-    "productName": "Trading Astra",
+    "appId": "com.kandeladesk.desktop",
+    "productName": "KandelaDesk",
     "directories": {
       "output": "release"
     },
@@ -38,10 +38,15 @@
       {
         "from": "../../backend/app",
         "to": "backend/app"
+      },
+      {
+        "from": "assets",
+        "to": "assets"
       }
     ],
     "win": {
-      "target": "dir"
+      "target": "dir",
+      "icon": "assets/icon.ico"
     },
     "asar": true
   }

@@ -16,14 +16,14 @@ import {
 } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   CloseReason,
   PositionSchema,
   TradingHistoryTotalsSchema,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../../api/client';
 import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
 import {
   compareDecimalStrings,
@@ -444,8 +444,8 @@ const HistoryRow = memo(function HistoryRow({
 });
 
 interface HistoryTabProps {
-  bridge?: AstraDesktopBridge;
-  apiClient?: AstraApiClient | null;
+  bridge?: KandelaDesktopBridge;
+  apiClient?: KandelaApiClient | null;
   replayId?: string | null;
   sessionId?: string | null;
   symbol: string;

@@ -32,7 +32,7 @@ from app.analytics.settings_repo import AnalyticsSettingsRepository
 from app.api.deps import require_auth
 from app.core.config import Settings
 from app.core.errors import BadRequestError
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.db.repositories import SettingsRepository
 from app.journal.repository import JournalRepository
 
@@ -63,7 +63,7 @@ def _get_settings_repo(request: Request) -> SettingsRepository:
 
 
 def _get_exports_dir(request: Request) -> Path:
-    paths = cast(AstraPaths | None, getattr(request.app.state, "paths", None))
+    paths = cast(KandelaPaths | None, getattr(request.app.state, "paths", None))
     if paths is None:
         settings = cast(Settings, request.app.state.settings)
         paths = settings.resolve_paths()

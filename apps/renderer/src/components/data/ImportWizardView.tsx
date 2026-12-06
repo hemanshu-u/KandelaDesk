@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   BarTimestampConvention,
   FileInspectionResult,
   ImportFileConfig,
@@ -9,8 +9,8 @@ import type {
   ScanFolderFileItem,
   TimestampFormat,
   TimezoneVerificationReport,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import { formatDualTimestamp, getShortZoneCode } from '../../utils/timezone';
 
 export interface LiveImportWsEvent {
@@ -26,8 +26,8 @@ export interface LiveImportWsEvent {
 }
 
 interface ImportWizardViewProps {
-  apiClient: AstraApiClient;
-  bridge: AstraDesktopBridge | undefined;
+  apiClient: KandelaApiClient;
+  bridge: KandelaDesktopBridge | undefined;
   displayTimezone: string;
   registeredInstruments: Instrument[];
   liveWsEvent: LiveImportWsEvent | null;
@@ -344,7 +344,7 @@ export function ImportWizardView({
           <h2 className="card-title">Step 1 — Select Historical Data Files (Read-Only Copy)</h2>
           <p className="muted-note" style={{ marginTop: 0 }}>
             Source folders are never modified, moved, or renamed. All files are copied and
-            normalized into Trading Astra&apos;s storage.
+            normalized into KandelaDesk&apos;s storage.
           </p>
 
           <div className="actions-row">
@@ -371,7 +371,7 @@ export function ImportWizardView({
               type="text"
               className="input"
               aria-label="Folder path to scan"
-              placeholder="Folder path (e.g. C:\Users\hp\Desktop\TradingAstra\data)"
+              placeholder="Folder path (e.g. C:\path\to\data)"
               value={folderInput}
               onChange={(e) => setFolderInput(e.target.value)}
             />

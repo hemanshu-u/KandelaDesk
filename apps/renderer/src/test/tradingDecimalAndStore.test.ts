@@ -4,8 +4,8 @@ import type {
   PositionSchema,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import {
   compareDecimalStrings,
   filterLotPresets,
@@ -216,7 +216,7 @@ describe('TradingStore incremental WS alignment, rewind clearing, throttling & a
       getTradingEvents,
       getTradingHistory,
       updateSessionChartState,
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
     return { client, getTradingState, getTradingQuote, getTradingEvents, getTradingHistory };
   }
 

@@ -10,7 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { SystemInfoResponse } from '@trading-astra/shared-types';
+import {
+  AUTHOR_NAME,
+  BRAND_LICENSE_SPDX,
+  BRAND_LICENSE_SUMMARY,
+  BRAND_NAME,
+  BRAND_SUBTITLE,
+  COPYRIGHT_LINE,
+  type SystemInfoResponse,
+} from '@kandeladesk/shared-types';
+import { KandelaLogoMark } from '../BrandMark';
 import {
   SHORTCUT_AREA_LABELS,
   detectAllShortcutConflicts,
@@ -378,7 +387,7 @@ export function AboutLicensesModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="About Trading Astra and Licenses"
+      aria-label={`About ${BRAND_NAME} and Licenses`}
       data-testid="about-licenses-modal"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -386,13 +395,27 @@ export function AboutLicensesModal({
     >
       <div className="modal-card modal-card-md">
         <div className="modal-header">
-          <h2 className="modal-title">About Trading Astra</h2>
+          <div className="actions-row">
+            <KandelaLogoMark size={26} title={BRAND_NAME} />
+            <h2 className="modal-title">About {BRAND_NAME}</h2>
+          </div>
           <button type="button" className="icon-btn" aria-label="Close About dialog" onClick={onClose}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
 
         <div className="stack-md">
+          <div>
+            <div className="page-subtitle" style={{ margin: 0, fontWeight: 600 }}>
+              {BRAND_SUBTITLE}
+            </div>
+            <div className="muted-copy" style={{ marginTop: 4 }} data-testid="about-author-line">
+              Author: <strong>{AUTHOR_NAME}</strong> · {COPYRIGHT_LINE}
+            </div>
+            <div className="muted-copy" style={{ marginTop: 2 }} data-testid="about-license-line">
+              License: <strong>{BRAND_LICENSE_SPDX}</strong> — {BRAND_LICENSE_SUMMARY}
+            </div>
+          </div>
           <div className="about-meta-grid">
             <div className="about-meta-item">
               <span className="muted-copy">App Version</span>

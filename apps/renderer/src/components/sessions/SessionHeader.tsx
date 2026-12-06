@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AccountStateSchema, SessionRecord } from '@trading-astra/shared-types';
+import type { AccountStateSchema, SessionRecord } from '@kandeladesk/shared-types';
 import { formatMoney } from '../../trading/decimalMath';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 

@@ -301,8 +301,8 @@ async function launchElectronInstance(dataDir, userDataDir) {
     {
       cwd: rootDir,
       env: cleanElectronEnv({
-        ASTRA_DATA_DIR: dataDir,
-        ASTRA_SUPPRESS_OS_NOTIFICATIONS: '1',
+        KANDELA_DATA_DIR: dataDir,
+        KANDELA_SUPPRESS_OS_NOTIFICATIONS: '1',
       }),
       stdio: 'ignore',
     },
@@ -316,7 +316,7 @@ async function launchElectronInstance(dataDir, userDataDir) {
     35_000,
   );
   const config = await cdp.eval(
-    `window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`,
+    `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`,
   );
   return { child, cdp, config };
 }

@@ -36,7 +36,7 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
-class AstraError(Exception):
+class KandelaError(Exception):
     """Base domain/application exception mapped cleanly to HTTP error responses."""
 
     def __init__(
@@ -56,7 +56,7 @@ class AstraError(Exception):
         self.details = details or {}
 
 
-class BadRequestError(AstraError):
+class BadRequestError(KandelaError):
     """Raised when caller inputs violate semantic preconditions."""
 
     def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
@@ -68,7 +68,7 @@ class BadRequestError(AstraError):
         )
 
 
-class UnauthorizedError(AstraError):
+class UnauthorizedError(KandelaError):
     """Raised when an auth token is missing or invalid."""
 
     def __init__(
@@ -84,7 +84,7 @@ class UnauthorizedError(AstraError):
         )
 
 
-class NotFoundError(AstraError):
+class NotFoundError(KandelaError):
     """Raised when a requested resource does not exist."""
 
     def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
@@ -96,7 +96,7 @@ class NotFoundError(AstraError):
         )
 
 
-class ConflictError(AstraError):
+class ConflictError(KandelaError):
     """Raised on uniqueness or state conflicts."""
 
     def __init__(
@@ -115,7 +115,7 @@ class ConflictError(AstraError):
         )
 
 
-class UnsupportedOperationError(AstraError):
+class UnsupportedOperationError(KandelaError):
     """Raised when a capability (e.g. live streaming on FileProvider) is unsupported."""
 
     def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
@@ -127,7 +127,7 @@ class UnsupportedOperationError(AstraError):
         )
 
 
-class StorageError(AstraError):
+class StorageError(KandelaError):
     """Raised on SQLite or DuckDB/Parquet read/write failures."""
 
     def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
@@ -139,7 +139,7 @@ class StorageError(AstraError):
         )
 
 
-class EngineDomainError(AstraError):
+class EngineDomainError(KandelaError):
     """Wraps a deterministic trading-engine error preserving its stable EngineErrorCode."""
 
     def __init__(
@@ -168,7 +168,7 @@ class EngineDomainError(AstraError):
         )
 
 
-class FieldValidationError(AstraError):
+class FieldValidationError(KandelaError):
     """Raised when session or form inputs fail domain validation with field-level details."""
 
     def __init__(
@@ -191,7 +191,7 @@ class FieldValidationError(AstraError):
         )
 
 
-class SessionReadOnlyError(AstraError):
+class SessionReadOnlyError(KandelaError):
     """Raised when a state-mutating call targets an ended read-only backtest session."""
 
     def __init__(

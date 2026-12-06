@@ -38,8 +38,8 @@ import type {
   SwapUnit,
   SymbolLibrarySummary,
   Timeframe,
-} from '@trading-astra/shared-types';
-import { AstraApiClient, AstraApiError } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiClient, KandelaApiError } from '../../api/client';
 import {
   parseDisplayDateTimeToUtcIso,
   utcIsoToDisplayDateTimeInput,
@@ -53,7 +53,7 @@ import {
 } from '../../utils/wizardPrefs';
 
 interface NewSessionWizardProps {
-  apiClient: AstraApiClient;
+  apiClient: KandelaApiClient;
   displayTimezone: string;
   existingStrategies: string[];
   onClose: () => void;
@@ -961,7 +961,7 @@ export function NewSessionWizard({
       const opened = await apiClient.openSession(created.session.id);
       onSessionOpened(opened, created.warnings ?? []);
     } catch (err) {
-      if (err instanceof AstraApiError && err.details) {
+      if (err instanceof KandelaApiError && err.details) {
         const rawFields = (
           err.details as { field_errors?: Record<string, { message?: string }> }
         ).field_errors;

@@ -1,4 +1,4 @@
-import type { SessionEquityPoint } from '@trading-astra/shared-types';
+import type { SessionEquityPoint } from '@kandeladesk/shared-types';
 
 interface EquitySparklineProps {
   points: readonly SessionEquityPoint[];

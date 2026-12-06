@@ -10,7 +10,7 @@ import type {
   SymbolRangeInfo,
   Timeframe,
   UnavailableRange,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
 export type ChartScaleMode = 'normal' | 'log' | 'percent';
 

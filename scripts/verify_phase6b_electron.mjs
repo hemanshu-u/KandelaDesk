@@ -440,7 +440,7 @@ async function run() {
       ],
       {
         cwd: rootDir,
-        env: cleanElectronEnv({ ASTRA_DATA_DIR: dataDir }),
+        env: cleanElectronEnv({ KANDELA_DATA_DIR: dataDir }),
         stdio: 'ignore',
       },
     );
@@ -456,7 +456,7 @@ async function run() {
     );
 
     const config = await cdp.eval(
-      `window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`,
+      `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`,
     );
     const { sid, repId } = await seedRealXauusdAndSession(config.baseUrl, config.token, tmpBase);
 

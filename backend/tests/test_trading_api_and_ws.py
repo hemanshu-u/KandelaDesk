@@ -108,7 +108,7 @@ def test_trading_routes_require_auth_and_preserve_error_codes(tmp_path: Path) ->
     """Every `/api/v1/trading` route requires auth and exposes EngineErrorCode."""
     settings = Settings(data_dir=tmp_path / "app_data", dev_mode=False)
     app = create_app(settings)
-    headers = {"X-Astra-Token": settings.auth_token}
+    headers = {"X-Kandela-Token": settings.auth_token}
 
     with TestClient(app) as client:
         assert client.get("/api/v1/trading/state").status_code == 401
@@ -199,7 +199,7 @@ def test_trading_full_lifecycle_ws_seq_alignment_and_option_a_rewind(tmp_path: P
     """Tests full REST flow, preview/risk-calc/quote, OCO, playback seq sync, & Option A rewind."""
     settings = Settings(data_dir=tmp_path / "app_data", dev_mode=False)
     app = create_app(settings)
-    headers = {"X-Astra-Token": settings.auth_token}
+    headers = {"X-Kandela-Token": settings.auth_token}
 
     with TestClient(app) as client:
         _seed_trading_fixture(client)
@@ -424,7 +424,7 @@ def test_concurrent_commands_during_playback_maintain_atomic_invariants(tmp_path
     """Concurrent HTTP trading commands during active playback maintain strict accounting."""
     settings = Settings(data_dir=tmp_path / "app_data", dev_mode=False)
     app = create_app(settings)
-    headers = {"X-Astra-Token": settings.auth_token}
+    headers = {"X-Kandela-Token": settings.auth_token}
 
     async def scenario() -> None:
         with TestClient(app) as sync_client:

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { AstraDesktopBridge, SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge, SidecarStatusSnapshot } from '@kandeladesk/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -9,7 +9,7 @@ function createMockBridge(initialStatus: SidecarStatusSnapshot) {
   const retryBackend = vi.fn().mockResolvedValue(initialStatus);
   const openLogsFolder = vi.fn().mockResolvedValue({ ok: true, path: 'C:\\logs' });
 
-  const bridge: AstraDesktopBridge = {
+  const bridge: KandelaDesktopBridge = {
     getSidecarStatus: vi.fn().mockResolvedValue(initialStatus),
     onSidecarStatus: vi.fn((cb) => {
       listener = cb;
@@ -114,7 +114,7 @@ describe('Renderer Shell and System Page', () => {
             backend_version: '0.1.0',
             uptime_seconds: 2.3,
             db_status: { sqlite: 'ok', duckdb: 'ok', sqlite_schema_version: 2 },
-            data_dir: 'C:\\Users\\hp\\AppData\\Roaming\\TradingAstra',
+            data_dir: 'C:\\Users\\hp\\AppData\\Roaming\\KandelaDesk',
           }),
           { status: 200 }
         );
@@ -125,10 +125,10 @@ describe('Renderer Shell and System Page', () => {
           os_version: '10.0.26100',
           architecture: 'AMD64',
           python_version: '3.13.18',
-          data_dir: 'C:\\Users\\hp\\AppData\\Roaming\\TradingAstra',
-          db_dir: 'C:\\Users\\hp\\AppData\\Roaming\\TradingAstra\\db',
-          market_dir: 'C:\\Users\\hp\\AppData\\Roaming\\TradingAstra\\market',
-          logs_dir: 'C:\\Users\\hp\\AppData\\Roaming\\TradingAstra\\logs',
+          data_dir: 'C:\\Users\\hp\\AppData\\Roaming\\KandelaDesk',
+          db_dir: 'C:\\Users\\hp\\AppData\\Roaming\\KandelaDesk\\db',
+          market_dir: 'C:\\Users\\hp\\AppData\\Roaming\\KandelaDesk\\market',
+          logs_dir: 'C:\\Users\\hp\\AppData\\Roaming\\KandelaDesk\\logs',
           pid: 4242,
         }),
         { status: 200 }

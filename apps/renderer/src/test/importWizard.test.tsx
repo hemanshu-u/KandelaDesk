@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AstraApiClient } from '../api/client';
+import { KandelaApiClient } from '../api/client';
 import { ImportWizardView } from '../components/data/ImportWizardView';
 
 describe('ImportWizardView state machine and dual-timezone preview', () => {
@@ -103,7 +103,7 @@ describe('ImportWizardView state machine and dual-timezone preview', () => {
       return new Response('{}', { status: 404 });
     });
 
-    const apiClient = new AstraApiClient({ baseUrl: 'http://127.0.0.1:40000', token: 't' }, fetchMock);
+    const apiClient = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:40000', token: 't' }, fetchMock);
     const onImportCompleted = vi.fn();
     const onGoToLibrary = vi.fn();
 

@@ -10,7 +10,7 @@ from app.core.errors import StorageError
 from app.core.timeframes import format_iso_utc, utc_now
 from app.db.connection import SQLiteConnectionManager
 
-logger = logging.getLogger("trading_astra.db.migrations")
+logger = logging.getLogger("kandeladesk.db.migrations")
 
 DEFAULT_MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 _MIGRATION_FILENAME_RE = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")

@@ -1,7 +1,7 @@
 import type {
   LiveQuoteFeedExtension,
   WatchlistItemSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { formatUtcInTimeZone } from '../utils/timezone';
 
 /** Default Phase 11 quote source (live prices remain out of scope until Phase 13). */

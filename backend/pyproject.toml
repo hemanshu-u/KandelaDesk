@@ -1,8 +1,8 @@
 [project]
-name = "trading-astra-backend"
+name = "kandeladesk-backend"
 version = "0.1.0"
 license = "GPL-3.0-or-later"
-description = "Headless Python backend for Trading Astra"
+description = "Headless Python backend for KandelaDesk"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.165.0",

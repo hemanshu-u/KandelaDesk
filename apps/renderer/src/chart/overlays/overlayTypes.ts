@@ -5,7 +5,7 @@ import type {
   PositionSchema,
   TradingQuoteResponse,
   TradingRulesStateSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type {
   ChartTradeLabelMode,
   MappedTradeMarker,

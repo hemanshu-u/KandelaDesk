@@ -14,6 +14,12 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  FAVORITE_BAR_POS_NEW_KEY,
+  FAVORITE_BAR_VISIBLE_NEW_KEY,
+  FAVORITE_TOOLS_NEW_KEY,
+  migrateLegacyLocalStorageKeys,
+} from '../utils/storageKeys';
 import type { PersistedDrawingTool, RailDrawingTool } from './types';
 
 export type ChartPlanningTool = 'long' | 'short' | null;
@@ -194,9 +200,9 @@ export const TOOL_SPEC_BY_ID: ReadonlyMap<FavoriteToolId, ChartToolSpec> = new M
   FAVORABLE_TOOL_SPECS.map((spec) => [spec.id, spec]),
 );
 
-export const FAVORITE_TOOLS_STORAGE_KEY = 'astra:favoriteChartTools:v1';
-export const FAVORITE_BAR_VISIBLE_KEY = 'astra:favoriteToolsBarVisible:v1';
-export const FAVORITE_BAR_POS_KEY = 'astra:favoriteToolsBarPos:v1';
+export const FAVORITE_TOOLS_STORAGE_KEY = FAVORITE_TOOLS_NEW_KEY;
+export const FAVORITE_BAR_VISIBLE_KEY = FAVORITE_BAR_VISIBLE_NEW_KEY;
+export const FAVORITE_BAR_POS_KEY = FAVORITE_BAR_POS_NEW_KEY;
 
 export interface ToolSelectionContext {
   activePlanningTool: ChartPlanningTool;
@@ -268,6 +274,7 @@ export function activateToolSpec(
 export function loadFavoriteTools(): FavoriteToolId[] {
   if (typeof window === 'undefined' || !window.localStorage) return [];
   try {
+    migrateLegacyLocalStorageKeys();
     const raw = window.localStorage.getItem(FAVORITE_TOOLS_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
@@ -297,6 +304,7 @@ export function saveFavoriteTools(tools: readonly FavoriteToolId[]): void {
 export function loadFavoritesBarVisible(): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return true;
   try {
+    migrateLegacyLocalStorageKeys();
     const raw = window.localStorage.getItem(FAVORITE_BAR_VISIBLE_KEY);
     return raw !== '0';
   } catch {
@@ -316,6 +324,7 @@ export function saveFavoritesBarVisible(visible: boolean): void {
 export function loadFavoritesBarPos(): { x: number; y: number } {
   if (typeof window === 'undefined' || !window.localStorage) return { x: 0, y: 0 };
   try {
+    migrateLegacyLocalStorageKeys();
     const raw = window.localStorage.getItem(FAVORITE_BAR_POS_KEY);
     if (!raw) return { x: 0, y: 0 };
     const parsed: unknown = JSON.parse(raw);

@@ -4649,7 +4649,7 @@ export interface components {
         };
         /**
          * ExportCopyRequest
-         * @description Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`.
+         * @description Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/KandelaDesk/exports`.
          */
         ExportCopyRequest: {
             /** Filename */
@@ -8322,7 +8322,7 @@ export interface components {
         TimeInForce: "gtc" | "day" | "gtd";
         /**
          * Timeframe
-         * @description Canonical chart and data timeframes supported across Trading Astra.
+         * @description Canonical chart and data timeframes supported across KandelaDesk.
          * @enum {string}
          */
         Timeframe: "1m" | "5m" | "15m" | "30m" | "1H" | "2H" | "4H" | "1D" | "1W" | "1M";
@@ -9966,7 +9966,7 @@ export interface components {
         };
         /**
          * WsEnvelope
-         * @description Standard WebSocket message envelope used across every Trading Astra feature.
+         * @description Standard WebSocket message envelope used across every KandelaDesk feature.
          */
         WsEnvelope: {
             /** Type */

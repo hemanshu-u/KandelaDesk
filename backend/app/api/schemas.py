@@ -1,4 +1,4 @@
-"""Pydantic request and response schemas for Trading Astra REST endpoints."""
+"""Pydantic request and response schemas for KandelaDesk REST endpoints."""
 
 from __future__ import annotations
 

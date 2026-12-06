@@ -28,7 +28,7 @@ export const ONBOARDING_TOUR_STEPS: readonly TourStepSpec[] = [
     title: '1. Data Library',
     subtitle: 'Import & inspect your own historical market data',
     description:
-      'Add CSV or Parquet files in Data Manager without altering source files. Trading Astra verifies UTC alignment, checks resolution seams, and quarantines malformed rows.',
+      'Add CSV or Parquet files in Data Manager without altering source files. KandelaDesk verifies UTC alignment, checks resolution seams, and quarantines malformed rows.',
     tip: 'Use Verify Timezone whenever source broker offsets or DST transitions are uncertain.',
     navTarget: 'data',
     ctaLabel: 'Open Data Manager',

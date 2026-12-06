@@ -63,7 +63,11 @@ def verify_real_data_sidecar() -> dict[str, object]:
     repo_root = Path(__file__).resolve().parents[1]
     backend_dir = repo_root / "backend"
     py_exe = backend_dir / ".venv" / "Scripts" / "python.exe"
-    real_data_dir = Path(os.environ["APPDATA"]) / "TradingAstra"
+    real_data_dir = (
+        Path(os.environ["APPDATA"]) / "KandelaDesk"
+        if (Path(os.environ["APPDATA"]) / "KandelaDesk").exists()
+        else Path(os.environ["APPDATA"]) / "TradingAstra"
+    )
     if not (real_data_dir / "db" / "trading_astra.db").exists():
         raise SystemExit(f"Expected live DB at {real_data_dir / 'db' / 'trading_astra.db'}")
 
@@ -74,12 +78,12 @@ def verify_real_data_sidecar() -> dict[str, object]:
 
     env = {
         **os.environ,
-        "ASTRA_HOST": "127.0.0.1",
-        "ASTRA_PORT": str(port),
-        "ASTRA_AUTH_TOKEN": token,
-        "ASTRA_DATA_DIR": str(real_data_dir),
-        "ASTRA_PARENT_PID": str(os.getpid()),
-        "ASTRA_DEV_MODE": "0",
+        "KANDELA_HOST": "127.0.0.1",
+        "KANDELA_PORT": str(port),
+        "KANDELA_AUTH_TOKEN": token,
+        "KANDELA_DATA_DIR": str(real_data_dir),
+        "KANDELA_PARENT_PID": str(os.getpid()),
+        "KANDELA_DEV_MODE": "0",
         "PYTHONPATH": str(backend_dir),
         "PYTHONUNBUFFERED": "1",
     }
@@ -190,7 +194,7 @@ def verify_real_data_sidecar() -> dict[str, object]:
 
 def verify_packaged_electron_own_pids() -> dict[str, object]:
     repo_root = Path(__file__).resolve().parents[1]
-    packaged_exe = repo_root / "apps" / "desktop" / "release" / "win-unpacked" / "Trading Astra.exe"
+    packaged_exe = repo_root / "apps" / "desktop" / "release" / "win-unpacked" / "KandelaDesk.exe"
     if not packaged_exe.exists():
         raise SystemExit(f"Packaged exe not found: {packaged_exe}")
 
@@ -201,10 +205,10 @@ def verify_packaged_electron_own_pids() -> dict[str, object]:
         env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
         env.update(
             {
-                "ASTRA_DATA_DIR": str(data_dir),
-                "ASTRA_HEADLESS_TEST": "1",
-                "ASTRA_TEST_READY_FILE": str(ready_file),
-                "ASTRA_TEST_AUTO_QUIT_MS": "700",
+                "KANDELA_DATA_DIR": str(data_dir),
+                "KANDELA_HEADLESS_TEST": "1",
+                "KANDELA_TEST_READY_FILE": str(ready_file),
+                "KANDELA_TEST_AUTO_QUIT_MS": "700",
             }
         )
         proc = subprocess.Popen([str(packaged_exe)], cwd=str(packaged_exe.parent), env=env)

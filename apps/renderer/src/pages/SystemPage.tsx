@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { HealthResponse, SystemInfoResponse } from '@trading-astra/shared-types';
+import type { HealthResponse, SystemInfoResponse } from '@kandeladesk/shared-types';
 import type { WsConnectionState } from '../api/wsClient';
 import { formatUtcInTimeZone } from '../utils/timezone';
 

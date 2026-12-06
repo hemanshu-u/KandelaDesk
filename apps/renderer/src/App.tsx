@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   DailyCandleAnchor,
   HealthResponse,
   SessionDuplicateRequest,
@@ -19,9 +19,9 @@ import type {
   WsDataImportProgressPayload,
   WsEnvelope,
   WsHeartbeatPayload,
-} from '@trading-astra/shared-types';
-import { AstraApiClient, AstraApiError } from './api/client';
-import { AstraWebSocketClient, type WsConnectionState } from './api/wsClient';
+} from '@kandeladesk/shared-types';
+import { KandelaApiClient, KandelaApiError } from './api/client';
+import { KandelaWebSocketClient, type WsConnectionState } from './api/wsClient';
 import { ToastContainer } from './components/common/ToastContainer';
 import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
@@ -92,7 +92,7 @@ function normalizeAnchorSetting(raw: unknown): DailyCandleAnchor {
 }
 
 interface AppProps {
-  bridge?: AstraDesktopBridge;
+  bridge?: KandelaDesktopBridge;
   initialPage?: NavPage;
 }
 
@@ -104,7 +104,7 @@ const FALLBACK_STATUS: SidecarStatusSnapshot = {
 };
 
 export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps) {
-  const bridge = injectedBridge ?? window.astraDesktop;
+  const bridge = injectedBridge ?? window.kandelaDesktop;
 
   const [sidecarStatus, setSidecarStatus] = useState<SidecarStatusSnapshot>(() =>
     bridge
@@ -338,7 +338,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   }, [uiTheme]);
 
   const preferredNonUtcTzRef = useRef<string>(DEFAULT_DISPLAY_TIMEZONE);
-  const wsClientRef = useRef<AstraWebSocketClient | null>(null);
+  const wsClientRef = useRef<KandelaWebSocketClient | null>(null);
   const wsListenersRef = useRef<Set<(envelope: WsEnvelope) => void>>(new Set());
 
   const subscribeWsMessage = useCallback((listener: (envelope: WsEnvelope) => void) => {
@@ -378,7 +378,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   const apiClient = useMemo(() => {
     if (!activeConfig) return null;
-    return new AstraApiClient(activeConfig);
+    return new KandelaApiClient(activeConfig);
   }, [activeConfig]);
 
   const handleSelectPage = useCallback(
@@ -395,7 +395,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               setActiveSessionOpenData(res);
             })
             .catch((err: unknown) => {
-              if (err instanceof AstraApiError && err.status === 404) {
+              if (err instanceof KandelaApiError && err.status === 404) {
                 setActiveSessionId(null);
                 setActiveSessionOpenData(null);
               }
@@ -546,7 +546,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             }
           } catch (err: unknown) {
             if (!active) return;
-            if (err instanceof AstraApiError && err.status === 404) {
+            if (err instanceof KandelaApiError && err.status === 404) {
               setActiveSessionId(null);
               setActiveSessionOpenData(null);
             }
@@ -562,7 +562,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
             );
           } catch (err: unknown) {
             if (!active) return;
-            if (err instanceof AstraApiError && err.status === 404) {
+            if (err instanceof KandelaApiError && err.status === 404) {
               setActiveSessionId(null);
             }
           }
@@ -586,7 +586,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
       return;
     }
 
-    const client = new AstraWebSocketClient({
+    const client = new KandelaWebSocketClient({
       wsUrl: activeConfig.wsUrl,
       token: activeConfig.token,
       onStateChange: (nextState) => {
@@ -1061,7 +1061,7 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
                   .openSession(activeSessionId)
                   .then((res) => handleSessionOpened(res, res.warnings ?? []))
                   .catch((err: unknown) => {
-                    if (err instanceof AstraApiError && err.status === 404) {
+                    if (err instanceof KandelaApiError && err.status === 404) {
                       setActiveSessionId(null);
                       setActiveSessionOpenData(null);
                     }

@@ -29,7 +29,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import {
   AboutLicensesModal,
   HelpMenuPopover,
@@ -140,6 +140,13 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
         onClose={vi.fn()}
       />,
     );
+    expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/KandelaDesk/i);
+    expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(
+      /KandelaDesk - Offline Bar Replay & Backtesting Workstation/i,
+    );
+    expect(screen.getByTestId('about-author-line')).toHaveTextContent(/\[Your Name\]/i);
+    expect(screen.getByTestId('about-author-line')).toHaveTextContent(/Copyright \(C\) 2026/i);
+    expect(screen.getByTestId('about-license-line')).toHaveTextContent(/GPL-3\.0-or-later/i);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/Lightweight Charts/i);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/decimal\.js/i);
     expect(screen.getByTestId('about-licenses-modal')).toHaveTextContent(/DuckDB/i);
@@ -178,7 +185,7 @@ describe('Phase 11 Onboarding Tour, Empty-State Hints, Help Menu & Shortcuts Che
         },
         strategies: [],
       }),
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
 
     render(
       <ChartPage

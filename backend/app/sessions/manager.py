@@ -71,7 +71,7 @@ from app.trading.schemas import (
 if TYPE_CHECKING:
     from app.analytics.service import AnalyticsService
 
-logger = logging.getLogger("trading_astra.sessions.manager")
+logger = logging.getLogger("kandeladesk.sessions.manager")
 
 SessionStateNotifyCallback = Callable[
     [SessionRecord, bool, datetime | None, int], Awaitable[None] | None

@@ -1,8 +1,8 @@
 import type {
   AlertSoundCue,
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   TradingSettingsSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
 export type TradingSoundCue = 'fill' | 'sl_tp' | 'stop_out';
 
@@ -142,7 +142,7 @@ export function playAlertSound(
 export function triggerDesktopAlertNotification(
   title: string,
   body: string,
-  bridge: AstraDesktopBridge | undefined,
+  bridge: KandelaDesktopBridge | undefined,
   settings: TradingSettingsSchema,
   ruleDesktopEnabled = true,
 ): void {

@@ -9,7 +9,7 @@ import sys
 import threading
 from collections.abc import Callable
 
-logger = logging.getLogger("trading_astra.watchdog")
+logger = logging.getLogger("kandeladesk.watchdog")
 
 
 def _is_parent_alive_posix(parent_pid: int) -> bool:
@@ -46,7 +46,7 @@ class ParentProcessWatchdog:
             return
         self._thread = threading.Thread(
             target=self._watch_loop,
-            name="astra-parent-watchdog",
+            name="kandela-parent-watchdog",
             daemon=True,
         )
         self._thread.start()

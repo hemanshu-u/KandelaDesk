@@ -24,7 +24,7 @@ import type {
   CompareSessionCurve,
   EquityCurveChartPoint,
   MonthlyGridYearRow,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
 export interface ChartSnapshotHandle {
   captureDataUrl: () => string | null;

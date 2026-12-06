@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-APP_NAME = "TradingAstra"
+APP_NAME = "KandelaDesk"
+APP_DISPLAY_NAME = "KandelaDesk"
+APP_SUBTITLE = "KandelaDesk - Offline Bar Replay & Backtesting Workstation"
 APP_VERSION = "0.1.0"
 BACKEND_VERSION = "0.1.0"
 IMPORTER_VERSION = "1.0.0"
@@ -47,7 +49,8 @@ ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 DEFAULT_HOST = "127.0.0.1"
 
 REQUEST_ID_HEADER = "X-Request-ID"
-AUTH_TOKEN_HEADER = "X-Astra-Token"
+AUTH_TOKEN_HEADER = "X-Kandela-Token"
+LEGACY_AUTH_TOKEN_HEADER = "X-Astra-Token"
 
 DATA_SUBDIRS: tuple[str, ...] = (
     "db",

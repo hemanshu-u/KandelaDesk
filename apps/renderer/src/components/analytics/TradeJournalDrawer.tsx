@@ -10,12 +10,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   JournalTagSuggestionsResponse,
   PositionSchema,
   TradeJournalEntry,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import { formatMoney } from '../../trading/decimalMath';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 import { MarkdownLitePreview } from './MarkdownLitePreview';
@@ -39,8 +39,8 @@ export interface TradeJournalDrawerProps {
   initialEntry?: TradeJournalEntry | null;
   mistakesChecklist: readonly string[];
   suggestions: JournalTagSuggestionsResponse;
-  apiClient: AstraApiClient;
-  bridge?: AstraDesktopBridge;
+  apiClient: KandelaApiClient;
+  bridge?: KandelaDesktopBridge;
   onCaptureChartRect?: () => Promise<{
     ok: boolean;
     imageBase64?: string;

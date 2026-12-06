@@ -14,8 +14,8 @@ import type {
   OrderType,
   TradingSettingsSchema,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import type { TicketDraftOverlayState } from '../../chart/overlays/overlayTypes';
 import type {
   SessionTicketPrefs,
@@ -47,7 +47,7 @@ export interface TradePanelHandle {
 interface TradePanelProps {
   open: boolean;
   width: number;
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   trading: TradingStoreState;
   tradingSettings: TradingSettingsSchema;
   displayTimezone: string;

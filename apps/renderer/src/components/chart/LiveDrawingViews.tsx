@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { DrawingToolType, Timeframe } from '@trading-astra/shared-types';
+import type { DrawingToolType, Timeframe } from '@kandeladesk/shared-types';
 import { timeframeToSeconds, normalizeDrawingProps } from '../../drawings/drawingMath';
 import { extractTemplateStyleProps } from '../../drawings/drawingTemplates';
 import type { DrawingStore } from '../../drawings/drawingStore';

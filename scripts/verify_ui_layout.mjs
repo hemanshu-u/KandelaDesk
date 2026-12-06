@@ -335,7 +335,7 @@ async function run() {
     await sleep(600);
 
     originalTheme = (await cdp.eval(`document.documentElement.getAttribute('data-theme') || 'dark'`)) || 'dark';
-    backendConfig = await cdp.eval(`window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`);
+    backendConfig = await cdp.eval(`window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`);
 
     // Ensure XAUUSD is active & dark theme active for canonical after-dark shot
     if (originalTheme !== 'dark') {
@@ -504,7 +504,7 @@ async function run() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'X-Astra-Token': backendConfig.token,
+          'X-Kandela-Token': backendConfig.token,
         },
         body: JSON.stringify({ ui_theme: originalTheme }),
       }).catch(() => {});

@@ -174,7 +174,7 @@ async function waitUntil(fn, label, timeoutMs = 25_000) {
 }
 
 async function seedDemoData(baseUrl, token, tmpBase) {
-  const headers = { 'X-Astra-Token': token, 'Content-Type': 'application/json' };
+  const headers = { 'X-Kandela-Token': token, 'Content-Type': 'application/json' };
   await fetch(`${baseUrl}/api/v1/instruments/presets`, {
     method: 'POST',
     headers,
@@ -225,7 +225,7 @@ async function seedDemoData(baseUrl, token, tmpBase) {
   const { job_id: jobId } = await startImport.json();
   await waitUntil(async () => {
     const r = await fetch(`${baseUrl}/api/v1/data/imports/${encodeURIComponent(jobId)}`, {
-      headers: { 'X-Astra-Token': token },
+      headers: { 'X-Kandela-Token': token },
     });
     const found = await r.json();
     if (found?.status === 'failed') {
@@ -353,7 +353,7 @@ async function run() {
       [desktopMain, `--remote-debugging-port=${cdpPort}`, '--disable-gpu', '--window-position=-2400,-2400'],
       {
         cwd: rootDir,
-        env: cleanElectronEnv({ ASTRA_DATA_DIR: dataDir }),
+        env: cleanElectronEnv({ KANDELA_DATA_DIR: dataDir }),
         stdio: 'ignore',
       },
     );
@@ -369,7 +369,7 @@ async function run() {
     );
 
     const config = await cdp.eval(
-      `window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`,
+      `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`,
     );
     await seedDemoData(config.baseUrl, config.token, tmpBase);
 

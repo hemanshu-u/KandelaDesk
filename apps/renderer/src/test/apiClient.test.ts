@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AstraApiClient, AstraApiError } from '../api/client';
+import { KandelaApiClient, KandelaApiError } from '../api/client';
 import {
-  AstraWebSocketClient,
+  KandelaWebSocketClient,
   type WebSocketLike,
   type WsConnectionState,
 } from '../api/wsClient';
 
-describe('AstraApiClient', () => {
+describe('KandelaApiClient', () => {
   it('attaches bearer auth and parses structured backend errors', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
@@ -27,17 +27,17 @@ describe('AstraApiClient', () => {
       )
     );
 
-    const client = new AstraApiClient(
+    const client = new KandelaApiClient(
       { baseUrl: 'http://127.0.0.1:41234', token: 'secret-tok' },
       fetchMock
     );
 
     await expect(client.getHealth()).rejects.toMatchObject({
-      name: 'AstraApiError',
+      name: 'KandelaApiError',
       code: 'UNAUTHORIZED',
       status: 401,
       requestId: 'req-abc-123',
-    } satisfies Partial<AstraApiError>);
+    } satisfies Partial<KandelaApiError>);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const firstCall = fetchMock.mock.calls[0];
@@ -49,7 +49,7 @@ describe('AstraApiClient', () => {
 
   it('throws NETWORK_ERROR when fetch rejects', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new Error('ECONNREFUSED'));
-    const client = new AstraApiClient(
+    const client = new KandelaApiClient(
       { baseUrl: 'http://127.0.0.1:41234', token: 'tok' },
       fetchMock
     );
@@ -92,13 +92,13 @@ class MockWebSocket implements WebSocketLike {
   }
 }
 
-describe('AstraWebSocketClient', () => {
+describe('KandelaWebSocketClient', () => {
   it('reconnects with exponential backoff after unexpected close and stops on disconnect', () => {
     vi.useFakeTimers();
     const sockets: MockWebSocket[] = [];
     const states: WsConnectionState[] = [];
 
-    const client = new AstraWebSocketClient({
+    const client = new KandelaWebSocketClient({
       wsUrl: 'ws://127.0.0.1:45555/ws',
       token: 'ws-tok',
       baseBackoffMs: 500,

@@ -1,6 +1,6 @@
 """Real-data TradingRuntime smoke demo over read-only imported XAUUSD market data (Phase 4C).
 
-Loads a 2023 XAUUSD slice from `%APPDATA%/TradingAstra` (never altering stored Parquet/SQLite
+Loads a 2023 XAUUSD slice from `%APPDATA%/KandelaDesk` (never altering stored Parquet/SQLite
 data; replay positions use a throwaway temp SQLite DB), attaches `TradingRuntime`, advances
 500 bars with market & limit orders, steps back 200 bars (Option A rewind), takes an
 alternate order branch, steps forward, and verifies exact balance/equity/event invariants.

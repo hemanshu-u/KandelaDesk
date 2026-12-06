@@ -7,8 +7,8 @@ import type {
   TradingPreviewResponse,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import { TradePanel } from '../components/trading/TradePanel';
 import { DEFAULT_TRADING_SETTINGS, type TradingStoreState } from '../trading/tradingStore';
 
@@ -230,7 +230,7 @@ function makeMockClient() {
     calculateRiskSize,
     convertSlTp,
     placeTradingOrder,
-  } as unknown as AstraApiClient;
+  } as unknown as KandelaApiClient;
   return { client, previewTradingOrder, calculateRiskSize, convertSlTp, placeTradingOrder };
 }
 

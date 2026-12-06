@@ -4,7 +4,7 @@ import type {
   DrawingScopeType,
   DrawingToolType,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type { ChartBar } from '../chart/types';
 
 export type PersistedDrawingTool = DrawingToolType;

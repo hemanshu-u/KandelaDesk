@@ -5,7 +5,7 @@ import type {
   OrderType,
   PositionSchema,
   TradingQuoteResponse,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   formatLots,
   formatMoney,

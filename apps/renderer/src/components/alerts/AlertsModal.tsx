@@ -26,7 +26,7 @@ import type {
   ChartIndicatorSchema,
   IndicatorDefinitionSchema,
   TradingSettingsSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type { AlertCreateDraft } from '../../alerts/types';
 import { utcIsoToDisplayDateTimeInput, parseDisplayDateTimeToUtcIso } from '../../replay/replayDateUtils';
 import { parseDecimal } from '../../trading/decimalMath';

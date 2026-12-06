@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { ChartDrawingSchema, DrawingToolType, Timeframe } from '@trading-astra/shared-types';
+import type { ChartDrawingSchema, DrawingToolType, Timeframe } from '@kandeladesk/shared-types';
 import { ALL_TIMEFRAMES } from '../../chart/types';
 import { normalizeDrawingProps } from '../../drawings/drawingMath';
 import {

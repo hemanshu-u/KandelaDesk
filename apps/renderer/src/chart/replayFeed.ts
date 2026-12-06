@@ -3,8 +3,8 @@ import type {
   DailyCandleAnchor,
   Timeframe,
   WsReplayTickPayload,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import type { PageLruCache } from './historicalFeed';
 import {
   candleToChartBar,
@@ -16,7 +16,7 @@ import {
 } from './types';
 
 export interface ReplayFeedParams {
-  apiClient: Pick<AstraApiClient, 'getChartCandles'>;
+  apiClient: Pick<KandelaApiClient, 'getChartCandles'>;
   replayId: string;
   symbol: string;
   timeframe: Timeframe;
@@ -38,7 +38,7 @@ export class ReplayCandleFeed implements CandleFeed {
   readonly symbol: string;
   readonly timeframe: Timeframe;
 
-  private readonly apiClient: Pick<AstraApiClient, 'getChartCandles'>;
+  private readonly apiClient: Pick<KandelaApiClient, 'getChartCandles'>;
   private readonly subscribers = new Set<(bar: ChartBar) => void>();
   private readonly onSeqGap?: (expectedSeq: number, actualSeq: number) => void;
   private readonly sharedCache?: PageLruCache;

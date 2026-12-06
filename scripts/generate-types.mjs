@@ -14,7 +14,10 @@ const venvPython =
   process.platform === 'win32'
     ? resolve(backendDir, '.venv', 'Scripts', 'python.exe')
     : resolve(backendDir, '.venv', 'bin', 'python');
-const pythonBin = process.env.ASTRA_PYTHON_PATH || (existsSync(venvPython) ? venvPython : 'python');
+const pythonBin =
+  process.env.KANDELA_PYTHON_PATH ||
+  process.env.ASTRA_PYTHON_PATH ||
+  (existsSync(venvPython) ? venvPython : 'python');
 
 mkdirSync(generatedDir, { recursive: true });
 
@@ -45,7 +48,7 @@ if (!existsSync(tsOutputPath)) {
   process.exit(1);
 }
 
-console.log('[generate:types] Building @trading-astra/shared-types...');
+console.log('[generate:types] Building @kandeladesk/shared-types...');
 const tscCliJs = resolve(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
 const buildRes = spawnSync(
   process.execPath,

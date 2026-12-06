@@ -1,4 +1,4 @@
-import type { DailyCandleAnchor } from '@trading-astra/shared-types';
+import type { DailyCandleAnchor } from '@kandeladesk/shared-types';
 
 export interface AnchorPresetOption {
   name: string;

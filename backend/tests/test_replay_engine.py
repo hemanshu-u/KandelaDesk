@@ -492,7 +492,7 @@ def test_checkpoint_provider_blocks_rewind_and_persistence_roundtrip(
             def restore_snapshot(self, replay_id: str, snapshot: dict[str, object]) -> None:
                 _ = (replay_id, snapshot)
 
-        db_mgr = SQLiteConnectionManager(tmp_path / "astra.db")
+        db_mgr = SQLiteConnectionManager(tmp_path / "kandela_replay.db")
         run_migrations(db_mgr)
         pos_repo = ReplayPositionRepository(db_mgr)
 

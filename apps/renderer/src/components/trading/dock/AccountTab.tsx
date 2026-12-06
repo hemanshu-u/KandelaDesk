@@ -4,7 +4,7 @@ import type {
   AccountStateSchema,
   TradingEventItem,
   TradingRulesStateSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
 import {
   compareDecimalStrings,

@@ -1,13 +1,31 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import type { SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import {
+  BRAND_APP_ID,
+  BRAND_NAME,
+  type SidecarStatusSnapshot,
+} from '@kandeladesk/shared-types';
+import { drainDeprecatedEnvNotices, getEnvWithFallback } from './env.js';
 import { DesktopLogger, resolveDesktopPaths } from './logger.js';
 import { BackendSidecarManager } from './sidecar.js';
 
+app.setName(BRAND_NAME);
+if (process.platform === 'win32') {
+  app.setAppUserModelId(BRAND_APP_ID);
+}
+
 const paths = resolveDesktopPaths();
+const hasExplicitUserDataArg = process.argv.some((arg) =>
+  arg.startsWith('--user-data-dir'),
+);
+if (!hasExplicitUserDataArg) {
+  app.setPath('userData', join(paths.dataDir, 'userData'));
+}
+
 const devMode = !app.isPackaged && Boolean(process.env.VITE_DEV_SERVER_URL);
-const logger = new DesktopLogger(paths, devMode || process.env.ASTRA_CONSOLE_LOG === '1');
+const consoleLogFlag = getEnvWithFallback('KANDELA_CONSOLE_LOG', 'ASTRA_CONSOLE_LOG');
+const logger = new DesktopLogger(paths, devMode || consoleLogFlag === '1');
 const sidecar = new BackendSidecarManager(paths, logger, devMode);
 
 let mainWindow: BrowserWindow | null = null;
@@ -38,7 +56,7 @@ sidecar.on('status', (snapshot: SidecarStatusSnapshot) => {
 });
 
 function maybeWriteSmokeReadyFile(snapshot: SidecarStatusSnapshot): void {
-  const readyFile = process.env.ASTRA_TEST_READY_FILE?.trim();
+  const readyFile = getEnvWithFallback('KANDELA_TEST_READY_FILE', 'ASTRA_TEST_READY_FILE');
   if (!readyFile || snapshot.state !== 'ready') {
     return;
   }
@@ -55,7 +73,9 @@ function maybeWriteSmokeReadyFile(snapshot: SidecarStatusSnapshot): void {
     'utf-8'
   );
 
-  const autoQuitMs = Number(process.env.ASTRA_TEST_AUTO_QUIT_MS || '0');
+  const autoQuitMs = Number(
+    getEnvWithFallback('KANDELA_TEST_AUTO_QUIT_MS', 'ASTRA_TEST_AUTO_QUIT_MS') || '0',
+  );
   if (autoQuitMs > 0) {
     setTimeout(() => {
       void shutdownAndQuit();
@@ -80,15 +100,30 @@ function resolveRendererEntry(): { type: 'url'; value: string } | { type: 'file'
   };
 }
 
+function resolveWindowIconPath(): string | undefined {
+  const candidates = app.isPackaged
+    ? [
+        join(process.resourcesPath, 'assets', 'icon.png'),
+        join(process.resourcesPath, 'assets', 'icon.ico'),
+      ]
+    : [
+        resolve(__dirname, '../assets/icon.png'),
+        resolve(__dirname, '../assets/icon.ico'),
+      ];
+  return candidates.find((p) => existsSync(p));
+}
+
 function createMainWindow(): BrowserWindow {
-  const hiddenTest = process.env.ASTRA_HEADLESS_TEST === '1';
+  const hiddenTest = getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1';
+  const iconPath = resolveWindowIconPath();
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 1100,
     minHeight: 650,
     show: !hiddenTest,
-    title: 'Trading Astra',
+    title: BRAND_NAME,
+    ...(iconPath ? { icon: iconPath } : {}),
     backgroundColor: '#0d1117',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
@@ -179,8 +214,8 @@ function registerIpcHandlers(): void {
         '_',
       );
       const headlessSkipDialog =
-        process.env.ASTRA_HEADLESS_TEST === '1' &&
-        process.env.ASTRA_ALLOW_NATIVE_DIALOGS !== '1';
+        getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1' &&
+        getEnvWithFallback('KANDELA_ALLOW_NATIVE_DIALOGS', 'ASTRA_ALLOW_NATIVE_DIALOGS') !== '1';
       mkdirSync(paths.exportsDir, { recursive: true });
 
       if (headlessSkipDialog) {
@@ -307,8 +342,8 @@ function registerIpcHandlers(): void {
           '_',
         ) || 'session_report.pdf';
       const headlessSkipDialog =
-        process.env.ASTRA_HEADLESS_TEST === '1' &&
-        process.env.ASTRA_ALLOW_NATIVE_DIALOGS !== '1';
+        getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1' &&
+        getEnvWithFallback('KANDELA_ALLOW_NATIVE_DIALOGS', 'ASTRA_ALLOW_NATIVE_DIALOGS') !== '1';
       mkdirSync(paths.exportsDir, { recursive: true });
 
       let targetPath = join(paths.exportsDir, safeDefault);
@@ -329,7 +364,7 @@ function registerIpcHandlers(): void {
 
       const tempHtmlPath = join(
         app.getPath('temp'),
-        `trading_astra_print_${Date.now()}_${Math.random().toString(16).slice(2)}.html`,
+        `kandeladesk_print_${Date.now()}_${Math.random().toString(16).slice(2)}.html`,
       );
       let printWin: BrowserWindow | null = null;
       try {
@@ -380,15 +415,18 @@ function registerIpcHandlers(): void {
     'desktop:notify',
     async (_event, payload: { title?: string; body?: string }) => {
       if (
-        process.env.ASTRA_HEADLESS_TEST === '1' ||
-        process.env.ASTRA_SUPPRESS_OS_NOTIFICATIONS === '1' ||
+        getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1' ||
+        getEnvWithFallback(
+          'KANDELA_SUPPRESS_OS_NOTIFICATIONS',
+          'ASTRA_SUPPRESS_OS_NOTIFICATIONS',
+        ) === '1' ||
         !Notification.isSupported()
       ) {
         return { ok: false };
       }
       try {
         const note = new Notification({
-          title: String(payload?.title || 'Trading Astra Alert'),
+          title: String(payload?.title || `${BRAND_NAME} Alert`),
           body: String(payload?.body || ''),
           silent: true,
         });
@@ -415,11 +453,15 @@ async function shutdownAndQuit(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
-  logger.info('Trading Astra Electron main ready', {
+  for (const notice of drainDeprecatedEnvNotices()) {
+    logger.warn('Deprecated environment variable used; switch to KANDELA_*', notice);
+  }
+  logger.info('KandelaDesk Electron main ready', {
     pid: process.pid,
     isPackaged: app.isPackaged,
     dataDir: paths.dataDir,
     logsDir: paths.logsDir,
+    userDataDir: app.getPath('userData'),
   });
 
   registerIpcHandlers();

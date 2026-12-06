@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.core.config import Settings
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.core.timeframes import Timeframe
 from app.db.connection import SQLiteConnectionManager
 from app.db.migrations import run_migrations
@@ -26,13 +26,13 @@ from app.providers.file_provider import FileProvider
 
 
 def _make_runtime(tmp_path: Path) -> tuple[
-    AstraPaths,
+    KandelaPaths,
     DuckDBMarketStore,
     DataCatalogRepository,
     SqliteInstrumentRegistry,
     ImportJobManager,
 ]:
-    paths = Settings(data_dir=tmp_path / "astra_data").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela_data").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)

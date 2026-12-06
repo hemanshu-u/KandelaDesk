@@ -117,7 +117,7 @@ def test_migration_0012_upgrade_from_0011(tmp_path: Path) -> None:
 def test_chart_templates_crud_validation_apply_restore_duplicate_and_cascade(
     tmp_path: Path,
 ) -> None:
-    data_dir = tmp_path / "astra_data"
+    data_dir = tmp_path / "kandela_data"
     token = "tpl-test-token"
     headers = {"Authorization": f"Bearer {token}"}
     start = datetime(2025, 1, 2, 10, 0, tzinfo=UTC)

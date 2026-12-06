@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { DailyCandleAnchor, UpdateDailyCandleAnchorRequest } from '@trading-astra/shared-types';
+import type { DailyCandleAnchor, UpdateDailyCandleAnchorRequest } from '@kandeladesk/shared-types';
 import { ANCHOR_PRESETS, formatAnchorLabel } from '../chart/anchors';
 import {
   COMMON_IANA_TIMEZONES,

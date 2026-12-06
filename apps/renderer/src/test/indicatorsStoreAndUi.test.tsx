@@ -16,7 +16,7 @@ import type {
   TradingQuoteResponse,
   TradingStateResponse,
   WsEnvelope,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   HistogramSeries,
   type IChartApiBase,
@@ -26,7 +26,7 @@ import {
   type Time,
 } from 'lightweight-charts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import { ChartPage } from '../pages/ChartPage';
 import { findHotkeyConflict, resolveTradingHotkeys } from '../trading/hotkeys';
 import { DEFAULT_TRADING_SETTINGS } from '../trading/tradingStore';
@@ -627,7 +627,7 @@ function makeMockApiClient(initialInstances?: ChartIndicatorSchema[]) {
     ),
   };
 
-  return { client: client as unknown as AstraApiClient, mock: client };
+  return { client: client as unknown as KandelaApiClient, mock: client };
 }
 
 afterEach(() => {

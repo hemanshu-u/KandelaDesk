@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   CompareSessionsResponse,
   SessionRecord,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import { AnalyticsCompareEquityChart } from './AnalyticsCanvasCharts';
 
 export interface CompareSessionsViewProps {
-  apiClient: AstraApiClient;
+  apiClient: KandelaApiClient;
   initialSessionIds?: string[];
   initialStrategyName?: string | null;
   uiTheme: 'dark' | 'light';

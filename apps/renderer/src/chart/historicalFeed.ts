@@ -1,5 +1,5 @@
-import type { DailyCandleAnchor, Timeframe } from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+import type { DailyCandleAnchor, Timeframe } from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import {
   columnarToChartBars,
   type CandleFeed,
@@ -39,7 +39,7 @@ class PageLruCache {
 }
 
 export interface HistoricalFeedParams {
-  apiClient: Pick<AstraApiClient, 'getChartCandles'>;
+  apiClient: Pick<KandelaApiClient, 'getChartCandles'>;
   symbol: string;
   timeframe: Timeframe;
   anchor: DailyCandleAnchor;
@@ -54,7 +54,7 @@ export interface HistoricalFeedParams {
  */
 export class HistoricalCandleFeed implements CandleFeed {
   readonly key: string;
-  private readonly apiClient: Pick<AstraApiClient, 'getChartCandles'>;
+  private readonly apiClient: Pick<KandelaApiClient, 'getChartCandles'>;
   private readonly symbol: string;
   private readonly timeframe: Timeframe;
   private readonly replayId?: string;

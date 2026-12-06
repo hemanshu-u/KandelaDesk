@@ -1,6 +1,6 @@
 import { Clock } from 'lucide-react';
 import { memo } from 'react';
-import type { TradingQuoteResponse } from '@trading-astra/shared-types';
+import type { TradingQuoteResponse } from '@kandeladesk/shared-types';
 import { formatReplayClockDisplay } from '../../replay/replayDateUtils';
 import { formatPrice, formatSpread } from '../../trading/decimalMath';
 

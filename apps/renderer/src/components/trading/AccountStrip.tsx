@@ -8,7 +8,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { memo } from 'react';
-import type { AccountStateSchema, TradingRulesStateSchema } from '@trading-astra/shared-types';
+import type { AccountStateSchema, TradingRulesStateSchema } from '@kandeladesk/shared-types';
 import {
   compareDecimalStrings,
   formatMarginLevelPercent,

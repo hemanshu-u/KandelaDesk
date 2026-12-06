@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type {
   AnalyticsSettingsSchema,
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   ChartDrawingSchema,
   ChartTemplateColorsSchema,
   ChartTemplateLegendOptionsSchema,
@@ -36,8 +36,8 @@ import type {
   WsSessionEndOfRangePayload,
   WsSessionFinishedPayload,
   WsSessionStatePayload,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
 import { ChartStore } from '../chart/chartStore';
 import {
@@ -130,8 +130,8 @@ export interface ChartToastNotice {
 }
 
 interface ChartPageProps {
-  apiClient: AstraApiClient | null;
-  bridge?: AstraDesktopBridge;
+  apiClient: KandelaApiClient | null;
+  bridge?: KandelaDesktopBridge;
   displayTimezone: string;
   dailyCandleAnchor: DailyCandleAnchor;
   uiTheme: 'dark' | 'light';
@@ -587,7 +587,7 @@ export function ChartPage({
     if (!apiClient || !activeSession || sessionReadOnly) return;
     const autoEnabled =
       typeof window !== 'undefined' &&
-      window.localStorage?.getItem('astra:autoCaptureOnClose') === '1';
+      window.localStorage?.getItem('kandela:autoCaptureOnClose') === '1';
     if (!autoEnabled || typeof bridge?.captureChartPage !== 'function') return;
 
     const closeTypes = new Set(['position_closed', 'sl_hit', 'tp_hit', 'stop_out']);
@@ -1301,7 +1301,7 @@ export function ChartPage({
   }, [store, dailyCandleAnchor]);
 
   const lastHydratedKeyRef = useRef<string | null>(null);
-  const lastHydratedClientRef = useRef<AstraApiClient | null>(null);
+  const lastHydratedClientRef = useRef<KandelaApiClient | null>(null);
   const sessionReopenInFlightRef = useRef<Promise<string | null> | null>(null);
   const activeSessionIdValue = activeSession?.id ?? initialSessionOpenData?.session.id ?? null;
   const activeSessionIdRef = useRef<string | null>(activeSessionIdValue);
@@ -1309,7 +1309,7 @@ export function ChartPage({
 
   const hydrateSessionFromOpenResponse = async (
     openData: SessionOpenResponse,
-    client: AstraApiClient,
+    client: KandelaApiClient,
   ): Promise<void> => {
     const nextKey = buildSessionHydrationKey(openData);
     const isInitialSessionLoad = lastHydratedKeyRef.current === null;
@@ -3363,7 +3363,7 @@ export function ChartPage({
               state.symbols.length === 0 && (
                 <div className="chart-empty-hint-overlay" data-testid="chart-no-data-hint">
                   <div className="chart-empty-hint-card">
-                    <h3>Welcome to Trading Astra</h3>
+                    <h3>Welcome to KandelaDesk</h3>
                     <p className="muted-copy">
                       No historical instruments are imported yet. Import your own CSV or Parquet bars
                       to explore candles, draw setups, and run backtest sessions.

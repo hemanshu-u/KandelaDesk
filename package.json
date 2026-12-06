@@ -1,8 +1,8 @@
 {
-  "name": "trading-astra",
+  "name": "kandeladesk",
   "version": "0.1.0",
   "private": true,
-  "description": "Trading Astra — Windows desktop market replay, backtesting, and trading simulator",
+  "description": "KandelaDesk - Offline Bar Replay & Backtesting Workstation",
   "license": "GPL-3.0-or-later",
   "workspaces": [
     "apps/*",
@@ -10,15 +10,15 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build --workspace=@trading-astra/shared-types && npm run build --workspace=@trading-astra/renderer && npm run build --workspace=@trading-astra/desktop",
-    "build:app": "npm run build && npm run package --workspace=@trading-astra/desktop",
+    "build": "npm run build --workspace=@kandeladesk/shared-types && npm run build --workspace=@kandeladesk/renderer && npm run build --workspace=@kandeladesk/desktop",
+    "build:app": "npm run build && npm run package --workspace=@kandeladesk/desktop",
     "lint": "eslint . && npm run lint:backend",
     "lint:backend": "node scripts/run-backend-tool.mjs -m ruff check app tests",
-    "typecheck": "npm run typecheck --workspace=@trading-astra/shared-types && npm run typecheck --workspace=@trading-astra/renderer && npm run typecheck --workspace=@trading-astra/desktop && npm run typecheck:backend",
+    "typecheck": "npm run typecheck --workspace=@kandeladesk/shared-types && npm run typecheck --workspace=@kandeladesk/renderer && npm run typecheck --workspace=@kandeladesk/desktop && npm run typecheck:backend",
     "typecheck:backend": "node scripts/run-backend-tool.mjs -m mypy app",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "node scripts/run-backend-tool.mjs -m pytest -v",
-    "test:frontend": "npm run test --workspace=@trading-astra/renderer",
+    "test:frontend": "npm run test --workspace=@kandeladesk/renderer",
     "test:integration": "node scripts/integration-test.mjs",
     "generate:types": "node scripts/generate-types.mjs"
   },

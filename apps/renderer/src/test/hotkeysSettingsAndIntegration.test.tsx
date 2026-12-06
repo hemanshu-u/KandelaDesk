@@ -10,7 +10,7 @@ import type {
   TradingSettingsSchema,
   TradingStateResponse,
   WsEnvelope,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('lightweight-charts', async () => {
@@ -41,7 +41,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import { ChartPage } from '../pages/ChartPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { DEFAULT_TRADING_HOTKEYS } from '../trading/hotkeys';
@@ -231,7 +231,7 @@ function makeOpenData(options?: {
   };
 }
 
-function makeMockApiClient(): AstraApiClient {
+function makeMockApiClient(): KandelaApiClient {
   const stateRes = makeOpenData({ openPositions: [makeOpenPosition()] }).trading_state;
   const previewRes: TradingPreviewResponse = {
     valid: true,
@@ -361,7 +361,7 @@ function makeMockApiClient(): AstraApiClient {
     }),
     previewTradingOrder: vi.fn().mockResolvedValue(previewRes),
     closeAllTradingPositions: vi.fn(),
-  } as unknown as AstraApiClient;
+  } as unknown as KandelaApiClient;
 }
 
 describe('Phase 6A hotkeys, Settings Trading UI & Session Integration', () => {

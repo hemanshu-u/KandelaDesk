@@ -1,4 +1,9 @@
-import type { SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import {
+  BRAND_NAME,
+  BRAND_SUBTITLE,
+  type SidecarStatusSnapshot,
+} from '@kandeladesk/shared-types';
+import { KandelaLogoMark } from './BrandMark';
 
 interface StartupScreenProps {
   status: SidecarStatusSnapshot;
@@ -13,15 +18,15 @@ export function StartupScreen({ status, onRetry, onOpenLogs }: StartupScreenProp
     <div className="center-screen">
       <div className="splash-card">
         <div className="brand" style={{ padding: 0, marginBottom: 14 }}>
-          <div className="brand-mark">TA</div>
+          <KandelaLogoMark size={36} title={BRAND_NAME} />
           <div>
-            <div className="brand-name">Trading Astra</div>
-            <div className="brand-sub">Desktop Backtesting &amp; Replay Engine</div>
+            <div className="brand-name">{BRAND_NAME}</div>
+            <div className="brand-sub">{BRAND_SUBTITLE}</div>
           </div>
         </div>
 
         <h1 className="page-title">
-          {isError ? 'Backend Startup Failed' : 'Starting Trading Astra...'}
+          {isError ? 'Backend Startup Failed' : `Starting ${BRAND_NAME}...`}
         </h1>
         <p className="page-subtitle">{status.message}</p>
 

@@ -7,7 +7,7 @@ from enum import StrEnum
 
 
 class Timeframe(StrEnum):
-    """Canonical chart and data timeframes supported across Trading Astra."""
+    """Canonical chart and data timeframes supported across KandelaDesk."""
 
     M1 = "1m"
     M5 = "5m"

@@ -1,7 +1,7 @@
-import type { AstraDesktopBridge } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge } from '@kandeladesk/shared-types';
 
 export async function saveTextReport(
-  bridge: AstraDesktopBridge | undefined,
+  bridge: KandelaDesktopBridge | undefined,
   defaultName: string,
   content: string,
   format: 'json' | 'csv',

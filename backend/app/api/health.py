@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from app.api.deps import require_auth
 from app.api.schemas import DbStatus, HealthResponse
 from app.core.config import Settings
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.db.connection import SQLiteConnectionManager
 from app.market.duckdb_store import DuckDBMarketStore
 
@@ -21,7 +21,7 @@ router = APIRouter(tags=["health"], dependencies=[Depends(require_auth)])
 def get_health(request: Request) -> HealthResponse:
     """Return service health, component versions, uptime, and database checks."""
     settings = cast(Settings, request.app.state.settings)
-    paths = cast(AstraPaths, request.app.state.paths)
+    paths = cast(KandelaPaths, request.app.state.paths)
     sqlite_mgr = cast(SQLiteConnectionManager, request.app.state.sqlite)
     duckdb_store = cast(DuckDBMarketStore, request.app.state.duckdb)
     started_monotonic = cast(float, request.app.state.started_monotonic)

@@ -1,5 +1,5 @@
 import { Settings, X } from 'lucide-react';
-import type { TradingSettingsSchema } from '@trading-astra/shared-types';
+import type { TradingSettingsSchema } from '@kandeladesk/shared-types';
 import {
   ALERT_SHORTCUT_DESCRIPTIONS,
   DRAWING_SHORTCUT_DESCRIPTIONS,

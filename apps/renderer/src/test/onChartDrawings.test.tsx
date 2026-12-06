@@ -11,7 +11,7 @@ import type {
   SessionRecord,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type {
   IChartApiBase,
   ISeriesApi,
@@ -20,7 +20,7 @@ import type {
   Time,
 } from 'lightweight-charts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import type { DrawingOverlayPrimitive } from '../chart/overlays/DrawingOverlayPrimitive';
 import { DRAWING_TEMPLATES_STORAGE_KEY } from '../drawings/drawingTemplates';
 import {
@@ -416,7 +416,7 @@ function makeMockApiClient(initialDrawings: ChartDrawingSchema[] = []) {
     }),
   };
 
-  return { client: client as unknown as AstraApiClient, mock: client };
+  return { client: client as unknown as KandelaApiClient, mock: client };
 }
 
 afterEach(() => {

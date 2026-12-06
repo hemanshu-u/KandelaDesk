@@ -6,7 +6,7 @@ import type {
   AlertEventSchema,
   AlertRuleSchema,
   AlertUpdateRequest,
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   ChartDrawingSchema,
   ChartIndicatorSchema,
   DailyCandleAnchor,
@@ -18,11 +18,11 @@ import type {
   TradingQuoteResponse,
   TradingStateResponse,
   WsEnvelope,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type { IChartApiBase, ISeriesApi, ISeriesPrimitive, SeriesType, Time } from 'lightweight-charts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertStore } from '../alerts/alertStore';
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import { AlertOverlayPrimitive } from '../chart/overlays/AlertOverlayPrimitive';
 import { ChartPage } from '../pages/ChartPage';
 import { DEFAULT_TRADING_HOTKEYS, findHotkeyConflict } from '../trading/hotkeys';
@@ -567,7 +567,7 @@ function makeMockApiClient(
     }),
   };
 
-  return { client: client as unknown as AstraApiClient, mock: client };
+  return { client: client as unknown as KandelaApiClient, mock: client };
 }
 
 afterEach(() => {
@@ -578,7 +578,7 @@ afterEach(() => {
 describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
   it('AlertStore deduplicates triggered events and notifies desktop bridge once', async () => {
     const showNotification = vi.fn(async () => ({ shown: true }));
-    const bridge = { showNotification } as unknown as AstraDesktopBridge;
+    const bridge = { showNotification } as unknown as KandelaDesktopBridge;
     const rule = makeAlertRule();
     const { client } = makeMockApiClient([rule]);
 
@@ -735,7 +735,7 @@ describe('Phase 9 Alerts Store, Overlay Primitive & End-to-End UI', () => {
     render(
       <ChartPage
         apiClient={client}
-        bridge={{ showNotification } as unknown as AstraDesktopBridge}
+        bridge={{ showNotification } as unknown as KandelaDesktopBridge}
         displayTimezone="UTC"
         dailyCandleAnchor={ANCHOR}
         uiTheme="dark"

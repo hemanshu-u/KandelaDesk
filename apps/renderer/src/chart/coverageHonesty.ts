@@ -3,7 +3,7 @@ import type {
   CoverageSpan,
   DailyCandleAnchor,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { formatUtcInTimeZone } from '../utils/timezone';
 import { ALL_TIMEFRAMES, type ChartBar, type RangeHonestyNotice } from './types';
 

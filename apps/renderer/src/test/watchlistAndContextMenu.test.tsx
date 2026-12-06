@@ -34,8 +34,8 @@ import type {
   SessionOpenResponse,
   WatchlistItemSchema,
   WatchlistResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
 import { WatchlistPanel } from '../components/chart/WatchlistPanel';
 import { ChartPage } from '../pages/ChartPage';
@@ -285,7 +285,7 @@ describe('Phase 11 Watchlist & Extended Chart Context Menu', () => {
       listIndicators: vi.fn().mockResolvedValue({ instances: [] }),
       listAlerts: vi.fn().mockResolvedValue({ rules: [], events: [], unacknowledged_count: 0 }),
       listChartTemplates: vi.fn().mockResolvedValue({ templates: [] }),
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
 
     render(
       <ChartPage

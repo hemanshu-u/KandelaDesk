@@ -33,8 +33,8 @@ import type {
   TradingSettingsSchema,
   TradingSlTpConvertResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../../api/client';
 import {
   formatReplayClockDisplay,
   parseDisplayDateTimeToUtcIso,
@@ -81,7 +81,7 @@ export interface OrderTicketHandle {
 }
 
 interface OrderTicketProps {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   replayId: string | null;
   symbol: string;
   currency: string;
@@ -360,7 +360,7 @@ export const OrderTicket = memo(
         .catch((err: unknown) => {
           setSlConverted(null);
           setSlConvertError(
-            err instanceof AstraApiError ? err.message : 'Invalid SL conversion input',
+            err instanceof KandelaApiError ? err.message : 'Invalid SL conversion input',
           );
         });
     }, 100);
@@ -435,7 +435,7 @@ export const OrderTicket = memo(
         .catch((err: unknown) => {
           setTpConverted(null);
           setTpConvertError(
-            err instanceof AstraApiError ? err.message : 'Invalid TP conversion input',
+            err instanceof KandelaApiError ? err.message : 'Invalid TP conversion input',
           );
         });
     }, 100);
@@ -533,7 +533,7 @@ export const OrderTicket = memo(
         })
         .catch((err: unknown) => {
           setRiskCalcResult(null);
-          setRiskCalcError(err instanceof AstraApiError ? err.message : 'Risk calculation error.');
+          setRiskCalcError(err instanceof KandelaApiError ? err.message : 'Risk calculation error.');
         });
     }, 120);
     return () => window.clearTimeout(timer);
@@ -790,7 +790,7 @@ export const OrderTicket = memo(
         }
         setConfirmPending(null);
       } catch (err) {
-        if (err instanceof AstraApiError) {
+        if (err instanceof KandelaApiError) {
           setSubmitError(`[${err.code}] ${err.message}`);
         } else {
           setSubmitError(err instanceof Error ? err.message : 'Order failed.');

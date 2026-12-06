@@ -19,7 +19,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const electronExe = require(resolve(rootDir, 'node_modules', 'electron'));
 const desktopMain = resolve(rootDir, 'apps', 'desktop', 'dist', 'main.js');
 const preparePy = resolve(rootDir, 'scripts', 'prepare_heavy_bench_data.py');
-const defaultFixtureDir = resolve(tmpdir(), 'trading-astra-p11-heavy-fixture');
+const defaultFixtureDir = resolve(tmpdir(), 'kandeladesk-p11-heavy-fixture');
 
 function parseArgs(argv) {
   const opts = {
@@ -357,8 +357,8 @@ async function run() {
       {
         cwd: rootDir,
         env: cleanElectronEnv({
-          ASTRA_DATA_DIR: runDataDir,
-          ASTRA_SUPPRESS_OS_NOTIFICATIONS: '1',
+          KANDELA_DATA_DIR: runDataDir,
+          KANDELA_SUPPRESS_OS_NOTIFICATIONS: '1',
         }),
         stdio: 'ignore',
       },
@@ -379,7 +379,7 @@ async function run() {
     );
     const coldStartToDashboardMs = Math.round((performance.now() - tSpawn) * 10) / 10;
     const config = await cdp.eval(
-      `window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`,
+      `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`,
     );
     if (!config?.baseUrl || !config?.token) {
       throw new Error('Failed to retrieve backend config from desktop bridge');

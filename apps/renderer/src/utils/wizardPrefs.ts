@@ -11,9 +11,11 @@ import type {
   StopOutConfigInput,
   SwapConfigInput,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
-const WIZARD_PREFS_KEY = 'astra.wizard.defaults.v1';
+import { migrateLegacyLocalStorageKeys, WIZARD_DEFAULTS_NEW_KEY } from './storageKeys';
+
+const WIZARD_PREFS_KEY = WIZARD_DEFAULTS_NEW_KEY;
 
 /** Non-date, non-symbol settings persisted across Wizard sessions and templates. */
 export interface WizardTemplateSettings {
@@ -59,6 +61,7 @@ export const DEFAULT_WIZARD_SETTINGS: WizardTemplateSettings = {
 
 export function loadWizardLastUsedPrefs(): Partial<WizardTemplateSettings> {
   try {
+    migrateLegacyLocalStorageKeys();
     const raw = window.localStorage.getItem(WIZARD_PREFS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;

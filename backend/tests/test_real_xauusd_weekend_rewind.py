@@ -87,7 +87,9 @@ def test_real_xauusd_weekend_play_and_rewind_parity(
     """Trading XAUUSD across a weekend and rewinding back matches a straight-line run."""
     paths = resolve_paths()
     if not paths.sqlite_path.exists():
-        pytest.skip("Local TradingAstra SQLite DB not present; skipping real-data test.")
+        pytest.skip(
+            "Local KandelaDesk/TradingAstra SQLite DB not present; skipping real-data test."
+        )
 
     store = DuckDBMarketStore(paths.market_dir)
     if not store.resolve_glob_files(store.symbol_resolution_glob("XAUUSD", Timeframe.M1)):

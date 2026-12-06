@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import type { AstraDesktopBridge } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge } from '@kandeladesk/shared-types';
 
 declare global {
   interface Window {
-    astraDesktop?: AstraDesktopBridge;
+    kandelaDesktop?: KandelaDesktopBridge;
   }
 }
 

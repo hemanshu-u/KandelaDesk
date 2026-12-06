@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OrderSchema, PositionSchema, TradingQuoteResponse } from '@trading-astra/shared-types';
+import type { OrderSchema, PositionSchema, TradingQuoteResponse } from '@kandeladesk/shared-types';
 import { snapPriceToTick } from '../trading/decimalMath';
 import {
   aggregatePositionsForOverlay,

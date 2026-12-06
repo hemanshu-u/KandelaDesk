@@ -1,5 +1,5 @@
 import { Anchor, PanelBottom } from 'lucide-react';
-import type { DailyCandleAnchor, SidecarLifecycleState } from '@trading-astra/shared-types';
+import type { DailyCandleAnchor, SidecarLifecycleState } from '@kandeladesk/shared-types';
 import type { WsConnectionState } from '../api/wsClient';
 import { formatAnchorLabel } from '../chart/anchors';
 import {

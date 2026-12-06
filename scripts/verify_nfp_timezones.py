@@ -45,7 +45,7 @@ def main() -> int:
         "--data-dir",
         type=Path,
         default=None,
-        help="Optional TradingAstra data dir.",
+        help="Optional KandelaDesk data dir.",
     )
     parser.add_argument(
         "--strict",

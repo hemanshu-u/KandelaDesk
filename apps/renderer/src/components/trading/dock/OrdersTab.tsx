@@ -11,8 +11,8 @@ import type {
   OrderSchema,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../../../api/client';
 import { formatReplayClockDisplay } from '../../../replay/replayDateUtils';
 import { formatLots, formatPrice, parseDecimal } from '../../../trading/decimalMath';
 import type { TradingNotice } from '../../../trading/tradingStore';
@@ -139,7 +139,7 @@ const OrderRow = memo(function OrderRow({
 });
 
 interface OrdersTabProps {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   replayId: string | null;
   orders: readonly OrderSchema[];
   loading: boolean;
@@ -312,7 +312,7 @@ export function OrdersTab({
         detail: `${modOrder.id} updated cleanly.`,
       });
     } catch (err) {
-      setModError(err instanceof AstraApiError ? `[${err.code}] ${err.message}` : 'Modify failed');
+      setModError(err instanceof KandelaApiError ? `[${err.code}] ${err.message}` : 'Modify failed');
     } finally {
       setBusyId(null);
     }

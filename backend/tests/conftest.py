@@ -27,7 +27,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def test_settings(tmp_path: Path) -> Settings:
     """Return isolated Settings backed by a temporary data directory."""
     return Settings(
-        data_dir=tmp_path / "astra_data",
+        data_dir=tmp_path / "kandela_data",
         auth_token="test-launch-token-12345",
         dev_mode=False,
         log_level="DEBUG",

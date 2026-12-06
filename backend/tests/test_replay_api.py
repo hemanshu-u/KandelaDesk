@@ -133,7 +133,7 @@ def _seed_replay_fixture(client: TestClient, *, symbol: str = "XAUUSD") -> None:
 def test_replay_routes_require_auth_and_validate_inputs(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "app_data", dev_mode=False)
     app = create_app(settings)
-    headers = {"X-Astra-Token": settings.auth_token}
+    headers = {"X-Kandela-Token": settings.auth_token}
 
     with TestClient(app) as client:
         # Every route rejects missing token cleanly with 401
@@ -197,7 +197,7 @@ def test_replay_routes_require_auth_and_validate_inputs(tmp_path: Path) -> None:
 def test_replay_lifecycle_tail_candle_gap_resume_and_ws_streaming(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "app_data", dev_mode=False)
     app = create_app(settings)
-    headers = {"X-Astra-Token": settings.auth_token}
+    headers = {"X-Kandela-Token": settings.auth_token}
 
     with TestClient(app) as client:
         _seed_replay_fixture(client, symbol="XAUUSD")

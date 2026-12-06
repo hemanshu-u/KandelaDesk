@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Trading Astra Backend API",
+    "title": "KandelaDesk Backend API",
     "version": "0.1.0"
   },
   "paths": {
@@ -16010,7 +16010,7 @@
           "filename"
         ],
         "title": "ExportCopyRequest",
-        "description": "Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/TradingAstra/exports`."
+        "description": "Save a copy of an exported CSV/JSON/PDF artifact into `%APPDATA%/KandelaDesk/exports`."
       },
       "ExportCopyResponse": {
         "properties": {
@@ -24673,7 +24673,7 @@
           "1M"
         ],
         "title": "Timeframe",
-        "description": "Canonical chart and data timeframes supported across Trading Astra."
+        "description": "Canonical chart and data timeframes supported across KandelaDesk."
       },
       "TimeframeCoverageSummary": {
         "properties": {
@@ -28823,7 +28823,7 @@
         "type": "object"
       },
       "WsEnvelope": {
-        "description": "Standard WebSocket message envelope used across every Trading Astra feature.",
+        "description": "Standard WebSocket message envelope used across every KandelaDesk feature.",
         "properties": {
           "type": {
             "minLength": 1,

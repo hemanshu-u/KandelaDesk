@@ -1,6 +1,6 @@
-"""Prepare an isolated temp ASTRA_DATA_DIR with real APPDATA market data and a heavy benchmark session.
+"""Prepare an isolated temp KANDELA_DATA_DIR with real APPDATA market data and a heavy benchmark session.
 
-NEVER modifies %APPDATA%\\TradingAstra! Clones SQLite catalog (clearing user personal sessions)
+NEVER modifies %APPDATA%\\TradingAstra or %APPDATA%\\KandelaDesk! Clones SQLite catalog (clearing user personal sessions)
 and copies market/*.parquet into `--target-dir`, then seeds the Phase 11 heavy chart fixture:
   - Symbol: XAUUSD (3.8M 1m bars preserved cleanly)
   - Range: 2025-01-01T00:00:00Z .. 2026-11-13T21:58:00Z (replay_start 2025-06-02T00:00:00Z)
@@ -369,14 +369,18 @@ def main() -> int:
     parser.add_argument(
         "--source-dir",
         type=Path,
-        default=Path(os.environ.get("APPDATA", "")) / "TradingAstra",
+        default=(
+            Path(os.environ.get("APPDATA", "")) / "KandelaDesk"
+            if (Path(os.environ.get("APPDATA", "")) / "KandelaDesk").exists()
+            else Path(os.environ.get("APPDATA", "")) / "TradingAstra"
+        ),
         help="Read-only source directory containing real imported Parquet & DB.",
     )
     parser.add_argument(
         "--target-dir",
         type=Path,
         required=True,
-        help="Clean temporary output ASTRA_DATA_DIR.",
+        help="Clean temporary output KANDELA_DATA_DIR.",
     )
     args = parser.parse_args()
     _copy_market_and_catalog(args.source_dir, args.target_dir)

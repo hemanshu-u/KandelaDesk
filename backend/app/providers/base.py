@@ -15,7 +15,7 @@ BarCallback = Callable[[Bar], Awaitable[None] | None]
 class DataProvider(ABC):
     """Abstract contract for all historical and live market data providers.
 
-    All market data in Trading Astra flows through this interface so file-based
+    All market data in KandelaDesk flows through this interface so file-based
     Parquet storage (Phase 0/1) and future live adapters such as MT5 (Phase 13)
     plug in identically without touching chart, replay, or trading code.
     """

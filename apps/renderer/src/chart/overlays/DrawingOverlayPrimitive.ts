@@ -11,7 +11,7 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
-import type { ChartDrawingSchema, DrawingAnchorSchema, Timeframe } from '@trading-astra/shared-types';
+import type { ChartDrawingSchema, DrawingAnchorSchema, Timeframe } from '@kandeladesk/shared-types';
 import type { ChartBar } from '../types';
 import {
   anchorsEpochToScreenPoints,

@@ -1,13 +1,13 @@
 import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   PositionSchema,
   TradingSettingsSchema,
   TradingStateResponse,
   UpdateTradingSettingsRequest,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import type { AlertStoreState } from '../../alerts/types';
 import type { DrawingStoreState } from '../../drawings/types';
 import type {
@@ -27,8 +27,8 @@ export interface BottomDockProps {
   open: boolean;
   height: number;
   activeTab: BottomDockTab;
-  apiClient: AstraApiClient | null;
-  bridge?: AstraDesktopBridge;
+  apiClient: KandelaApiClient | null;
+  bridge?: KandelaDesktopBridge;
   trading: TradingStoreState;
   displayTimezone: string;
   columnWidths: Record<string, Record<string, number>>;

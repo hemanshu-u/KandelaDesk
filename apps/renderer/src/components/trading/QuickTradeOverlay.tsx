@@ -4,7 +4,7 @@ import type {
   OrderSide,
   TradingQuoteResponse,
   TradingSettingsSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   formatMoney,
   formatPrice,

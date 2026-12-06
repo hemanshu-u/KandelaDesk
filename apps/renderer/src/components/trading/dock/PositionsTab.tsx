@@ -19,8 +19,8 @@ import type {
   PositionSchema,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../../../api/client';
 import {
   compareDecimalStrings,
   formatLots,
@@ -294,7 +294,7 @@ const PositionRow = memo(function PositionRow({
 });
 
 interface PositionsTabProps {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   replayId: string | null;
   positions: readonly PositionSchema[];
   loading: boolean;
@@ -397,7 +397,7 @@ export function PositionsTab({
           detail: `${posId} ${field.toUpperCase()} ${trimmed ? `set to ${trimmed}` : 'cleared'}.`,
         });
       } catch (err) {
-        const msg = err instanceof AstraApiError ? `[${err.code}] ${err.message}` : 'Update failed';
+        const msg = err instanceof KandelaApiError ? `[${err.code}] ${err.message}` : 'Update failed';
         setEditing({ ...editing, error: msg });
       } finally {
         setBusyId(null);
@@ -520,7 +520,7 @@ export function PositionsTab({
         detail: `Closed ${val.normalized ?? resolvedPartialLots} of ${partialPos.id}.`,
       });
     } catch (err) {
-      setPartialErr(err instanceof AstraApiError ? `[${err.code}] ${err.message}` : 'Partial close failed');
+      setPartialErr(err instanceof KandelaApiError ? `[${err.code}] ${err.message}` : 'Partial close failed');
     } finally {
       setBusyId(null);
     }
@@ -558,7 +558,7 @@ export function PositionsTab({
         detail: `${trailPos.id} trailing settings saved.`,
       });
     } catch (err) {
-      setTrailErr(err instanceof AstraApiError ? `[${err.code}] ${err.message}` : 'Trailing update failed');
+      setTrailErr(err instanceof KandelaApiError ? `[${err.code}] ${err.message}` : 'Trailing update failed');
     } finally {
       setBusyId(null);
     }

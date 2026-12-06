@@ -58,7 +58,7 @@ def _import_xauusd_sync(client: TestClient, headers: dict[str, str], csv_path: P
 
 def test_sessions_api_requires_auth_and_validation_field_errors(tmp_path: Path) -> None:
     token = "phase5-secret"
-    headers = {"X-Astra-Token": token}
+    headers = {"X-Kandela-Token": token}
     data_dir = tmp_path / "appdata"
     csv_path = tmp_path / "xau_june.csv"
     t0 = datetime(2024, 6, 3, 0, 0, tzinfo=UTC)
@@ -120,7 +120,7 @@ def test_sessions_api_requires_auth_and_validation_field_errors(tmp_path: Path) 
 
 def test_full_session_api_ws_restart_range_readonly_and_explorer(tmp_path: Path) -> None:
     token = "phase5-api-token"
-    headers = {"X-Astra-Token": token}
+    headers = {"X-Kandela-Token": token}
     data_dir = tmp_path / "appdata"
     csv_path = tmp_path / "xau_180m.csv"
     t0 = datetime(2024, 6, 3, 0, 0, tzinfo=UTC)

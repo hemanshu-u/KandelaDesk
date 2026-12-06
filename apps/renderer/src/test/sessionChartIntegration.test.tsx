@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   SessionEndResponse,
   SessionOpenResponse,
   SessionRecord,
   SessionSummary,
   SidecarStatusSnapshot,
   WsEnvelope,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { chartClickHandlers } = vi.hoisted(() => ({
@@ -51,7 +51,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import { AstraApiClient } from '../api/client';
+import { KandelaApiClient } from '../api/client';
 import { App } from '../App';
 import { ChartPage } from '../pages/ChartPage';
 
@@ -326,7 +326,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
 
   it('displays SessionHeader, locks symbol selector, updates live balance via WS, handles End-of-Range & Back to Dashboard', async () => {
     const fetchMock = makeMockFetch();
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
     const listeners = new Set<(env: WsEnvelope) => void>();
     const onReturn = vi.fn();
 
@@ -411,7 +411,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
 
   it('enforces read-only replay controls on ended session while still allowing Jump scrubbing', async () => {
     const fetchMock = makeMockFetch();
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
 
     render(
       <ChartPage
@@ -451,7 +451,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
 
   it('supports Replay toolbar toggle, Select bar pick-mode, Select date/time seek, and trading.rewound in active sessions', async () => {
     const fetchMock = makeMockFetch();
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
     const listeners = new Set<(env: WsEnvelope) => void>();
 
     render(
@@ -690,7 +690,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
         appVersion: '0.1.0',
       },
     };
-    const bridge: AstraDesktopBridge = {
+    const bridge: KandelaDesktopBridge = {
       getSidecarStatus: vi.fn().mockResolvedValue(readySnap),
       onSidecarStatus: vi.fn().mockReturnValue(() => undefined),
       retryBackend: vi.fn().mockResolvedValue(readySnap),
@@ -751,7 +751,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
       const onReturn = vi.fn();
       render(
         <ChartPage
-          apiClient={new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' })}
+          apiClient={new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' })}
           displayTimezone="Asia/Kolkata"
           dailyCandleAnchor={{ tz: 'America/New_York', time: '17:00' }}
           uiTheme="dark"
@@ -951,7 +951,7 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
         appVersion: '0.1.0',
       },
     };
-    const bridge: AstraDesktopBridge = {
+    const bridge: KandelaDesktopBridge = {
       getSidecarStatus: vi.fn().mockResolvedValue(readySnap1),
       onSidecarStatus: vi.fn().mockImplementation((cb: (s: SidecarStatusSnapshot) => void) => {
         statusRef.listener = cb;

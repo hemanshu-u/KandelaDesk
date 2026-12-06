@@ -16,7 +16,7 @@ import type {
   IndicatorTickPoint,
   IndicatorUpdateRequest,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
 export type {
   ChartIndicatorSchema,

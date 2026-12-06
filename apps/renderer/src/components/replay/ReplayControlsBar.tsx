@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ReplayState, SpeedMode, StepUnit, Timeframe } from '@trading-astra/shared-types';
+import type { ReplayState, SpeedMode, StepUnit, Timeframe } from '@kandeladesk/shared-types';
 import {
   formatReplayClockDisplay,
   getDisplayZoneShortLabel,

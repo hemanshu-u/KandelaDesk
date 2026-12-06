@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { SessionRecord } from '@trading-astra/shared-types';
+import type { SessionRecord } from '@kandeladesk/shared-types';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 import { EquitySparkline } from './EquitySparkline';
 

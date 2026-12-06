@@ -4,9 +4,9 @@ import type {
   DrawingBatchItem,
   DrawingToolType,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { parseDecimal, snapPriceToTick } from '../trading/decimalMath';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import { epochSecToIsoUtc, isoUtcToEpochSec, normalizeDrawingProps } from './drawingMath';
 import {
   DRAWING_TOOL_META,
@@ -98,7 +98,7 @@ interface UndoSnapshot {
 export class DrawingStore {
   private state: DrawingStoreState;
   private readonly listeners = new Set<() => void>();
-  private apiClient: AstraApiClient | null;
+  private apiClient: KandelaApiClient | null;
   private undoStack: UndoSnapshot[] = [];
   private redoStack: UndoSnapshot[] = [];
   private clipboard: ChartDrawingSchema[] = [];
@@ -110,7 +110,7 @@ export class DrawingStore {
   private saveGeneration = 0;
   private pendingScopeKey: string | null = null;
 
-  constructor(apiClient: AstraApiClient | null = null) {
+  constructor(apiClient: KandelaApiClient | null = null) {
     this.apiClient = apiClient;
     this.state = {
       scope: {
@@ -157,7 +157,7 @@ export class DrawingStore {
     }
   }
 
-  setApiClient(client: AstraApiClient | null): void {
+  setApiClient(client: KandelaApiClient | null): void {
     this.apiClient = client;
   }
 
@@ -979,7 +979,7 @@ export class DrawingStore {
         this.emit();
       } catch (err) {
         const msg =
-          err instanceof AstraApiError ? err.message : 'Failed to save chart drawings.';
+          err instanceof KandelaApiError ? err.message : 'Failed to save chart drawings.';
         this.state = { ...this.state, saving: false, lastError: msg };
         this.emit();
       }

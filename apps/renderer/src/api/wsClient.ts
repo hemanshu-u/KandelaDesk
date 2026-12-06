@@ -1,4 +1,4 @@
-import type { WsEnvelope } from '@trading-astra/shared-types';
+import type { WsEnvelope } from '@kandeladesk/shared-types';
 
 export type WsConnectionState =
   | 'disconnected'
@@ -18,7 +18,7 @@ export interface WebSocketLike {
 
 export type WebSocketFactory = (url: string) => WebSocketLike;
 
-export interface AstraWsOptions {
+export interface KandelaWsOptions {
   wsUrl: string;
   token: string;
   baseBackoffMs?: number;
@@ -30,7 +30,7 @@ export interface AstraWsOptions {
 
 const WS_OPEN_STATE = 1;
 
-export class AstraWebSocketClient {
+export class KandelaWebSocketClient {
   private readonly wsUrl: string;
   private readonly token: string;
   private readonly baseBackoffMs: number;
@@ -44,7 +44,7 @@ export class AstraWebSocketClient {
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(options: AstraWsOptions) {
+  constructor(options: KandelaWsOptions) {
     this.wsUrl = options.wsUrl;
     this.token = options.token;
     this.baseBackoffMs = options.baseBackoffMs ?? 500;

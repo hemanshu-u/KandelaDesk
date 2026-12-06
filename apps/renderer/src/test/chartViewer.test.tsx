@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { AstraDesktopBridge, SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge, SidecarStatusSnapshot } from '@kandeladesk/shared-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const chartMockState = {
@@ -72,7 +72,7 @@ class StubWs {
   close = vi.fn();
 }
 
-function createReadyBridge(): AstraDesktopBridge {
+function createReadyBridge(): KandelaDesktopBridge {
   const ready: SidecarStatusSnapshot = {
     state: 'ready',
     attempt: 0,

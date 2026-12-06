@@ -6,7 +6,7 @@ import type {
   SessionRecord,
   SessionSummary,
   TradingHistoryTotalsSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   parseDisplayDateTimeToUtcIso,
   utcIsoToDisplayDateTimeInput,

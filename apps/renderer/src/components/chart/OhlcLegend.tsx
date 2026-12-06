@@ -5,7 +5,7 @@ import type {
   DailyCandleAnchor,
   SymbolRangeInfo,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   buildMergedCoverageSegments,
   isMixedResolutionCoverage,

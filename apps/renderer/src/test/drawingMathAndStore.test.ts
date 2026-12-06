@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ChartDrawingSchema } from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+import type { ChartDrawingSchema } from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import type { ChartBar } from '../chart/types';
 import {
   applyHandleDragNumeric,
@@ -476,7 +476,7 @@ describe('DrawingStore undo/redo, copy/paste, sticky tool, read-only & batch flu
     const mockClient = {
       listDrawings,
       batchMutateDrawings,
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
 
     const store = new DrawingStore(mockClient);
     await store.setScope({
@@ -569,7 +569,7 @@ describe('DrawingStore undo/redo, copy/paste, sticky tool, read-only & batch flu
     const mockClient = {
       listDrawings: vi.fn(async () => ({ drawings: [], tool_defaults: {} })),
       batchMutateDrawings,
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
 
     const store = new DrawingStore(mockClient);
     await store.setScope({

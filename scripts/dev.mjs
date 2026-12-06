@@ -43,7 +43,7 @@ function killTree(child) {
 }
 
 async function main() {
-  console.log('[dev] Building @trading-astra/shared-types...');
+  console.log('[dev] Building @kandeladesk/shared-types...');
   const tscBin = resolve(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
   const sharedBuild = spawnSync(
     process.execPath,
@@ -98,7 +98,7 @@ async function main() {
     const childEnv = {
       ...process.env,
       VITE_DEV_SERVER_URL: rendererUrl,
-      ASTRA_CONSOLE_LOG: '1',
+      KANDELA_CONSOLE_LOG: '1',
     };
     delete childEnv.ELECTRON_RUN_AS_NODE;
 

@@ -3,11 +3,11 @@ import type {
   AssetClass,
   Instrument,
   InstrumentItemResponse,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 
 interface InstrumentRegistryViewProps {
-  apiClient: AstraApiClient;
+  apiClient: KandelaApiClient;
   instruments: InstrumentItemResponse[];
   presets: Instrument[];
   onChanged: () => Promise<void>;

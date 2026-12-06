@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 
 from app.core.constants import IMPORTER_VERSION, WS_CHANNEL_DATA_IMPORT
 from app.core.errors import BadRequestError, NotFoundError
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.core.timeframes import Timeframe, ensure_utc, format_iso_utc, utc_now, utc_now_ms
 from app.db.repositories import DataCatalogRepository
 from app.ingestion.detector import (
@@ -52,7 +52,7 @@ from app.validation.engine import (
 )
 from app.validation.models import IssueSeverity, IssueType, QuarantinedRowRecord
 
-logger = logging.getLogger("trading_astra.ingestion.importer")
+logger = logging.getLogger("kandeladesk.ingestion.importer")
 
 CHUNK_FLUSH_SIZE = 25_000
 REGIME_SWITCH_STREAK = 5
@@ -517,7 +517,7 @@ class ImportJobManager:
     def __init__(
         self,
         *,
-        paths: AstraPaths,
+        paths: KandelaPaths,
         store: DuckDBMarketStore,
         catalog: DataCatalogRepository,
         registry: InstrumentRegistry,

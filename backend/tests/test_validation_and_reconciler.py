@@ -222,7 +222,7 @@ def test_validation_checks_quarantine_and_classification() -> None:
 
 
 def test_rounding_idempotency_priority_overlap_seams_and_exports(tmp_path: Path) -> None:
-    paths = Settings(data_dir=tmp_path / "astra").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)
@@ -332,7 +332,7 @@ def test_rounding_idempotency_priority_overlap_seams_and_exports(tmp_path: Path)
 
 
 def test_cancel_mid_import_and_crash_staging_cleanup(tmp_path: Path) -> None:
-    paths = Settings(data_dir=tmp_path / "astra").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)

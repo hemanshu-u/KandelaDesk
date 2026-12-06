@@ -379,7 +379,7 @@ export interface SidecarStatusSnapshot {
   config?: BackendConnectionConfig;
 }
 
-export interface AstraDesktopBridge {
+export interface KandelaDesktopBridge {
   getSidecarStatus: () => Promise<SidecarStatusSnapshot>;
   onSidecarStatus: (callback: (status: SidecarStatusSnapshot) => void) => () => void;
   retryBackend: () => Promise<SidecarStatusSnapshot>;

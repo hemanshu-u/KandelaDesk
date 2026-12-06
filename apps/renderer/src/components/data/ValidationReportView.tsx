@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   SymbolLibraryDetailResponse,
   SymbolLibrarySummary,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../../api/client';
 import { saveTextReport } from '../../utils/exportDownload';
 import { formatDualTimestamp } from '../../utils/timezone';
 
 interface ValidationReportViewProps {
-  apiClient: AstraApiClient;
-  bridge: AstraDesktopBridge | undefined;
+  apiClient: KandelaApiClient;
+  bridge: KandelaDesktopBridge | undefined;
   displayTimezone: string;
   symbols: SymbolLibrarySummary[];
   selectedSymbol: string | null;

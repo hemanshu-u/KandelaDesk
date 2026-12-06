@@ -3,7 +3,7 @@ import { memo, useMemo, useState } from 'react';
 import type {
   LiveQuoteFeedExtension,
   WatchlistItemSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   formatWatchlistPrice,
   formatWatchlistRange,

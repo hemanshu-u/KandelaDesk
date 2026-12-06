@@ -11,11 +11,11 @@ from pathlib import Path
 
 from app.candles.cache import CandleCache
 from app.core.errors import BadRequestError
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.db.repositories import DataCatalogRepository
 from app.market.duckdb_store import DuckDBMarketStore
 
-logger = logging.getLogger("trading_astra.ingestion.purge")
+logger = logging.getLogger("kandeladesk.ingestion.purge")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +57,7 @@ def _safe_quarantine_symbol_dir(quarantine_dir: Path, symbol: str) -> Path:
 def purge_symbol_market_data(
     symbol: str,
     *,
-    paths: AstraPaths,
+    paths: KandelaPaths,
     catalog: DataCatalogRepository,
     store: DuckDBMarketStore,
     cache: CandleCache,

@@ -14,7 +14,7 @@ from app.core.anchors import DailyCandleAnchor
 from app.core.errors import BadRequestError
 from app.core.timeframes import Timeframe
 
-logger = logging.getLogger("trading_astra.candles.cache")
+logger = logging.getLogger("kandeladesk.candles.cache")
 
 
 class CandleCache:

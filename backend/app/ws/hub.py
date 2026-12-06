@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from app.api.deps import verify_token_value
 from app.core.constants import (
     AUTH_TOKEN_HEADER,
+    LEGACY_AUTH_TOKEN_HEADER,
     WS_CHANNEL_ECHO,
     WS_CHANNEL_HEARTBEAT,
     WS_PATH,
@@ -26,7 +27,7 @@ from app.ws.schemas import (
     WsPongPayload,
 )
 
-logger = logging.getLogger("trading_astra.ws")
+logger = logging.getLogger("kandeladesk.ws")
 
 router = APIRouter()
 
@@ -106,6 +107,9 @@ class WebSocketHub:
         header_token = websocket.headers.get(AUTH_TOKEN_HEADER)
         if header_token:
             return header_token.strip()
+        legacy_header_token = websocket.headers.get(LEGACY_AUTH_TOKEN_HEADER)
+        if legacy_header_token:
+            return legacy_header_token.strip()
         auth_header = websocket.headers.get("authorization")
         if auth_header:
             parts = auth_header.split(" ", 1)

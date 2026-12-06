@@ -529,7 +529,7 @@ def test_http_chart_endpoints_enforce_replay_id_and_hide_future_metadata(
             )
         )
         replay_id = engine.snapshot().replay_id
-        headers = {"X-Astra-Token": settings.auth_token}
+        headers = {"X-Kandela-Token": settings.auth_token}
 
         # Direct API query passing future `as_of=2026-11-20` + `replay_id` stays clamped to 10:25Z
         res_candles = client.get(

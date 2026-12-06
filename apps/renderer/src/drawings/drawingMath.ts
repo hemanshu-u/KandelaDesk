@@ -4,7 +4,7 @@ import type {
   DrawingAnchorSchema,
   DrawingToolType,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type { ChartBar } from '../chart/types';
 import { formatPrice, parseDecimal, snapPriceToTick } from '../trading/decimalMath';
 import {

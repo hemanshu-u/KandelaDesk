@@ -212,7 +212,7 @@ async function apiJson(baseUrl, token, path, method = 'GET', body = undefined) {
   const resp = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
-      'X-Astra-Token': token,
+      'X-Kandela-Token': token,
       'Content-Type': 'application/json',
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -430,7 +430,7 @@ async function run() {
       ],
       {
         cwd: rootDir,
-        env: cleanElectronEnv({ ASTRA_DATA_DIR: dataDir }),
+        env: cleanElectronEnv({ KANDELA_DATA_DIR: dataDir }),
         stdio: 'ignore',
       },
     );
@@ -446,7 +446,7 @@ async function run() {
     );
 
     const config = await cdp.eval(
-      `window.astraDesktop ? window.astraDesktop.getSidecarStatus().then(s => s.config) : null`,
+      `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus().then(s => s.config) : null`,
     );
     const sid = await seedRealXauusdAndSession(config.baseUrl, config.token, tmpBase);
 

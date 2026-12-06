@@ -7,7 +7,7 @@ from typing import cast
 
 from fastapi import Request
 
-from app.core.constants import AUTH_TOKEN_HEADER
+from app.core.constants import AUTH_TOKEN_HEADER, LEGACY_AUTH_TOKEN_HEADER
 from app.core.errors import UnauthorizedError
 
 
@@ -19,7 +19,7 @@ def verify_token_value(provided: str | None, expected: str) -> bool:
 
 
 def extract_http_token(request: Request) -> str | None:
-    """Extract auth token from `Authorization: Bearer <token>` or `X-Astra-Token`."""
+    """Extract auth token from `Authorization`, `X-Kandela-Token`, or legacy `X-Astra-Token`."""
     auth_header = request.headers.get("authorization")
     if auth_header:
         parts = auth_header.split(" ", 1)
@@ -28,6 +28,9 @@ def extract_http_token(request: Request) -> str | None:
     token_header = request.headers.get(AUTH_TOKEN_HEADER)
     if token_header:
         return token_header.strip()
+    legacy_header = request.headers.get(LEGACY_AUTH_TOKEN_HEADER)
+    if legacy_header:
+        return legacy_header.strip()
     return None
 
 

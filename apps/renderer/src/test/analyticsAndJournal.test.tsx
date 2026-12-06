@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   AnalyticsSettingsSchema,
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   CompareSessionsResponse,
   JournalListResponse,
   JournalTagSuggestionsResponse,
@@ -11,7 +11,7 @@ import type {
   SessionRecord,
   StrategyListAnalyticsResponse,
   TradeJournalEntry,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { chartClickCallbacks, createSeriesMarkersMock } = vi.hoisted(() => ({
@@ -49,7 +49,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import { AstraApiClient } from '../api/client';
+import { KandelaApiClient } from '../api/client';
 import { CompareSessionsView } from '../components/analytics/CompareSessionsView';
 import { SessionResultsView } from '../components/analytics/SessionResultsView';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -655,12 +655,12 @@ function makeMockClient(opts: { empty?: boolean; zeroLosses?: boolean } = {}) {
       ],
       display_timezone: 'Asia/Kolkata',
     } satisfies CompareSessionsResponse),
-  } as unknown as AstraApiClient;
+  } as unknown as KandelaApiClient;
 
   return { client, mockEntriesRef: () => entriesState };
 }
 
-function makeMockBridge(): AstraDesktopBridge {
+function makeMockBridge(): KandelaDesktopBridge {
   return {
     getSidecarStatus: vi.fn(),
     onSidecarStatus: vi.fn(() => () => {}),

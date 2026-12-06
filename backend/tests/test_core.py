@@ -31,7 +31,7 @@ def test_host_must_be_loopback() -> None:
 
 
 def test_paths_resolution_and_subfolders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASTRA_DATA_DIR", str(tmp_path / "env_data"))
+    monkeypatch.setenv("KANDELA_DATA_DIR", str(tmp_path / "env_data"))
     paths = resolve_paths()
     assert paths.data_dir == (tmp_path / "env_data").resolve()
     paths.ensure_exists()
@@ -78,3 +78,34 @@ def test_daily_candle_anchor_parsing_and_presets() -> None:
     ist = parse_daily_candle_anchor("IST 00:00")
     assert ist.tz == "Asia/Kolkata"
     assert ist.time == "00:00"
+
+
+def test_legacy_astra_env_vars_fallback_and_warn(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("KANDELA_DATA_DIR", raising=False)
+    monkeypatch.delenv("KANDELA_AUTH_TOKEN", raising=False)
+    legacy_dir = tmp_path / "legacy_env_data"
+    monkeypatch.setenv("ASTRA_DATA_DIR", str(legacy_dir))
+    monkeypatch.setenv("ASTRA_AUTH_TOKEN", "legacy-token-value")
+
+    with pytest.warns(DeprecationWarning, match="KANDELA_DATA_DIR"):
+        paths = resolve_paths()
+    assert paths.data_dir == legacy_dir.resolve()
+
+    with pytest.warns(DeprecationWarning, match="KANDELA_AUTH_TOKEN"):
+        s = Settings()
+    assert s.data_dir == legacy_dir
+    assert s.auth_token == "legacy-token-value"
+    assert ("ASTRA_DATA_DIR", "KANDELA_DATA_DIR") in s.deprecated_env_vars_used
+
+    # New KANDELA_* always wins cleanly over legacy ASTRA_*
+    preferred_dir = tmp_path / "kandela_preferred_data"
+    monkeypatch.setenv("KANDELA_DATA_DIR", str(preferred_dir))
+    monkeypatch.setenv("KANDELA_AUTH_TOKEN", "kandela-token-value")
+    s_new = Settings()
+    assert s_new.data_dir == preferred_dir
+    assert s_new.auth_token == "kandela-token-value"
+    assert s_new.deprecated_env_vars_used == []
+

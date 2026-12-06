@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AppSettingsResponse,
   SettingsSectionId,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import { DRAWING_TEMPLATES_STORAGE_KEY } from '../drawings/drawingTemplates';
 import {
   FAVORITE_BAR_VISIBLE_KEY,
@@ -150,7 +150,7 @@ describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Sh
           },
         };
       }),
-    } as unknown as AstraApiClient;
+    } as unknown as KandelaApiClient;
 
     const result = await migrateAndSyncWorkspacePrefs(client, baseSettings);
     expect(result.workspace?.local_storage_migrated).toBe(true);
@@ -195,5 +195,35 @@ describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Sh
     });
     expect(withIndicatorCollision).toHaveLength(1);
     expect(withIndicatorCollision[0]?.message).toContain('[Indicators]');
+  });
+
+  it('migrates legacy astra.* and astra:* localStorage keys one-time into kandela.* keys', async () => {
+    const { migrateLegacyLocalStorageKeys, STORAGE_MIGRATION_DONE_KEY } = await import(
+      '../utils/storageKeys'
+    );
+    window.localStorage.setItem('astra.ui.layout.v1', JSON.stringify({ railExpanded: true }));
+    window.localStorage.setItem('astra:autoCaptureOnClose', '1');
+    window.localStorage.setItem('astra.customPref', 'hello');
+    // Existing kandela.* key should win cleanly over old astra.* key
+    window.localStorage.setItem('kandela.wizard.defaults.v1', JSON.stringify({ leverage: 50 }));
+    window.localStorage.setItem('astra.wizard.defaults.v1', JSON.stringify({ leverage: 10 }));
+
+    const first = migrateLegacyLocalStorageKeys();
+    expect(first.migratedCount).toBeGreaterThanOrEqual(3);
+    expect(window.localStorage.getItem('kandela.ui.layout.v1')).toBe(
+      JSON.stringify({ railExpanded: true }),
+    );
+    expect(window.localStorage.getItem('kandela:autoCaptureOnClose')).toBe('1');
+    expect(window.localStorage.getItem('kandela.customPref')).toBe('hello');
+    expect(window.localStorage.getItem('kandela.wizard.defaults.v1')).toBe(
+      JSON.stringify({ leverage: 50 }),
+    );
+    expect(window.localStorage.getItem('astra.ui.layout.v1')).toBeNull();
+    expect(window.localStorage.getItem('astra:autoCaptureOnClose')).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_MIGRATION_DONE_KEY)).toBe('1');
+
+    // Second launch is a clean no-op
+    const second = migrateLegacyLocalStorageKeys();
+    expect(second.migratedCount).toBe(0);
   });
 });

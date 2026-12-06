@@ -11,7 +11,7 @@ import type {
   ChartDrawingSchema,
   DrawingAnchorSchema,
   Timeframe,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type { ChartBar } from '../../chart/types';
 import {
   applyHandleDragNumeric,

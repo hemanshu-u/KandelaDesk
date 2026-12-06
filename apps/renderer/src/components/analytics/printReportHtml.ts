@@ -3,7 +3,7 @@ import type {
   SessionAnalyticsResponse,
   SessionReviewRecord,
   TradeJournalEntry,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 
 function escapeHtml(raw: string | null | undefined): string {
@@ -137,7 +137,7 @@ export function buildPdfReportHtml(params: BuildPdfReportHtmlParams): string {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Trading Astra Report — ${escapeHtml(analytics.session_name ?? analytics.strategy_name ?? 'Session')}</title>
+<title>KandelaDesk Report — ${escapeHtml(analytics.session_name ?? analytics.strategy_name ?? 'Session')}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -210,7 +210,7 @@ export function buildPdfReportHtml(params: BuildPdfReportHtmlParams): string {
       </div>
       ${periodStr ? `<div class="sub">Period: ${escapeHtml(periodStr)}</div>` : ''}
     </div>
-    <div class="sub">Trading Astra Report</div>
+    <div class="sub">KandelaDesk Report</div>
   </div>
 
   <h2>Performance Summary</h2>

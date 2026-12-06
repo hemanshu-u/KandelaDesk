@@ -11,7 +11,7 @@ import type {
   TradingQuoteResponse,
   TradingStateResponse,
   WsEnvelope,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type {
   IChartApiBase,
   ISeriesApi,
@@ -91,7 +91,7 @@ vi.mock('lightweight-charts', async () => {
   };
 });
 
-import type { AstraApiClient } from '../api/client';
+import type { KandelaApiClient } from '../api/client';
 import { TradingChartOverlayPrimitive } from '../chart/overlays/TradingChartOverlayPrimitive';
 import type { TradingOverlaySnapshot } from '../chart/overlays/overlayTypes';
 import { ChartPage } from '../pages/ChartPage';
@@ -353,7 +353,7 @@ function makeOpenData(opts?: {
   };
 }
 
-function makeMockClient(overrides: Partial<Record<keyof AstraApiClient, unknown>> = {}): AstraApiClient {
+function makeMockClient(overrides: Partial<Record<keyof KandelaApiClient, unknown>> = {}): KandelaApiClient {
   const defaultHistory = {
     runtime_id: 'rt-6b-1',
     replay_id: 'rep-6b-1',
@@ -496,7 +496,7 @@ function makeMockClient(overrides: Partial<Record<keyof AstraApiClient, unknown>
       tick_size: '0.01',
     } satisfies PositionToolPreviewResponse),
     ...overrides,
-  } as unknown as AstraApiClient;
+  } as unknown as KandelaApiClient;
 }
 
 describe('Phase 6B On-Chart Trading', () => {

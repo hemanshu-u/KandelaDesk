@@ -16,8 +16,8 @@ import type {
   WsReplayEventPayload,
   WsReplayStatePayload,
   WsReplayTickPayload,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import type { WsConnectionState } from '../api/wsClient';
 import type { ChartStore } from '../chart/chartStore';
 import { ReplayCandleFeed } from '../chart/replayFeed';
@@ -90,7 +90,7 @@ export class ReplayStore {
   private readonly indicatorResyncListeners = new Set<() => void>();
   private readonly alertEventListeners = new Set<(events: AlertEventSchema[]) => void>();
   private readonly alertRefreshListeners = new Set<() => void>();
-  private apiClient: AstraApiClient | null = null;
+  private apiClient: KandelaApiClient | null = null;
   private readonly chartStore: ChartStore;
   private activeFeed: ReplayCandleFeed | null = null;
   private noticeSeq = 0;
@@ -174,7 +174,7 @@ export class ReplayStore {
     }
   }
 
-  setApiClient(client: AstraApiClient | null): void {
+  setApiClient(client: KandelaApiClient | null): void {
     this.apiClient = client;
   }
 
@@ -185,7 +185,7 @@ export class ReplayStore {
   }
 
   private isReplayNotFoundError(err: unknown): boolean {
-    if (err instanceof AstraApiError) {
+    if (err instanceof KandelaApiError) {
       return err.status === 404 || /replay session .* not found/i.test(err.message);
     }
     if (err instanceof Error) {
@@ -388,7 +388,7 @@ export class ReplayStore {
 
   async hydrateFromSessionOpen(
     openRes: SessionOpenResponse,
-    explicitClient?: AstraApiClient | null,
+    explicitClient?: KandelaApiClient | null,
   ): Promise<void> {
     const client = explicitClient ?? this.apiClient;
     if (explicitClient) {
@@ -1185,7 +1185,7 @@ export class ReplayStore {
   }
 
   private formatError(err: unknown): string {
-    if (err instanceof AstraApiError) {
+    if (err instanceof KandelaApiError) {
       return err.message;
     }
     if (err instanceof Error) {

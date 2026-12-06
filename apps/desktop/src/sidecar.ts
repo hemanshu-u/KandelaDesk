@@ -8,7 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 import type {
   BackendConnectionConfig,
   SidecarStatusSnapshot,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
+import { getEnvWithFallback } from './env.js';
 import type { DesktopLogger, DesktopPaths } from './logger.js';
 
 const MAX_RESTART_ATTEMPTS = 3;
@@ -86,7 +87,7 @@ export class BackendSidecarManager extends EventEmitter {
     state: 'starting',
     attempt: 0,
     maxAttempts: MAX_RESTART_ATTEMPTS,
-    message: 'Initializing Trading Astra backend...',
+    message: 'Initializing KandelaDesk backend...',
   };
 
   constructor(paths: DesktopPaths, logger: DesktopLogger, devMode: boolean) {
@@ -125,8 +126,8 @@ export class BackendSidecarManager extends EventEmitter {
     }
   }
 
-  private resolveBackendDir(): string {
-    const envDir = process.env.ASTRA_BACKEND_DIR?.trim();
+  resolveBackendDir(): string {
+    const envDir = getEnvWithFallback('KANDELA_BACKEND_DIR', 'ASTRA_BACKEND_DIR');
     if (envDir && existsSync(join(envDir, 'app', 'main.py'))) {
       return resolve(envDir);
     }
@@ -146,11 +147,11 @@ export class BackendSidecarManager extends EventEmitter {
       return dirname(dirname(found));
     }
 
-    throw new Error('Could not locate Trading Astra Python backend directory.');
+    throw new Error('Could not locate KandelaDesk Python backend directory.');
   }
 
-  private resolvePythonExecutable(backendDir: string): string {
-    const envPython = process.env.ASTRA_PYTHON_PATH?.trim();
+  resolvePythonExecutable(backendDir: string): string {
+    const envPython = getEnvWithFallback('KANDELA_PYTHON_PATH', 'ASTRA_PYTHON_PATH');
     if (envPython) {
       return envPython;
     }
@@ -229,13 +230,13 @@ export class BackendSidecarManager extends EventEmitter {
 
       const env: NodeJS.ProcessEnv = {
         ...process.env,
-        ASTRA_HOST: '127.0.0.1',
-        ASTRA_PORT: String(port),
-        ASTRA_AUTH_TOKEN: token,
-        ASTRA_DATA_DIR: this.paths.dataDir,
-        ASTRA_LOG_DIR: this.paths.logsDir,
-        ASTRA_PARENT_PID: String(process.pid),
-        ASTRA_DEV_MODE: this.devMode ? '1' : '0',
+        KANDELA_HOST: '127.0.0.1',
+        KANDELA_PORT: String(port),
+        KANDELA_AUTH_TOKEN: token,
+        KANDELA_DATA_DIR: this.paths.dataDir,
+        KANDELA_LOG_DIR: this.paths.logsDir,
+        KANDELA_PARENT_PID: String(process.pid),
+        KANDELA_DEV_MODE: this.devMode ? '1' : '0',
         PYTHONPATH: backendDir,
         PYTHONUNBUFFERED: '1',
       };
@@ -296,7 +297,8 @@ export class BackendSidecarManager extends EventEmitter {
       });
 
       const startupTimeoutMs = Number(
-        process.env.ASTRA_STARTUP_TIMEOUT_MS || DEFAULT_STARTUP_TIMEOUT_MS
+        getEnvWithFallback('KANDELA_STARTUP_TIMEOUT_MS', 'ASTRA_STARTUP_TIMEOUT_MS') ||
+          DEFAULT_STARTUP_TIMEOUT_MS
       );
       await this.waitForHealth(port, token, startupTimeoutMs, () => earlyExitError);
 
@@ -329,7 +331,7 @@ export class BackendSidecarManager extends EventEmitter {
         state: 'error',
         attempt: this.restartCount,
         maxAttempts: MAX_RESTART_ATTEMPTS,
-        message: 'Unable to start Trading Astra backend.',
+        message: 'Unable to start KandelaDesk backend.',
         errorDetails,
       });
       return this.status;

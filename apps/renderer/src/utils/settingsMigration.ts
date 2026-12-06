@@ -3,8 +3,8 @@ import type {
   SettingsSectionId,
   UpdateWorkspacePreferencesRequest,
   WorkspacePreferencesSchema,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import {
   DRAWING_TEMPLATES_STORAGE_KEY,
   type DrawingStyleTemplate,
@@ -22,10 +22,15 @@ import {
   saveLayoutPrefs,
   type UiLayoutPrefs,
 } from './layoutPrefs';
+import {
+  AUTO_CAPTURE_NEW_KEY,
+  migrateLegacyLocalStorageKeys,
+  WIZARD_DEFAULTS_NEW_KEY,
+} from './storageKeys';
 import { loadWizardLastUsedPrefs, saveWizardLastUsedPrefs } from './wizardPrefs';
 
-export const AUTO_CAPTURE_STORAGE_KEY = 'astra:autoCaptureOnClose';
-export const WIZARD_STORAGE_KEY = 'astra.wizard.defaults.v1';
+export const AUTO_CAPTURE_STORAGE_KEY = AUTO_CAPTURE_NEW_KEY;
+export const WIZARD_STORAGE_KEY = WIZARD_DEFAULTS_NEW_KEY;
 
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferencesSchema = {
   tour_completed: false,
@@ -146,6 +151,7 @@ export function collectLegacyLocalStoragePatch(): {
   if (typeof window === 'undefined' || !window.localStorage) {
     return { patch: {}, hasLegacyKeys: false };
   }
+  migrateLegacyLocalStorageKeys();
   const ls = window.localStorage;
   const patch: UpdateWorkspacePreferencesRequest = {};
   let hasLegacyKeys = false;
@@ -232,7 +238,7 @@ export function collectLegacyLocalStoragePatch(): {
  * mirror authoritative SQLite settings into runtime caches cleanly, and retire old keys.
  */
 export async function migrateAndSyncWorkspacePrefs(
-  apiClient: AstraApiClient,
+  apiClient: KandelaApiClient,
   settings: AppSettingsResponse,
 ): Promise<AppSettingsResponse> {
   const ws = settings.workspace;

@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { OrderSide, OrderType, TradingPreviewResponse } from '@trading-astra/shared-types';
+import type { OrderSide, OrderType, TradingPreviewResponse } from '@kandeladesk/shared-types';
 import { formatLots, formatMoney, formatPrice } from '../../trading/decimalMath';
 
 export interface PendingOrderConfirmation {

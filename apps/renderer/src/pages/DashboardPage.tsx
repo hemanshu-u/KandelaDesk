@@ -18,8 +18,8 @@ import type {
   SessionValidationWarningSchema,
   StrategyListAnalyticsResponse,
   WsEnvelope,
-} from '@trading-astra/shared-types';
-import { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiClient } from '../api/client';
 import { NewSessionWizard } from '../components/sessions/NewSessionWizard';
 import { SessionCard } from '../components/sessions/SessionCard';
 import {
@@ -29,7 +29,7 @@ import {
 } from '../components/sessions/SessionDialogs';
 
 interface DashboardPageProps {
-  apiClient: AstraApiClient | null;
+  apiClient: KandelaApiClient | null;
   displayTimezone: string;
   activeSessionId: string | null;
   showEmptyStateHints?: boolean;
@@ -125,7 +125,7 @@ export function DashboardPage({
   );
 
   const applyListResponses = useCallback(
-    (mainRes: Awaited<ReturnType<AstraApiClient['listSessions']>>, archRes: Awaited<ReturnType<AstraApiClient['listSessions']>>) => {
+    (mainRes: Awaited<ReturnType<KandelaApiClient['listSessions']>>, archRes: Awaited<ReturnType<KandelaApiClient['listSessions']>>) => {
       setItems(mainRes.items ?? []);
       setTotal(mainRes.total);
       setStrategies(mainRes.stats?.strategies ?? []);

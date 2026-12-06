@@ -5,8 +5,8 @@ import type {
   DailyCandleAnchor,
   SymbolRangeInfo,
   Timeframe,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import {
   buildVisibleRangeHonestyNotice,
   computeCenteredJumpWindow,
@@ -356,7 +356,7 @@ export class ChartStore {
   }
 
   async initializeSymbols(
-    apiClient: AstraApiClient,
+    apiClient: KandelaApiClient,
     anchor: DailyCandleAnchor,
     preferredSymbol?: string,
     options?: { skipInitialLoad?: boolean },
@@ -408,7 +408,7 @@ export class ChartStore {
   }
 
   async loadSymbolAndTimeframe(params: {
-    apiClient: AstraApiClient;
+    apiClient: KandelaApiClient;
     symbol: string;
     timeframe?: Timeframe;
     loadSavedPrefs?: boolean;

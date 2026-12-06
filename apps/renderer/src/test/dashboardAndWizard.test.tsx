@@ -6,9 +6,9 @@ import type {
   SessionRecord,
   SessionTemplateListResponse,
   SessionTemplateRecord,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AstraApiClient } from '../api/client';
+import { KandelaApiClient } from '../api/client';
 import { NewSessionWizard } from '../components/sessions/NewSessionWizard';
 import { DashboardPage } from '../pages/DashboardPage';
 
@@ -335,7 +335,7 @@ describe('DashboardPage & NewSessionWizard (Phase 5)', () => {
 
   it('renders first-run empty state when no sessions exist', async () => {
     const fetchMock = makeMockFetch([]);
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
 
     render(
       <DashboardPage
@@ -364,7 +364,7 @@ describe('DashboardPage & NewSessionWizard (Phase 5)', () => {
     const arch = makeSessionRecord({ id: 's3', name: 'Old Archived Run', status: 'archived' });
 
     const fetchMock = makeMockFetch([s1, s2], [arch]);
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
     const onNotify = vi.fn();
 
     render(
@@ -422,7 +422,7 @@ describe('DashboardPage & NewSessionWizard (Phase 5)', () => {
 
   it('walks through all 5 Wizard steps with conditional conversion rate, collapsed Step 4, and opens chart on submit', async () => {
     const fetchMock = makeMockFetch([]);
-    const client = new AstraApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
+    const client = new KandelaApiClient({ baseUrl: 'http://127.0.0.1:49999', token: 'tok' }, fetchMock);
     const onSessionOpened = vi.fn();
 
     render(

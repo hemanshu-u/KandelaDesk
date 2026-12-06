@@ -49,7 +49,7 @@ def _write_synthetic_nfp_csv(
 
 
 def test_nfp_proof_synthetic_fixture_passes_winter_and_summer(tmp_path: Path) -> None:
-    paths = Settings(data_dir=tmp_path / "astra_nfp").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela_nfp").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)
@@ -95,7 +95,7 @@ def test_nfp_proof_synthetic_fixture_passes_winter_and_summer(tmp_path: Path) ->
 
 
 def test_nfp_proof_detects_summer_timezone_offset_error(tmp_path: Path) -> None:
-    paths = Settings(data_dir=tmp_path / "astra_nfp_bad").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela_nfp_bad").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)
@@ -154,10 +154,13 @@ def test_nfp_release_schedule_2021_2026_bls_exceptions() -> None:
 def test_nfp_proof_real_data_mode(request: pytest.FixtureRequest) -> None:
     """Real-data NFP alignment check across 2016-2020 (enabled via `--real-data`)."""
     run_real = bool(request.config.getoption("--real-data")) or (
-        os.environ.get("ASTRA_NFP_REAL_DATA") == "1"
+        os.environ.get("KANDELA_NFP_REAL_DATA") == "1"
+        or os.environ.get("ASTRA_NFP_REAL_DATA") == "1"
     )
     if not run_real:
-        pytest.skip("Real-data NFP proof runs under `--real-data` or ASTRA_NFP_REAL_DATA=1.")
+        pytest.skip(
+            "Real-data NFP proof runs under `--real-data` or KANDELA_NFP_REAL_DATA=1."
+        )
 
     paths = Settings().resolve_paths()
     store = DuckDBMarketStore(paths.market_dir)

@@ -31,7 +31,7 @@ import type {
   TradingSettingsSchema,
   UpdateDailyCandleAnchorRequest,
   UpdateTradingSettingsRequest,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import {
   ALL_TIMEFRAMES,
   DEFAULT_CHART_COLORS,

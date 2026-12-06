@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ChartTemplateSchema, OrderSide, OrderType } from '@trading-astra/shared-types';
+import type { ChartTemplateSchema, OrderSide, OrderType } from '@kandeladesk/shared-types';
 import type { RightClickOrderAction } from '../../trading/chartOverlayMath';
 
 interface ChartOrderContextMenuProps {

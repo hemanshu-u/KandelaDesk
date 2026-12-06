@@ -12,7 +12,7 @@ from app.core.errors import StorageError
 
 
 class SQLiteConnectionManager:
-    """Manages connections to the Trading Astra application SQLite database."""
+    """Manages connections to the KandelaDesk application SQLite database."""
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path

@@ -144,9 +144,9 @@ import type {
   UpdateTradingSettingsRequest,
   UpdateWorkspacePreferencesRequest,
   WatchlistResponse,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
-export class AstraApiError extends Error {
+export class KandelaApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly details: Record<string, unknown>;
@@ -160,7 +160,7 @@ export class AstraApiError extends Error {
     requestId?: string;
   }) {
     super(params.message);
-    this.name = 'AstraApiError';
+    this.name = 'KandelaApiError';
     this.code = params.code;
     this.status = params.status;
     this.details = params.details ?? {};
@@ -170,7 +170,7 @@ export class AstraApiError extends Error {
 
 export type FetchLike = typeof fetch;
 
-export class AstraApiClient {
+export class KandelaApiClient {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly fetchImpl: FetchLike;
@@ -1409,7 +1409,7 @@ export class AstraApiClient {
         headers,
       });
     } catch (err) {
-      throw new AstraApiError({
+      throw new KandelaApiError({
         code: 'NETWORK_ERROR',
         message: err instanceof Error ? err.message : 'Unable to reach backend server.',
         status: 0,
@@ -1428,7 +1428,7 @@ export class AstraApiClient {
       }
 
       if (parsed?.error) {
-        throw new AstraApiError({
+        throw new KandelaApiError({
           code: parsed.error.code,
           message: parsed.error.message,
           status: response.status,
@@ -1440,7 +1440,7 @@ export class AstraApiClient {
         });
       }
 
-      throw new AstraApiError({
+      throw new KandelaApiError({
         code: 'HTTP_ERROR',
         message: `Backend request failed with HTTP ${response.status}.`,
         status: response.status,

@@ -1,4 +1,4 @@
-"""Canonical filesystem path resolution for Trading Astra."""
+"""Canonical filesystem path resolution for KandelaDesk."""
 
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ from app.core.constants import (
     DATA_SUBDIRS,
     SQLITE_DB_FILENAME,
 )
+from app.core.env import get_env_with_fallback
 
 
 @dataclass(frozen=True, slots=True)
-class AstraPaths:
-    """Resolved directories and core file paths for a Trading Astra instance."""
+class KandelaPaths:
+    """Resolved directories and core file paths for a KandelaDesk instance."""
 
     data_dir: Path
     db_dir: Path
@@ -51,29 +52,29 @@ class AstraPaths:
             subdir.mkdir(parents=True, exist_ok=True)
 
 
-def resolve_default_data_dir() -> Path:
+def resolve_default_data_dir(app_name: str = APP_NAME) -> Path:
     """Resolve the platform-appropriate default user data directory."""
     if sys.platform == "win32":
         appdata = os.environ.get("APPDATA")
         if appdata:
-            return Path(appdata) / APP_NAME
-        return Path.home() / "AppData" / "Roaming" / APP_NAME
+            return Path(appdata) / app_name
+        return Path.home() / "AppData" / "Roaming" / app_name
 
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / APP_NAME
+        return Path.home() / "Library" / "Application Support" / app_name
 
     xdg_data = os.environ.get("XDG_DATA_HOME")
     if xdg_data:
-        return Path(xdg_data) / APP_NAME
-    return Path.home() / ".local" / "share" / APP_NAME
+        return Path(xdg_data) / app_name
+    return Path.home() / ".local" / "share" / app_name
 
 
 def resolve_paths(
     data_dir_override: str | Path | None = None,
     logs_dir_override: str | Path | None = None,
-) -> AstraPaths:
+) -> KandelaPaths:
     """Resolve all application storage and log paths using one authoritative rule set."""
-    env_data_dir = os.environ.get("ASTRA_DATA_DIR")
+    env_data_dir = get_env_with_fallback("KANDELA_DATA_DIR", "ASTRA_DATA_DIR")
     if data_dir_override is not None:
         data_dir = Path(data_dir_override).expanduser().resolve()
     elif env_data_dir:
@@ -83,7 +84,7 @@ def resolve_paths(
 
     subdir_map = {name: data_dir / name for name in DATA_SUBDIRS}
 
-    env_logs_dir = os.environ.get("ASTRA_LOG_DIR")
+    env_logs_dir = get_env_with_fallback("KANDELA_LOG_DIR", "ASTRA_LOG_DIR")
     if logs_dir_override is not None:
         logs_dir = Path(logs_dir_override).expanduser().resolve()
     elif env_logs_dir:
@@ -91,7 +92,7 @@ def resolve_paths(
     else:
         logs_dir = subdir_map["logs"]
 
-    return AstraPaths(
+    return KandelaPaths(
         data_dir=data_dir,
         db_dir=subdir_map["db"],
         market_dir=subdir_map["market"],

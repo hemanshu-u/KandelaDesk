@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from app.indicators.runtime import IndicatorRuntime
     from app.sessions.manager import SessionManager
 
-logger = logging.getLogger("trading_astra.alerts.runtime")
+logger = logging.getLogger("kandeladesk.alerts.runtime")
 
 
 class AlertRuntime:

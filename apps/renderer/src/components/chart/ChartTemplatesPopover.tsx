@@ -4,7 +4,7 @@ import type {
   ChartTemplateColorsSchema,
   ChartTemplateLegendOptionsSchema,
   ChartTemplateSchema,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { DEFAULT_CHART_COLORS, type ChartScaleMode } from '../../chart/types';
 
 interface ChartTemplatesPopoverProps {

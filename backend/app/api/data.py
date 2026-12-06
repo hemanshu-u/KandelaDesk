@@ -37,7 +37,7 @@ from app.api.schemas import (
 )
 from app.candles import CandleCache
 from app.core.errors import BadRequestError, NotFoundError
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 from app.core.timeframes import format_iso_utc
 from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.ingestion.detector import inspect_data_file, scan_folder_for_data_files
@@ -429,7 +429,7 @@ async def delete_symbol_data(symbol: str, request: Request) -> DeleteSymbolDataR
     sym = _normalize_symbol(symbol)
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     store = cast(DuckDBMarketStore, request.app.state.duckdb)
-    paths = cast(AstraPaths, request.app.state.paths)
+    paths = cast(KandelaPaths, request.app.state.paths)
     cache = cast(CandleCache, request.app.state.candle_cache)
 
     replay_manager = getattr(request.app.state, "replay_manager", None)
@@ -476,7 +476,7 @@ async def update_source_priority(
     """Change a source's overlap priority and re-reconcile active Parquet rows."""
     catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
     store = cast(DuckDBMarketStore, request.app.state.duckdb)
-    paths = cast(AstraPaths, request.app.state.paths)
+    paths = cast(KandelaPaths, request.app.state.paths)
 
     impacted_symbols = catalog.update_source_priority(source_id, payload.priority)
     seams_by_symbol: dict[str, list[SourceSeamSummary]] = {}

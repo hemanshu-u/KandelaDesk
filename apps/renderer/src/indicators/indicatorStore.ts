@@ -1,5 +1,5 @@
-import type { IndicatorTickPoint } from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+import type { IndicatorTickPoint } from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import type {
   ChartIndicatorSchema,
   ComputedIndicatorSeries,
@@ -52,7 +52,7 @@ export class IndicatorStore {
   private readonly listeners = new Set<() => void>();
   private readonly tickListeners = new Set<(updates: IndicatorTickPoint[]) => void>();
   private readonly trimListeners = new Set<() => void>();
-  private apiClient: AstraApiClient | null = null;
+  private apiClient: KandelaApiClient | null = null;
   private lastTarget: IndicatorSyncTarget | null = null;
   private scopeGeneration = 0;
   private computeGeneration = 0;
@@ -83,7 +83,7 @@ export class IndicatorStore {
     };
   };
 
-  setApiClient(client: AstraApiClient | null): void {
+  setApiClient(client: KandelaApiClient | null): void {
     this.apiClient = client;
   }
 
@@ -678,7 +678,7 @@ export class IndicatorStore {
   }
 
   private formatError(err: unknown): string {
-    if (err instanceof AstraApiError) return err.message;
+    if (err instanceof KandelaApiError) return err.message;
     if (err instanceof Error) return err.message;
     return 'Indicator operation failed.';
   }

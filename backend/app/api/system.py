@@ -13,9 +13,9 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import require_auth
 from app.api.schemas import ShutdownResponse, SystemInfoResponse
-from app.core.paths import AstraPaths
+from app.core.paths import KandelaPaths
 
-logger = logging.getLogger("trading_astra.api.system")
+logger = logging.getLogger("kandeladesk.api.system")
 
 router = APIRouter(prefix="/system", tags=["system"], dependencies=[Depends(require_auth)])
 
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/system", tags=["system"], dependencies=[Depends(requ
 @router.get("/info", response_model=SystemInfoResponse)
 async def get_system_info(request: Request) -> SystemInfoResponse:
     """Return host OS, Python runtime, and resolved storage/log directory paths."""
-    paths = cast(AstraPaths, request.app.state.paths)
+    paths = cast(KandelaPaths, request.app.state.paths)
     return SystemInfoResponse(
         os=platform.system(),
         os_version=platform.version(),

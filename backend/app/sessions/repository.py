@@ -27,7 +27,7 @@ from app.sessions.models import (
     SessionTradeRecord,
 )
 
-logger = logging.getLogger("trading_astra.sessions.repo")
+logger = logging.getLogger("kandeladesk.sessions.repo")
 
 DEFAULT_BLOB_THRESHOLD_BYTES = 1_048_576  # 1 MiB uncompressed JSON triggers gzip blob offload
 

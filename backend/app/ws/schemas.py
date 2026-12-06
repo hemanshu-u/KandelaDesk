@@ -52,7 +52,7 @@ __all__ = [
 
 
 class WsEnvelope(BaseModel):
-    """Standard WebSocket message envelope used across every Trading Astra feature."""
+    """Standard WebSocket message envelope used across every KandelaDesk feature."""
 
     type: str = Field(min_length=1)
     channel: str = Field(min_length=1)

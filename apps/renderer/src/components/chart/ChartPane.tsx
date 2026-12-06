@@ -50,7 +50,7 @@ import type {
   ChartTemplateColorsSchema,
   DrawingAnchorSchema,
   IndicatorTickPoint,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import type {
   ActiveDrawingDraft,
   ChartTimeMetrics,

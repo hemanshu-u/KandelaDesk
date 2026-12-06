@@ -1,7 +1,8 @@
-import type { DrawingToolType } from '@trading-astra/shared-types';
+import type { DrawingToolType } from '@kandeladesk/shared-types';
+import { DRAWING_TEMPLATES_NEW_KEY, migrateLegacyLocalStorageKeys } from '../utils/storageKeys';
 import { DRAWING_TOOL_META, type DrawingProps } from './types';
 
-export const DRAWING_TEMPLATES_STORAGE_KEY = 'astra:drawingTemplates:v1';
+export const DRAWING_TEMPLATES_STORAGE_KEY = DRAWING_TEMPLATES_NEW_KEY;
 
 export interface DrawingStyleTemplate {
   id: string;
@@ -113,6 +114,7 @@ function readAllStoredTemplates(): DrawingStyleTemplate[] {
   }
 
   try {
+    migrateLegacyLocalStorageKeys();
     const raw = window.localStorage.getItem(DRAWING_TEMPLATES_STORAGE_KEY);
     if (raw === null) {
       const seeded = DEFAULT_STARTER_TEMPLATES.map((t) => ({

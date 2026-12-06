@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChartCoverageResponse, Instrument, Timeframe, TimeframeCoverageSummary } from '@trading-astra/shared-types';
-import { AstraApiClient } from '../api/client';
+import type { ChartCoverageResponse, Instrument, Timeframe, TimeframeCoverageSummary } from '@kandeladesk/shared-types';
+import { KandelaApiClient } from '../api/client';
 import { ChartStore } from '../chart/chartStore';
 import { ChartToolbar } from '../components/chart/ChartToolbar';
 import { ToastContainer } from '../components/common/ToastContainer';
@@ -170,7 +170,7 @@ describe('ReplayStore event rate-limiting & inline state handling', () => {
 
       const origFetch = globalThis.fetch;
       globalThis.fetch = fakeFetch;
-      const apiClient = new AstraApiClient({
+      const apiClient = new KandelaApiClient({
         baseUrl: 'http://127.0.0.1:49999',
         token: 'tok',
       });

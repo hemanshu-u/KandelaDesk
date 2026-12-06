@@ -238,10 +238,10 @@ class CdpSession {
       writeFileSync(filePath, Buffer.from(res.data, 'base64'));
     } catch {
       const b64 = await this.eval(`(async () => {
-        if (!window.astraDesktop || typeof window.astraDesktop.captureChartPage !== 'function') {
+        if (!window.kandelaDesktop || typeof window.kandelaDesktop.captureChartPage !== 'function') {
           throw new Error('No fallback captureChartPage available');
         }
-        const cap = await window.astraDesktop.captureChartPage();
+        const cap = await window.kandelaDesktop.captureChartPage();
         if (!cap.ok || !cap.imageBase64) throw new Error(cap.error || 'captureChartPage failed');
         return cap.imageBase64;
       })()`);
@@ -337,9 +337,9 @@ async function launchElectronInstance(dataDir, userDataDir) {
     {
       cwd: rootDir,
       env: cleanElectronEnv({
-        ASTRA_DATA_DIR: dataDir,
-        ASTRA_HEADLESS_TEST: '1',
-        ASTRA_SUPPRESS_OS_NOTIFICATIONS: '1',
+        KANDELA_DATA_DIR: dataDir,
+        KANDELA_HEADLESS_TEST: '1',
+        KANDELA_SUPPRESS_OS_NOTIFICATIONS: '1',
       }),
       stdio: 'ignore',
     },
@@ -353,7 +353,7 @@ async function launchElectronInstance(dataDir, userDataDir) {
     35_000,
   );
   const status = await cdp.eval(
-    `window.astraDesktop ? window.astraDesktop.getSidecarStatus() : null`,
+    `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus() : null`,
   );
   return { child, cdp, config: status?.config ?? null };
 }
@@ -615,7 +615,7 @@ async function verifyScalingViewport(cdp, width, height, dpr, label) {
 async function run() {
   mkdirSync(uiDocsDir, { recursive: true });
   const baselineSidecarPids = new Set(listRunSidecarProcesses().map((p) => p.pid));
-  const tmpBase = mkdtempSync(join(tmpdir(), 'trading-astra-p11-integ-'));
+  const tmpBase = mkdtempSync(join(tmpdir(), 'kandeladesk-p11-integ-'));
   const dataDir = join(tmpBase, 'data');
   const userDir1 = join(tmpBase, 'user1');
   const userDir2 = join(tmpBase, 'user2');
@@ -1220,7 +1220,7 @@ async function run() {
     // 10. Return to open session and kill backend python.exe -> verify graceful auto-recovery!
     await openSessionCardInUi(active.cdp, 'Phase 11 Session');
     const preKillStatus = await active.cdp.eval(
-      `window.astraDesktop ? window.astraDesktop.getSidecarStatus() : null`,
+      `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus() : null`,
     );
     const activeSidecars = listRunSidecarProcesses().filter((p) => !baselineSidecarPids.has(p.pid));
     const directChild = activeSidecars.find((p) => p.parentPid === active.child.pid) ?? activeSidecars[0];
@@ -1235,7 +1235,7 @@ async function run() {
     const recoverDeadline = Date.now() + 45_000;
     while (Date.now() < recoverDeadline) {
       const cur = await active.cdp.eval(
-        `window.astraDesktop ? window.astraDesktop.getSidecarStatus() : null`,
+        `window.kandelaDesktop ? window.kandelaDesktop.getSidecarStatus() : null`,
       );
       if (cur?.state === 'reconnecting') {
         sawReconnecting = true;

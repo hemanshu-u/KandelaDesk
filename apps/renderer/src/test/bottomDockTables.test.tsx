@@ -7,8 +7,8 @@ import type {
   TradingActionResponse,
   TradingQuoteResponse,
   TradingStateResponse,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import { BottomDock } from '../components/chart/BottomDock';
 import type { TradingStoreState } from '../trading/tradingStore';
 
@@ -254,7 +254,7 @@ function makeMockClient() {
     linkTradingOrdersOco,
     cancelAllTradingOrders,
     deleteClosedTradingPosition,
-  } as unknown as AstraApiClient;
+  } as unknown as KandelaApiClient;
   return {
     client,
     modifyTradingPosition,
@@ -269,7 +269,7 @@ describe('BottomDock tables (Positions, Orders, History virtualized, Account)', 
   it('supports inline SL edit error, netting tooltip, and confirmed bulk close in Positions tab', async () => {
     const { client, modifyTradingPosition, closeAllTradingPositions } = makeMockClient();
     modifyTradingPosition.mockRejectedValueOnce(
-      new AstraApiError({
+      new KandelaApiError({
         code: 'INVALID_STOP_LOSS',
         message: 'SL must be below bid for BUY.',
         status: 400,

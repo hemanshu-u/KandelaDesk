@@ -10,7 +10,7 @@ import type {
   AlertTargetKind,
   AlertTriggerMode,
   AlertUpdateRequest,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 
 export type {
   AlertConditionType,

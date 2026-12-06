@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, Minus, X } from 'lucide-react';
 import { memo } from 'react';
-import type { PositionSchema } from '@trading-astra/shared-types';
+import type { PositionSchema } from '@kandeladesk/shared-types';
 import {
   compareDecimalStrings,
   formatLots,

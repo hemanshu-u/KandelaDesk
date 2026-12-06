@@ -1,11 +1,11 @@
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   TradingSettingsSchema,
   WsAlertStatePayload,
   WsAlertTriggeredPayload,
   WsEnvelope,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../api/client';
 import { playAlertSound, triggerDesktopAlertNotification } from '../trading/soundEffects';
 import { DEFAULT_TRADING_SETTINGS } from '../trading/tradingStore';
 import type {
@@ -40,8 +40,8 @@ function emptyState(): AlertStoreState {
 export class AlertStore {
   private state: AlertStoreState = emptyState();
   private readonly listeners = new Set<() => void>();
-  private apiClient: AstraApiClient | null = null;
-  private bridge: AstraDesktopBridge | undefined;
+  private apiClient: KandelaApiClient | null = null;
+  private bridge: KandelaDesktopBridge | undefined;
   private tradingSettings: TradingSettingsSchema = DEFAULT_TRADING_SETTINGS;
   private scopeGeneration = 0;
   private readonly seenEventIds = new Set<string>();
@@ -56,11 +56,11 @@ export class AlertStore {
     };
   };
 
-  setApiClient(client: AstraApiClient | null): void {
+  setApiClient(client: KandelaApiClient | null): void {
     this.apiClient = client;
   }
 
-  setDesktopBridge(bridge: AstraDesktopBridge | undefined): void {
+  setDesktopBridge(bridge: KandelaDesktopBridge | undefined): void {
     this.bridge = bridge;
   }
 
@@ -519,7 +519,7 @@ export class AlertStore {
   }
 
   private formatError(err: unknown): string {
-    if (err instanceof AstraApiError) return err.message;
+    if (err instanceof KandelaApiError) return err.message;
     if (err instanceof Error) return err.message;
     return 'Alert operation failed.';
   }

@@ -52,7 +52,7 @@ export function OnboardingTourModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Trading Astra Guided Tour"
+      aria-label="KandelaDesk Guided Tour"
       data-testid="onboarding-tour-modal"
     >
       <div className="modal-card modal-card-md tour-modal-card">

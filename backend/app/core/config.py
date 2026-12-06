@@ -1,11 +1,12 @@
-"""Centralized configuration for the Trading Astra backend."""
+"""Centralized configuration for the KandelaDesk backend."""
 
 from __future__ import annotations
 
 import secrets
 from pathlib import Path
+from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.constants import (
@@ -14,14 +15,29 @@ from app.core.constants import (
     BACKEND_VERSION,
     DEFAULT_HOST,
 )
-from app.core.paths import AstraPaths, resolve_paths
+from app.core.env import ENV_PREFIX, LEGACY_ENV_PREFIX, get_env_with_fallback
+from app.core.paths import KandelaPaths, resolve_paths
+
+_SETTINGS_FIELDS: tuple[str, ...] = (
+    "app_version",
+    "backend_version",
+    "host",
+    "port",
+    "auth_token",
+    "data_dir",
+    "log_dir",
+    "log_level",
+    "dev_mode",
+    "parent_pid",
+    "ws_heartbeat_interval_seconds",
+)
 
 
 class Settings(BaseSettings):
-    """Runtime settings loaded from `ASTRA_*` environment variables or defaults."""
+    """Runtime settings loaded from `KANDELA_*` (or deprecated `ASTRA_*`) env vars."""
 
     model_config = SettingsConfigDict(
-        env_prefix="ASTRA_",
+        env_prefix=ENV_PREFIX,
         extra="ignore",
     )
 
@@ -36,6 +52,44 @@ class Settings(BaseSettings):
     dev_mode: bool = Field(default=False)
     parent_pid: int | None = Field(default=None, ge=1)
     ws_heartbeat_interval_seconds: float = Field(default=5.0, gt=0.1, le=60.0)
+
+    _deprecated_env_used: list[tuple[str, str]] = PrivateAttr(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_legacy_astra_env_fallback(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        deprecated: list[tuple[str, str]] = []
+        for field_name in _SETTINGS_FIELDS:
+            if field_name in out:
+                continue
+            primary = f"{ENV_PREFIX}{field_name.upper()}"
+            legacy = f"{LEGACY_ENV_PREFIX}{field_name.upper()}"
+            val = get_env_with_fallback(primary, legacy, deprecated_used=deprecated)
+            if val is not None:
+                out[field_name] = val
+        if deprecated:
+            out["_pending_deprecated_env"] = deprecated
+        return out
+
+    def model_post_init(self, __context: Any) -> None:
+        # Capture deprecated env notices emitted before Settings validation finishes.
+        deprecated: list[tuple[str, str]] = []
+        for field_name in _SETTINGS_FIELDS:
+            primary = f"{ENV_PREFIX}{field_name.upper()}"
+            legacy = f"{LEGACY_ENV_PREFIX}{field_name.upper()}"
+            import os
+
+            if not os.environ.get(primary) and os.environ.get(legacy):
+                deprecated.append((legacy, primary))
+        self._deprecated_env_used = deprecated
+
+    @property
+    def deprecated_env_vars_used(self) -> list[tuple[str, str]]:
+        """List `(legacy_name, primary_name)` pairs resolved via legacy `ASTRA_*` fallback."""
+        return list(self._deprecated_env_used)
 
     @field_validator("host")
     @classmethod
@@ -55,10 +109,10 @@ class Settings(BaseSettings):
         """Ensure empty token env vars fall back or fail cleanly."""
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("ASTRA_AUTH_TOKEN must not be empty.")
+            raise ValueError("KANDELA_AUTH_TOKEN must not be empty.")
         return cleaned
 
-    def resolve_paths(self) -> AstraPaths:
+    def resolve_paths(self) -> KandelaPaths:
         """Return resolved filesystem paths derived from these settings."""
         return resolve_paths(
             data_dir_override=self.data_dir,

@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('[TradingAstra][UI ErrorBoundary]', error, info);
+    console.error('[KandelaDesk][UI ErrorBoundary]', error, info);
     this.setState({ componentStack: info.componentStack ?? '' });
   }
 
@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     const { error, componentStack } = this.state;
     if (!error) return;
     const details = [
-      `Trading Astra UI Error`,
+      `KandelaDesk UI Error`,
       `Time (UTC): ${new Date().toISOString()}`,
       `Message: ${error.message}`,
       `Stack:\n${error.stack ?? 'N/A'}`,
@@ -59,7 +59,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="splash-card" role="alert">
           <h2 className="page-title">Something went wrong in the UI</h2>
           <p className="page-subtitle">
-            Trading Astra encountered an unexpected interface error. Your backend data is safe.
+            KandelaDesk encountered an unexpected interface error. Your backend data is safe.
           </p>
           <pre className="error-details mono">
             {error.message}

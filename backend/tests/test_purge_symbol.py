@@ -66,7 +66,7 @@ def _seed_symbol(
 def test_purge_symbol_removes_only_target_and_preserves_instruments_and_peers(
     tmp_path: Path,
 ) -> None:
-    paths = Settings(data_dir=tmp_path / "astra_data").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela_data").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)
@@ -163,7 +163,7 @@ def test_purge_symbol_removes_only_target_and_preserves_instruments_and_peers(
 
 
 def test_purge_symbol_rolls_back_filesystem_and_sqlite_on_failure(tmp_path: Path) -> None:
-    paths = Settings(data_dir=tmp_path / "astra_data").resolve_paths()
+    paths = Settings(data_dir=tmp_path / "kandela_data").resolve_paths()
     paths.ensure_exists()
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
     run_migrations(sqlite_mgr)

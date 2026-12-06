@@ -1,4 +1,4 @@
-import type { Timeframe } from '@trading-astra/shared-types';
+import type { Timeframe } from '@kandeladesk/shared-types';
 import { ALL_TIMEFRAMES } from '../chart/types';
 
 export type BottomDockTab =
@@ -22,7 +22,9 @@ export interface UiLayoutPrefs {
   historyVisibleColumns: string[] | null;
 }
 
-export const LAYOUT_PREFS_STORAGE_KEY = 'astra.ui.layout.v1';
+import { LAYOUT_PREFS_NEW_KEY, migrateLegacyLocalStorageKeys } from './storageKeys';
+
+export const LAYOUT_PREFS_STORAGE_KEY = LAYOUT_PREFS_NEW_KEY;
 
 export const DEFAULT_PINNED_TIMEFRAMES: readonly Timeframe[] = [
   '1m',
@@ -106,6 +108,7 @@ export function loadLayoutPrefs(): UiLayoutPrefs {
     if (typeof window === 'undefined' || !window.localStorage) {
       return cloneDefaultPrefs();
     }
+    migrateLegacyLocalStorageKeys();
     const rawText = window.localStorage.getItem(LAYOUT_PREFS_STORAGE_KEY);
     if (!rawText) {
       return cloneDefaultPrefs();

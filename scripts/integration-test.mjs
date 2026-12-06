@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const desktopDir = resolve(rootDir, 'apps', 'desktop');
 const electronExe = require(resolve(rootDir, 'node_modules', 'electron'));
-const packagedExe = resolve(desktopDir, 'release', 'win-unpacked', 'Trading Astra.exe');
+const packagedExe = resolve(desktopDir, 'release', 'win-unpacked', 'KandelaDesk.exe');
 
 function cleanElectronEnv(extraEnv) {
   const env = { ...process.env, ...extraEnv };
@@ -41,7 +41,7 @@ function isPidAlive(pid) {
   }
 }
 
-function listAstraPythonPids(dataDirMarker, excludePids = new Set()) {
+function listKandelaPythonPids(dataDirMarker, excludePids = new Set()) {
   if (process.platform !== 'win32') return [];
   const escaped = dataDirMarker.replace(/'/g, "''");
   const ps = `Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -like '*run_sidecar*' -or $_.CommandLine -like '*${escaped}*' } | Select-Object -ExpandProperty ProcessId`;
@@ -53,6 +53,19 @@ function listAstraPythonPids(dataDirMarker, excludePids = new Set()) {
     .split(/\r?\n/)
     .map((line) => Number(line.trim()))
     .filter((n) => Number.isInteger(n) && n > 0 && !excludePids.has(n));
+}
+
+function listPackagedKandelaDeskPids() {
+  if (process.platform !== 'win32') return [];
+  const ps = `Get-Process -Name 'KandelaDesk' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id`;
+  const res = spawnSync('powershell', ['-NoProfile', '-Command', ps], {
+    windowsHide: true,
+    encoding: 'utf-8',
+  });
+  return (res.stdout || '')
+    .split(/\r?\n/)
+    .map((line) => Number(line.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
 }
 
 function verifyLoopbackOnly(pid, expectedPort) {
@@ -139,10 +152,10 @@ async function runGracefulQuitTest(tmpBase, baselinePids) {
     stdio: 'ignore',
     shell: false,
     env: cleanElectronEnv({
-      ASTRA_DATA_DIR: dataDir,
-      ASTRA_HEADLESS_TEST: '1',
-      ASTRA_TEST_READY_FILE: readyFile,
-      ASTRA_TEST_AUTO_QUIT_MS: '600',
+      KANDELA_DATA_DIR: dataDir,
+      KANDELA_HEADLESS_TEST: '1',
+      KANDELA_TEST_READY_FILE: readyFile,
+      KANDELA_TEST_AUTO_QUIT_MS: '600',
     }),
   });
 
@@ -159,7 +172,7 @@ async function runGracefulQuitTest(tmpBase, baselinePids) {
   });
 
   await waitForPidGone(info.backendPid);
-  const leftovers = listAstraPythonPids(dataDir, baselinePids);
+  const leftovers = listKandelaPythonPids(dataDir, baselinePids);
   if (leftovers.length > 0) {
     throw new Error(`Orphan python processes after graceful quit: ${leftovers.join(', ')}`);
   }
@@ -176,9 +189,9 @@ async function runForcedKillTest(tmpBase, baselinePids) {
     stdio: 'ignore',
     shell: false,
     env: cleanElectronEnv({
-      ASTRA_DATA_DIR: dataDir,
-      ASTRA_HEADLESS_TEST: '1',
-      ASTRA_TEST_READY_FILE: readyFile,
+      KANDELA_DATA_DIR: dataDir,
+      KANDELA_HEADLESS_TEST: '1',
+      KANDELA_TEST_READY_FILE: readyFile,
     }),
   });
 
@@ -190,7 +203,7 @@ async function runForcedKillTest(tmpBase, baselinePids) {
   await waitForPidGone(info.electronPid);
   await waitForPidGone(info.backendPid);
 
-  const leftovers = listAstraPythonPids(dataDir, baselinePids);
+  const leftovers = listKandelaPythonPids(dataDir, baselinePids);
   if (leftovers.length > 0) {
     throw new Error(`Orphan python processes after forced kill: ${leftovers.join(', ')}`);
   }
@@ -207,9 +220,9 @@ async function runBackendRecoveryTest(tmpBase) {
     stdio: 'ignore',
     shell: false,
     env: cleanElectronEnv({
-      ASTRA_DATA_DIR: dataDir,
-      ASTRA_HEADLESS_TEST: '1',
-      ASTRA_TEST_READY_FILE: readyFile,
+      KANDELA_DATA_DIR: dataDir,
+      KANDELA_HEADLESS_TEST: '1',
+      KANDELA_TEST_READY_FILE: readyFile,
     }),
   });
 
@@ -251,14 +264,18 @@ async function runPackagedAppTest(tmpBase) {
     stdio: 'ignore',
     shell: false,
     env: cleanElectronEnv({
-      ASTRA_DATA_DIR: dataDir,
-      ASTRA_HEADLESS_TEST: '1',
-      ASTRA_TEST_READY_FILE: readyFile,
-      ASTRA_TEST_AUTO_QUIT_MS: '600',
+      KANDELA_DATA_DIR: dataDir,
+      KANDELA_HEADLESS_TEST: '1',
+      KANDELA_TEST_READY_FILE: readyFile,
+      KANDELA_TEST_AUTO_QUIT_MS: '600',
     }),
   });
 
   const info = await waitForFileJson(readyFile);
+  const runningExePids = listPackagedKandelaDeskPids();
+  if (process.platform === 'win32' && runningExePids.length === 0) {
+    throw new Error('Expected running packaged process named KandelaDesk.exe.');
+  }
   await assertUnauthenticatedRejected(info.baseUrl);
 
   await new Promise((resolveExit, rejectExit) => {
@@ -270,6 +287,10 @@ async function runPackagedAppTest(tmpBase) {
   });
 
   await waitForPidGone(info.backendPid);
+  const leftoverExe = listPackagedKandelaDeskPids();
+  if (process.platform === 'win32' && leftoverExe.length > 0) {
+    throw new Error(`Orphan KandelaDesk.exe process remained: ${leftoverExe.join(', ')}`);
+  }
   console.log('[integration]   PASS (packaged Windows app launched, authenticated, and exited cleanly)');
 }
 
@@ -365,17 +386,12 @@ async function runReplayE2ETest(tmpBase, baselinePids) {
   const pythonBin = join(rootDir, 'backend', '.venv', 'Scripts', 'python.exe');
   const port = await getFreeLoopbackPort();
   const token = randomBytes(16).toString('hex');
-  const realDataDir = process.env.APPDATA ? join(process.env.APPDATA, 'TradingAstra') : '';
-  const hasRealXauusd =
-    Boolean(realDataDir) &&
-    existsSync(join(realDataDir, 'db', 'trading_astra.db')) &&
-    existsSync(join(realDataDir, 'market', 'XAUUSD'));
-
-  const dataDir = hasRealXauusd ? realDataDir : join(tmpBase, 'replay-e2e-data');
+  const hasRealXauusd = false;
+  const dataDir = join(tmpBase, 'replay-e2e-data');
   const logsDir = join(tmpBase, 'replay-e2e-logs');
   mkdirSync(logsDir, { recursive: true });
   const baseUrl = `http://127.0.0.1:${port}`;
-  const headers = { 'X-Astra-Token': token };
+  const headers = { 'X-Kandela-Token': token };
 
   const proc = spawn(pythonBin, ['-m', 'app.run_sidecar'], {
     cwd: join(rootDir, 'backend'),
@@ -383,12 +399,12 @@ async function runReplayE2ETest(tmpBase, baselinePids) {
     shell: false,
     env: {
       ...process.env,
-      ASTRA_HOST: '127.0.0.1',
-      ASTRA_PORT: String(port),
-      ASTRA_AUTH_TOKEN: token,
-      ASTRA_DATA_DIR: dataDir,
-      ASTRA_LOG_DIR: logsDir,
-      ASTRA_DEV_MODE: '0',
+      KANDELA_HOST: '127.0.0.1',
+      KANDELA_PORT: String(port),
+      KANDELA_AUTH_TOKEN: token,
+      KANDELA_DATA_DIR: dataDir,
+      KANDELA_LOG_DIR: logsDir,
+      KANDELA_DEV_MODE: '0',
       PYTHONPATH: join(rootDir, 'backend'),
       PYTHONUNBUFFERED: '1',
     },
@@ -478,7 +494,7 @@ async function runReplayE2ETest(tmpBase, baselinePids) {
 
     await fetch(`${baseUrl}/api/v1/system/shutdown`, { method: 'POST', headers });
     await waitForPidGone(proc.pid);
-    const leftovers = listAstraPythonPids(logsDir, baselinePids);
+    const leftovers = listKandelaPythonPids(logsDir, baselinePids);
     if (leftovers.length > 0) {
       throw new Error(`Orphan python processes after Replay E2E test: ${leftovers.join(', ')}`);
     }
@@ -506,19 +522,19 @@ async function runPhase5SessionE2ETest(tmpBase, baselinePids) {
     const port = await getFreeLoopbackPort();
     const token = randomBytes(16).toString('hex');
     const baseUrl = `http://127.0.0.1:${port}`;
-    const headers = { 'X-Astra-Token': token };
+    const headers = { 'X-Kandela-Token': token };
     const proc = spawn(pythonBin, ['-m', 'app.run_sidecar'], {
       cwd: join(rootDir, 'backend'),
       stdio: 'ignore',
       shell: false,
       env: {
         ...process.env,
-        ASTRA_HOST: '127.0.0.1',
-        ASTRA_PORT: String(port),
-        ASTRA_AUTH_TOKEN: token,
-        ASTRA_DATA_DIR: dataDir,
-        ASTRA_LOG_DIR: logsDir,
-        ASTRA_DEV_MODE: '0',
+        KANDELA_HOST: '127.0.0.1',
+        KANDELA_PORT: String(port),
+        KANDELA_AUTH_TOKEN: token,
+        KANDELA_DATA_DIR: dataDir,
+        KANDELA_LOG_DIR: logsDir,
+        KANDELA_DEV_MODE: '0',
         PYTHONPATH: join(rootDir, 'backend'),
         PYTHONUNBUFFERED: '1',
       },
@@ -675,7 +691,7 @@ async function runPhase5SessionE2ETest(tmpBase, baselinePids) {
 
     await fetch(`${s2.baseUrl}/api/v1/system/shutdown`, { method: 'POST', headers: s2.headers });
     await waitForPidGone(s2.proc.pid);
-    const leftovers = listAstraPythonPids(logsDir, baselinePids);
+    const leftovers = listKandelaPythonPids(logsDir, baselinePids);
     if (leftovers.length > 0) {
       throw new Error(`Orphan python processes after Phase 5 E2E: ${leftovers.join(', ')}`);
     }
@@ -692,8 +708,8 @@ async function runPhase5SessionE2ETest(tmpBase, baselinePids) {
 }
 
 async function main() {
-  const tmpBase = mkdtempSync(join(tmpdir(), 'astra-integ-'));
-  const baselinePids = new Set(listAstraPythonPids('__none__'));
+  const tmpBase = mkdtempSync(join(tmpdir(), 'kandeladesk-integ-'));
+  const baselinePids = new Set(listKandelaPythonPids('__none__'));
   try {
     await runGracefulQuitTest(tmpBase, baselinePids);
     await runForcedKillTest(tmpBase, baselinePids);

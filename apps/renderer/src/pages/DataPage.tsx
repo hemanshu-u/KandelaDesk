@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   Instrument,
   InstrumentItemResponse,
   SymbolLibraryDetailResponse,
   SymbolLibrarySummary,
-} from '@trading-astra/shared-types';
-import type { AstraApiClient } from '../api/client';
+} from '@kandeladesk/shared-types';
+import type { KandelaApiClient } from '../api/client';
 import { DataLibraryView } from '../components/data/DataLibraryView';
 import {
   ImportWizardView,
@@ -19,8 +19,8 @@ import { getTimeZoneDisplayLabel } from '../utils/timezone';
 export type DataTab = 'library' | 'import' | 'validation' | 'instruments';
 
 interface DataPageProps {
-  apiClient: AstraApiClient | null;
-  bridge: AstraDesktopBridge | undefined;
+  apiClient: KandelaApiClient | null;
+  bridge: KandelaDesktopBridge | undefined;
   displayTimezone: string;
   liveImportEvent: LiveImportWsEvent | null;
 }

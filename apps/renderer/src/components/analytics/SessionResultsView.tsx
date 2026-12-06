@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   AnalyticsSettingsSchema,
-  AstraDesktopBridge,
+  KandelaDesktopBridge,
   BreakdownBucket,
   JournalListResponse,
   JournalTagSuggestionsResponse,
@@ -27,8 +27,8 @@ import type {
   SessionDetailResponse,
   SessionRecord,
   TradeJournalEntry,
-} from '@trading-astra/shared-types';
-import { AstraApiError, type AstraApiClient } from '../../api/client';
+} from '@kandeladesk/shared-types';
+import { KandelaApiError, type KandelaApiClient } from '../../api/client';
 import { formatMoney } from '../../trading/decimalMath';
 import { saveTextReport } from '../../utils/exportDownload';
 import { formatUtcInTimeZone } from '../../utils/timezone';
@@ -84,8 +84,8 @@ function formatDurationHuman(seconds: number): string {
 
 export interface SessionResultsViewProps {
   sessionId: string;
-  apiClient: AstraApiClient;
-  bridge?: AstraDesktopBridge;
+  apiClient: KandelaApiClient;
+  bridge?: KandelaDesktopBridge;
   displayTimezone: string;
   uiTheme: 'dark' | 'light';
   activeReplayId?: string | null;
@@ -269,7 +269,7 @@ export function SessionResultsView({
       setReviewTagsStr((journalRes.review?.tags ?? []).join(', '));
     } catch (err) {
       setError(
-        err instanceof AstraApiError || err instanceof Error
+        err instanceof KandelaApiError || err instanceof Error
           ? err.message
           : 'Failed to load session results.',
       );

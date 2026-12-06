@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AstraDesktopBridge, SidecarStatusSnapshot } from '@trading-astra/shared-types';
+import type { KandelaDesktopBridge, SidecarStatusSnapshot } from '@kandeladesk/shared-types';
 
-const bridge: AstraDesktopBridge = {
+const bridge: KandelaDesktopBridge = {
   getSidecarStatus: () =>
     ipcRenderer.invoke('sidecar:status') as Promise<SidecarStatusSnapshot>,
 
@@ -69,4 +69,4 @@ const bridge: AstraDesktopBridge = {
     }>,
 };
 
-contextBridge.exposeInMainWorld('astraDesktop', bridge);
+contextBridge.exposeInMainWorld('kandelaDesktop', bridge);

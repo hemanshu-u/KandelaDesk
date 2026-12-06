@@ -62,11 +62,11 @@ def configure_logging(
     level: str = "INFO",
     console: bool = True,
 ) -> logging.Logger:
-    """Configure rotating file + optional console logging for `trading_astra`."""
+    """Configure rotating file + optional console logging for `kandeladesk`."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     numeric_level = getattr(logging, level.upper(), logging.INFO)
 
-    logger = logging.getLogger("trading_astra")
+    logger = logging.getLogger("kandeladesk")
     logger.setLevel(numeric_level)
     logger.propagate = False
 
@@ -103,8 +103,8 @@ def configure_logging(
 
 
 def close_logging() -> None:
-    """Flush and close all handlers attached to the `trading_astra` logger."""
-    logger = logging.getLogger("trading_astra")
+    """Flush and close all handlers attached to the `kandeladesk` logger."""
+    logger = logging.getLogger("kandeladesk")
     for handler in list(logger.handlers):
         handler.flush()
         logger.removeHandler(handler)

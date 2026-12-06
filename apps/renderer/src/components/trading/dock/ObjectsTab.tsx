@@ -14,7 +14,7 @@ import { memo, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   TradingSettingsSchema,
   UpdateTradingSettingsRequest,
-} from '@trading-astra/shared-types';
+} from '@kandeladesk/shared-types';
 import { DRAWING_TOOL_META, type DrawingStoreState } from '../../../drawings/types';
 import { formatPrice } from '../../../trading/decimalMath';
 import { formatUtcInTimeZone } from '../../../utils/timezone';
