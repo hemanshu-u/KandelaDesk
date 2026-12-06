@@ -5,7 +5,7 @@
  * The About dialog, Startup screen, Desktop shell, and copyright notices all
  * read directly from these constants.
  */
-export const AUTHOR_NAME = '[Your Name]';
+export const AUTHOR_NAME = 'HEMANSHU KUMAR';
 
 export const COPYRIGHT_YEAR = '2026';
 
