@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -44,7 +45,7 @@ import {
   isoDateToDdMmYyyy,
   parseJumpDateInput,
 } from '../chart/coverageHonesty';
-import type { ChartBar, ChartScaleMode } from '../chart/types';
+import { ALL_TIMEFRAMES, type ChartBar, type ChartScaleMode } from '../chart/types';
 import type { TicketDraftOverlayState } from '../chart/overlays/overlayTypes';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ChartOrderContextMenu } from '../components/chart/ChartOrderContextMenu';
@@ -346,6 +347,26 @@ export function ChartPage({
   const [sessionReadOnly, setSessionReadOnly] = useState<boolean>(() =>
     Boolean(initialSessionOpenData?.read_only),
   );
+  const pageLiveRef = useRef<{
+    activeSession: SessionRecord | null;
+    sessionReadOnly: boolean;
+    watchlistOpen: boolean;
+    watchlistFavorites: string[];
+    jumpDateInput: string;
+    jumpTimeInput: string;
+    displayTimezone: string;
+    dailyCandleAnchor: DailyCandleAnchor;
+    tradingSettings: TradingSettingsSchema;
+    tradePanelOpen: boolean;
+    digits: number;
+    drawingTickSize: string;
+    onToggleTradePanel?: () => void;
+    onChangeAnchor: (payload: UpdateDailyCandleAnchorRequest) => Promise<void>;
+    onUpdateTradingSettings?: (patch: UpdateTradingSettingsRequest) => Promise<void>;
+    onReturnToDashboard?: () => void;
+    onOpenSessionResults?: (sessionId: string) => void;
+    onSessionUpdated?: (session: SessionRecord) => void;
+  } | null>(null);
 
   const resolveSmartPriceAlertCondition = useCallback(
     (priceStr: string): 'cross_above' | 'cross_below' => {
@@ -528,7 +549,8 @@ export function ChartPage({
 
   const handleOpenTradeJournal = useCallback(
     async (positionId: string, passedPos?: PositionSchema | null) => {
-      if (!apiClient || !activeSession) return;
+      const activeSess = pageLiveRef.current?.activeSession ?? null;
+      if (!apiClient || !activeSess) return;
       const tState = tradingStore.getState();
       const tradeObj =
         passedPos ??
@@ -539,7 +561,7 @@ export function ChartPage({
       setJournalModal({ positionId, trade: tradeObj, entry: null });
       try {
         const [jRes, sugg, cfg] = await Promise.all([
-          apiClient.listSessionJournal(activeSession.id),
+          apiClient.listSessionJournal(activeSess.id),
           apiClient.getJournalTagSuggestions(),
           apiClient.getAnalyticsSettings(),
         ]);
@@ -553,14 +575,7 @@ export function ChartPage({
         // leave modal editable cleanly even if prefetch had transient error
       }
     },
-    [
-      activeSession,
-      apiClient,
-      setJournalAnalyticsCfg,
-      setJournalModal,
-      setJournalSuggestions,
-      tradingStore,
-    ],
+    [apiClient, tradingStore],
   );
 
   useEffect(() => {
@@ -740,10 +755,11 @@ export function ChartPage({
     async (symbol: string) => {
       const sym = symbol.trim().toUpperCase();
       if (!sym) return;
-      const exists = watchlistFavorites.some((s) => s.toUpperCase() === sym);
+      const favs = pageLiveRef.current?.watchlistFavorites ?? [];
+      const exists = favs.some((s) => s.toUpperCase() === sym);
       const nextFavs = exists
-        ? watchlistFavorites.filter((s) => s.toUpperCase() !== sym)
-        : [...watchlistFavorites, sym];
+        ? favs.filter((s) => s.toUpperCase() !== sym)
+        : [...favs, sym];
       setWatchlistFavorites(nextFavs);
       setWatchlistItems((prev) =>
         prev.map((it) =>
@@ -759,7 +775,7 @@ export function ChartPage({
         setWatchlistError(err instanceof Error ? err.message : 'Failed to update favorites.');
       }
     },
-    [apiClient, watchlistFavorites],
+    [apiClient],
   );
 
   const handleCopyContextPrice = useCallback(
@@ -772,19 +788,17 @@ export function ChartPage({
     [replayStore],
   );
 
-  const handleOpenOrderTicketAtPrice = useCallback(
-    (priceStr: string) => {
-      if (activeSession && !tradePanelOpen) {
-        onToggleTradePanel?.();
-      }
-      tradePanelRef.current?.prefillFromChart({
-        side: 'buy',
-        orderType: 'limit',
-        entryPriceStr: priceStr,
-      });
-    },
-    [activeSession, onToggleTradePanel, tradePanelOpen],
-  );
+  const handleOpenOrderTicketAtPrice = useCallback((priceStr: string) => {
+    const live = pageLiveRef.current;
+    if (live?.activeSession && !live.tradePanelOpen) {
+      live.onToggleTradePanel?.();
+    }
+    tradePanelRef.current?.prefillFromChart({
+      side: 'buy',
+      orderType: 'limit',
+      entryPriceStr: priceStr,
+    });
+  }, []);
 
   useEffect(() => {
     alertStore.setDesktopBridge(bridge);
@@ -1571,13 +1585,15 @@ export function ChartPage({
       chartTemplateName?: string | null;
       clearChartTemplate?: boolean;
     }) => {
-      if (!apiClient || !activeSession || sessionReadOnly) return;
+      const live = pageLiveRef.current;
+      if (!apiClient || !live?.activeSession || live.sessionReadOnly) return;
+      const snap = store.getState();
       void apiClient
-        .updateSessionChartState(activeSession.id, {
-          timeframe: next.timeframe ?? state.activeTimeframe,
-          scale_mode: next.scaleMode ?? state.scaleMode,
-          auto_scale: next.autoScale ?? state.autoScale,
-          invert_scale: next.invertScale ?? state.invertScale,
+        .updateSessionChartState(live.activeSession.id, {
+          timeframe: next.timeframe ?? snap.activeTimeframe,
+          scale_mode: next.scaleMode ?? snap.scaleMode,
+          auto_scale: next.autoScale ?? snap.autoScale,
+          invert_scale: next.invertScale ?? snap.invertScale,
           colors: next.colors,
           legend: next.legend,
           chart_template_id: next.chartTemplateId ?? undefined,
@@ -1588,15 +1604,7 @@ export function ChartPage({
           // Non-fatal session chart state sync
         });
     },
-    [
-      activeSession,
-      apiClient,
-      sessionReadOnly,
-      state.activeTimeframe,
-      state.autoScale,
-      state.invertScale,
-      state.scaleMode,
-    ],
+    [apiClient, store],
   );
 
   const persistPrefs = useCallback(
@@ -1610,8 +1618,9 @@ export function ChartPage({
       chartTemplateId?: string | null;
       chartTemplateName?: string | null;
     }) => {
-      if (!apiClient || !state.activeSymbol) return;
-      if (activeSession) {
+      const snap = store.getState();
+      if (!apiClient || !snap.activeSymbol) return;
+      if (pageLiveRef.current?.activeSession) {
         syncSessionChartPrefs({
           timeframe: next.timeframe,
           scaleMode: next.scaleMode,
@@ -1624,22 +1633,22 @@ export function ChartPage({
         });
         return;
       }
-      const firstBar = state.bars[0];
-      const lastBar = state.bars[state.bars.length - 1];
+      const firstBar = snap.bars[0];
+      const lastBar = snap.bars[snap.bars.length - 1];
       const nextAppearance = {
         chart_template_id:
-          next.chartTemplateId !== undefined ? next.chartTemplateId : state.activeTemplateId,
+          next.chartTemplateId !== undefined ? next.chartTemplateId : snap.activeTemplateId,
         chart_template_name:
-          next.chartTemplateName !== undefined ? next.chartTemplateName : state.activeTemplateName,
-        colors: next.colors ?? state.chartColors,
-        legend: next.legend ?? state.chartLegend,
+          next.chartTemplateName !== undefined ? next.chartTemplateName : snap.activeTemplateName,
+        colors: next.colors ?? snap.chartColors,
+        legend: next.legend ?? snap.chartLegend,
       };
       void apiClient
-        .setChartSymbolPrefs(state.activeSymbol, {
-          timeframe: next.timeframe ?? state.activeTimeframe,
-          scale_mode: next.scaleMode ?? state.scaleMode,
-          auto_scale: next.autoScale ?? state.autoScale,
-          invert_scale: next.invertScale ?? state.invertScale,
+        .setChartSymbolPrefs(snap.activeSymbol, {
+          timeframe: next.timeframe ?? snap.activeTimeframe,
+          scale_mode: next.scaleMode ?? snap.scaleMode,
+          auto_scale: next.autoScale ?? snap.autoScale,
+          invert_scale: next.invertScale ?? snap.invertScale,
           appearance: nextAppearance,
           visible_from_utc: firstBar ? new Date(firstBar.time * 1000).toISOString() : null,
           visible_to_utc: lastBar ? new Date(lastBar.time * 1000).toISOString() : null,
@@ -1648,45 +1657,36 @@ export function ChartPage({
           // Non-fatal preference sync error
         });
     },
-    [
-      activeSession,
-      apiClient,
-      state.activeSymbol,
-      state.activeTemplateId,
-      state.activeTemplateName,
-      state.activeTimeframe,
-      state.autoScale,
-      state.bars,
-      state.chartColors,
-      state.chartLegend,
-      state.invertScale,
-      state.scaleMode,
-      syncSessionChartPrefs,
-    ],
+    [apiClient, store, syncSessionChartPrefs],
   );
 
-  const handleSelectSymbol = (symbol: string) => {
-    if (!apiClient || !symbol || symbol === state.activeSymbol || activeSession) return;
-    setDateError(null);
-    if (replay.active) {
-      setReplayPanelOpen(false);
-      void replayStore.exitReplay().then(() =>
-        store.loadSymbolAndTimeframe({
-          apiClient,
-          symbol,
-          loadSavedPrefs: true,
-          anchor: dailyCandleAnchor,
-        }),
-      );
-      return;
-    }
-    void store.loadSymbolAndTimeframe({
-      apiClient,
-      symbol,
-      loadSavedPrefs: true,
-      anchor: dailyCandleAnchor,
-    });
-  };
+  const handleSelectSymbol = useCallback(
+    (symbol: string) => {
+      const live = pageLiveRef.current;
+      const snap = store.getState();
+      if (!apiClient || !symbol || symbol === snap.activeSymbol || live?.activeSession) return;
+      setDateError(null);
+      if (replayStore.getState().active) {
+        setReplayPanelOpen(false);
+        void replayStore.exitReplay().then(() =>
+          store.loadSymbolAndTimeframe({
+            apiClient,
+            symbol,
+            loadSavedPrefs: true,
+            anchor: live?.dailyCandleAnchor,
+          }),
+        );
+        return;
+      }
+      void store.loadSymbolAndTimeframe({
+        apiClient,
+        symbol,
+        loadSavedPrefs: true,
+        anchor: live?.dailyCandleAnchor,
+      });
+    },
+    [apiClient, replayStore, store],
+  );
 
   const resolveActiveJumpCenterSec = useCallback((): number | null => {
     const snap = store.getState();
@@ -1702,9 +1702,10 @@ export function ChartPage({
   const handleSelectTimeframe = useCallback(
     (tf: Timeframe, preserveCenterSec?: number | null) => {
       const snap = store.getState();
+      const live = pageLiveRef.current;
       if (!apiClient || !snap.activeSymbol) return;
       if (replayStore.getState().active) {
-        if (activeSession) {
+        if (live?.activeSession) {
           syncSessionChartPrefs({ timeframe: tf });
         }
         void replayStore.setViewedTimeframe(tf);
@@ -1717,80 +1718,83 @@ export function ChartPage({
         apiClient,
         symbol: snap.activeSymbol,
         timeframe: tf,
-        anchor: dailyCandleAnchor,
+        anchor: live?.dailyCandleAnchor,
         jumpCenterSec: jumpSec,
       });
     },
-    [
-      activeSession,
-      apiClient,
-      dailyCandleAnchor,
-      persistPrefs,
-      replayStore,
-      resolveActiveJumpCenterSec,
-      store,
-      syncSessionChartPrefs,
-    ],
+    [apiClient, persistPrefs, replayStore, resolveActiveJumpCenterSec, store, syncSessionChartPrefs],
   );
 
-  const handleAnchorChange = async (payload: UpdateDailyCandleAnchorRequest) => {
-    if (!apiClient) return;
-    setSavingAnchor(true);
-    try {
-      await onChangeAnchor(payload);
-      store.invalidateCache();
-      if (state.activeSymbol) {
-        if (replay.active && replay.replayState) {
-          await replayStore.syncForSymbol(state.activeSymbol);
-        } else {
-          await store.loadSymbolAndTimeframe({
-            apiClient,
-            symbol: state.activeSymbol,
-            timeframe: state.activeTimeframe,
-            jumpCenterSec: resolveActiveJumpCenterSec(),
-          });
+  const handleAnchorChange = useCallback(
+    async (payload: UpdateDailyCandleAnchorRequest) => {
+      const live = pageLiveRef.current;
+      if (!apiClient || !live) return;
+      setSavingAnchor(true);
+      try {
+        await live.onChangeAnchor(payload);
+        store.invalidateCache();
+        const snap = store.getState();
+        const rSnap = replayStore.getState();
+        if (snap.activeSymbol) {
+          if (rSnap.active && rSnap.replayState) {
+            await replayStore.syncForSymbol(snap.activeSymbol);
+          } else {
+            await store.loadSymbolAndTimeframe({
+              apiClient,
+              symbol: snap.activeSymbol,
+              timeframe: snap.activeTimeframe,
+              jumpCenterSec: resolveActiveJumpCenterSec(),
+            });
+          }
         }
+      } finally {
+        setSavingAnchor(false);
       }
-    } finally {
-      setSavingAnchor(false);
-    }
-  };
+    },
+    [apiClient, replayStore, resolveActiveJumpCenterSec, store],
+  );
 
-  const handleDateTextChange = (nextText: string) => {
+  const handleDateTextChange = useCallback((nextText: string) => {
     setJumpDateInput(nextText);
     setDateError(null);
     const parsed = parseJumpDateInput(nextText);
     if (parsed.ok) {
       setCalendarIsoValue(parsed.isoDate);
     }
-  };
+  }, []);
 
-  const handleCalendarPick = (isoValue: string) => {
+  const handleCalendarPick = useCallback((isoValue: string) => {
     if (!isoValue) return;
     setCalendarIsoValue(isoValue);
     setJumpDateInput(isoDateToDdMmYyyy(isoValue));
     setDateError(null);
-  };
+  }, []);
 
-  const handleJumpToDate = () => {
-    if (!apiClient || !state.activeSymbol) return;
-    const parsed = parseJumpDateInput(jumpDateInput);
+  const handleJumpToDate = useCallback(() => {
+    const live = pageLiveRef.current;
+    const snap = store.getState();
+    if (!apiClient || !snap.activeSymbol || !live) return;
+    const parsed = parseJumpDateInput(live.jumpDateInput);
     if (!parsed.ok) {
       setDateError(parsed.error);
       return;
     }
-    const cleanTime = /^\d{2}:\d{2}$/.test(jumpTimeInput.trim())
-      ? jumpTimeInput.trim()
+    const cleanTime = /^\d{2}:\d{2}$/.test(live.jumpTimeInput.trim())
+      ? live.jumpTimeInput.trim()
       : '12:00';
-    const dtParsed = parseDisplayDateTimeToUtcIso(`${parsed.ddMmYyyy} ${cleanTime}`, displayTimezone);
+    const dtParsed = parseDisplayDateTimeToUtcIso(
+      `${parsed.ddMmYyyy} ${cleanTime}`,
+      live.displayTimezone,
+    );
     if (!dtParsed.ok) {
       setDateError(dtParsed.error);
       return;
     }
     const targetSec = Math.floor(Date.parse(dtParsed.isoUtc) / 1000);
-    if (replay.active && replay.replayState) {
-      if (activeSession) {
-        const rangeStartSec = Math.floor(Date.parse(activeSession.date_range_start_utc) / 1000);
+    const rSnap = replayStore.getState();
+    if (rSnap.active && rSnap.replayState) {
+      if (live.activeSession) {
+        const rangeStartSec = Math.floor(Date.parse(live.activeSession.date_range_start_utc) / 1000);
         if (Number.isFinite(rangeStartSec) && targetSec < rangeStartSec) {
           setDateError(
             'Requested date/time is earlier than the active session start date.',
@@ -1798,7 +1802,7 @@ export function ChartPage({
           return;
         }
       }
-      const cursorSec = Math.floor(Date.parse(replay.replayState.cursor_utc) / 1000);
+      const cursorSec = Math.floor(Date.parse(rSnap.replayState.cursor_utc) / 1000);
       if (targetSec > cursorSec) {
         setDateError(
           'Replay active: requested date/time is after the current cursor. Use Replay Jump to advance.',
@@ -1816,246 +1820,284 @@ export function ChartPage({
     setCalendarIsoValue(parsed.isoDate);
     void store.loadSymbolAndTimeframe({
       apiClient,
-      symbol: state.activeSymbol,
-      timeframe: state.activeTimeframe,
-      anchor: dailyCandleAnchor,
+      symbol: snap.activeSymbol,
+      timeframe: snap.activeTimeframe,
+      anchor: live.dailyCandleAnchor,
       jumpCenterSec: Number.isFinite(targetSec) ? targetSec : parsed.epochMidSec,
     });
-  };
+  }, [apiClient, replayStore, store]);
 
-  const handleJumpFirst = () => {
-    if (!apiClient || !state.activeSymbol || !state.symbolRange?.first_bar_utc) return;
+  const handleJumpFirst = useCallback(() => {
+    const live = pageLiveRef.current;
+    const snap = store.getState();
+    if (!apiClient || !snap.activeSymbol || !snap.symbolRange?.first_bar_utc || !live) return;
     setDateError(null);
-    if (replay.active && replay.replayState) {
-      void replayStore.seek(replay.replayState.range_start_utc);
+    const rSnap = replayStore.getState();
+    if (rSnap.active && rSnap.replayState) {
+      void replayStore.seek(rSnap.replayState.range_start_utc);
       return;
     }
     void store.loadSymbolAndTimeframe({
       apiClient,
-      symbol: state.activeSymbol,
-      timeframe: state.activeTimeframe,
-      anchor: dailyCandleAnchor,
+      symbol: snap.activeSymbol,
+      timeframe: snap.activeTimeframe,
+      anchor: live.dailyCandleAnchor,
       jumpEdge: 'first',
     });
-  };
+  }, [apiClient, replayStore, store]);
 
-  const handleJumpLast = () => {
-    if (!apiClient || !state.activeSymbol || replay.active) return;
+  const handleJumpLast = useCallback(() => {
+    const live = pageLiveRef.current;
+    const snap = store.getState();
+    if (!apiClient || !snap.activeSymbol || replayStore.getState().active || !live) return;
     setDateError(null);
     void store.loadSymbolAndTimeframe({
       apiClient,
-      symbol: state.activeSymbol,
-      timeframe: state.activeTimeframe,
-      anchor: dailyCandleAnchor,
+      symbol: snap.activeSymbol,
+      timeframe: snap.activeTimeframe,
+      anchor: live.dailyCandleAnchor,
       jumpEdge: 'latest',
     });
-  };
+  }, [apiClient, replayStore, store]);
 
-  const handleScaleModeChange = (mode: ChartScaleMode) => {
-    store.setScaleMode(mode);
-    persistPrefs({ scaleMode: mode });
-  };
+  const handleScaleModeChange = useCallback(
+    (mode: ChartScaleMode) => {
+      store.setScaleMode(mode);
+      persistPrefs({ scaleMode: mode });
+    },
+    [persistPrefs, store],
+  );
 
-  const handleInvertToggle = () => {
-    const next = !state.invertScale;
+  const handleInvertToggle = useCallback(() => {
+    const next = !store.getState().invertScale;
     store.toggleInvertScale();
     persistPrefs({ invertScale: next });
-  };
+  }, [persistPrefs, store]);
 
-  const handleAutoScaleToggle = () => {
-    const next = !state.autoScale;
+  const handleAutoScaleToggle = useCallback(() => {
+    const next = !store.getState().autoScale;
     store.toggleAutoScale();
     persistPrefs({ autoScale: next });
-  };
+  }, [persistPrefs, store]);
 
-  const handleUpdateChartColors = (nextColors: ChartTemplateColorsSchema) => {
-    store.setChartColors(nextColors);
-    persistPrefs({ colors: nextColors });
-  };
+  const handleUpdateChartColors = useCallback(
+    (nextColors: ChartTemplateColorsSchema) => {
+      store.setChartColors(nextColors);
+      persistPrefs({ colors: nextColors });
+    },
+    [persistPrefs, store],
+  );
 
-  const handleUpdateChartLegend = (nextLegend: ChartTemplateLegendOptionsSchema) => {
-    store.setChartLegend(nextLegend);
-    persistPrefs({ legend: nextLegend });
-  };
+  const handleUpdateChartLegend = useCallback(
+    (nextLegend: ChartTemplateLegendOptionsSchema) => {
+      store.setChartLegend(nextLegend);
+      persistPrefs({ legend: nextLegend });
+    },
+    [persistPrefs, store],
+  );
 
-  const handleSaveChartTemplate = async (name: string, isDefault: boolean) => {
-    if (!apiClient) return;
-    setChartTemplateBusy(true);
-    try {
-      const mergedLegend: ChartTemplateLegendOptionsSchema = {
-        show_ohlc_legend: state.chartLegend.show_ohlc_legend ?? true,
-        show_indicator_legend: state.chartLegend.show_indicator_legend ?? true,
-        chart_show_trade_lines:
-          tradingSettings.chart_show_trade_lines ?? state.chartLegend.chart_show_trade_lines ?? true,
-        chart_trade_label_mode:
-          tradingSettings.chart_trade_label_mode ?? state.chartLegend.chart_trade_label_mode ?? 'both',
-        chart_show_trade_markers:
-          tradingSettings.chart_show_trade_markers ??
-          state.chartLegend.chart_show_trade_markers ??
-          true,
-        chart_show_pending_markers:
-          tradingSettings.chart_show_pending_markers ??
-          state.chartLegend.chart_show_pending_markers ??
-          false,
-        chart_show_total_pnl_chip:
-          tradingSettings.chart_show_total_pnl_chip ??
-          state.chartLegend.chart_show_total_pnl_chip ??
-          false,
-      };
-      const created = await apiClient.createChartTemplate({
-        name,
-        is_default: isDefault,
-        config: {
-          scale_mode: state.scaleMode,
-          auto_scale: state.autoScale,
-          invert_scale: state.invertScale,
-          indicators: indicators.instances.map((inst) => ({
-            indicator_type: inst.indicator_type,
-            name: inst.name,
-            params: inst.params ?? {},
-            styles: inst.styles ?? {},
-            visible: inst.visible,
-            z_order: inst.z_order,
-          })),
-          colors: state.chartColors,
-          legend: mergedLegend,
-        },
-      });
-      const listRes = await apiClient.listChartTemplates().catch(() => null);
-      if (listRes?.templates) {
-        setChartTemplates(listRes.templates);
-      } else {
-        setChartTemplates((prev) => [created, ...prev]);
-      }
-      store.applyTemplateAppearance({
-        templateId: created.id,
-        templateName: created.name,
-        scaleMode: created.config.scale_mode ?? state.scaleMode,
-        autoScale: created.config.auto_scale ?? state.autoScale,
-        invertScale: created.config.invert_scale ?? state.invertScale,
-        colors: created.config.colors ?? state.chartColors,
-        legend: created.config.legend ?? mergedLegend,
-      });
-      if (!sessionReadOnly) {
-        persistPrefs({
-          chartTemplateId: created.id,
-          chartTemplateName: created.name,
+  const handleSaveChartTemplate = useCallback(
+    async (name: string, isDefault: boolean) => {
+      const live = pageLiveRef.current;
+      if (!apiClient || !live) return;
+      const snap = store.getState();
+      const trdSet = live.tradingSettings;
+      setChartTemplateBusy(true);
+      try {
+        const mergedLegend: ChartTemplateLegendOptionsSchema = {
+          show_ohlc_legend: snap.chartLegend.show_ohlc_legend ?? true,
+          show_indicator_legend: snap.chartLegend.show_indicator_legend ?? true,
+          chart_show_trade_lines:
+            trdSet.chart_show_trade_lines ?? snap.chartLegend.chart_show_trade_lines ?? true,
+          chart_trade_label_mode:
+            trdSet.chart_trade_label_mode ?? snap.chartLegend.chart_trade_label_mode ?? 'both',
+          chart_show_trade_markers:
+            trdSet.chart_show_trade_markers ??
+            snap.chartLegend.chart_show_trade_markers ??
+            true,
+          chart_show_pending_markers:
+            trdSet.chart_show_pending_markers ??
+            snap.chartLegend.chart_show_pending_markers ??
+            false,
+          chart_show_total_pnl_chip:
+            trdSet.chart_show_total_pnl_chip ??
+            snap.chartLegend.chart_show_total_pnl_chip ??
+            false,
+        };
+        const created = await apiClient.createChartTemplate({
+          name,
+          is_default: isDefault,
+          config: {
+            scale_mode: snap.scaleMode,
+            auto_scale: snap.autoScale,
+            invert_scale: snap.invertScale,
+            indicators: indicatorStore.getState().instances.map((inst) => ({
+              indicator_type: inst.indicator_type,
+              name: inst.name,
+              params: inst.params ?? {},
+              styles: inst.styles ?? {},
+              visible: inst.visible,
+              z_order: inst.z_order,
+            })),
+            colors: snap.chartColors,
+            legend: mergedLegend,
+          },
         });
-      }
-      replayStore.pushNotice('info', 'Chart Template Saved', `"${created.name}" saved.`);
-    } finally {
-      setChartTemplateBusy(false);
-    }
-  };
-
-  const handleApplyChartTemplate = async (templateId: string) => {
-    if (!apiClient || !state.activeSymbol || sessionReadOnly) return;
-    setChartTemplateBusy(true);
-    try {
-      const resp = await apiClient.applyChartTemplate(templateId, {
-        scope_type: activeSession ? 'session' : 'explorer',
-        session_id: activeSession?.id ?? null,
-        symbol: state.activeSymbol,
-      });
-      store.applyTemplateAppearance({
-        templateId: resp.template.id,
-        templateName: resp.template.name,
-        scaleMode: resp.scale_mode,
-        autoScale: resp.auto_scale,
-        invertScale: resp.invert_scale,
-        colors: resp.colors,
-        legend: resp.legend,
-      });
-      const appliedIndicators = resp.indicators ?? [];
-      await indicatorStore.replaceInstances(appliedIndicators, indicatorSyncCtxRef.current);
-      if (onUpdateTradingSettings && resp.legend) {
-        await onUpdateTradingSettings({
-          chart_show_trade_lines: resp.legend.chart_show_trade_lines,
-          chart_trade_label_mode: resp.legend.chart_trade_label_mode,
-          chart_show_trade_markers: resp.legend.chart_show_trade_markers,
-          chart_show_pending_markers: resp.legend.chart_show_pending_markers,
-          chart_show_total_pnl_chip: resp.legend.chart_show_total_pnl_chip,
-        }).catch(() => undefined);
-      }
-      replayStore.pushNotice(
-        'info',
-        'Chart Template Applied',
-        `Applied "${resp.template.name}" (${appliedIndicators.length} indicator${appliedIndicators.length === 1 ? '' : 's'}).`,
-      );
-    } finally {
-      setChartTemplateBusy(false);
-    }
-  };
-
-  const handleRenameChartTemplate = async (templateId: string, name: string) => {
-    if (!apiClient) return;
-    setChartTemplateBusy(true);
-    try {
-      const updated = await apiClient.updateChartTemplate(templateId, { name });
-      const listRes = await apiClient.listChartTemplates().catch(() => null);
-      if (listRes?.templates) {
-        setChartTemplates(listRes.templates);
-      } else {
-        setChartTemplates((prev) => prev.map((t) => (t.id === templateId ? updated : t)));
-      }
-      if (state.activeTemplateId === templateId) {
+        const listRes = await apiClient.listChartTemplates().catch(() => null);
+        if (listRes?.templates) {
+          setChartTemplates(listRes.templates);
+        } else {
+          setChartTemplates((prev) => [created, ...prev]);
+        }
+        const curSnap = store.getState();
         store.applyTemplateAppearance({
-          templateId: updated.id,
-          templateName: updated.name,
-          scaleMode: state.scaleMode,
-          autoScale: state.autoScale,
-          invertScale: state.invertScale,
-          colors: state.chartColors,
-          legend: state.chartLegend,
+          templateId: created.id,
+          templateName: created.name,
+          scaleMode: created.config.scale_mode ?? curSnap.scaleMode,
+          autoScale: created.config.auto_scale ?? curSnap.autoScale,
+          invertScale: created.config.invert_scale ?? curSnap.invertScale,
+          colors: created.config.colors ?? curSnap.chartColors,
+          legend: created.config.legend ?? mergedLegend,
         });
-      }
-    } finally {
-      setChartTemplateBusy(false);
-    }
-  };
-
-  const handleSetDefaultChartTemplate = async (templateId: string) => {
-    if (!apiClient) return;
-    setChartTemplateBusy(true);
-    try {
-      const updated = await apiClient.setDefaultChartTemplate(templateId);
-      const listRes = await apiClient.listChartTemplates().catch(() => null);
-      if (listRes?.templates) {
-        setChartTemplates(listRes.templates);
-      } else {
-        setChartTemplates((prev) =>
-          prev.map((t) => ({ ...t, is_default: t.id === updated.id })),
-        );
-      }
-      replayStore.pushNotice('info', 'Default Chart Template', `"${updated.name}" set as default.`);
-    } finally {
-      setChartTemplateBusy(false);
-    }
-  };
-
-  const handleDeleteChartTemplate = async (templateId: string) => {
-    if (!apiClient) return;
-    setChartTemplateBusy(true);
-    try {
-      const res = await apiClient.deleteChartTemplate(templateId);
-      if (res.deleted) {
-        setChartTemplates((prev) => prev.filter((t) => t.id !== templateId));
-        if (state.activeTemplateId === templateId) {
-          store.applyTemplateAppearance({
-            templateId: null,
-            templateName: null,
-            scaleMode: state.scaleMode,
-            autoScale: state.autoScale,
-            invertScale: state.invertScale,
-            colors: state.chartColors,
-            legend: state.chartLegend,
+        if (!pageLiveRef.current?.sessionReadOnly) {
+          persistPrefs({
+            chartTemplateId: created.id,
+            chartTemplateName: created.name,
           });
         }
+        replayStore.pushNotice('info', 'Chart Template Saved', `"${created.name}" saved.`);
+      } finally {
+        setChartTemplateBusy(false);
       }
-    } finally {
-      setChartTemplateBusy(false);
-    }
-  };
+    },
+    [apiClient, indicatorStore, persistPrefs, replayStore, store],
+  );
+
+  const handleApplyChartTemplate = useCallback(
+    async (templateId: string) => {
+      const live = pageLiveRef.current;
+      const snap = store.getState();
+      if (!apiClient || !snap.activeSymbol || !live || live.sessionReadOnly) return;
+      setChartTemplateBusy(true);
+      try {
+        const resp = await apiClient.applyChartTemplate(templateId, {
+          scope_type: live.activeSession ? 'session' : 'explorer',
+          session_id: live.activeSession?.id ?? null,
+          symbol: snap.activeSymbol,
+        });
+        store.applyTemplateAppearance({
+          templateId: resp.template.id,
+          templateName: resp.template.name,
+          scaleMode: resp.scale_mode,
+          autoScale: resp.auto_scale,
+          invertScale: resp.invert_scale,
+          colors: resp.colors,
+          legend: resp.legend,
+        });
+        const appliedIndicators = resp.indicators ?? [];
+        await indicatorStore.replaceInstances(appliedIndicators, indicatorSyncCtxRef.current);
+        const onUpd = pageLiveRef.current?.onUpdateTradingSettings;
+        if (onUpd && resp.legend) {
+          await onUpd({
+            chart_show_trade_lines: resp.legend.chart_show_trade_lines,
+            chart_trade_label_mode: resp.legend.chart_trade_label_mode,
+            chart_show_trade_markers: resp.legend.chart_show_trade_markers,
+            chart_show_pending_markers: resp.legend.chart_show_pending_markers,
+            chart_show_total_pnl_chip: resp.legend.chart_show_total_pnl_chip,
+          }).catch(() => undefined);
+        }
+        replayStore.pushNotice(
+          'info',
+          'Chart Template Applied',
+          `Applied "${resp.template.name}" (${appliedIndicators.length} indicator${appliedIndicators.length === 1 ? '' : 's'}).`,
+        );
+      } finally {
+        setChartTemplateBusy(false);
+      }
+    },
+    [apiClient, indicatorStore, replayStore, store],
+  );
+
+  const handleRenameChartTemplate = useCallback(
+    async (templateId: string, name: string) => {
+      if (!apiClient) return;
+      setChartTemplateBusy(true);
+      try {
+        const updated = await apiClient.updateChartTemplate(templateId, { name });
+        const listRes = await apiClient.listChartTemplates().catch(() => null);
+        if (listRes?.templates) {
+          setChartTemplates(listRes.templates);
+        } else {
+          setChartTemplates((prev) => prev.map((t) => (t.id === templateId ? updated : t)));
+        }
+        const snap = store.getState();
+        if (snap.activeTemplateId === templateId) {
+          store.applyTemplateAppearance({
+            templateId: updated.id,
+            templateName: updated.name,
+            scaleMode: snap.scaleMode,
+            autoScale: snap.autoScale,
+            invertScale: snap.invertScale,
+            colors: snap.chartColors,
+            legend: snap.chartLegend,
+          });
+        }
+      } finally {
+        setChartTemplateBusy(false);
+      }
+    },
+    [apiClient, store],
+  );
+
+  const handleSetDefaultChartTemplate = useCallback(
+    async (templateId: string) => {
+      if (!apiClient) return;
+      setChartTemplateBusy(true);
+      try {
+        const updated = await apiClient.setDefaultChartTemplate(templateId);
+        const listRes = await apiClient.listChartTemplates().catch(() => null);
+        if (listRes?.templates) {
+          setChartTemplates(listRes.templates);
+        } else {
+          setChartTemplates((prev) =>
+            prev.map((t) => ({ ...t, is_default: t.id === updated.id })),
+          );
+        }
+        replayStore.pushNotice('info', 'Default Chart Template', `"${updated.name}" set as default.`);
+      } finally {
+        setChartTemplateBusy(false);
+      }
+    },
+    [apiClient, replayStore],
+  );
+
+  const handleDeleteChartTemplate = useCallback(
+    async (templateId: string) => {
+      if (!apiClient) return;
+      setChartTemplateBusy(true);
+      try {
+        const res = await apiClient.deleteChartTemplate(templateId);
+        if (res.deleted) {
+          setChartTemplates((prev) => prev.filter((t) => t.id !== templateId));
+          const snap = store.getState();
+          if (snap.activeTemplateId === templateId) {
+            store.applyTemplateAppearance({
+              templateId: null,
+              templateName: null,
+              scaleMode: snap.scaleMode,
+              autoScale: snap.autoScale,
+              invertScale: snap.invertScale,
+              colors: snap.chartColors,
+              legend: snap.chartLegend,
+            });
+          }
+        }
+      } finally {
+        setChartTemplateBusy(false);
+      }
+    },
+    [apiClient, store],
+  );
 
   const sessionProgressPercent = useMemo(() => {
     if (!activeSession) return 0;
@@ -2069,15 +2111,16 @@ export function ChartPage({
     return Math.max(0, Math.min(100, ((curMs - startMs) / (endMs - startMs)) * 100));
   }, [activeSession, replay.replayState?.cursor_utc]);
 
-  const handleSaveSessionNow = async () => {
-    if (!apiClient || !activeSession || sessionReadOnly) return;
+  const handleSaveSessionNow = useCallback(async () => {
+    const live = pageLiveRef.current;
+    if (!apiClient || !live?.activeSession || live.sessionReadOnly) return;
     setSaveStatus('saving');
     try {
-      const res = await apiClient.saveSession(activeSession.id);
+      const res = await apiClient.saveSession(live.activeSession.id);
       setActiveSession(res.session);
       setSaveStatus('saved');
       setSavedAtUtc(res.saved_at_utc);
-      onSessionUpdated?.(res.session);
+      pageLiveRef.current?.onSessionUpdated?.(res.session);
     } catch (err) {
       setSaveStatus('idle');
       replayStore.pushNotice(
@@ -2086,17 +2129,22 @@ export function ChartPage({
         err instanceof Error ? err.message : 'Could not save session.',
       );
     }
-  };
+  }, [apiClient, replayStore]);
 
-  const handleRenameSession = async (newName: string) => {
-    if (!apiClient || !activeSession) return;
-    const updated = await apiClient.updateSession(activeSession.id, { name: newName });
-    setActiveSession(updated);
-    onSessionUpdated?.(updated);
-  };
+  const handleRenameSession = useCallback(
+    async (newName: string) => {
+      const live = pageLiveRef.current;
+      if (!apiClient || !live?.activeSession) return;
+      const updated = await apiClient.updateSession(live.activeSession.id, { name: newName });
+      setActiveSession(updated);
+      pageLiveRef.current?.onSessionUpdated?.(updated);
+    },
+    [apiClient],
+  );
 
-  const handleBackToDashboard = async () => {
-    if (apiClient && activeSession) {
+  const handleBackToDashboard = useCallback(async () => {
+    const live = pageLiveRef.current;
+    if (apiClient && live?.activeSession) {
       setSessionBusy(true);
       try {
         await apiClient.closeActiveSession();
@@ -2108,45 +2156,50 @@ export function ChartPage({
     }
     replayStore.resetToExplorer();
     tradingStore.detachSession();
-    onReturnToDashboard?.();
-  };
+    pageLiveRef.current?.onReturnToDashboard?.();
+  }, [apiClient, replayStore, tradingStore]);
 
-  const handleFinalizeSession = async (opts: {
-    closeOpenPositions: boolean;
-    cancelPendingOrders: boolean;
-    endReason: 'manual' | 'end_of_data';
-  }) => {
-    if (!apiClient || !activeSession) return;
-    setSessionBusy(true);
-    try {
-      const ended = await apiClient.endSession(activeSession.id, {
-        close_open_positions: opts.closeOpenPositions,
-        cancel_pending_orders: opts.cancelPendingOrders,
-        end_reason: opts.endReason,
-      });
-      setActiveSession(ended.session);
-      setSessionReadOnly(true);
-      replayStore.setSessionReadOnly(true);
-      tradingStore.setReadOnly(true);
-      tradingStore.dismissChallengeResultModal();
-      setEndOfRangeOpenCount(null);
-      setEndConfirmOpen(false);
-      if (onOpenSessionResults) {
-        onOpenSessionResults(ended.session.id);
-      } else {
-        setSessionResults({ session: ended.session, summary: ended.summary });
+  const handleFinalizeSession = useCallback(
+    async (opts: {
+      closeOpenPositions: boolean;
+      cancelPendingOrders: boolean;
+      endReason: 'manual' | 'end_of_data';
+    }) => {
+      const live = pageLiveRef.current;
+      if (!apiClient || !live?.activeSession) return;
+      setSessionBusy(true);
+      try {
+        const ended = await apiClient.endSession(live.activeSession.id, {
+          close_open_positions: opts.closeOpenPositions,
+          cancel_pending_orders: opts.cancelPendingOrders,
+          end_reason: opts.endReason,
+        });
+        setActiveSession(ended.session);
+        setSessionReadOnly(true);
+        replayStore.setSessionReadOnly(true);
+        tradingStore.setReadOnly(true);
+        tradingStore.dismissChallengeResultModal();
+        setEndOfRangeOpenCount(null);
+        setEndConfirmOpen(false);
+        const curLive = pageLiveRef.current;
+        if (curLive?.onOpenSessionResults) {
+          curLive.onOpenSessionResults(ended.session.id);
+        } else {
+          setSessionResults({ session: ended.session, summary: ended.summary });
+        }
+        curLive?.onSessionUpdated?.(ended.session);
+      } catch (err) {
+        replayStore.pushNotice(
+          'error',
+          'Could not end session',
+          err instanceof Error ? err.message : String(err),
+        );
+      } finally {
+        setSessionBusy(false);
       }
-      onSessionUpdated?.(ended.session);
-    } catch (err) {
-      replayStore.pushNotice(
-        'error',
-        'Could not end session',
-        err instanceof Error ? err.message : String(err),
-      );
-    } finally {
-      setSessionBusy(false);
-    }
-  };
+    },
+    [apiClient, replayStore, tradingStore],
+  );
 
   const handleCrosshairBar = useCallback(
     (bar: ChartBar | null) => {
@@ -2172,10 +2225,10 @@ export function ChartPage({
       tradingStore.ensureChartMarkersForWindow(
         fromSec,
         toSec,
-        Boolean(tradingSettings.chart_show_pending_markers),
+        Boolean(pageLiveRef.current?.tradingSettings.chart_show_pending_markers),
       );
     },
-    [store, tradingStore, tradingSettings.chart_show_pending_markers],
+    [store, tradingStore],
   );
 
   useEffect(() => {
@@ -2202,20 +2255,36 @@ export function ChartPage({
     return map;
   }, [state.coverage]);
 
+  const tfWindowStatusKey = useMemo(() => {
+    const cov = state.coverage;
+    if (!cov) return 'no-cov';
+    return ALL_TIMEFRAMES.map((tf) =>
+      getTimeframeStatusInWindow(
+        cov,
+        tf,
+        state.visibleRangeSec?.from ?? null,
+        state.visibleRangeSec?.to ?? null,
+      ),
+    ).join('|');
+  }, [state.coverage, state.visibleRangeSec]);
+
   const getTimeframeWindowStatus = useCallback(
     (tf: Timeframe) => {
       const cov = coverageByTf.get(tf);
       if (!state.coverage) {
         return cov?.status ?? 'available';
       }
+      const visRange = store.getState().visibleRangeSec;
       return getTimeframeStatusInWindow(
         state.coverage,
         tf,
-        state.visibleRangeSec?.from ?? null,
-        state.visibleRangeSec?.to ?? null,
+        visRange?.from ?? null,
+        visRange?.to ?? null,
       );
     },
-    [coverageByTf, state.coverage, state.visibleRangeSec],
+    // tfWindowStatusKey only changes if a timeframe visibility status flips between available/partial/unavailable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [coverageByTf, state.coverage, store, tfWindowStatusKey],
   );
 
   const showEndOfRangeDialog = Boolean(
@@ -2289,15 +2358,16 @@ export function ChartPage({
       if (
         e.button !== 0 ||
         drawingStore.getSnapshot().activeTool !== 'cursor' ||
-        chartTrading.activePlanningTool
+        chartTradingRef.current?.activePlanningTool
       ) {
         return false;
       }
       const resolved = resolveAlertHitAtEvent(e);
       if (!resolved) return false;
       const { pane, rect, hit } = resolved;
+      const alertSnap = alertStore.getState();
       if (hit.action === 'delete') {
-        if (!alertState.readOnly) {
+        if (!alertSnap.readOnly) {
           e.preventDefault();
           pane.setHoveredAlertDelete(null);
           setAlertHoveredCursor(null);
@@ -2306,7 +2376,7 @@ export function ChartPage({
         return true;
       }
       alertStore.selectRule(hit.ruleId);
-      if (!hit.draggable || alertState.readOnly) {
+      if (!hit.draggable || alertSnap.readOnly) {
         return true;
       }
 
@@ -2315,14 +2385,19 @@ export function ChartPage({
       pane.setInteractionLocked(true);
       setAlertHoveredCursor('ns-resize');
 
-      const existingRule = alertState.rules.find((r) => r.id === hit.ruleId);
+      const existingRule = alertSnap.rules.find((r) => r.id === hit.ruleId);
       let latestThreshold: string | null = null;
 
       const onMove = (mv: PointerEvent) => {
+        const live = pageLiveRef.current;
         const localY = mv.clientY - rect.top;
         const rawPrice = pane.yToPrice(localY);
         if (rawPrice === null || !Number.isFinite(rawPrice)) return;
-        const snapped = snapPriceToTick(rawPrice, drawingTickSize, digits);
+        const snapped = snapPriceToTick(
+          rawPrice,
+          live?.drawingTickSize ?? '0.01',
+          live?.digits ?? 2,
+        );
         if (!snapped) return;
         latestThreshold = snapped;
         pane.setTransientAlertDrag(hit.ruleId, Number(snapped));
@@ -2347,16 +2422,7 @@ export function ChartPage({
       window.addEventListener('pointercancel', finish);
       return true;
     },
-    [
-      alertState.readOnly,
-      alertState.rules,
-      alertStore,
-      chartTrading.activePlanningTool,
-      digits,
-      drawingStore,
-      drawingTickSize,
-      resolveAlertHitAtEvent,
-    ],
+    [alertStore, drawingStore, resolveAlertHitAtEvent],
   );
 
   const canShowQuickAlert = useCallback(
@@ -2366,16 +2432,19 @@ export function ChartPage({
 
   const handleQuickCreateAlert = useCallback(
     async (priceStr: string) => {
-      if (sessionReadOnly || !alertState.scope) return;
-      const curBars = store.getState().bars;
+      const live = pageLiveRef.current;
+      const alertSnap = alertStore.getState();
+      if (live?.sessionReadOnly || !alertSnap.scope) return;
+      const storeSnap = store.getState();
+      const curBars = storeSnap.bars;
       const lastBar = curBars[curBars.length - 1];
       const latestCloseStr = lastBar ? String(lastBar.close) : undefined;
       const condition = resolveSmartPriceAlertCondition(priceStr);
-      const sym = alertState.scope.symbol || state.activeSymbol;
+      const sym = alertSnap.scope.symbol || storeSnap.activeSymbol;
       const condWord = condition === 'cross_below' ? 'Crossing Down' : 'Crossing Up';
       const created = await alertStore.createRule({
         name: `${sym} ${condWord} ${priceStr}`,
-        timeframe: state.activeTimeframe,
+        timeframe: storeSnap.activeTimeframe,
         source_kind: 'price',
         source_field: 'close',
         source_output_key: '',
@@ -2397,15 +2466,7 @@ export function ChartPage({
         alertStore.pushQuickSetNotice(created);
       }
     },
-    [
-      alertState.scope,
-      alertStore,
-      resolveSmartPriceAlertCondition,
-      sessionReadOnly,
-      state.activeSymbol,
-      state.activeTimeframe,
-      store,
-    ],
+    [alertStore, resolveSmartPriceAlertCondition, store],
   );
 
   const handleGetReplayCursorUtc = useCallback(
@@ -2456,8 +2517,8 @@ export function ChartPage({
   );
   const handleWatchlistRetryCb = useCallback(() => void loadWatchlist(), [loadWatchlist]);
   const handleWatchlistCloseCb = useCallback(() => {
-    if (watchlistOpen) handleToggleWatchlist();
-  }, [watchlistOpen, handleToggleWatchlist]);
+    if (pageLiveRef.current?.watchlistOpen) handleToggleWatchlist();
+  }, [handleToggleWatchlist]);
   const handleJumpToResCb = useCallback(
     (tf: Timeframe, centerSec?: number) => handleSelectTimeframe(tf, centerSec ?? null),
     [handleSelectTimeframe],
@@ -2550,7 +2611,7 @@ export function ChartPage({
   );
   const handleReplayStartAtUtc = useCallback(
     (utcIso: string) => {
-      if (activeSession) {
+      if (pageLiveRef.current?.activeSession) {
         void replayStore.seek(utcIso);
         return;
       }
@@ -2561,7 +2622,7 @@ export function ChartPage({
         viewedTimeframe: snap.activeTimeframe,
       });
     },
-    [activeSession, replayStore, store],
+    [replayStore, store],
   );
   const handleReplayPlayPause = useCallback(() => void replayStore.togglePlayPause(), [replayStore]);
   const handleReplayStepBack = useCallback(() => void replayStore.stepBack(1), [replayStore]);
@@ -2590,6 +2651,17 @@ export function ChartPage({
     void replayStore.exitReplay();
   }, [replayStore, setReplayPanelOpen]);
 
+  const handleSwitchHonestySuggestedTfCb = useCallback(() => {
+    const snap = store.getState();
+    const targetTf = snap.bannerNotice?.suggestedTimeframe;
+    if (!targetTf) return;
+    const curRange = snap.visibleRangeSec;
+    const targetCenter =
+      resolveActiveJumpCenterSec() ??
+      (curRange ? Math.floor((curRange.from + curRange.to) / 2) : null);
+    handleSelectTimeframe(targetTf, targetCenter);
+  }, [handleSelectTimeframe, resolveActiveJumpCenterSec, store]);
+
   const toastItems = useMemo<ToastItem[]>(() => {
     const items: ToastItem[] = [];
     if (state.bannerNotice) {
@@ -2602,15 +2674,6 @@ export function ChartPage({
         title: bannerNotice.title,
         detail: bannerNotice.detail,
         actionLabel: targetTf ? `Switch to ${targetTf}` : undefined,
-        onAction: targetTf
-          ? () => {
-              const curRange = store.getState().visibleRangeSec;
-              const targetCenter =
-                resolveActiveJumpCenterSec() ??
-                (curRange ? Math.floor((curRange.from + curRange.to) / 2) : null);
-              handleSelectTimeframe(targetTf, targetCenter);
-            }
-          : undefined,
         onDismiss: () => store.dismissBannerNotice(),
         autoDismissMs: 5500,
       });
@@ -2674,9 +2737,17 @@ export function ChartPage({
     tradingStore,
     alertStore,
     onDismissPendingToast,
-    handleSelectTimeframe,
-    resolveActiveJumpCenterSec,
   ]);
+
+  const effectiveToasts =
+    state.bannerNotice?.suggestedTimeframe &&
+    toastItems.length > 0 &&
+    toastItems[0]?.id.startsWith('honesty-')
+      ? [
+          { ...toastItems[0], onAction: handleSwitchHonestySuggestedTfCb },
+          ...toastItems.slice(1),
+        ]
+      : toastItems;
 
   const chartPointerHandlersRef = useRef({
     pickStartMode: replay.pickStartMode,
@@ -2693,7 +2764,27 @@ export function ChartPage({
     activeTimeframe: state.activeTimeframe,
     activeSession,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    pageLiveRef.current = {
+      activeSession,
+      sessionReadOnly,
+      watchlistOpen,
+      watchlistFavorites,
+      jumpDateInput,
+      jumpTimeInput,
+      displayTimezone,
+      dailyCandleAnchor,
+      tradingSettings,
+      tradePanelOpen,
+      digits,
+      drawingTickSize,
+      onToggleTradePanel,
+      onChangeAnchor,
+      onUpdateTradingSettings,
+      onReturnToDashboard,
+      onOpenSessionResults,
+      onSessionUpdated,
+    };
     chartPointerHandlersRef.current = {
       pickStartMode: replay.pickStartMode,
       chartDrawing,
@@ -2710,6 +2801,21 @@ export function ChartPage({
       activeSession,
     };
   });
+
+  const handleEndSessionClickCb = useCallback(() => setEndConfirmOpen(true), []);
+  const handleViewResultsClickCb = useCallback(() => {
+    const live = pageLiveRef.current;
+    if (!live?.activeSession) return;
+    if (live.onOpenSessionResults) {
+      live.onOpenSessionResults(live.activeSession.id);
+    } else if (live.activeSession.summary) {
+      setSessionResults({
+        session: live.activeSession,
+        summary: live.activeSession.summary,
+      });
+    }
+  }, []);
+  const hasResultsAction = Boolean(onOpenSessionResults || activeSession?.summary);
 
   const handleQuickCreateAlertCb = useCallback((priceStr: string) => {
     void chartPointerHandlersRef.current.handleQuickCreateAlert(priceStr);
@@ -2830,16 +2936,8 @@ export function ChartPage({
           busyAction={sessionBusy}
           onSaveNow={handleSaveSessionNow}
           onRename={handleRenameSession}
-          onEndSessionClick={() => setEndConfirmOpen(true)}
-          onViewResultsClick={(() => {
-            if (onOpenSessionResults) {
-              return () => onOpenSessionResults(activeSession.id);
-            }
-            const activeSummary = activeSession.summary;
-            return activeSummary
-              ? () => setSessionResults({ session: activeSession, summary: activeSummary })
-              : undefined;
-          })()}
+          onEndSessionClick={handleEndSessionClickCb}
+          onViewResultsClick={hasResultsAction ? handleViewResultsClickCb : undefined}
           onBackToDashboard={handleBackToDashboard}
         />
       )}
@@ -3286,7 +3384,7 @@ export function ChartPage({
                 </div>
               )}
 
-            <ToastContainer toasts={toastItems} />
+            <ToastContainer toasts={effectiveToasts} />
           </div>
 
           {replayPanelOpen && (

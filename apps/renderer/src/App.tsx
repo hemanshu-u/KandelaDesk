@@ -27,20 +27,20 @@ import type { ToastItem } from './components/common/toastUtils';
 import type { LiveImportWsEvent } from './components/data/ImportWizardView';
 import { Sidebar, type NavPage } from './components/Sidebar';
 import { StartupScreen } from './components/StartupScreen';
-import { HelpMenuPopover } from './components/help/HelpModals';
+import {
+  AboutLicensesModal,
+  HelpMenuPopover,
+  ShortcutsCheatSheetModal,
+} from './components/help/HelpModals';
 import { DuplicateSessionModal } from './components/sessions/SessionDialogs';
 import { StatusBar } from './components/StatusBar';
+import { ChartPage } from './pages/ChartPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { SettingsPage } from './pages/SettingsPage';
 import type { HeartbeatSnapshot } from './pages/SystemPage';
 
-const ChartPage = lazy(() =>
-  import('./pages/ChartPage').then((m) => ({ default: m.ChartPage })),
-);
 const DataPage = lazy(() =>
   import('./pages/DataPage').then((m) => ({ default: m.DataPage })),
-);
-const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
 const SystemPage = lazy(() =>
   import('./pages/SystemPage').then((m) => ({ default: m.SystemPage })),
@@ -53,16 +53,6 @@ const SessionResultsView = lazy(() =>
 const CompareSessionsView = lazy(() =>
   import('./components/analytics/CompareSessionsView').then((m) => ({
     default: m.CompareSessionsView,
-  })),
-);
-const ShortcutsCheatSheetModal = lazy(() =>
-  import('./components/help/HelpModals').then((m) => ({
-    default: m.ShortcutsCheatSheetModal,
-  })),
-);
-const AboutLicensesModal = lazy(() =>
-  import('./components/help/HelpModals').then((m) => ({
-    default: m.AboutLicensesModal,
   })),
 );
 const OnboardingTourModal = lazy(() =>
