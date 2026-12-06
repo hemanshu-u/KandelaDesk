@@ -251,3 +251,137 @@ export function resolveTradingHotkeys(
   }
   return resolved;
 }
+
+export type ShortcutAreaId = 'replay' | 'trading' | 'drawings' | 'indicators' | 'alerts';
+
+export interface UnifiedShortcutItem {
+  id: string;
+  area: ShortcutAreaId;
+  areaLabel: string;
+  label: string;
+  description: string;
+  combo: string;
+  configurable: boolean;
+  action?: TradingHotkeyAction;
+}
+
+export interface ShortcutConflictReport {
+  combo: string;
+  items: UnifiedShortcutItem[];
+  message: string;
+}
+
+export const SHORTCUT_AREA_LABELS: Record<ShortcutAreaId, string> = {
+  replay: 'Replay',
+  trading: 'Trading',
+  drawings: 'Drawings',
+  indicators: 'Indicators',
+  alerts: 'Alerts',
+};
+
+export function getAllShortcutItems(
+  tradingHotkeys?: Record<string, string> | null,
+): UnifiedShortcutItem[] {
+  const resolvedTrading = resolveTradingHotkeys(tradingHotkeys);
+  const items: UnifiedShortcutItem[] = [];
+
+  for (const r of RESERVED_REPLAY_HOTKEYS) {
+    items.push({
+      id: `replay:${r.combo}`,
+      area: 'replay',
+      areaLabel: SHORTCUT_AREA_LABELS.replay,
+      label: r.label,
+      description: 'Fixed Replay control shortcut',
+      combo: normalizeHotkeyCombo(r.combo),
+      configurable: false,
+    });
+  }
+  items.push({
+    id: 'replay:Alt+R',
+    area: 'replay',
+    areaLabel: SHORTCUT_AREA_LABELS.replay,
+    label: 'Reset Chart View',
+    description: 'Reset zoom and auto-fit chart scale',
+    combo: 'Alt+R',
+    configurable: false,
+  });
+
+  for (const t of TRADING_HOTKEY_DESCRIPTIONS) {
+    items.push({
+      id: `trading:${t.action}`,
+      area: 'trading',
+      areaLabel: SHORTCUT_AREA_LABELS.trading,
+      label: t.label,
+      description: t.description,
+      combo: resolvedTrading[t.action] ?? DEFAULT_TRADING_HOTKEYS[t.action],
+      configurable: true,
+      action: t.action,
+    });
+  }
+
+  for (const d of DRAWING_SHORTCUT_DESCRIPTIONS) {
+    items.push({
+      id: `drawings:${d.id}`,
+      area: 'drawings',
+      areaLabel: SHORTCUT_AREA_LABELS.drawings,
+      label: d.label,
+      description: 'Drawing tool or clipboard shortcut',
+      combo: normalizeHotkeyCombo(d.combo),
+      configurable: false,
+    });
+  }
+
+  for (const ind of INDICATOR_SHORTCUT_DESCRIPTIONS) {
+    items.push({
+      id: `indicators:${ind.id}`,
+      area: 'indicators',
+      areaLabel: SHORTCUT_AREA_LABELS.indicators,
+      label: ind.label,
+      description: 'Open or browse indicator catalog',
+      combo: normalizeHotkeyCombo(ind.combo),
+      configurable: false,
+    });
+  }
+
+  for (const al of ALERT_SHORTCUT_DESCRIPTIONS) {
+    items.push({
+      id: `alerts:${al.id}`,
+      area: 'alerts',
+      areaLabel: SHORTCUT_AREA_LABELS.alerts,
+      label: al.label,
+      description: 'Create or inspect alerts modal',
+      combo: normalizeHotkeyCombo(al.combo),
+      configurable: false,
+    });
+  }
+
+  return items;
+}
+
+/** Detect duplicate key bindings across ALL shortcut areas (Replay, Trading, Drawings, Indicators, Alerts). */
+export function detectAllShortcutConflicts(
+  tradingHotkeys?: Record<string, string> | null,
+): ShortcutConflictReport[] {
+  const all = getAllShortcutItems(tradingHotkeys);
+  const byCombo = new Map<string, UnifiedShortcutItem[]>();
+  for (const item of all) {
+    const key = normalizeHotkeyCombo(item.combo).toLowerCase();
+    if (!key) continue;
+    const list = byCombo.get(key) ?? [];
+    list.push(item);
+    byCombo.set(key, list);
+  }
+  const conflicts: ShortcutConflictReport[] = [];
+  for (const group of byCombo.values()) {
+    if (group.length > 1) {
+      const combo = group[0]?.combo ?? '';
+      const labels = group.map((g) => `[${g.areaLabel}] ${g.label}`).join(' vs ');
+      conflicts.push({
+        combo,
+        items: group,
+        message: `${combo}: ${labels}`,
+      });
+    }
+  }
+  return conflicts;
+}

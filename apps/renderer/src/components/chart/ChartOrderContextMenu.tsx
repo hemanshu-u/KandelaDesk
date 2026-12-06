@@ -187,7 +187,7 @@ export function ChartOrderContextMenu({
               </span>
               {isAlert ? (
                 <span className="chart-context-hint mono">
-                  {action.enabled ? 'Alt+A' : 'Locked'}
+                  {action.enabled ? 'Alt+Shift+A' : 'Locked'}
                 </span>
               ) : (
                 !action.enabled &&

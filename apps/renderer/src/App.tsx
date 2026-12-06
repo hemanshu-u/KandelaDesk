@@ -7,12 +7,15 @@ import type {
   SessionOpenResponse,
   SessionRecord,
   SessionValidationWarningSchema,
+  SettingsSectionId,
   SidecarStatusSnapshot,
   SystemInfoResponse,
   Timeframe,
   TradingSettingsSchema,
   UpdateDailyCandleAnchorRequest,
   UpdateTradingSettingsRequest,
+  UpdateWorkspacePreferencesRequest,
+  WorkspacePreferencesSchema,
   WsDataImportProgressPayload,
   WsEnvelope,
   WsHeartbeatPayload,
@@ -42,6 +45,11 @@ import {
   type BottomDockTab,
   type UiLayoutPrefs,
 } from './utils/layoutPrefs';
+import {
+  DEFAULT_WORKSPACE_PREFERENCES,
+  layoutPrefsFromWorkspace,
+  migrateAndSyncWorkspacePrefs,
+} from './utils/settingsMigration';
 import { DEFAULT_DISPLAY_TIMEZONE } from './utils/timezone';
 
 const DEFAULT_DAILY_ANCHOR: DailyCandleAnchor = { tz: 'America/New_York', time: '17:00' };
@@ -106,6 +114,9 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   const [liveImportEvent, setLiveImportEvent] = useState<LiveImportWsEvent | null>(null);
   const [layoutPrefs, setLayoutPrefs] = useState<UiLayoutPrefs>(() => loadLayoutPrefs());
   const [sessionWatchlistOpen, setSessionWatchlistOpen] = useState(false);
+  const [workspacePrefs, setWorkspacePrefs] = useState<WorkspacePreferencesSchema>(
+    DEFAULT_WORKSPACE_PREFERENCES,
+  );
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeSessionOpenData, setActiveSessionOpenData] = useState<SessionOpenResponse | null>(
     null,
@@ -399,7 +410,16 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     if (!apiClient) return;
     let active = true;
     void Promise.all([apiClient.getHealth(), apiClient.getSystemInfo(), apiClient.getSettings()])
-      .then(([h, info, settingsRes]) => {
+      .then(async ([h, info, initialSettingsRes]) => {
+        if (!active) return;
+        let settingsRes = initialSettingsRes;
+        if (settingsRes && typeof apiClient.updateWorkspacePreferences === 'function') {
+          try {
+            settingsRes = await migrateAndSyncWorkspacePrefs(apiClient, settingsRes);
+          } catch {
+            // Keep existing settings if workspace sync transiently failed
+          }
+        }
         if (!active) return;
         setApiError(null);
         setHealth(h);
@@ -416,11 +436,16 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
         if (settingsRes?.ui_theme === 'light' || settingsRes?.ui_theme === 'dark') {
           setUiTheme(settingsRes.ui_theme);
         }
+        if (settingsRes?.workspace) {
+          setWorkspacePrefs(settingsRes.workspace);
+          updateLayoutPrefs((prev) => layoutPrefsFromWorkspace(settingsRes.workspace, prev));
+        }
         if (settingsRes?.trading) {
           setTradingSettings(settingsRes.trading);
           const hasSavedLayout =
-            typeof window !== 'undefined' &&
-            Boolean(window.localStorage?.getItem(LAYOUT_PREFS_STORAGE_KEY));
+            (settingsRes.workspace && settingsRes.workspace.local_storage_migrated) ||
+            (typeof window !== 'undefined' &&
+              Boolean(window.localStorage?.getItem(LAYOUT_PREFS_STORAGE_KEY)));
           if (!hasSavedLayout) {
             updateLayoutPrefs((prev) => ({
               ...prev,
@@ -675,6 +700,41 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
       });
     },
     [handleUpdateTradingSettings],
+  );
+
+  const handleUpdateWorkspacePrefs = useCallback(
+    async (payload: UpdateWorkspacePreferencesRequest) => {
+      setWorkspacePrefs((prev) => ({
+        ...prev,
+        ...(payload as Partial<WorkspacePreferencesSchema>),
+      }));
+      if (!apiClient || typeof apiClient.updateWorkspacePreferences !== 'function') return;
+      const updated = await apiClient.updateWorkspacePreferences(payload);
+      if (updated.workspace) {
+        setWorkspacePrefs(updated.workspace);
+      }
+    },
+    [apiClient],
+  );
+
+  const handleResetSettingsSection = useCallback(
+    async (section: SettingsSectionId) => {
+      if (!apiClient || typeof apiClient.resetSettingsSection !== 'function') return;
+      const updated = await apiClient.resetSettingsSection(section);
+      if (updated.display_timezone) setDisplayTimezone(updated.display_timezone);
+      if (updated.daily_candle_anchor) {
+        setDailyCandleAnchor(normalizeAnchorSetting(updated.daily_candle_anchor));
+      }
+      if (updated.ui_theme === 'light' || updated.ui_theme === 'dark') {
+        setUiTheme(updated.ui_theme);
+      }
+      if (updated.trading) setTradingSettings(updated.trading);
+      if (updated.workspace) {
+        setWorkspacePrefs(updated.workspace);
+        updateLayoutPrefs((prev) => layoutPrefsFromWorkspace(updated.workspace, prev));
+      }
+    },
+    [apiClient, updateLayoutPrefs],
   );
 
   const handleOpenSessionById = useCallback(
@@ -969,11 +1029,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
               displayTimezone={displayTimezone}
               dailyCandleAnchor={dailyCandleAnchor}
               tradingSettings={tradingSettings}
+              workspacePrefs={workspacePrefs}
               onChangeUiTheme={handleChangeUiTheme}
               onChangeDisplayTimezone={handleChangeDisplayTimezone}
               onToggleUtc={handleToggleUtc}
               onChangeDailyAnchor={handleChangeDailyAnchor}
               onUpdateTradingSettings={handleUpdateTradingSettings}
+              onUpdateWorkspacePrefs={handleUpdateWorkspacePrefs}
+              onResetSettingsSection={handleResetSettingsSection}
             />
           )}
         </main>

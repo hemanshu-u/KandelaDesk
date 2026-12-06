@@ -192,6 +192,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Workspace Preferences
+         * @description Persist unified Phase 11 workspace, layout, drawing, replay & advanced settings in SQLite.
+         */
+        put: operations["update_workspace_preferences_api_v1_settings_workspace_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/reset-section": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Settings Section
+         * @description Reset one organized Settings section back to default values and return AppSettings.
+         */
+        post: operations["reset_settings_section_api_v1_settings_reset_section_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments": {
         parameters: {
             query?: never;
@@ -3120,6 +3160,7 @@ export interface components {
             ui_theme: "dark" | "light";
             trading?: components["schemas"]["TradingSettingsSchema"];
             analytics?: components["schemas"]["AnalyticsSettingsSchema"];
+            workspace?: components["schemas"]["WorkspacePreferencesSchema"];
             /** Values */
             values?: {
                 [key: string]: string;
@@ -6391,6 +6432,17 @@ export interface components {
             viewed_timeframe?: components["schemas"]["Timeframe"] | null;
         };
         /**
+         * ResetSettingsSectionRequest
+         * @description Reset one organized Settings section back to its default values.
+         */
+        ResetSettingsSectionRequest: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "general" | "chart" | "replay" | "trading" | "drawings" | "indicators" | "alerts" | "journal_analytics" | "data" | "shortcuts" | "advanced";
+        };
+        /**
          * ResolutionCoverageSegment
          * @description Describes native resolution availability and quality for a date segment.
          */
@@ -9295,6 +9347,88 @@ export interface components {
             ui_theme: string;
         };
         /**
+         * UpdateWorkspacePreferencesRequest
+         * @description Partial update payload for `/api/v1/settings/workspace`.
+         */
+        UpdateWorkspacePreferencesRequest: {
+            /** Tour Completed */
+            tour_completed?: boolean | null;
+            /** Show Empty State Hints */
+            show_empty_state_hints?: boolean | null;
+            /** Watchlist Open */
+            watchlist_open?: boolean | null;
+            /** Default Scale Mode */
+            default_scale_mode?: ("normal" | "log" | "percent") | null;
+            /** Default Auto Scale */
+            default_auto_scale?: boolean | null;
+            /** Pinned Timeframes */
+            pinned_timeframes?: string[] | null;
+            /** Rail Expanded */
+            rail_expanded?: boolean | null;
+            /** Trade Panel Width */
+            trade_panel_width?: number | null;
+            /** Bottom Dock Tab */
+            bottom_dock_tab?: string | null;
+            /** Bottom Dock Height */
+            bottom_dock_height?: number | null;
+            /** Column Widths */
+            column_widths?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
+            /** History Visible Columns */
+            history_visible_columns?: string[] | null;
+            /** Clear History Visible Columns */
+            clear_history_visible_columns?: boolean | null;
+            /** Replay Default Speed */
+            replay_default_speed?: number | null;
+            /** Replay Default Speed Mode */
+            replay_default_speed_mode?: ("bars_per_sec" | "sec_per_bar") | null;
+            /** Replay Default Step Unit */
+            replay_default_step_unit?: ("native" | "chart") | null;
+            /** Replay Auto Follow */
+            replay_auto_follow?: boolean | null;
+            /** Wizard Defaults */
+            wizard_defaults?: {
+                [key: string]: unknown;
+            } | null;
+            /** Drawing Default Magnet */
+            drawing_default_magnet?: boolean | null;
+            /** Favorite Tools */
+            favorite_tools?: string[] | null;
+            /** Favorites Bar Visible */
+            favorites_bar_visible?: boolean | null;
+            /** Favorites Bar Pos */
+            favorites_bar_pos?: {
+                [key: string]: number;
+            } | null;
+            /** Drawing Style Templates */
+            drawing_style_templates?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Indicators Show Legend */
+            indicators_show_legend?: boolean | null;
+            /** Indicators Default Placement */
+            indicators_default_placement?: ("auto" | "overlay" | "pane") | null;
+            /** Alert Default Trigger Mode */
+            alert_default_trigger_mode?: ("once_per_bar_close" | "every_tick") | null;
+            /** Alert Auto Dismiss Ms */
+            alert_auto_dismiss_ms?: number | null;
+            /** Auto Capture On Close */
+            auto_capture_on_close?: boolean | null;
+            /** Data Default Import Timezone */
+            data_default_import_timezone?: string | null;
+            /** Data Prefer Quarantine */
+            data_prefer_quarantine?: boolean | null;
+            /** Candle Cache Mb Limit */
+            candle_cache_mb_limit?: number | null;
+            /** Local Storage Migrated */
+            local_storage_migrated?: boolean | null;
+            /** Developer Debug Overlays */
+            developer_debug_overlays?: boolean | null;
+        };
+        /**
          * ValidationIssueItem
          * @description Persisted validation issue row.
          */
@@ -9407,6 +9541,166 @@ export interface components {
              * @default phase_13_live_quote_provider
              */
             live_feed_extension_point: string;
+        };
+        /**
+         * WorkspacePreferencesSchema
+         * @description Unified Phase 11 workspace, UI, replay, drawing, indicator, alert & advanced SQLite prefs.
+         */
+        WorkspacePreferencesSchema: {
+            /**
+             * Tour Completed
+             * @default false
+             */
+            tour_completed: boolean;
+            /**
+             * Show Empty State Hints
+             * @default true
+             */
+            show_empty_state_hints: boolean;
+            /**
+             * Watchlist Open
+             * @default true
+             */
+            watchlist_open: boolean;
+            /**
+             * Default Scale Mode
+             * @default normal
+             * @enum {string}
+             */
+            default_scale_mode: "normal" | "log" | "percent";
+            /**
+             * Default Auto Scale
+             * @default true
+             */
+            default_auto_scale: boolean;
+            /** Pinned Timeframes */
+            pinned_timeframes?: string[];
+            /**
+             * Rail Expanded
+             * @default false
+             */
+            rail_expanded: boolean;
+            /**
+             * Trade Panel Width
+             * @default 320
+             */
+            trade_panel_width: number;
+            /**
+             * Bottom Dock Tab
+             * @default positions
+             */
+            bottom_dock_tab: string;
+            /**
+             * Bottom Dock Height
+             * @default 250
+             */
+            bottom_dock_height: number;
+            /** Column Widths */
+            column_widths?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** History Visible Columns */
+            history_visible_columns?: string[] | null;
+            /**
+             * Replay Default Speed
+             * @default 1
+             */
+            replay_default_speed: number;
+            /**
+             * Replay Default Speed Mode
+             * @default bars_per_sec
+             * @enum {string}
+             */
+            replay_default_speed_mode: "bars_per_sec" | "sec_per_bar";
+            /**
+             * Replay Default Step Unit
+             * @default native
+             * @enum {string}
+             */
+            replay_default_step_unit: "native" | "chart";
+            /**
+             * Replay Auto Follow
+             * @default true
+             */
+            replay_auto_follow: boolean;
+            /** Wizard Defaults */
+            wizard_defaults?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Drawing Default Magnet
+             * @default false
+             */
+            drawing_default_magnet: boolean;
+            /** Favorite Tools */
+            favorite_tools?: string[];
+            /**
+             * Favorites Bar Visible
+             * @default true
+             */
+            favorites_bar_visible: boolean;
+            /** Favorites Bar Pos */
+            favorites_bar_pos?: {
+                [key: string]: number;
+            };
+            /** Drawing Style Templates */
+            drawing_style_templates?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Indicators Show Legend
+             * @default true
+             */
+            indicators_show_legend: boolean;
+            /**
+             * Indicators Default Placement
+             * @default auto
+             * @enum {string}
+             */
+            indicators_default_placement: "auto" | "overlay" | "pane";
+            /**
+             * Alert Default Trigger Mode
+             * @default once_per_bar_close
+             * @enum {string}
+             */
+            alert_default_trigger_mode: "once_per_bar_close" | "every_tick";
+            /**
+             * Alert Auto Dismiss Ms
+             * @default 7000
+             */
+            alert_auto_dismiss_ms: number;
+            /**
+             * Auto Capture On Close
+             * @default false
+             */
+            auto_capture_on_close: boolean;
+            /**
+             * Data Default Import Timezone
+             * @default UTC
+             */
+            data_default_import_timezone: string;
+            /**
+             * Data Prefer Quarantine
+             * @default true
+             */
+            data_prefer_quarantine: boolean;
+            /**
+             * Candle Cache Mb Limit
+             * @default 512
+             */
+            candle_cache_mb_limit: number;
+            /**
+             * Local Storage Migrated
+             * @default false
+             */
+            local_storage_migrated: boolean;
+            /**
+             * Developer Debug Overlays
+             * @default false
+             */
+            developer_debug_overlays: boolean;
         };
         /**
          * AccountSnapshot
@@ -10547,6 +10841,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartSymbolPrefsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_workspace_preferences_api_v1_settings_workspace_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspacePreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_settings_section_api_v1_settings_reset_section_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetSettingsSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingsResponse"];
                 };
             };
             /** @description Unauthorized */

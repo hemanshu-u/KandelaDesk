@@ -755,6 +755,150 @@
         }
       }
     },
+    "/api/v1/settings/workspace": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Workspace Preferences",
+        "description": "Persist unified Phase 11 workspace, layout, drawing, replay & advanced settings in SQLite.",
+        "operationId": "update_workspace_preferences_api_v1_settings_workspace_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspacePreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/reset-section": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Reset Settings Section",
+        "description": "Reset one organized Settings section back to default values and return AppSettings.",
+        "operationId": "reset_settings_section_api_v1_settings_reset_section_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetSettingsSectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/instruments": {
       "get": {
         "tags": [
@@ -12558,6 +12702,9 @@
           "analytics": {
             "$ref": "#/components/schemas/AnalyticsSettingsSchema"
           },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspacePreferencesSchema"
+          },
           "values": {
             "additionalProperties": {
               "type": "string"
@@ -20294,6 +20441,33 @@
         "title": "ReplayStepUnitRequest",
         "description": "Switch step granularity (`native` vs `timeframe`) and optional viewed timeframe."
       },
+      "ResetSettingsSectionRequest": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "general",
+              "chart",
+              "replay",
+              "trading",
+              "drawings",
+              "indicators",
+              "alerts",
+              "journal_analytics",
+              "data",
+              "shortcuts",
+              "advanced"
+            ],
+            "title": "Section"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section"
+        ],
+        "title": "ResetSettingsSectionRequest",
+        "description": "Reset one organized Settings section back to its default values."
+      },
       "ResolutionCoverageSegment": {
         "properties": {
           "segment_id": {
@@ -27254,6 +27428,431 @@
         "title": "UpdateUiThemeRequest",
         "description": "Payload updating the global UI color theme (`dark` or `light`)."
       },
+      "UpdateWorkspacePreferencesRequest": {
+        "properties": {
+          "tour_completed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Completed"
+          },
+          "show_empty_state_hints": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Empty State Hints"
+          },
+          "watchlist_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watchlist Open"
+          },
+          "default_scale_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "log",
+                  "percent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Scale Mode"
+          },
+          "default_auto_scale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Auto Scale"
+          },
+          "pinned_timeframes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Timeframes"
+          },
+          "rail_expanded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rail Expanded"
+          },
+          "trade_panel_width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 420.0,
+                "minimum": 280.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Panel Width"
+          },
+          "bottom_dock_tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Dock Tab"
+          },
+          "bottom_dock_height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 540.0,
+                "minimum": 150.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Dock Height"
+          },
+          "column_widths": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Widths"
+          },
+          "history_visible_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Visible Columns"
+          },
+          "clear_history_visible_columns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear History Visible Columns"
+          },
+          "replay_default_speed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 200.0,
+                "minimum": 0.25
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Default Speed"
+          },
+          "replay_default_speed_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bars_per_sec",
+                  "sec_per_bar"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Default Speed Mode"
+          },
+          "replay_default_step_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "chart"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Default Step Unit"
+          },
+          "replay_auto_follow": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Auto Follow"
+          },
+          "wizard_defaults": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wizard Defaults"
+          },
+          "drawing_default_magnet": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawing Default Magnet"
+          },
+          "favorite_tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Favorite Tools"
+          },
+          "favorites_bar_visible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Favorites Bar Visible"
+          },
+          "favorites_bar_pos": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Favorites Bar Pos"
+          },
+          "drawing_style_templates": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawing Style Templates"
+          },
+          "indicators_show_legend": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicators Show Legend"
+          },
+          "indicators_default_placement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "overlay",
+                  "pane"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicators Default Placement"
+          },
+          "alert_default_trigger_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "once_per_bar_close",
+                  "every_tick"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Default Trigger Mode"
+          },
+          "alert_auto_dismiss_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 30000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Auto Dismiss Ms"
+          },
+          "auto_capture_on_close": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Capture On Close"
+          },
+          "data_default_import_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Default Import Timezone"
+          },
+          "data_prefer_quarantine": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Prefer Quarantine"
+          },
+          "candle_cache_mb_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096.0,
+                "minimum": 64.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candle Cache Mb Limit"
+          },
+          "local_storage_migrated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Storage Migrated"
+          },
+          "developer_debug_overlays": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Developer Debug Overlays"
+          }
+        },
+        "type": "object",
+        "title": "UpdateWorkspacePreferencesRequest",
+        "description": "Partial update payload for `/api/v1/settings/workspace`."
+      },
       "ValidationIssueItem": {
         "properties": {
           "id": {
@@ -27513,6 +28112,228 @@
         ],
         "title": "WatchlistResponse",
         "description": "Explorer watchlist response including pinned favorites and Phase 13 extension info."
+      },
+      "WorkspacePreferencesSchema": {
+        "properties": {
+          "tour_completed": {
+            "type": "boolean",
+            "title": "Tour Completed",
+            "default": false
+          },
+          "show_empty_state_hints": {
+            "type": "boolean",
+            "title": "Show Empty State Hints",
+            "default": true
+          },
+          "watchlist_open": {
+            "type": "boolean",
+            "title": "Watchlist Open",
+            "default": true
+          },
+          "default_scale_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "log",
+              "percent"
+            ],
+            "title": "Default Scale Mode",
+            "default": "normal"
+          },
+          "default_auto_scale": {
+            "type": "boolean",
+            "title": "Default Auto Scale",
+            "default": true
+          },
+          "pinned_timeframes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pinned Timeframes"
+          },
+          "rail_expanded": {
+            "type": "boolean",
+            "title": "Rail Expanded",
+            "default": false
+          },
+          "trade_panel_width": {
+            "type": "integer",
+            "maximum": 420.0,
+            "minimum": 280.0,
+            "title": "Trade Panel Width",
+            "default": 320
+          },
+          "bottom_dock_tab": {
+            "type": "string",
+            "title": "Bottom Dock Tab",
+            "default": "positions"
+          },
+          "bottom_dock_height": {
+            "type": "integer",
+            "maximum": 540.0,
+            "minimum": 150.0,
+            "title": "Bottom Dock Height",
+            "default": 250
+          },
+          "column_widths": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Column Widths"
+          },
+          "history_visible_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Visible Columns"
+          },
+          "replay_default_speed": {
+            "type": "number",
+            "maximum": 200.0,
+            "minimum": 0.25,
+            "title": "Replay Default Speed",
+            "default": 1.0
+          },
+          "replay_default_speed_mode": {
+            "type": "string",
+            "enum": [
+              "bars_per_sec",
+              "sec_per_bar"
+            ],
+            "title": "Replay Default Speed Mode",
+            "default": "bars_per_sec"
+          },
+          "replay_default_step_unit": {
+            "type": "string",
+            "enum": [
+              "native",
+              "chart"
+            ],
+            "title": "Replay Default Step Unit",
+            "default": "native"
+          },
+          "replay_auto_follow": {
+            "type": "boolean",
+            "title": "Replay Auto Follow",
+            "default": true
+          },
+          "wizard_defaults": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Wizard Defaults"
+          },
+          "drawing_default_magnet": {
+            "type": "boolean",
+            "title": "Drawing Default Magnet",
+            "default": false
+          },
+          "favorite_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Favorite Tools"
+          },
+          "favorites_bar_visible": {
+            "type": "boolean",
+            "title": "Favorites Bar Visible",
+            "default": true
+          },
+          "favorites_bar_pos": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Favorites Bar Pos"
+          },
+          "drawing_style_templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Drawing Style Templates"
+          },
+          "indicators_show_legend": {
+            "type": "boolean",
+            "title": "Indicators Show Legend",
+            "default": true
+          },
+          "indicators_default_placement": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "overlay",
+              "pane"
+            ],
+            "title": "Indicators Default Placement",
+            "default": "auto"
+          },
+          "alert_default_trigger_mode": {
+            "type": "string",
+            "enum": [
+              "once_per_bar_close",
+              "every_tick"
+            ],
+            "title": "Alert Default Trigger Mode",
+            "default": "once_per_bar_close"
+          },
+          "alert_auto_dismiss_ms": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 1000.0,
+            "title": "Alert Auto Dismiss Ms",
+            "default": 7000
+          },
+          "auto_capture_on_close": {
+            "type": "boolean",
+            "title": "Auto Capture On Close",
+            "default": false
+          },
+          "data_default_import_timezone": {
+            "type": "string",
+            "title": "Data Default Import Timezone",
+            "default": "UTC"
+          },
+          "data_prefer_quarantine": {
+            "type": "boolean",
+            "title": "Data Prefer Quarantine",
+            "default": true
+          },
+          "candle_cache_mb_limit": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "minimum": 64.0,
+            "title": "Candle Cache Mb Limit",
+            "default": 512
+          },
+          "local_storage_migrated": {
+            "type": "boolean",
+            "title": "Local Storage Migrated",
+            "default": false
+          },
+          "developer_debug_overlays": {
+            "type": "boolean",
+            "title": "Developer Debug Overlays",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "WorkspacePreferencesSchema",
+        "description": "Unified Phase 11 workspace, UI, replay, drawing, indicator, alert & advanced SQLite prefs."
       },
       "AccountSnapshot": {
         "description": "Account balance, equity, margin, and currency snapshot.",

@@ -15,6 +15,7 @@ SETTING_DISPLAY_TIMEZONE = "display_timezone"
 SETTING_DAILY_CANDLE_ANCHOR = "daily_candle_anchor"
 SETTING_UI_THEME = "ui_theme"
 SETTING_TRADING_SETTINGS = "trading_settings"
+SETTING_WORKSPACE_PREFS = "workspace_preferences"
 DEFAULT_UI_THEME = "dark"
 
 DEFAULT_TRADING_HOTKEYS: dict[str, str] = {

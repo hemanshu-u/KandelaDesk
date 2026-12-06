@@ -91,6 +91,7 @@ import type {
   RiskCalcResponse,
   ScanFolderResponse,
   SessionActiveResponse,
+  SettingsSectionId,
   SessionAnalyticsResponse,
   SessionChartStateUpdateRequest,
   SessionCreateRequest,
@@ -141,6 +142,7 @@ import type {
   UpdateDailyCandleAnchorRequest,
   UpdateSourcePriorityResponse,
   UpdateTradingSettingsRequest,
+  UpdateWorkspacePreferencesRequest,
   WatchlistResponse,
 } from '@trading-astra/shared-types';
 
@@ -222,6 +224,22 @@ export class AstraApiClient {
     return this.requestJson<AppSettingsResponse>('/api/v1/settings/trading', {
       method: 'PUT',
       body: JSON.stringify(payload),
+    });
+  }
+
+  async updateWorkspacePreferences(
+    payload: UpdateWorkspacePreferencesRequest,
+  ): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/workspace', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async resetSettingsSection(section: SettingsSectionId): Promise<AppSettingsResponse> {
+    return this.requestJson<AppSettingsResponse>('/api/v1/settings/reset-section', {
+      method: 'POST',
+      body: JSON.stringify({ section }),
     });
   }
 

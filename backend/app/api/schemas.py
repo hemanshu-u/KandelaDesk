@@ -106,6 +106,104 @@ class UpdateTradingSettingsRequest(BaseModel):
     chart_show_total_pnl_chip: bool | None = None
 
 
+class WorkspacePreferencesSchema(BaseModel):
+    """Unified Phase 11 workspace, UI, replay, drawing, indicator, alert & advanced SQLite prefs."""
+
+    tour_completed: bool = False
+    show_empty_state_hints: bool = True
+    watchlist_open: bool = True
+    default_scale_mode: Literal["normal", "log", "percent"] = "normal"
+    default_auto_scale: bool = True
+    pinned_timeframes: list[str] = Field(
+        default_factory=lambda: ["1m", "5m", "15m", "30m", "1H", "4H", "1D"]
+    )
+    rail_expanded: bool = False
+    trade_panel_width: int = Field(default=320, ge=280, le=420)
+    bottom_dock_tab: str = "positions"
+    bottom_dock_height: int = Field(default=250, ge=150, le=540)
+    column_widths: dict[str, dict[str, int]] = Field(default_factory=dict)
+    history_visible_columns: list[str] | None = None
+    replay_default_speed: float = Field(default=1.0, ge=0.25, le=200.0)
+    replay_default_speed_mode: Literal["bars_per_sec", "sec_per_bar"] = "bars_per_sec"
+    replay_default_step_unit: Literal["native", "chart"] = "native"
+    replay_auto_follow: bool = True
+    wizard_defaults: dict[str, Any] = Field(default_factory=dict)
+    drawing_default_magnet: bool = False
+    favorite_tools: list[str] = Field(default_factory=list)
+    favorites_bar_visible: bool = True
+    favorites_bar_pos: dict[str, int] = Field(default_factory=lambda: {"x": 0, "y": 0})
+    drawing_style_templates: list[dict[str, Any]] = Field(default_factory=list)
+    indicators_show_legend: bool = True
+    indicators_default_placement: Literal["auto", "overlay", "pane"] = "auto"
+    alert_default_trigger_mode: Literal["once_per_bar_close", "every_tick"] = "once_per_bar_close"
+    alert_auto_dismiss_ms: int = Field(default=7000, ge=1000, le=30000)
+    auto_capture_on_close: bool = False
+    data_default_import_timezone: str = "UTC"
+    data_prefer_quarantine: bool = True
+    candle_cache_mb_limit: int = Field(default=512, ge=64, le=4096)
+    local_storage_migrated: bool = False
+    developer_debug_overlays: bool = False
+
+
+class UpdateWorkspacePreferencesRequest(BaseModel):
+    """Partial update payload for `/api/v1/settings/workspace`."""
+
+    tour_completed: bool | None = None
+    show_empty_state_hints: bool | None = None
+    watchlist_open: bool | None = None
+    default_scale_mode: Literal["normal", "log", "percent"] | None = None
+    default_auto_scale: bool | None = None
+    pinned_timeframes: list[str] | None = None
+    rail_expanded: bool | None = None
+    trade_panel_width: int | None = Field(default=None, ge=280, le=420)
+    bottom_dock_tab: str | None = None
+    bottom_dock_height: int | None = Field(default=None, ge=150, le=540)
+    column_widths: dict[str, dict[str, int]] | None = None
+    history_visible_columns: list[str] | None = None
+    clear_history_visible_columns: bool | None = None
+    replay_default_speed: float | None = Field(default=None, ge=0.25, le=200.0)
+    replay_default_speed_mode: Literal["bars_per_sec", "sec_per_bar"] | None = None
+    replay_default_step_unit: Literal["native", "chart"] | None = None
+    replay_auto_follow: bool | None = None
+    wizard_defaults: dict[str, Any] | None = None
+    drawing_default_magnet: bool | None = None
+    favorite_tools: list[str] | None = None
+    favorites_bar_visible: bool | None = None
+    favorites_bar_pos: dict[str, int] | None = None
+    drawing_style_templates: list[dict[str, Any]] | None = None
+    indicators_show_legend: bool | None = None
+    indicators_default_placement: Literal["auto", "overlay", "pane"] | None = None
+    alert_default_trigger_mode: Literal["once_per_bar_close", "every_tick"] | None = None
+    alert_auto_dismiss_ms: int | None = Field(default=None, ge=1000, le=30000)
+    auto_capture_on_close: bool | None = None
+    data_default_import_timezone: str | None = None
+    data_prefer_quarantine: bool | None = None
+    candle_cache_mb_limit: int | None = Field(default=None, ge=64, le=4096)
+    local_storage_migrated: bool | None = None
+    developer_debug_overlays: bool | None = None
+
+
+SettingsSectionId = Literal[
+    "general",
+    "chart",
+    "replay",
+    "trading",
+    "drawings",
+    "indicators",
+    "alerts",
+    "journal_analytics",
+    "data",
+    "shortcuts",
+    "advanced",
+]
+
+
+class ResetSettingsSectionRequest(BaseModel):
+    """Reset one organized Settings section back to its default values."""
+
+    section: SettingsSectionId
+
+
 class AppSettingsResponse(BaseModel):
     """Persisted display/application settings returned by `/api/v1/settings`."""
 
@@ -115,6 +213,7 @@ class AppSettingsResponse(BaseModel):
     ui_theme: Literal["dark", "light"] = "dark"
     trading: TradingSettingsSchema = Field(default_factory=TradingSettingsSchema)
     analytics: AnalyticsSettingsSchema = Field(default_factory=AnalyticsSettingsSchema)
+    workspace: WorkspacePreferencesSchema = Field(default_factory=WorkspacePreferencesSchema)
     values: dict[str, str] = Field(default_factory=dict)
 
 

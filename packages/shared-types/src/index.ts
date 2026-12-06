@@ -156,6 +156,11 @@ export type UpdateDrawingToolDefaultRequest =
 export type DrawingToolDefaultsResponse = components['schemas']['DrawingToolDefaultsResponse'];
 
 export type AppSettingsResponse = components['schemas']['AppSettingsResponse'];
+export type WorkspacePreferencesSchema = components['schemas']['WorkspacePreferencesSchema'];
+export type UpdateWorkspacePreferencesRequest =
+  components['schemas']['UpdateWorkspacePreferencesRequest'];
+export type SettingsSectionId = components['schemas']['ResetSettingsSectionRequest']['section'];
+export type ResetSettingsSectionRequest = components['schemas']['ResetSettingsSectionRequest'];
 export type DailyCandleAnchor = components['schemas']['DailyCandleAnchor'];
 export type DailyCandleAnchorPresetItem = components['schemas']['DailyCandleAnchorPresetItem'];
 export type DailyCandleAnchorSettingsResponse =

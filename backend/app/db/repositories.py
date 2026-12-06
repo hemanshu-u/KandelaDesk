@@ -25,6 +25,7 @@ from app.core.constants import (
     SETTING_DISPLAY_TIMEZONE,
     SETTING_TRADING_SETTINGS,
     SETTING_UI_THEME,
+    SETTING_WORKSPACE_PREFS,
 )
 from app.core.errors import BadRequestError, NotFoundError
 from app.core.timeframes import Timeframe, format_iso_utc, parse_iso_utc, utc_now
@@ -271,6 +272,31 @@ class SettingsRepository:
             merged["hotkeys"] = next_hotkeys
 
         self.set(SETTING_TRADING_SETTINGS, json.dumps(merged, separators=(",", ":")))
+        return merged
+
+    def get_workspace_preferences(self) -> dict[str, Any]:
+        """Return persisted workspace/UI/feature preferences dictionary."""
+        raw = self.get(SETTING_WORKSPACE_PREFS)
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}
+        return dict(parsed) if isinstance(parsed, dict) else {}
+
+    def set_workspace_preferences(self, updates: dict[str, Any]) -> dict[str, Any]:
+        """Merge partial workspace preferences into SQLite `settings` table."""
+        current = self.get_workspace_preferences()
+        merged = dict(current)
+        if updates.get("clear_history_visible_columns"):
+            merged["history_visible_columns"] = None
+        for key, value in updates.items():
+            if key == "clear_history_visible_columns":
+                continue
+            if value is not None:
+                merged[key] = value
+        self.set(SETTING_WORKSPACE_PREFS, json.dumps(merged, separators=(",", ":")))
         return merged
 
     def get_chart_symbol_prefs(self, symbol: str) -> dict[str, Any] | None:

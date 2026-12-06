@@ -131,3 +131,11 @@ class AnalyticsSettingsRepository:
                 ),
             )
         return self.get_settings()
+
+    def reset_settings(self) -> AnalyticsSettingsSchema:
+        """Restore default analytics session windows, mistakes checklist, and RF rate."""
+        return self.update_settings(
+            session_windows=[SessionWindowConfig(**w) for w in DEFAULT_SESSION_WINDOWS],
+            mistakes_checklist=list(DEFAULT_MISTAKES_CHECKLIST),
+            risk_free_rate_annual="0",
+        )
