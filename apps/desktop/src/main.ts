@@ -270,6 +270,69 @@ function registerIpcHandlers(): void {
     return res.canceled ? null : (res.filePaths[0] ?? null);
   });
 
+  ipcMain.handle('dialog:open-backup-file', async () => {
+    const headlessSkipDialog =
+      getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1' &&
+      getEnvWithFallback('KANDELA_ALLOW_NATIVE_DIALOGS', 'ASTRA_ALLOW_NATIVE_DIALOGS') !== '1';
+    if (headlessSkipDialog) {
+      const override = getEnvWithFallback('KANDELA_TEST_BACKUP_FILE', 'ASTRA_TEST_BACKUP_FILE');
+      return override || null;
+    }
+    const opts = {
+      title: 'Select KandelaDesk Backup Archive',
+      properties: ['openFile'] as Array<'openFile'>,
+      filters: [{ name: 'KandelaDesk Backups', extensions: ['zip'] }],
+    };
+    const res = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, opts)
+      : await dialog.showOpenDialog(opts);
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+
+  ipcMain.handle('dialog:save-backup-path', async (_event, defaultName: string) => {
+    const safeDefault = basename(String(defaultName || 'kandeladesk-backup.zip')).replace(
+      /[^A-Za-z0-9._-]+/g,
+      '_',
+    );
+    const headlessSkipDialog =
+      getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1' &&
+      getEnvWithFallback('KANDELA_ALLOW_NATIVE_DIALOGS', 'ASTRA_ALLOW_NATIVE_DIALOGS') !== '1';
+    if (headlessSkipDialog) {
+      mkdirSync(paths.exportsDir, { recursive: true });
+      return { ok: true, path: join(paths.exportsDir, safeDefault) };
+    }
+    const opts = {
+      title: 'Export KandelaDesk Backup Archive',
+      defaultPath: safeDefault,
+      filters: [{ name: 'KandelaDesk Backups', extensions: ['zip'] }],
+    };
+    const res = mainWindow
+      ? await dialog.showSaveDialog(mainWindow, opts)
+      : await dialog.showSaveDialog(opts);
+    if (res.canceled || !res.filePath) {
+      return { ok: false };
+    }
+    return { ok: true, path: res.filePath };
+  });
+
+  ipcMain.handle('system:restart-app', async () => {
+    try {
+      const snapshot = await sidecar.retry();
+      if (snapshot.state !== 'ready') {
+        return { ok: false, error: snapshot.errorDetails || snapshot.message };
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.reloadIgnoringCache();
+      }
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
   ipcMain.handle(
     'dialog:save-file',
     async (

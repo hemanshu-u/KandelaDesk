@@ -63,6 +63,8 @@ export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferencesSchema = {
   data_default_import_timezone: 'UTC',
   data_prefer_quarantine: true,
   candle_cache_mb_limit: 512,
+  backup_auto_daily: true,
+  backup_retention_count: 7,
   local_storage_migrated: false,
   developer_debug_overlays: false,
 };
@@ -128,6 +130,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     title: 'Data',
     description: 'Default CSV/Parquet import timezone, quarantine policy, and synthetic sample dataset',
     keywords: ['data', 'import', 'timezone', 'quarantine', 'csv', 'parquet', 'watchlist', 'sample', 'synthetic'],
+  },
+  {
+    id: 'backups',
+    title: 'Backups',
+    description: 'Daily automatic backups, retention limit, verified restore, and archive export/import',
+    keywords: ['backup', 'restore', 'safety', 'export', 'import', 'archive', 'zip', 'retention', 'daily'],
   },
   {
     id: 'shortcuts',

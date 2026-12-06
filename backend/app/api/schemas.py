@@ -141,6 +141,8 @@ class WorkspacePreferencesSchema(BaseModel):
     data_default_import_timezone: str = "UTC"
     data_prefer_quarantine: bool = True
     candle_cache_mb_limit: int = Field(default=512, ge=64, le=4096)
+    backup_auto_daily: bool = True
+    backup_retention_count: int = Field(default=7, ge=1, le=90)
     local_storage_migrated: bool = False
     developer_debug_overlays: bool = False
 
@@ -179,6 +181,8 @@ class UpdateWorkspacePreferencesRequest(BaseModel):
     data_default_import_timezone: str | None = None
     data_prefer_quarantine: bool | None = None
     candle_cache_mb_limit: int | None = Field(default=None, ge=64, le=4096)
+    backup_auto_daily: bool | None = None
+    backup_retention_count: int | None = Field(default=None, ge=1, le=90)
     local_storage_migrated: bool | None = None
     developer_debug_overlays: bool | None = None
 
@@ -193,6 +197,7 @@ SettingsSectionId = Literal[
     "alerts",
     "journal_analytics",
     "data",
+    "backups",
     "shortcuts",
     "advanced",
 ]

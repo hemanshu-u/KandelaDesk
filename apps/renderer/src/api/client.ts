@@ -13,6 +13,12 @@ import type {
   ApiErrorResponse,
   AppSettingsResponse,
   BackendConnectionConfig,
+  BackupExportResponse,
+  BackupListResponse,
+  BackupReason,
+  BackupRecord,
+  BackupRestoreResponse,
+  BackupVerifyResponse,
   CancelAllOrdersRequest,
   CancelImportResponse,
   ChartCoverageResponse,
@@ -1395,6 +1401,54 @@ export class KandelaApiClient {
         method: 'PUT',
         body: JSON.stringify(payload),
       },
+    );
+  }
+
+  async listBackups(): Promise<BackupListResponse> {
+    return this.requestJson<BackupListResponse>('/api/v1/backups');
+  }
+
+  async createBackup(reason: BackupReason = 'manual'): Promise<BackupRecord> {
+    return this.requestJson<BackupRecord>('/api/v1/backups', {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async verifyBackup(backupId: string): Promise<BackupVerifyResponse> {
+    return this.requestJson<BackupVerifyResponse>(
+      `/api/v1/backups/${encodeURIComponent(backupId)}/verify`,
+    );
+  }
+
+  async restoreBackup(backupId: string): Promise<BackupRestoreResponse> {
+    return this.requestJson<BackupRestoreResponse>(
+      `/api/v1/backups/${encodeURIComponent(backupId)}/restore`,
+      { method: 'POST' },
+    );
+  }
+
+  async exportBackup(backupId: string, targetPath: string): Promise<BackupExportResponse> {
+    return this.requestJson<BackupExportResponse>(
+      `/api/v1/backups/${encodeURIComponent(backupId)}/export`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ target_path: targetPath }),
+      },
+    );
+  }
+
+  async importBackup(filePath: string): Promise<BackupRecord> {
+    return this.requestJson<BackupRecord>('/api/v1/backups/import', {
+      method: 'POST',
+      body: JSON.stringify({ file_path: filePath }),
+    });
+  }
+
+  async deleteBackup(backupId: string): Promise<{ backup_id: string; deleted: boolean }> {
+    return this.requestJson<{ backup_id: string; deleted: boolean }>(
+      `/api/v1/backups/${encodeURIComponent(backupId)}`,
+      { method: 'DELETE' },
     );
   }
 

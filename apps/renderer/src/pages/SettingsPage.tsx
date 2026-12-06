@@ -24,6 +24,7 @@ import type {
 } from '@kandeladesk/shared-types';
 import type { KandelaApiClient } from '../api/client';
 import { AnchorControl } from '../components/AnchorControl';
+import { BackupsSettingsPanel } from '../components/settings/BackupsSettingsPanel';
 import { loadDrawingTemplates } from '../drawings/drawingTemplates';
 import { loadFavoriteTools } from '../drawings/favoriteTools';
 import { parseDecimal } from '../trading/decimalMath';
@@ -1399,6 +1400,19 @@ export function SettingsPage({
                   </div>
                 )}
               </div>
+            </section>
+          )}
+
+          {isSectionVisible('backups') && (
+            <section className="card form-stack" data-testid="settings-section-backups">
+              {renderSectionHeader(secMeta('backups'))}
+              <BackupsSettingsPanel
+                apiClient={apiClient}
+                bridge={desktopBridge}
+                autoDaily={workspace.backup_auto_daily ?? true}
+                retentionCount={workspace.backup_retention_count ?? 7}
+                onUpdateWorkspacePrefs={commitWorkspacePatch}
+              />
             </section>
           )}
 

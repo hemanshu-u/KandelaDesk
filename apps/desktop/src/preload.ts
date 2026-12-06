@@ -86,6 +86,22 @@ const bridge: KandelaDesktopBridge = {
       path?: string;
       error?: string;
     }>,
+
+  selectBackupFile: () =>
+    ipcRenderer.invoke('dialog:open-backup-file') as Promise<string | null>,
+
+  selectSaveBackupPath: (defaultName: string) =>
+    ipcRenderer.invoke('dialog:save-backup-path', defaultName) as Promise<{
+      ok: boolean;
+      path?: string;
+      error?: string;
+    }>,
+
+  restartApp: () =>
+    ipcRenderer.invoke('system:restart-app') as Promise<{
+      ok: boolean;
+      error?: string;
+    }>,
 };
 
 contextBridge.exposeInMainWorld('kandelaDesktop', bridge);

@@ -50,6 +50,19 @@ def get_applied_versions(conn_mgr: SQLiteConnectionManager) -> list[int]:
         return [int(r["version"]) for r in rows]
 
 
+def has_pending_migrations(
+    conn_mgr: SQLiteConnectionManager,
+    migrations_dir: Path | None = None,
+) -> bool:
+    """Return True if the database exists and has unapplied SQLite migrations."""
+    if not conn_mgr.db_path.is_file():
+        return False
+    directory = migrations_dir or DEFAULT_MIGRATIONS_DIR
+    migrations = _discover_migrations(directory)
+    applied = set(get_applied_versions(conn_mgr))
+    return any(version not in applied for version, _, _ in migrations)
+
+
 def run_migrations(
     conn_mgr: SQLiteConnectionManager,
     migrations_dir: Path | None = None,

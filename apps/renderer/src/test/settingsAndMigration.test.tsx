@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Shortcuts', () => {
-  it('filters all 11 settings sections by keyword search and resets individual sections', async () => {
+  it('filters all 12 settings sections by keyword search and resets individual sections', async () => {
     const resetCalls: SettingsSectionId[] = [];
     const onResetSettingsSection = vi.fn(async (sec: SettingsSectionId) => {
       resetCalls.push(sec);
@@ -51,7 +51,7 @@ describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Sh
       />,
     );
 
-    // All 11 sections visible initially
+    // All 12 sections visible initially
     const expectedIds: SettingsSectionId[] = [
       'general',
       'chart',
@@ -62,6 +62,7 @@ describe('Phase 11 Searchable Settings, Section Reset, Migration & Cross-Area Sh
       'alerts',
       'journal_analytics',
       'data',
+      'backups',
       'shortcuts',
       'advanced',
     ];

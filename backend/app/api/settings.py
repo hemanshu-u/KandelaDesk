@@ -392,6 +392,11 @@ async def reset_settings_section(
             repo,
             ("data_default_import_timezone", "data_prefer_quarantine"),
         )
+    elif section == "backups":
+        _reset_workspace_fields(
+            repo,
+            ("backup_auto_daily", "backup_retention_count"),
+        )
     elif section == "shortcuts":
         repo.set_trading_settings({"hotkeys": dict(DEFAULT_TRADING_HOTKEYS)})
     elif section == "advanced":

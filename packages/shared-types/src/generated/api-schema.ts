@@ -232,6 +232,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description List stored backups sorted newest-first with size, timestamp, and retention settings.
+         */
+        get: operations["list_backups_api_v1_backups_get"];
+        put?: never;
+        /**
+         * Create Backup
+         * @description Create a verified manual backup now (sessions, journal, drawings, templates, alerts, DB).
+         */
+        post: operations["create_backup_api_v1_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/{backup_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Backup
+         * @description Deep-verify backup ZIP CRCs, manifest SHA-256 hashes, and SQLite integrity.
+         */
+        get: operations["verify_backup_api_v1_backups__backup_id__verify_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/{backup_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Backup
+         * @description Verify archive, create safety backup of current state, and restore atomically.
+         */
+        post: operations["restore_backup_api_v1_backups__backup_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/{backup_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Backup
+         * @description Verify and copy a backup archive to a user-selected file path.
+         */
+        post: operations["export_backup_api_v1_backups__backup_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Backup
+         * @description Verify an external backup `.zip` file and import it into `backups/`.
+         */
+        post: operations["import_backup_api_v1_backups_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/{backup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Backup
+         * @description Delete one stored backup archive.
+         */
+        delete: operations["delete_backup_api_v1_backups__backup_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments": {
         parameters: {
             query?: never;
@@ -3200,6 +3324,156 @@ export interface components {
          * @enum {string}
          */
         AssetClass: "forex" | "metal" | "index" | "crypto" | "stock" | "commodity" | "other";
+        /**
+         * BackupCreateRequest
+         * @description Optional request payload when triggering a manual backup.
+         */
+        BackupCreateRequest: {
+            /** @default manual */
+            reason: components["schemas"]["BackupReason"];
+        };
+        /**
+         * BackupExportRequest
+         * @description Target destination path for exporting a backup `.zip` file.
+         */
+        BackupExportRequest: {
+            /** Target Path */
+            target_path: string;
+        };
+        /**
+         * BackupExportResponse
+         * @description Confirmation after exporting a verified backup archive.
+         */
+        BackupExportResponse: {
+            /** Backup Id */
+            backup_id: string;
+            /** Exported Path */
+            exported_path: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * BackupFileEntry
+         * @description Per-file integrity metadata stored in `manifest.json`.
+         */
+        BackupFileEntry: {
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
+         * BackupImportRequest
+         * @description Source `.zip` path for importing an external backup file.
+         */
+        BackupImportRequest: {
+            /** File Path */
+            file_path: string;
+        };
+        /**
+         * BackupListResponse
+         * @description List of available backups and current retention settings.
+         */
+        BackupListResponse: {
+            /** Backups */
+            backups: components["schemas"]["BackupRecord"][];
+            /** Retention Count */
+            retention_count: number;
+            /** Auto Daily Enabled */
+            auto_daily_enabled: boolean;
+        };
+        /**
+         * BackupManifest
+         * @description Structured manifest embedded inside every backup `.zip` archive.
+         */
+        BackupManifest: {
+            /**
+             * Format Version
+             * @default 1
+             */
+            format_version: number;
+            /** App Version */
+            app_version: string;
+            /**
+             * Schema Version
+             * @default 0
+             */
+            schema_version: number;
+            /** Created At Utc */
+            created_at_utc: string;
+            reason: components["schemas"]["BackupReason"];
+            /** Includes */
+            includes?: string[];
+            /** Excludes */
+            excludes?: string[];
+            /** Files */
+            files?: {
+                [key: string]: components["schemas"]["BackupFileEntry"];
+            };
+        };
+        /**
+         * BackupReason
+         * @description Trigger origin for a backup archive.
+         * @enum {string}
+         */
+        BackupReason: "daily" | "pre_migration" | "manual" | "safety" | "imported";
+        /**
+         * BackupRecord
+         * @description Summary metadata for a stored backup archive.
+         */
+        BackupRecord: {
+            /** Backup Id */
+            backup_id: string;
+            /** File Name */
+            file_name: string;
+            /** File Path */
+            file_path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Created At Utc */
+            created_at_utc: string;
+            reason: components["schemas"]["BackupReason"];
+            /** App Version */
+            app_version: string;
+            /** Schema Version */
+            schema_version: number;
+            /** File Count */
+            file_count: number;
+            /**
+             * Verified
+             * @default true
+             */
+            verified: boolean;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * BackupRestoreResponse
+         * @description Result after verifying, creating a safety backup, and restoring a backup.
+         */
+        BackupRestoreResponse: {
+            /** Restored Backup Id */
+            restored_backup_id: string;
+            safety_backup: components["schemas"]["BackupRecord"];
+            /**
+             * Restart Required
+             * @default true
+             */
+            restart_required: boolean;
+        };
+        /**
+         * BackupVerifyResponse
+         * @description Integrity verification result for one backup archive.
+         */
+        BackupVerifyResponse: {
+            /** Backup Id */
+            backup_id: string;
+            /** Valid */
+            valid: boolean;
+            manifest?: components["schemas"]["BackupManifest"] | null;
+            /** Error */
+            error?: string | null;
+        };
         /**
          * Bar
          * @description Single OHLCV market bar normalized to UTC (bar OPEN time).
@@ -6468,7 +6742,7 @@ export interface components {
              * Section
              * @enum {string}
              */
-            section: "general" | "chart" | "replay" | "trading" | "drawings" | "indicators" | "alerts" | "journal_analytics" | "data" | "shortcuts" | "advanced";
+            section: "general" | "chart" | "replay" | "trading" | "drawings" | "indicators" | "alerts" | "journal_analytics" | "data" | "backups" | "shortcuts" | "advanced";
         };
         /**
          * ResolutionCoverageSegment
@@ -9498,6 +9772,10 @@ export interface components {
             data_prefer_quarantine?: boolean | null;
             /** Candle Cache Mb Limit */
             candle_cache_mb_limit?: number | null;
+            /** Backup Auto Daily */
+            backup_auto_daily?: boolean | null;
+            /** Backup Retention Count */
+            backup_retention_count?: number | null;
             /** Local Storage Migrated */
             local_storage_migrated?: boolean | null;
             /** Developer Debug Overlays */
@@ -9773,6 +10051,16 @@ export interface components {
              * @default 512
              */
             candle_cache_mb_limit: number;
+            /**
+             * Backup Auto Daily
+             * @default true
+             */
+            backup_auto_daily: boolean;
+            /**
+             * Backup Retention Count
+             * @default 7
+             */
+            backup_retention_count: number;
             /**
              * Local Storage Migrated
              * @default false
@@ -11043,6 +11331,420 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_backups_api_v1_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_backup_api_v1_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BackupCreateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verify_backup_api_v1_backups__backup_id__verify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupVerifyResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_backup_api_v1_backups__backup_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRestoreResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_backup_api_v1_backups__backup_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupExportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_backup_api_v1_backups_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRecord"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_backup_api_v1_backups__backup_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Unauthorized */

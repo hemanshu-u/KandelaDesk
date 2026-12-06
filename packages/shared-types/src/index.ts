@@ -250,6 +250,15 @@ export type SampleDatasetStatusResponse = components['schemas']['SampleDatasetSt
 export type SampleDatasetLoadResponse = components['schemas']['SampleDatasetLoadResponse'];
 export type SampleDatasetDeleteResponse = components['schemas']['SampleDatasetDeleteResponse'];
 
+export type BackupReason = components['schemas']['BackupReason'];
+export type BackupFileEntry = components['schemas']['BackupFileEntry'];
+export type BackupManifest = components['schemas']['BackupManifest'];
+export type BackupRecord = components['schemas']['BackupRecord'];
+export type BackupListResponse = components['schemas']['BackupListResponse'];
+export type BackupVerifyResponse = components['schemas']['BackupVerifyResponse'];
+export type BackupRestoreResponse = components['schemas']['BackupRestoreResponse'];
+export type BackupExportResponse = components['schemas']['BackupExportResponse'];
+
 export type ReplayStatus = components['schemas']['ReplayStatus'];
 export type ReplayClockState = components['schemas']['ReplayClockState'];
 export type StepUnit = components['schemas']['StepUnit'];
@@ -452,4 +461,7 @@ export interface KandelaDesktopBridge {
   openBundledDoc?: (
     docName: 'LICENSE' | 'THIRD_PARTY_LICENSES.md',
   ) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  selectBackupFile?: () => Promise<string | null>;
+  selectSaveBackupPath?: (defaultName: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  restartApp?: () => Promise<{ ok: boolean; error?: string }>;
 }

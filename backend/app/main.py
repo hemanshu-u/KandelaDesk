@@ -21,6 +21,7 @@ from app.alerts import AlertRepository, AlertRuntime
 from app.analytics import AnalyticsService, AnalyticsSettingsRepository
 from app.api.alerts import router as alerts_router
 from app.api.analytics import router as analytics_router
+from app.api.backups import router as backups_router
 from app.api.chart import router as chart_router
 from app.api.chart_templates import router as chart_templates_router
 from app.api.data import router as data_router
@@ -38,6 +39,7 @@ from app.api.settings import router as settings_router
 from app.api.system import router as system_router
 from app.api.trading import TradingWsBroadcaster
 from app.api.trading import router as trading_router
+from app.backups import BackupManager
 from app.candles import CandleCache, CandleService
 from app.chart_templates import ChartTemplateRepository
 from app.core.config import Settings
@@ -46,7 +48,7 @@ from app.core.errors import ErrorBody, ErrorCode, ErrorResponse, KandelaError
 from app.core.logging import close_logging, configure_logging, reset_request_id, set_request_id
 from app.core.watchdog import ParentProcessWatchdog
 from app.db.connection import SQLiteConnectionManager
-from app.db.migrations import run_migrations
+from app.db.migrations import has_pending_migrations, run_migrations
 from app.db.repositories import DataCatalogRepository, SettingsRepository
 from app.drawings.repository import DrawingRepository
 from app.indicators import (
@@ -122,7 +124,15 @@ def create_app(
             primary_name,
         )
 
+    backup_manager = BackupManager(paths)
     sqlite_mgr = SQLiteConnectionManager(paths.sqlite_path)
+    if has_pending_migrations(sqlite_mgr):
+        try:
+            pre_rec = backup_manager.maybe_create_pre_migration_backup()
+            if pre_rec is not None:
+                logger.info("Created pre-migration backup %s", pre_rec.backup_id)
+        except Exception as exc:
+            logger.warning("Pre-migration backup skipped due to error: %s", exc)
     schema_version = run_migrations(sqlite_mgr)
     removed_staging = clean_orphaned_staging_dirs(paths.staging_dir)
     if removed_staging:
@@ -134,6 +144,22 @@ def create_app(
     duckdb_store = DuckDBMarketStore(paths.market_dir)
     ws_hub = WebSocketHub()
     settings_repo = SettingsRepository(sqlite_mgr)
+    ws_prefs = settings_repo.get_workspace_preferences()
+    auto_daily_raw = ws_prefs.get("backup_auto_daily", True)
+    retention_raw = ws_prefs.get("backup_retention_count", 7)
+    try:
+        backup_retention = max(1, min(90, int(retention_raw)))
+    except (TypeError, ValueError):
+        backup_retention = 7
+    if bool(auto_daily_raw):
+        try:
+            daily_rec = backup_manager.maybe_create_daily_backup(
+                retention_count=backup_retention
+            )
+            if daily_rec is not None:
+                logger.info("Created daily backup %s", daily_rec.backup_id)
+        except Exception as exc:
+            logger.warning("Automatic daily backup skipped due to error: %s", exc)
     catalog_repo = DataCatalogRepository(sqlite_mgr)
     registry = SqliteInstrumentRegistry(sqlite_mgr)
     registry.seed_presets()
@@ -276,6 +302,7 @@ def create_app(
 
     app.state.settings = resolved_settings
     app.state.paths = paths
+    app.state.backup_manager = backup_manager
     app.state.sqlite = sqlite_mgr
     app.state.duckdb = duckdb_store
     app.state.ws_hub = ws_hub
@@ -386,6 +413,7 @@ def create_app(
     app.include_router(health_router, prefix=API_V1_PREFIX)
     app.include_router(system_router, prefix=API_V1_PREFIX)
     app.include_router(settings_router, prefix=API_V1_PREFIX)
+    app.include_router(backups_router, prefix=API_V1_PREFIX)
     app.include_router(instruments_router, prefix=API_V1_PREFIX)
     app.include_router(data_router, prefix=API_V1_PREFIX)
     app.include_router(chart_router, prefix=API_V1_PREFIX)
