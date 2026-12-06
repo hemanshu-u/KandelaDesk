@@ -83,38 +83,50 @@ class DuckDBMarketStore:
 
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:
-        """Yield a pooled per-thread in-memory DuckDB connection configured for UTC queries."""
+        """Yield a UTC-configured child cursor over the thread's pooled DuckDB connection."""
         import duckdb
 
         tid = threading.get_ident()
         with self._conn_lock:
-            conn = self._thread_conns.get(tid)
-        if conn is None:
+            base_conn = self._thread_conns.get(tid)
+        if base_conn is None:
             try:
-                conn = duckdb.connect(database=":memory:")
-                conn.execute("SET TimeZone = 'UTC';")
+                base_conn = duckdb.connect(database=":memory:")
+                base_conn.execute("SET TimeZone = 'UTC';")
                 with self._conn_lock:
-                    self._thread_conns[tid] = conn
+                    self._thread_conns[tid] = base_conn
             except duckdb.Error as exc:
-                if conn is not None:
+                if base_conn is not None:
                     with suppress(Exception):
-                        conn.close()
+                        base_conn.close()
                 raise StorageError(
                     f"DuckDB error: {exc}",
                     details={"market_dir": str(self._market_dir)},
                 ) from exc
 
+        cursor: duckdb.DuckDBPyConnection | None = None
         try:
-            yield conn
+            # Child cursors isolate unfinished fetchone()/relation streams and temp state per call.
+            cursor = base_conn.cursor()
+            cursor.execute("SET TimeZone = 'UTC';")
+            yield cursor
         except duckdb.Error as exc:
             with self._conn_lock:
                 self._thread_conns.pop(tid, None)
+            if cursor is not None:
+                with suppress(Exception):
+                    cursor.close()
+                cursor = None
             with suppress(Exception):
-                conn.close()
+                base_conn.close()
             raise StorageError(
                 f"DuckDB error: {exc}",
                 details={"market_dir": str(self._market_dir)},
             ) from exc
+        finally:
+            if cursor is not None:
+                with suppress(Exception):
+                    cursor.close()
 
     def health_check(self) -> bool:
         """Return True if DuckDB initializes and executes a trivial UTC query."""
@@ -122,8 +134,8 @@ class DuckDBMarketStore:
             return True
         try:
             with self.connect() as conn:
-                row = conn.execute("SELECT 1;").fetchone()
-                ok = bool(row and row[0] == 1)
+                rows = conn.execute("SELECT 1;").fetchall()
+                ok = bool(rows and rows[0][0] == 1)
                 if ok:
                     self._health_verified = True
                 return ok

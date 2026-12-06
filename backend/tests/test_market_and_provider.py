@@ -178,3 +178,23 @@ def test_file_provider_contract_empty_and_populated(tmp_path: Path) -> None:
             await provider.subscribe_live("TESTUSD", lambda _bar: None)
 
     asyncio.run(_run())
+
+
+def test_duckdb_store_isolates_cursors_and_utc_timezone_across_reuses(tmp_path: Path) -> None:
+    store = DuckDBMarketStore(tmp_path / "market")
+    try:
+        # Leave an unfinished result stream via fetchone() without draining EOF
+        with store.connect() as conn1:
+            row = conn1.execute("SELECT MIN(1)").fetchone()
+            assert row == (1,)
+
+        # Subsequent sql().to_arrow_table(), UTC timezone check, and nested connect() stay clean
+        with store.connect() as conn2:
+            tz_rows = conn2.execute("SELECT current_setting('TimeZone')").fetchall()
+            assert tz_rows == [("UTC",)]
+            tbl = conn2.sql("SELECT 42 AS val").to_arrow_table()
+            assert tbl.num_rows == 1
+            with store.connect() as nested_conn:
+                assert nested_conn.execute("SELECT 7").fetchall() == [(7,)]
+    finally:
+        store.close_all()
