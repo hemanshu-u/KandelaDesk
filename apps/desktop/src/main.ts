@@ -423,8 +423,9 @@ app.whenReady().then(async () => {
   });
 
   registerIpcHandlers();
+  const sidecarStartPromise = sidecar.start();
   mainWindow = createMainWindow();
-  await sidecar.start();
+  await sidecarStartPromise;
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

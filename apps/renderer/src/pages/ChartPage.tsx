@@ -753,9 +753,15 @@ export function ChartPage({
     alertStore.setTradingSettings(tradingSettings);
   }, [alertStore, tradingSettings]);
 
+  const replayStateKey =
+    replay.active && replay.replayState
+      ? `cur:${replay.replayState.cursor_utc}|rt:${replay.replayState.replay_time_utc}|dv:${replay.replayState.data_version}`
+      : null;
+
   const indicatorSyncCtxRef = useRef({
     timeframe: state.activeTimeframe,
     replayId: replay.active ? (replay.replayState?.replay_id ?? null) : null,
+    replayStateKey,
     barsCount: state.bars.length,
     lastBarTimeSec: state.bars[state.bars.length - 1]?.time ?? null,
   });
@@ -764,10 +770,11 @@ export function ChartPage({
     indicatorSyncCtxRef.current = {
       timeframe: state.activeTimeframe,
       replayId: replay.active ? (replay.replayState?.replay_id ?? null) : null,
+      replayStateKey,
       barsCount: state.bars.length,
       lastBarTimeSec: state.bars[state.bars.length - 1]?.time ?? null,
     };
-  }, [state.activeTimeframe, state.bars, replay.active, replay.replayState?.replay_id]);
+  }, [state.activeTimeframe, state.bars, replay.active, replay.replayState?.replay_id, replayStateKey]);
 
   useEffect(() => {
     const unsubReplayTicks = replayStore.subscribeIndicatorUpdates((updates) => {
@@ -780,12 +787,18 @@ export function ChartPage({
       paneRef.current?.reapplyIndicatorSeries(indicatorStore.getState().seriesById);
     });
     const unsubResync = replayStore.subscribeIndicatorResync(() => {
-      const ctx = indicatorSyncCtxRef.current;
+      const chartSnap = store.getState();
+      if (chartSnap.loadingInitial) return;
+      const rs = replayStore.getState().replayState;
+      const rKey = rs
+        ? `cur:${rs.cursor_utc}|rt:${rs.replay_time_utc}|dv:${rs.data_version}`
+        : undefined;
       void indicatorStore.syncCompute({
-        timeframe: ctx.timeframe,
-        replayId: ctx.replayId,
-        barsCount: ctx.barsCount,
-        lastBarTimeSec: ctx.lastBarTimeSec,
+        timeframe: chartSnap.activeTimeframe,
+        replayId: rs?.replay_id ?? null,
+        replayStateKey: rKey,
+        barsCount: chartSnap.bars.length,
+        lastBarTimeSec: chartSnap.bars[chartSnap.bars.length - 1]?.time ?? null,
       });
     });
     const unsubAlertEvents = replayStore.subscribeAlertEvents((events) => {
@@ -802,7 +815,7 @@ export function ChartPage({
       unsubAlertEvents();
       unsubAlertRefresh();
     };
-  }, [replayStore, indicatorStore, alertStore]);
+  }, [replayStore, indicatorStore, alertStore, store]);
 
   useEffect(() => {
     tradingStore.setDisplayTimezone(displayTimezone);
@@ -1454,13 +1467,14 @@ export function ChartPage({
       barsLen: state.bars.length,
     };
 
-    if (isSmallForwardTick || !indicators.hasAuthoritativeConfig) {
+    if (isSmallForwardTick || !indicators.hasAuthoritativeConfig || state.loadingInitial) {
       return;
     }
 
     void indicatorStore.syncCompute({
       timeframe: state.activeTimeframe,
       replayId,
+      replayStateKey,
       barsCount: state.bars.length,
       lastBarTimeSec: lastTime,
     });
@@ -1469,11 +1483,13 @@ export function ChartPage({
     indicators.hasAuthoritativeConfig,
     state.activeSymbol,
     state.activeTimeframe,
+    state.loadingInitial,
     state.anchor,
     state.dataVersion,
     state.bars,
     replay.active,
     replay.replayState?.replay_id,
+    replayStateKey,
   ]);
 
   useEffect(() => {

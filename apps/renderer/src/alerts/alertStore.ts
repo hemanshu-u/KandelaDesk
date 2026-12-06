@@ -45,6 +45,7 @@ export class AlertStore {
   private tradingSettings: TradingSettingsSchema = DEFAULT_TRADING_SETTINGS;
   private scopeGeneration = 0;
   private readonly seenEventIds = new Set<string>();
+  private loadedScopeKey: string | null = null;
 
   getState = (): AlertStoreState => this.state;
 
@@ -169,6 +170,7 @@ export class AlertStore {
     if (!scope || !scope.symbol) {
       ++this.scopeGeneration;
       this.seenEventIds.clear();
+      this.loadedScopeKey = null;
       this.setState({
         scope: null,
         readOnly,
@@ -182,12 +184,14 @@ export class AlertStore {
       return;
     }
 
-    if (sameScope && !this.state.loading) {
+    const nextScopeKey = `${scope.scopeType}|${scope.sessionId ?? ''}|${scope.symbol}`;
+    if (sameScope && (this.state.loading || this.loadedScopeKey === nextScopeKey)) {
       this.setReadOnly(readOnly);
       return;
     }
 
     const gen = ++this.scopeGeneration;
+    this.loadedScopeKey = nextScopeKey;
     this.seenEventIds.clear();
     this.setState({
       scope,

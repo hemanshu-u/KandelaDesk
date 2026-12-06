@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,6 +16,8 @@ class SQLiteConnectionManager:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
+        self._wal_lock = threading.Lock()
+        self._wal_initialized = False
 
     @property
     def db_path(self) -> Path:
@@ -30,7 +33,11 @@ class SQLiteConnectionManager:
             check_same_thread=False,
         )
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode = WAL;")
+        if not self._wal_initialized:
+            with self._wal_lock:
+                if not self._wal_initialized:
+                    conn.execute("PRAGMA journal_mode = WAL;")
+                    self._wal_initialized = True
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("PRAGMA synchronous = NORMAL;")
         conn.execute("PRAGMA busy_timeout = 5000;")

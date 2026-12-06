@@ -108,6 +108,7 @@ export class DrawingStore {
   private inflightFlush: Promise<void> | null = null;
   private loadSeq = 0;
   private saveGeneration = 0;
+  private pendingScopeKey: string | null = null;
 
   constructor(apiClient: AstraApiClient | null = null) {
     this.apiClient = apiClient;
@@ -170,12 +171,13 @@ export class DrawingStore {
     };
 
     const prev = this.state.scope;
+    const scopeKey = `${normScope.scopeType}|${normScope.sessionId ?? ''}|${normScope.symbol}`;
     const sameTarget =
       prev.scopeType === normScope.scopeType &&
       prev.sessionId === normScope.sessionId &&
       prev.symbol === normScope.symbol;
 
-    if (sameTarget) {
+    if (sameTarget || this.pendingScopeKey === scopeKey) {
       if (prev.readOnly !== normScope.readOnly) {
         this.state = {
           ...this.state,
@@ -188,8 +190,10 @@ export class DrawingStore {
       return;
     }
 
+    this.pendingScopeKey = scopeKey;
     // Flush any pending saves for the old scope cleanly before switching.
     await this.flush();
+    if (this.pendingScopeKey !== scopeKey) return;
 
     this.undoStack = [];
     this.redoStack = [];
@@ -197,6 +201,7 @@ export class DrawingStore {
     this.persistedMap.clear();
 
     if (!normSymbol || (normScope.scopeType === 'session' && !normScope.sessionId)) {
+      this.pendingScopeKey = null;
       this.state = {
         ...this.state,
         scope: normScope,
@@ -212,6 +217,7 @@ export class DrawingStore {
     }
 
     const reqSeq = ++this.loadSeq;
+    this.pendingScopeKey = null;
     this.state = {
       ...this.state,
       scope: normScope,

@@ -64,6 +64,7 @@ export interface IndicatorPaneLayout {
 export interface IndicatorSyncTarget {
   timeframe: Timeframe;
   replayId?: string | null;
+  replayStateKey?: string | null;
   asOf?: string | null;
   barsCount: number;
   lastBarTimeSec: number | null;

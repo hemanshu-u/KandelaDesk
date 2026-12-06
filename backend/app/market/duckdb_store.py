@@ -11,13 +11,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import duckdb
 import pyarrow as pa
 
 from app.core.errors import BadRequestError, StorageError
 from app.core.timeframes import Timeframe, ensure_utc
+
+if TYPE_CHECKING:
+    import duckdb
 
 PARQUET_ARROW_SCHEMA = pa.schema(
     [
@@ -62,6 +64,7 @@ class DuckDBMarketStore:
         self._latest_close_cache: OrderedDict[
             tuple[str, str, int], tuple[float, datetime] | None
         ] = OrderedDict()
+        self._health_verified = False
 
     @property
     def market_dir(self) -> Path:
@@ -70,6 +73,7 @@ class DuckDBMarketStore:
 
     def close_all(self) -> None:
         """Close all thread-local in-memory DuckDB connections held by this store."""
+        self._health_verified = False
         with self._conn_lock:
             conns = list(self._thread_conns.values())
             self._thread_conns.clear()
@@ -80,6 +84,8 @@ class DuckDBMarketStore:
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:
         """Yield a pooled per-thread in-memory DuckDB connection configured for UTC queries."""
+        import duckdb
+
         tid = threading.get_ident()
         with self._conn_lock:
             conn = self._thread_conns.get(tid)
@@ -112,10 +118,15 @@ class DuckDBMarketStore:
 
     def health_check(self) -> bool:
         """Return True if DuckDB initializes and executes a trivial UTC query."""
+        if self._health_verified and self._market_dir.exists():
+            return True
         try:
             with self.connect() as conn:
                 row = conn.execute("SELECT 1;").fetchone()
-                return bool(row and row[0] == 1)
+                ok = bool(row and row[0] == 1)
+                if ok:
+                    self._health_verified = True
+                return ok
         except Exception:
             return False
 

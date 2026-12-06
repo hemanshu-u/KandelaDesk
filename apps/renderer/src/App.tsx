@@ -446,6 +446,14 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
   }, [activeSessionOpenData]);
 
   useEffect(() => {
+    if (!apiClient || !health || activePage !== 'dashboard') return;
+    const id = window.setTimeout(() => {
+      void import('./pages/ChartPage');
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [apiClient, health, activePage]);
+
+  useEffect(() => {
     if (!apiClient) return;
     let active = true;
     void apiClient

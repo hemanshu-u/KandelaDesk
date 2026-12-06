@@ -56,6 +56,9 @@ export class IndicatorStore {
   private lastTarget: IndicatorSyncTarget | null = null;
   private scopeGeneration = 0;
   private computeGeneration = 0;
+  private catalogPromise: Promise<void> | null = null;
+  private readonly computeCache = new Map<string, Record<string, ComputedIndicatorSeries>>();
+  private readonly inflightCompute = new Map<string, Promise<void>>();
 
   getState = (): IndicatorStoreState => this.state;
 
@@ -109,16 +112,30 @@ export class IndicatorStore {
 
   async ensureCatalog(): Promise<void> {
     if (this.state.catalogLoaded || !this.apiClient) return;
-    try {
-      const res = await this.apiClient.getIndicatorCatalog();
-      if (res && Array.isArray(res.indicators)) {
-        this.setState({
-          catalog: res.indicators,
-          catalogLoaded: true,
-        });
+    if (this.catalogPromise) {
+      await this.catalogPromise;
+      return;
+    }
+    const work = (async () => {
+      try {
+        const res = await this.apiClient?.getIndicatorCatalog();
+        if (res && Array.isArray(res.indicators)) {
+          this.setState({
+            catalog: res.indicators,
+            catalogLoaded: true,
+          });
+        }
+      } catch {
+        // Leave catalogLoaded false so retry succeeds once backend is ready
       }
-    } catch {
-      // Leave catalogLoaded false so retry succeeds once backend is ready
+    })();
+    this.catalogPromise = work;
+    try {
+      await work;
+    } finally {
+      if (this.catalogPromise === work) {
+        this.catalogPromise = null;
+      }
     }
   }
 
@@ -142,6 +159,7 @@ export class IndicatorStore {
     if (!scope || !scope.symbol) {
       ++this.scopeGeneration;
       ++this.computeGeneration;
+      this.computeCache.clear();
       this.setState({
         scope: null,
         instances: [],
@@ -157,15 +175,16 @@ export class IndicatorStore {
       return;
     }
 
-    if (sameScope && this.state.hasAuthoritativeConfig) {
+    if (sameScope && (this.state.hasAuthoritativeConfig || this.state.loading)) {
       this.setReadOnly(readOnly);
-      if (this.lastTarget) {
+      if (this.state.hasAuthoritativeConfig && this.lastTarget) {
         await this.syncCompute(this.lastTarget);
       }
       return;
     }
 
     const gen = ++this.scopeGeneration;
+    this.computeCache.clear();
     this.setState({
       scope,
       readOnly,
@@ -184,14 +203,16 @@ export class IndicatorStore {
       return;
     }
 
-    await this.ensureCatalog();
     try {
-      const res = await this.apiClient.listIndicators({
-        scopeType: scope.scopeType,
-        symbol: scope.symbol,
-        sessionId: scope.sessionId,
-        seedDefaults: !readOnly,
-      });
+      const [, res] = await Promise.all([
+        this.ensureCatalog(),
+        this.apiClient.listIndicators({
+          scopeType: scope.scopeType,
+          symbol: scope.symbol,
+          sessionId: scope.sessionId,
+          seedDefaults: !readOnly,
+        }),
+      ]);
       if (gen !== this.scopeGeneration) return;
       if (!res || !Array.isArray(res.instances)) {
         // Unmocked legacy Phase 2 fetch stubs return `{}`; enable fallback strictly for those stubs.
@@ -229,7 +250,8 @@ export class IndicatorStore {
     }
     const effective = target ?? this.lastTarget;
     const scope = this.state.scope;
-    if (!effective || !scope || !this.apiClient || !this.state.hasAuthoritativeConfig) {
+    const client = this.apiClient;
+    if (!effective || !scope || !client || !this.state.hasAuthoritativeConfig) {
       return;
     }
 
@@ -244,6 +266,40 @@ export class IndicatorStore {
       return;
     }
 
+    const instSig = visibleInstances
+      .map((i) => `${i.id}:${i.updated_at_utc}:${JSON.stringify(i.params)}:${JSON.stringify(i.styles)}`)
+      .join(',');
+    const computeCacheKey =
+      effective.asOf == null
+        ? [
+            scope.scopeType,
+            scope.sessionId ?? '',
+            scope.symbol,
+            effective.timeframe,
+            effective.replayId ?? '',
+            effective.replayStateKey ?? `n:${effective.barsCount}@${effective.lastBarTimeSec ?? ''}`,
+            instSig,
+          ].join('|')
+        : null;
+
+    if (computeCacheKey) {
+      const cached = this.computeCache.get(computeCacheKey);
+      if (cached) {
+        this.computeCache.delete(computeCacheKey);
+        this.computeCache.set(computeCacheKey, cached);
+        this.setState({
+          seriesById: cloneSeriesRecordMap(cached),
+          dataRevision: this.state.dataRevision + 1,
+        });
+        return;
+      }
+      const inflight = this.inflightCompute.get(computeCacheKey);
+      if (inflight) {
+        await inflight;
+        return;
+      }
+    }
+
     const gen = ++this.computeGeneration;
     const requestedLimit = Math.max(2000, Math.min(10_000, effective.barsCount + 20));
     const toUtc =
@@ -251,43 +307,64 @@ export class IndicatorStore {
         ? new Date(effective.lastBarTimeSec * 1000).toISOString()
         : null;
 
-    try {
-      const res = await this.apiClient.computeIndicators({
-        scope_type: scope.scopeType,
-        session_id: scope.sessionId,
-        symbol: scope.symbol,
-        timeframe: effective.timeframe,
-        limit: requestedLimit,
-        replay_id: effective.replayId ?? null,
-        to_utc: toUtc,
-        as_of: effective.asOf ?? null,
-      });
-      if (gen !== this.computeGeneration) return;
-      if (!res || !Array.isArray(res.items) || !Array.isArray(res.time)) {
-        return;
-      }
+    const runFetch = (async () => {
+      try {
+        const res = await client.computeIndicators({
+          scope_type: scope.scopeType,
+          session_id: scope.sessionId,
+          symbol: scope.symbol,
+          timeframe: effective.timeframe,
+          limit: requestedLimit,
+          replay_id: effective.replayId ?? null,
+          to_utc: toUtc,
+          as_of: effective.asOf ?? null,
+        });
+        if (gen !== this.computeGeneration) return;
+        if (!res || !Array.isArray(res.items) || !Array.isArray(res.time)) {
+          return;
+        }
 
-      const nextMap: Record<string, ComputedIndicatorSeries> = {};
-      for (const item of res.items) {
-        nextMap[item.instance.id] = {
-          instanceId: item.instance.id,
-          instance: item.instance,
-          definition: item.definition,
-          times: [...res.time],
-          values: cloneSeriesMap(item.series.values ?? {}),
-          colors: cloneColorMap(item.series.colors ?? {}),
-          displayLabel: item.series.display_label ?? item.instance.name,
-          latestValues: { ...(item.series.latest_values ?? {}) },
-        };
-      }
+        const nextMap: Record<string, ComputedIndicatorSeries> = {};
+        for (const item of res.items) {
+          nextMap[item.instance.id] = {
+            instanceId: item.instance.id,
+            instance: item.instance,
+            definition: item.definition,
+            times: [...res.time],
+            values: cloneSeriesMap(item.series.values ?? {}),
+            colors: cloneColorMap(item.series.colors ?? {}),
+            displayLabel: item.series.display_label ?? item.instance.name,
+            latestValues: { ...(item.series.latest_values ?? {}) },
+          };
+        }
 
-      this.setState({
-        seriesById: nextMap,
-        dataRevision: this.state.dataRevision + 1,
-      });
-    } catch (err) {
-      if (gen !== this.computeGeneration) return;
-      this.setState({ error: this.formatError(err) });
+        if (computeCacheKey) {
+          if (this.computeCache.size >= 12) {
+            const oldest = this.computeCache.keys().next().value;
+            if (oldest !== undefined) this.computeCache.delete(oldest);
+          }
+          this.computeCache.set(computeCacheKey, cloneSeriesRecordMap(nextMap));
+        }
+
+        this.setState({
+          seriesById: nextMap,
+          dataRevision: this.state.dataRevision + 1,
+        });
+      } catch (err) {
+        if (gen !== this.computeGeneration) return;
+        this.setState({ error: this.formatError(err) });
+      }
+    })();
+
+    if (computeCacheKey) {
+      this.inflightCompute.set(computeCacheKey, runFetch);
+      try {
+        await runFetch;
+      } finally {
+        this.inflightCompute.delete(computeCacheKey);
+      }
+    } else {
+      await runFetch;
     }
   }
 
@@ -304,6 +381,7 @@ export class IndicatorStore {
 
     this.setState({ busy: true, error: null });
     try {
+      this.computeCache.clear();
       const created = await this.apiClient.createIndicator({
         scope_type: scope.scopeType,
         session_id: scope.sessionId,
@@ -622,6 +700,22 @@ function cloneColorMap(
   const out: Record<string, Array<string | null>> = {};
   for (const [k, arr] of Object.entries(input)) {
     out[k] = [...arr];
+  }
+  return out;
+}
+
+function cloneSeriesRecordMap(
+  input: Record<string, ComputedIndicatorSeries>,
+): Record<string, ComputedIndicatorSeries> {
+  const out: Record<string, ComputedIndicatorSeries> = {};
+  for (const [k, s] of Object.entries(input)) {
+    out[k] = {
+      ...s,
+      times: [...s.times],
+      values: cloneSeriesMap(s.values),
+      colors: cloneColorMap(s.colors),
+      latestValues: { ...s.latestValues },
+    };
   }
   return out;
 }

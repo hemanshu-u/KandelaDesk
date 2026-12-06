@@ -1052,7 +1052,7 @@ class SessionManager:
                 state["chart_template_name"] = chart_template_name
         self._active_chart_state = state
         self._repo.update_chart_appearance(session_id, _extract_chart_appearance(state))
-        await self.trigger_immediate_autosave()
+        self._schedule_debounced_autosave()
         return dict(self._active_chart_state)
 
     async def apply_chart_appearance(
@@ -1068,7 +1068,7 @@ class SessionManager:
             state = dict(self._active_chart_state)
             state.update(clean)
             self._active_chart_state = state
-            await self.trigger_immediate_autosave()
+            self._schedule_debounced_autosave()
         else:
             bundle = await asyncio.to_thread(self._repo.load_state, session_id)
             if bundle is not None:

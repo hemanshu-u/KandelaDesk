@@ -1,7 +1,9 @@
 import type {
+  ChartCoverageResponse,
   ChartTemplateColorsSchema,
   ChartTemplateLegendOptionsSchema,
   DailyCandleAnchor,
+  SymbolRangeInfo,
   Timeframe,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
@@ -83,7 +85,15 @@ export class ChartStore {
   private readonly hoverListeners = new Set<() => void>();
   private hoveredBarRef: ChartBar | null = null;
   private readonly cache: PageLruCache = HistoricalCandleFeed.createSharedCache(32);
+  private readonly coverageRangeCache = new Map<
+    string,
+    { coverage: ChartCoverageResponse; symbolRange: SymbolRangeInfo }
+  >();
   private currentFeed: CandleFeed | null = null;
+
+  getSharedCache(): PageLruCache {
+    return this.cache;
+  }
   private loadGeneration = 0;
   private initGeneration = 0;
   private viewportSeq = 0;
@@ -335,7 +345,9 @@ export class ChartStore {
     try {
       const [instRes, libRes] = await Promise.all([
         apiClient.listInstruments(),
-        apiClient.listLibrary(),
+        options?.skipInitialLoad
+          ? Promise.resolve({ symbols: [] })
+          : apiClient.listLibrary().catch(() => ({ symbols: [] })),
       ]);
       if (initGen !== this.initGeneration) return;
       const dataSymbols = new Set(libRes.symbols.map((s) => s.symbol));
@@ -383,6 +395,7 @@ export class ChartStore {
     jumpCenterSec?: number | null;
     jumpEdge?: 'first' | 'latest';
     replayId?: string;
+    replayStateKey?: string;
     externalFeed?: CandleFeed;
   }): Promise<void> {
     const gen = ++this.loadGeneration;
@@ -414,13 +427,34 @@ export class ChartStore {
 
     try {
       const chartOpts = params.replayId ? { replayId: params.replayId } : undefined;
+      const covCacheKey =
+        params.replayStateKey !== undefined
+          ? `${params.symbol}|${anchor.tz}@${anchor.time}|${params.replayId ?? 'live'}|${params.replayStateKey}`
+          : null;
+      const cachedMeta = covCacheKey ? this.coverageRangeCache.get(covCacheKey) : undefined;
+      if (covCacheKey && cachedMeta) {
+        this.coverageRangeCache.delete(covCacheKey);
+        this.coverageRangeCache.set(covCacheKey, cachedMeta);
+      }
+
       const [coverage, symbolRange, prefs] = await Promise.all([
-        params.apiClient.getChartCoverage(params.symbol, chartOpts),
-        params.apiClient.getChartRange(params.symbol, chartOpts),
+        cachedMeta
+          ? Promise.resolve(cachedMeta.coverage)
+          : params.apiClient.getChartCoverage(params.symbol, chartOpts),
+        cachedMeta
+          ? Promise.resolve(cachedMeta.symbolRange)
+          : params.apiClient.getChartRange(params.symbol, chartOpts),
         params.loadSavedPrefs && !params.replayId
           ? params.apiClient.getChartSymbolPrefs(params.symbol).catch(() => null)
           : Promise.resolve(null),
       ]);
+      if (covCacheKey && !cachedMeta && coverage && symbolRange) {
+        if (this.coverageRangeCache.size >= 16) {
+          const oldest = this.coverageRangeCache.keys().next().value;
+          if (oldest !== undefined) this.coverageRangeCache.delete(oldest);
+        }
+        this.coverageRangeCache.set(covCacheKey, { coverage, symbolRange });
+      }
 
       if (gen !== this.loadGeneration) return;
 
@@ -602,6 +636,7 @@ export class ChartStore {
 
   invalidateCache(): void {
     this.cache.clear();
+    this.coverageRangeCache.clear();
   }
 
   /** Cancel in-flight symbol/candle fetches when the owning ChartPage unmounts. */

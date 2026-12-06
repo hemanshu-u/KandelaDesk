@@ -6,6 +6,7 @@ import type {
   ReplayEvent,
   ReplayLastPosition,
   ReplayState,
+  ReplayStateResponse,
   RevealedBar,
   SessionOpenResponse,
   SpeedMode,
@@ -97,6 +98,7 @@ export class ReplayStore {
   private resyncInFlight = false;
   private onSessionNotFound: ((staleReplayId: string) => Promise<string | null>) | null = null;
   private recoverInFlight: Promise<string | null> | null = null;
+  private pendingTfSwitch: Timeframe | null = null;
 
   constructor(chartStore: ChartStore) {
     this.chartStore = chartStore;
@@ -384,6 +386,7 @@ export class ReplayStore {
       timeframe: rs.viewed_timeframe,
       anchor,
       replayId: rs.replay_id,
+      replayStateKey: `cur:${rs.cursor_utc}|rt:${rs.replay_time_utc}|dv:${rs.data_version}`,
       externalFeed: feed ?? undefined,
     });
   }
@@ -416,6 +419,8 @@ export class ReplayStore {
       anchor,
       dataVersion: state.data_version,
       initialSeq: state.seq,
+      cacheStateKey: `cur:${state.cursor_utc}|rt:${state.replay_time_utc}|dv:${state.data_version}`,
+      sharedCache: this.chartStore.getSharedCache(),
       onSeqGap: () => {
         void this.resyncActiveSession('Missed live stream frame; resynchronized from server.');
       },
@@ -768,22 +773,56 @@ export class ReplayStore {
 
   async setViewedTimeframe(timeframe: Timeframe): Promise<void> {
     const apiClient = this.apiClient;
-    if (!apiClient || !this.state.replayState) return;
+    const initialState = this.state.replayState;
+    if (!apiClient || !initialState) return;
+    this.pendingTfSwitch = timeframe;
+    const canOptimisticReload = initialState.status !== 'playing';
     try {
-      const res = await this.runWithReplayRecovery((replayId) =>
+      const stepUnitReq = this.runWithReplayRecovery((replayId) =>
         apiClient.setReplayStepUnit({
           replay_id: replayId,
           viewed_timeframe: timeframe,
         }),
       );
-      this.setState({
-        replayState: res.state,
-        tailCandle: res.tail_candle ?? null,
-        availableTimeframes: res.available_timeframes ?? [],
-      });
-      await this.reloadChartForCurrentReplay(res.state);
+      let res: ReplayStateResponse;
+      if (canOptimisticReload) {
+        const optimisticState: ReplayState = { ...initialState, viewed_timeframe: timeframe };
+        this.setState({ replayState: optimisticState });
+        const [stepRes] = await Promise.all([
+          stepUnitReq,
+          this.reloadChartForCurrentReplay(optimisticState),
+        ]);
+        res = stepRes;
+        this.activeFeed?.trackSeq(res.state.seq);
+        this.setState({
+          replayState: res.state,
+          tailCandle: res.tail_candle ?? null,
+          availableTimeframes: res.available_timeframes ?? [],
+        });
+        if (
+          res.state.viewed_timeframe !== timeframe ||
+          res.state.cursor_utc !== initialState.cursor_utc ||
+          res.state.data_version !== initialState.data_version
+        ) {
+          await this.reloadChartForCurrentReplay(res.state);
+        }
+      } else {
+        res = await stepUnitReq;
+        this.activeFeed?.trackSeq(res.state.seq);
+        this.setState({
+          replayState: res.state,
+          tailCandle: res.tail_candle ?? null,
+          availableTimeframes: res.available_timeframes ?? [],
+        });
+        await this.reloadChartForCurrentReplay(res.state);
+      }
     } catch (err) {
+      this.setState({ replayState: initialState });
       this.pushNotice('error', 'Timeframe switch failed', this.formatError(err));
+    } finally {
+      if (this.pendingTfSwitch === timeframe) {
+        this.pendingTfSwitch = null;
+      }
     }
   }
 
@@ -839,7 +878,9 @@ export class ReplayStore {
       if (p.state.replay_id !== activeId) return;
       if (p.seq <= this.state.replayState.seq) return;
       this.activeFeed?.trackSeq(p.seq);
-      const tfChanged = p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe;
+      const tfChanged =
+        p.state.viewed_timeframe !== this.state.replayState.viewed_timeframe &&
+        this.pendingTfSwitch !== p.state.viewed_timeframe;
       this.applyStateEnvelope(p.state, p.tail_candle ?? null, p.available_timeframes ?? []);
       if (tfChanged) {
         void this.reloadChartForCurrentReplay(p.state);
@@ -1028,6 +1069,7 @@ export class ReplayStore {
       timeframe: state.viewed_timeframe,
       anchor,
       replayId: state.replay_id,
+      replayStateKey: `cur:${state.cursor_utc}|rt:${state.replay_time_utc}|dv:${state.data_version}`,
       externalFeed: feed ?? undefined,
     });
     this.notifyIndicatorResync();

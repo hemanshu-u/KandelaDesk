@@ -5,6 +5,7 @@ import type {
   WsReplayTickPayload,
 } from '@trading-astra/shared-types';
 import type { AstraApiClient } from '../api/client';
+import type { PageLruCache } from './historicalFeed';
 import {
   candleToChartBar,
   columnarToChartBars,
@@ -22,6 +23,8 @@ export interface ReplayFeedParams {
   anchor: DailyCandleAnchor;
   dataVersion: number;
   initialSeq?: number;
+  cacheStateKey?: string;
+  sharedCache?: PageLruCache;
   onSeqGap?: (expectedSeq: number, actualSeq: number) => void;
 }
 
@@ -38,6 +41,9 @@ export class ReplayCandleFeed implements CandleFeed {
   private readonly apiClient: Pick<AstraApiClient, 'getChartCandles'>;
   private readonly subscribers = new Set<(bar: ChartBar) => void>();
   private readonly onSeqGap?: (expectedSeq: number, actualSeq: number) => void;
+  private readonly sharedCache?: PageLruCache;
+  private readonly cacheStateKey?: string;
+  private readonly inflight = new Map<string, Promise<CandleFeedPage>>();
   private lastSeq: number;
 
   constructor(params: ReplayFeedParams) {
@@ -46,28 +52,62 @@ export class ReplayCandleFeed implements CandleFeed {
     this.symbol = params.symbol;
     this.timeframe = params.timeframe;
     this.lastSeq = params.initialSeq ?? 0;
+    this.cacheStateKey = params.cacheStateKey;
+    this.sharedCache = params.sharedCache;
     this.onSeqGap = params.onSeqGap;
     this.key = `${params.symbol}|${params.timeframe}|${params.anchor.tz}@${params.anchor.time}|v${params.dataVersion}|rpl:${params.replayId}`;
   }
 
   async loadHistory(options?: CandleFeedQueryOptions): Promise<CandleFeedPage> {
-    const res = await this.apiClient.getChartCandles({
-      symbol: this.symbol,
-      timeframe: this.timeframe,
-      before: options?.beforeEpochSec,
-      from: options?.fromUtc,
-      to: options?.toUtc,
-      limit: options?.limit ?? 2000,
-      replayId: this.replayId,
-    });
-    return {
-      bars: columnarToChartBars(res),
-      hasMoreLeft: res.has_more_left ?? false,
-      spans: res.native_resolution_by_range ?? [],
-      unavailableRanges: res.unavailable_ranges ?? [],
-      anchor: res.anchor,
-      dataVersion: res.data_version,
-    };
+    const limit = options?.limit ?? 2000;
+    const stateTag = this.cacheStateKey ?? `seq:${this.lastSeq}`;
+    const cacheKey = [
+      this.key,
+      stateTag,
+      options?.beforeEpochSec ?? '',
+      options?.fromUtc ?? '',
+      options?.toUtc ?? '',
+      limit,
+    ].join('|');
+
+    const cached = this.sharedCache?.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const pending = this.inflight.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+
+    const req = this.apiClient
+      .getChartCandles({
+        symbol: this.symbol,
+        timeframe: this.timeframe,
+        before: options?.beforeEpochSec,
+        from: options?.fromUtc,
+        to: options?.toUtc,
+        limit,
+        replayId: this.replayId,
+      })
+      .then((res) => {
+        const page: CandleFeedPage = {
+          bars: columnarToChartBars(res),
+          hasMoreLeft: res.has_more_left ?? false,
+          spans: res.native_resolution_by_range ?? [],
+          unavailableRanges: res.unavailable_ranges ?? [],
+          anchor: res.anchor,
+          dataVersion: res.data_version,
+        };
+        this.sharedCache?.set(cacheKey, page);
+        return page;
+      })
+      .finally(() => {
+        this.inflight.delete(cacheKey);
+      });
+
+    this.inflight.set(cacheKey, req);
+    return req;
   }
 
   subscribe(onBar: (bar: ChartBar) => void): () => void {
