@@ -267,16 +267,16 @@ async function runPackagedAppTest(tmpBase) {
       KANDELA_DATA_DIR: dataDir,
       KANDELA_HEADLESS_TEST: '1',
       KANDELA_TEST_READY_FILE: readyFile,
-      KANDELA_TEST_AUTO_QUIT_MS: '600',
+      KANDELA_TEST_AUTO_QUIT_MS: '1500',
     }),
   });
 
   const info = await waitForFileJson(readyFile);
+  await assertUnauthenticatedRejected(info.baseUrl);
   const runningExePids = listPackagedKandelaDeskPids();
   if (process.platform === 'win32' && runningExePids.length === 0) {
     throw new Error('Expected running packaged process named KandelaDesk.exe.');
   }
-  await assertUnauthenticatedRejected(info.baseUrl);
 
   await new Promise((resolveExit, rejectExit) => {
     const timer = setTimeout(() => rejectExit(new Error('Packaged app quit timed out')), 15_000);
