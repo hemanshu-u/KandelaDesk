@@ -1200,6 +1200,21 @@ async function run() {
       [...(sec?.querySelectorAll('button') || [])].find((b) => b.textContent?.trim() === 'Dark Theme')?.click();
     })()`);
     await sleep(200);
+    // Resetting General resets tour_completed=false; re-confirm tour completion before restart check
+    await active.cdp.eval(`(() => {
+      const sec = document.querySelector('[data-testid="settings-section-general"]');
+      [...(sec?.querySelectorAll('button') || [])].find((b) => b.textContent?.includes('Launch Guided Tour'))?.click();
+    })()`);
+    await waitUntil(
+      () => active.cdp.eval(`Boolean(document.querySelector('[data-testid="tour-skip-btn"]'))`),
+      'Tour re-launched from Settings General',
+      5_000,
+    );
+    await active.cdp.eval(`document.querySelector('[data-testid="tour-skip-btn"]')?.click()`);
+    await waitUntil(async () => {
+      const st = await apiJson(baseUrl, token, '/api/v1/settings');
+      return st.workspace?.tour_completed === true;
+    }, 'tour_completed persisted after Settings General reset', 5_000);
     result.settingsVerified = true;
 
     // 10. Return to open session and kill backend python.exe -> verify graceful auto-recovery!
