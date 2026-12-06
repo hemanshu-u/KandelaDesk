@@ -20,6 +20,9 @@ from app.api.schemas import (
     InspectFilesResponse,
     QuarantinedRowItem,
     RevalidateSymbolResponse,
+    SampleDatasetDeleteResponse,
+    SampleDatasetLoadResponse,
+    SampleDatasetStatusResponse,
     ScanFolderFileItem,
     ScanFolderRequest,
     ScanFolderResponse,
@@ -45,6 +48,14 @@ from app.ingestion.importer import ImportJobManager
 from app.ingestion.models import ImportJobRequest, ImportJobSummary, TimezoneVerificationReport
 from app.ingestion.purge import purge_symbol_market_data
 from app.ingestion.reconciler import compute_and_store_seams, reconcile_symbol_overlaps
+from app.ingestion.sample_data import (
+    SAMPLE_IMPORTER_VERSION,
+    SAMPLE_NOTICE,
+    SAMPLE_SYMBOL,
+    get_sample_dataset_status,
+    load_synthetic_sample_dataset,
+    remove_synthetic_sample_dataset,
+)
 from app.ingestion.tz_verifier import verify_source_timezone
 from app.instruments.registry import SqliteInstrumentRegistry
 from app.market.duckdb_store import DuckDBMarketStore
@@ -97,6 +108,10 @@ def _build_symbol_summary(
     sev_counts = dict(Counter(str(i["severity"]) for i in issues))
     quarantined_count = catalog.count_quarantined_rows(symbol=symbol)
     seams = catalog.list_seams_for_symbol(symbol)
+    sources = catalog.list_sources_for_symbol(symbol)
+    is_synthetic = any(
+        str(src.get("importer_version", "")) == SAMPLE_IMPORTER_VERSION for src in sources
+    )
     last_price: float | None = None
     last_price_utc: str | None = None
     if duckdb is not None and active:
@@ -129,6 +144,8 @@ def _build_symbol_summary(
         issue_counts=sev_counts,
         quarantined_count=quarantined_count,
         seam_count=len(seams),
+        is_synthetic=is_synthetic,
+        synthetic_notice=SAMPLE_NOTICE if is_synthetic else None,
         segments=segments,
     )
 
@@ -318,6 +335,8 @@ def get_explorer_watchlist(request: Request) -> WatchlistResponse:
                 last_stored_price_utc=summary.last_stored_price_utc,
                 price_source="stored_history",
                 is_favorite=summary.symbol in fav_set,
+                is_synthetic=summary.is_synthetic,
+                synthetic_notice=summary.synthetic_notice,
                 digits=inst.digits if inst is not None else 2,
                 asset_class=inst.asset_class if inst is not None else "other",
             )
@@ -500,4 +519,91 @@ async def update_source_priority(
         priority=payload.priority,
         impacted_symbols=impacted_symbols,
         seams_by_symbol=seams_by_symbol,
+    )
+
+
+@router.get("/sample", response_model=SampleDatasetStatusResponse)
+def get_sample_status(request: Request) -> SampleDatasetStatusResponse:
+    """Return load status for the built-in synthetic `SAMPLE_XAUUSD` dataset."""
+    catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
+    return SampleDatasetStatusResponse.model_validate(get_sample_dataset_status(catalog))
+
+
+@router.post("/sample", response_model=SampleDatasetLoadResponse)
+def load_sample_data(request: Request) -> SampleDatasetLoadResponse:
+    """Generate and import deterministic synthetic `SAMPLE_XAUUSD` 1m bars."""
+    paths = cast(KandelaPaths, request.app.state.paths)
+    store = cast(DuckDBMarketStore, request.app.state.duckdb)
+    catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
+    registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
+    cache = cast(CandleCache, request.app.state.candle_cache)
+
+    status_dict = load_synthetic_sample_dataset(
+        paths=paths,
+        store=store,
+        catalog=catalog,
+        registry=registry,
+        cache=cache,
+    )
+    summary = _build_symbol_summary(
+        SAMPLE_SYMBOL,
+        catalog=catalog,
+        registry=registry,
+        duckdb=store,
+    )
+    return SampleDatasetLoadResponse(
+        status=SampleDatasetStatusResponse.model_validate(status_dict),
+        summary=summary,
+    )
+
+
+@router.delete("/sample", response_model=SampleDatasetDeleteResponse)
+async def remove_sample_data(request: Request) -> SampleDatasetDeleteResponse:
+    """Remove synthetic `SAMPLE_XAUUSD` market data and unused sample instrument."""
+    paths = cast(KandelaPaths, request.app.state.paths)
+    store = cast(DuckDBMarketStore, request.app.state.duckdb)
+    catalog = cast(DataCatalogRepository, request.app.state.catalog_repo)
+    registry = cast(SqliteInstrumentRegistry, request.app.state.registry)
+    cache = cast(CandleCache, request.app.state.candle_cache)
+
+    session_manager = getattr(request.app.state, "session_manager", None)
+    if session_manager is not None and session_manager.active_symbol == SAMPLE_SYMBOL:
+        await session_manager.close_active_session()
+
+    replay_manager = getattr(request.app.state, "replay_manager", None)
+    if replay_manager is not None:
+        active_engine = replay_manager.get_active_for_symbol(SAMPLE_SYMBOL)
+        if active_engine is not None:
+            await replay_manager.stop_session(active_engine.replay_id)
+
+    res = remove_synthetic_sample_dataset(
+        paths=paths,
+        store=store,
+        catalog=catalog,
+        registry=registry,
+        cache=cache,
+    )
+    purge_res = res["purge_result"]
+    delete_model = (
+        DeleteSymbolDataResponse(
+            symbol=purge_res.symbol,
+            deleted_parquet_files=purge_res.deleted_parquet_files,
+            deleted_cache_files=purge_res.deleted_cache_files,
+            deleted_quarantine_files=purge_res.deleted_quarantine_files,
+            removed_segments=purge_res.removed_segments,
+            removed_sources=purge_res.removed_sources,
+            removed_issues=purge_res.removed_issues,
+            removed_quarantined_rows=purge_res.removed_quarantined_rows,
+            removed_seams=purge_res.removed_seams,
+            cleared_replay_position=purge_res.cleared_replay_position,
+            cleared_chart_prefs=purge_res.cleared_chart_prefs,
+            data_version=purge_res.data_version,
+        )
+        if purge_res is not None
+        else None
+    )
+    return SampleDatasetDeleteResponse(
+        removed=bool(res["removed"]),
+        symbol=SAMPLE_SYMBOL,
+        delete_result=delete_model,
     )

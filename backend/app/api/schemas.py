@@ -396,6 +396,8 @@ class SymbolLibrarySummary(BaseModel):
     issue_counts: dict[str, int] = Field(default_factory=dict)
     quarantined_count: int = 0
     seam_count: int = 0
+    is_synthetic: bool = False
+    synthetic_notice: str | None = None
     segments: list[ResolutionCoverageSegment] = Field(default_factory=list)
 
 
@@ -414,6 +416,8 @@ class WatchlistItemSchema(BaseModel):
     last_stored_price_utc: str | None = None
     price_source: Literal["stored_history"] = "stored_history"
     is_favorite: bool = False
+    is_synthetic: bool = False
+    synthetic_notice: str | None = None
     digits: int = 2
     asset_class: str = "other"
 
@@ -489,6 +493,32 @@ class DeleteSymbolDataResponse(BaseModel):
     cleared_replay_position: bool = False
     cleared_chart_prefs: bool = False
     data_version: int = 1
+
+
+class SampleDatasetStatusResponse(BaseModel):
+    """Status of the deterministic synthetic `SAMPLE_XAUUSD` dataset."""
+
+    loaded: bool
+    symbol: str
+    label: str
+    row_count: int = 0
+    start_utc: str | None = None
+    end_utc: str | None = None
+
+
+class SampleDatasetLoadResponse(BaseModel):
+    """Payload returned after loading the synthetic `SAMPLE_XAUUSD` dataset."""
+
+    status: SampleDatasetStatusResponse
+    summary: SymbolLibrarySummary
+
+
+class SampleDatasetDeleteResponse(BaseModel):
+    """Payload returned after removing the synthetic `SAMPLE_XAUUSD` dataset."""
+
+    removed: bool
+    symbol: str
+    delete_result: DeleteSymbolDataResponse | None = None
 
 
 class DailyCandleAnchorPresetItem(BaseModel):

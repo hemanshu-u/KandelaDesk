@@ -126,8 +126,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
   {
     id: 'data',
     title: 'Data',
-    description: 'Default CSV/Parquet import timezone and row quarantine validation policy',
-    keywords: ['data', 'import', 'timezone', 'quarantine', 'csv', 'parquet', 'watchlist'],
+    description: 'Default CSV/Parquet import timezone, quarantine policy, and synthetic sample dataset',
+    keywords: ['data', 'import', 'timezone', 'quarantine', 'csv', 'parquet', 'watchlist', 'sample', 'synthetic'],
   },
   {
     id: 'shortcuts',

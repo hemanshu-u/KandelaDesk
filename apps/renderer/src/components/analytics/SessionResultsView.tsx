@@ -31,6 +31,7 @@ import type {
 import { KandelaApiError, type KandelaApiClient } from '../../api/client';
 import { formatMoney } from '../../trading/decimalMath';
 import { saveTextReport } from '../../utils/exportDownload';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 import {
   AnalyticsEquityDrawdownChart,
@@ -591,6 +592,11 @@ export function SessionResultsView({
               <h1>{sess.name}</h1>
               <span className="session-chip session-chip-strategy">{sess.strategy_name}</span>
               <span className="session-chip session-chip-symbol">{sess.symbol}</span>
+              {isSyntheticSymbolLabel(sess.symbol) && (
+                <span className="badge badge-warn" data-testid="results-synthetic-notice">
+                  {SYNTHETIC_SAMPLE_NOTICE}
+                </span>
+              )}
               <span className={`badge ${analytics.read_only ? 'badge-accent' : 'badge-ok'}`}>
                 {analytics.read_only ? 'Ended · Read-Only' : analytics.is_live ? 'Live · Rewind-Adjusted' : sess.status}
               </span>

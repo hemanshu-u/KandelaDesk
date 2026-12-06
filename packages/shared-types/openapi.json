@@ -2346,6 +2346,188 @@
         }
       }
     },
+    "/api/v1/data/sample": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Sample Status",
+        "description": "Return load status for the built-in synthetic `SAMPLE_XAUUSD` dataset.",
+        "operationId": "get_sample_status_api_v1_data_sample_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleDatasetStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Load Sample Data",
+        "description": "Generate and import deterministic synthetic `SAMPLE_XAUUSD` 1m bars.",
+        "operationId": "load_sample_data_api_v1_data_sample_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleDatasetLoadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Remove Sample Data",
+        "description": "Remove synthetic `SAMPLE_XAUUSD` market data and unused sample instrument.",
+        "operationId": "remove_sample_data_api_v1_data_sample_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleDatasetDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chart/candles": {
       "get": {
         "tags": [
@@ -14479,7 +14661,7 @@
         },
         "type": "object",
         "title": "ColumnMapping",
-        "description": "Maps source file column names or 0-based positional indices (`col_0`) to KandelaDesk fields."
+        "description": "Maps source file column names or 0-based indices (`col_0`) to KandelaDesk fields."
       },
       "ColumnarCandles": {
         "properties": {
@@ -21432,6 +21614,103 @@
         "title": "RuntimeStatus",
         "description": "Lifecycle status of a replay-bound TradingRuntime session."
       },
+      "SampleDatasetDeleteResponse": {
+        "properties": {
+          "removed": {
+            "type": "boolean",
+            "title": "Removed"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "delete_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteSymbolDataResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "removed",
+          "symbol"
+        ],
+        "title": "SampleDatasetDeleteResponse",
+        "description": "Payload returned after removing the synthetic `SAMPLE_XAUUSD` dataset."
+      },
+      "SampleDatasetLoadResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/SampleDatasetStatusResponse"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SymbolLibrarySummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "SampleDatasetLoadResponse",
+        "description": "Payload returned after loading the synthetic `SAMPLE_XAUUSD` dataset."
+      },
+      "SampleDatasetStatusResponse": {
+        "properties": {
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "default": 0
+          },
+          "start_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Utc"
+          },
+          "end_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loaded",
+          "symbol",
+          "label"
+        ],
+        "title": "SampleDatasetStatusResponse",
+        "description": "Status of the deterministic synthetic `SAMPLE_XAUUSD` dataset."
+      },
       "ScanFolderFileItem": {
         "properties": {
           "file_path": {
@@ -24522,6 +24801,22 @@
             "type": "integer",
             "title": "Seam Count",
             "default": 0
+          },
+          "is_synthetic": {
+            "type": "boolean",
+            "title": "Is Synthetic",
+            "default": false
+          },
+          "synthetic_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Notice"
           },
           "segments": {
             "items": {
@@ -28055,6 +28350,22 @@
             "type": "boolean",
             "title": "Is Favorite",
             "default": false
+          },
+          "is_synthetic": {
+            "type": "boolean",
+            "title": "Is Synthetic",
+            "default": false
+          },
+          "synthetic_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Notice"
           },
           "digits": {
             "type": "integer",

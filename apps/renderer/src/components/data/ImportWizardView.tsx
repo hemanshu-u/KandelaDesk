@@ -12,6 +12,7 @@ import type {
 } from '@kandeladesk/shared-types';
 import type { KandelaApiClient } from '../../api/client';
 import { formatDualTimestamp, getShortZoneCode } from '../../utils/timezone';
+import { ImportGuideCard } from './ImportGuideCard';
 
 export interface LiveImportWsEvent {
   jobId: string;
@@ -321,6 +322,7 @@ export function ImportWizardView({
 
   return (
     <div className="stack-md">
+      <ImportGuideCard compact />
       <div className="step-pills" role="navigation" aria-label="Import wizard steps">
         <span className={`step-pill ${step === 1 ? 'active' : 'done'}`}>
           1. Select Sources

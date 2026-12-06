@@ -8,7 +8,9 @@ import type {
 } from '@kandeladesk/shared-types';
 import type { KandelaApiClient } from '../../api/client';
 import { saveTextReport } from '../../utils/exportDownload';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import { formatDualTimestamp } from '../../utils/timezone';
+import { ImportGuideCard } from './ImportGuideCard';
 
 interface DataLibraryViewProps {
   apiClient: KandelaApiClient;
@@ -195,18 +197,58 @@ export function DataLibraryView({
     }
   };
 
+  const handleLoadSampleData = async () => {
+    setBusy(true);
+    setActionError(null);
+    setActionStatus(null);
+    try {
+      const res = await apiClient.loadSampleData();
+      setActionStatus(
+        `Loaded ${res.summary.symbol} (${res.status.row_count.toLocaleString()} bars — ${SYNTHETIC_SAMPLE_NOTICE}).`,
+      );
+      await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to load synthetic sample data.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!loading && symbols.length === 0) {
     return (
-      <section className="card">
-        <h2 className="card-title">Data Library Empty</h2>
-        <p className="page-subtitle" style={{ marginBottom: 14 }}>
-          No historical datasets have been imported yet. Launch the Import Wizard to inspect CSV,
-          TSV, TXT, or Parquet files and normalize timestamps to UTC.
-        </p>
-        <button type="button" className="btn btn-primary" onClick={onOpenImportWizard}>
-          Open Import Wizard
-        </button>
-      </section>
+      <div className="stack-md">
+        <section className="card stack-md">
+          <h2 className="card-title">Data Library Empty</h2>
+          <p className="page-subtitle" style={{ margin: 0 }}>
+            No historical datasets have been imported yet. Import your own 1m CSV or Parquet files,
+            or load a built-in deterministic synthetic sample dataset to try replay &amp; charting right away.
+          </p>
+          {actionError && (
+            <div className="banner banner-error" style={{ borderRadius: 6 }}>
+              <span>{actionError}</span>
+            </div>
+          )}
+          <div className="actions-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <button type="button" className="btn btn-primary" onClick={onOpenImportWizard}>
+              Open Import Wizard
+            </button>
+            <button
+              type="button"
+              className="btn"
+              data-testid="load-sample-data-btn"
+              disabled={busy}
+              onClick={() => void handleLoadSampleData()}
+            >
+              {busy ? 'Loading sample data...' : 'Load sample data'}
+            </button>
+            <span className="muted-note" style={{ fontSize: 12 }}>
+              <code>SAMPLE_XAUUSD</code> · 3 months of 1m bars ({SYNTHETIC_SAMPLE_NOTICE}; removable in Settings &gt; Data)
+            </span>
+          </div>
+        </section>
+
+        <ImportGuideCard />
+      </div>
     );
   }
 
@@ -268,6 +310,16 @@ export function DataLibraryView({
                   >
                     <td>
                       <strong>{sym.symbol}</strong>
+                      {isSyntheticSymbolLabel(sym.symbol, {
+                        isSynthetic: sym.is_synthetic,
+                        displayName: sym.instrument?.display_name,
+                      }) && (
+                        <div style={{ marginTop: 2 }}>
+                          <span className="badge badge-warn" data-testid={`synthetic-badge-${sym.symbol}`}>
+                            {sym.synthetic_notice ?? SYNTHETIC_SAMPLE_NOTICE}
+                          </span>
+                        </div>
+                      )}
                       <div className="muted-note">
                         {sym.instrument?.asset_class ?? 'unregistered'}
                       </div>
@@ -307,6 +359,14 @@ export function DataLibraryView({
             <span>
               {detail.summary.symbol} — Coverage &amp; Source Detail ({detail.segments.length}{' '}
               segment{detail.segments.length === 1 ? '' : 's'})
+              {isSyntheticSymbolLabel(detail.summary.symbol, {
+                isSynthetic: detail.summary.is_synthetic,
+                displayName: detail.summary.instrument?.display_name,
+              }) && (
+                <span className="badge badge-warn" style={{ marginLeft: 8 }}>
+                  {detail.summary.synthetic_notice ?? SYNTHETIC_SAMPLE_NOTICE}
+                </span>
+              )}
             </span>
             <div className="actions-row">
               <button

@@ -11,6 +11,7 @@ import {
   isMixedResolutionCoverage,
 } from '../../chart/coverageHonesty';
 import type { ChartBar } from '../../chart/types';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 
 interface OhlcLegendProps {
@@ -20,6 +21,7 @@ interface OhlcLegendProps {
   bar: ChartBar | null;
   loading?: boolean;
   visible?: boolean;
+  isSynthetic?: boolean;
   displayTimezone: string;
   anchor: DailyCandleAnchor;
   coverage: ChartCoverageResponse | null;
@@ -38,6 +40,7 @@ export function OhlcLegend({
   bar,
   loading = false,
   visible = true,
+  isSynthetic = false,
   displayTimezone,
   anchor,
   coverage,
@@ -49,6 +52,7 @@ export function OhlcLegend({
   const mixedCoverage = isMixedResolutionCoverage(coverage);
   const mergedSegments = buildMergedCoverageSegments(coverage, displayTimezone);
   const badgeRes = bar?.nativeResolution ?? mergedSegments[0]?.resolution ?? timeframe;
+  const synthetic = isSyntheticSymbolLabel(symbol, { isSynthetic });
 
   if (!visible) return null;
 
@@ -123,6 +127,11 @@ export function OhlcLegend({
         <div className="ohlc-legend-top">
           <div className="ohlc-legend-title">
             <span className="legend-symbol">{symbol || '—'}</span>
+            {synthetic && (
+              <span className="legend-status-pill legend-status-warn" data-testid="chart-synthetic-notice">
+                {SYNTHETIC_SAMPLE_NOTICE}
+              </span>
+            )}
             <span className="legend-tf-chip">{timeframe}</span>
             <button
               type="button"
@@ -153,6 +162,11 @@ export function OhlcLegend({
       <div className="ohlc-legend-top">
         <div className="ohlc-legend-title">
           <span className="legend-symbol">{symbol}</span>
+          {synthetic && (
+            <span className="legend-status-pill legend-status-warn" data-testid="chart-synthetic-notice">
+              {SYNTHETIC_SAMPLE_NOTICE}
+            </span>
+          )}
           <span className="legend-tf-chip">{timeframe}</span>
           <button
             type="button"

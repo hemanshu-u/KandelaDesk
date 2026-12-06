@@ -568,6 +568,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sample Status
+         * @description Return load status for the built-in synthetic `SAMPLE_XAUUSD` dataset.
+         */
+        get: operations["get_sample_status_api_v1_data_sample_get"];
+        put?: never;
+        /**
+         * Load Sample Data
+         * @description Generate and import deterministic synthetic `SAMPLE_XAUUSD` 1m bars.
+         */
+        post: operations["load_sample_data_api_v1_data_sample_post"];
+        /**
+         * Remove Sample Data
+         * @description Remove synthetic `SAMPLE_XAUUSD` market data and unused sample instrument.
+         */
+        delete: operations["remove_sample_data_api_v1_data_sample_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chart/candles": {
         parameters: {
             query?: never;
@@ -3897,7 +3925,7 @@ export interface components {
         CloseReason: "manual" | "sl" | "tp" | "reverse" | "closed_by_netting" | "end_of_data" | "stop_out" | "risk_rule" | "challenge";
         /**
          * ColumnMapping
-         * @description Maps source file column names or 0-based positional indices (`col_0`) to KandelaDesk fields.
+         * @description Maps source file column names or 0-based indices (`col_0`) to KandelaDesk fields.
          */
         ColumnMapping: {
             /** Time Column */
@@ -6813,6 +6841,46 @@ export interface components {
          */
         RuntimeStatus: "active" | "finished" | "stale" | "faulted" | "detached";
         /**
+         * SampleDatasetDeleteResponse
+         * @description Payload returned after removing the synthetic `SAMPLE_XAUUSD` dataset.
+         */
+        SampleDatasetDeleteResponse: {
+            /** Removed */
+            removed: boolean;
+            /** Symbol */
+            symbol: string;
+            delete_result?: components["schemas"]["DeleteSymbolDataResponse"] | null;
+        };
+        /**
+         * SampleDatasetLoadResponse
+         * @description Payload returned after loading the synthetic `SAMPLE_XAUUSD` dataset.
+         */
+        SampleDatasetLoadResponse: {
+            status: components["schemas"]["SampleDatasetStatusResponse"];
+            summary: components["schemas"]["SymbolLibrarySummary"];
+        };
+        /**
+         * SampleDatasetStatusResponse
+         * @description Status of the deterministic synthetic `SAMPLE_XAUUSD` dataset.
+         */
+        SampleDatasetStatusResponse: {
+            /** Loaded */
+            loaded: boolean;
+            /** Symbol */
+            symbol: string;
+            /** Label */
+            label: string;
+            /**
+             * Row Count
+             * @default 0
+             */
+            row_count: number;
+            /** Start Utc */
+            start_utc?: string | null;
+            /** End Utc */
+            end_utc?: string | null;
+        };
+        /**
          * ScanFolderFileItem
          * @description Single importable file discovered while scanning a source directory.
          */
@@ -8268,6 +8336,13 @@ export interface components {
              * @default 0
              */
             seam_count: number;
+            /**
+             * Is Synthetic
+             * @default false
+             */
+            is_synthetic: boolean;
+            /** Synthetic Notice */
+            synthetic_notice?: string | null;
             /** Segments */
             segments?: components["schemas"]["ResolutionCoverageSegment"][];
         };
@@ -9510,6 +9585,13 @@ export interface components {
              * @default false
              */
             is_favorite: boolean;
+            /**
+             * Is Synthetic
+             * @default false
+             */
+            is_synthetic: boolean;
+            /** Synthetic Notice */
+            synthetic_notice?: string | null;
             /**
              * Digits
              * @default 2
@@ -12139,6 +12221,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdateSourcePriorityResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_sample_status_api_v1_data_sample_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleDatasetStatusResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    load_sample_data_api_v1_data_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleDatasetLoadResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_sample_data_api_v1_data_sample_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleDatasetDeleteResponse"];
                 };
             };
             /** @description Unauthorized */

@@ -121,6 +121,7 @@ import {
   DEFAULT_PINNED_TIMEFRAMES,
   type BottomDockTab,
 } from '../utils/layoutPrefs';
+import { isSyntheticSymbolLabel } from '../utils/syntheticSample';
 
 export interface ChartToastNotice {
   id: string;
@@ -738,6 +739,7 @@ export function ChartPage({
       last_stored_price_utc: null,
       price_source: 'stored_history',
       is_favorite: favSet.has(inst.symbol.toUpperCase()),
+      is_synthetic: isSyntheticSymbolLabel(inst.symbol, { displayName: inst.display_name }),
       digits: inst.digits ?? 2,
       asset_class: inst.asset_class ?? 'other',
     }));
@@ -2922,6 +2924,15 @@ export function ChartPage({
     [indicatorStore],
   );
 
+  const activeWatchlistItem = useMemo(
+    () => watchlistItems.find((item) => item.symbol === state.activeSymbol) ?? null,
+    [watchlistItems, state.activeSymbol],
+  );
+  const activeIsSynthetic = isSyntheticSymbolLabel(state.activeSymbol, {
+    isSynthetic: activeWatchlistItem?.is_synthetic,
+    displayName: activeWatchlistItem?.display_name ?? activeInstrument?.display_name,
+  });
+
   return (
     <div className="chart-page">
       {activeSession && (
@@ -3081,6 +3092,7 @@ export function ChartPage({
               fallbackBar={displayBar}
               loading={state.loadingInitial}
               visible={state.chartLegend.show_ohlc_legend ?? true}
+              isSynthetic={activeIsSynthetic}
               displayTimezone={displayTimezone}
               anchor={state.anchor}
               coverage={state.coverage}

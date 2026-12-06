@@ -11,6 +11,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AccountStateSchema, SessionRecord } from '@kandeladesk/shared-types';
 import { formatMoney } from '../../trading/decimalMath';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 
 interface SessionHeaderProps {
@@ -117,6 +118,11 @@ export function SessionHeader({
             <span>Back</span>
           </button>
           <span className="session-chip session-chip-strategy">{session.strategy_name}</span>
+          {isSyntheticSymbolLabel(session.symbol) && (
+            <span className="badge badge-warn" data-testid="session-synthetic-notice">
+              {session.symbol} · {SYNTHETIC_SAMPLE_NOTICE}
+            </span>
+          )}
           {editingName ? (
             <form className="session-rename-form" onSubmit={(e) => void handleRenameSubmit(e)}>
               <input

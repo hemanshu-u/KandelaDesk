@@ -10,6 +10,7 @@ import {
   HISTORICAL_STORED_QUOTE_FEED,
   sortWatchlistItems,
 } from '../../watchlist/watchlistTypes';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 
 interface WatchlistPanelProps {
   open: boolean;
@@ -197,7 +198,12 @@ export const WatchlistPanel = memo(function WatchlistPanel({
                   </div>
                   <div className="watchlist-row-mid">
                     <span className="watchlist-display-name" title={item.display_name}>
-                      {item.display_name}
+                      {isSyntheticSymbolLabel(item.symbol, {
+                        isSynthetic: item.is_synthetic,
+                        displayName: item.display_name,
+                      })
+                        ? `${item.display_name} (${item.synthetic_notice ?? SYNTHETIC_SAMPLE_NOTICE})`
+                        : item.display_name}
                     </span>
                     <div className="watchlist-badges">
                       <span className="watchlist-res-pill mono">{resLabel}</span>

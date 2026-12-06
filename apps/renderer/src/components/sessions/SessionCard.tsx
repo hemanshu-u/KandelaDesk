@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { SessionRecord } from '@kandeladesk/shared-types';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import { formatUtcInTimeZone } from '../../utils/timezone';
 import { EquitySparkline } from './EquitySparkline';
 
@@ -158,6 +159,9 @@ export function SessionCard({
           <div className="session-chip-row">
             <span className="session-chip session-chip-strategy">{session.strategy_name}</span>
             <span className="session-chip session-chip-symbol">{session.symbol}</span>
+            {isSyntheticSymbolLabel(session.symbol) && (
+              <span className="badge badge-warn">{SYNTHETIC_SAMPLE_NOTICE}</span>
+            )}
             <span className={statusBadgeClass(session.status, isOpenSession)}>
               {statusLabel(session.status, isOpenSession)}
             </span>

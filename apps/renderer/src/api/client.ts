@@ -89,6 +89,9 @@ import type {
   ReversePositionRequest,
   RiskCalcRequest,
   RiskCalcResponse,
+  SampleDatasetDeleteResponse,
+  SampleDatasetLoadResponse,
+  SampleDatasetStatusResponse,
   ScanFolderResponse,
   SessionActiveResponse,
   SettingsSectionId,
@@ -513,6 +516,22 @@ export class KandelaApiClient {
         body: JSON.stringify({ priority }),
       },
     );
+  }
+
+  async getSampleDataStatus(): Promise<SampleDatasetStatusResponse> {
+    return this.requestJson<SampleDatasetStatusResponse>('/api/v1/data/sample');
+  }
+
+  async loadSampleData(): Promise<SampleDatasetLoadResponse> {
+    return this.requestJson<SampleDatasetLoadResponse>('/api/v1/data/sample', {
+      method: 'POST',
+    });
+  }
+
+  async removeSampleData(): Promise<SampleDatasetDeleteResponse> {
+    return this.requestJson<SampleDatasetDeleteResponse>('/api/v1/data/sample', {
+      method: 'DELETE',
+    });
   }
 
   // ------------------------------------------------------------------

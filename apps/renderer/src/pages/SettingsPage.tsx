@@ -49,6 +49,8 @@ import {
   getTimeZoneDisplayLabel,
   listAvailableTimeZones,
 } from '../utils/timezone';
+import type { SampleDatasetStatusResponse } from '@kandeladesk/shared-types';
+import { SYNTHETIC_SAMPLE_NOTICE } from '../utils/syntheticSample';
 
 interface SettingsPageProps {
   apiClient?: KandelaApiClient | null;
@@ -155,6 +157,38 @@ export function SettingsPage({
     kind: 'ok' | 'err';
     text: string;
   } | null>(null);
+  const [sampleStatus, setSampleStatus] = useState<SampleDatasetStatusResponse | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleFeedback, setSampleFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const refreshSampleStatus = useCallback(async () => {
+    if (!apiClient || typeof apiClient.getSampleDataStatus !== 'function') return;
+    try {
+      const next = await apiClient.getSampleDataStatus();
+      setSampleStatus(next);
+    } catch {
+      setSampleStatus(null);
+    }
+  }, [apiClient]);
+
+  useEffect(() => {
+    if (!apiClient || typeof apiClient.getSampleDataStatus !== 'function') return undefined;
+    let cancelled = false;
+    void apiClient
+      .getSampleDataStatus()
+      .then((next) => {
+        if (!cancelled) setSampleStatus(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSampleStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiClient]);
 
   const refreshOldDataStatus = useCallback(async () => {
     if (!desktopBridge?.getOldDataMigrationStatus) return;
@@ -1268,6 +1302,103 @@ export function SettingsPage({
                 />
                 <span>Quarantine malformed or duplicate timestamps cleanly instead of aborting import</span>
               </label>
+
+              <div className="field-group" data-testid="settings-sample-data-card">
+                <h3 className="settings-subtitle">
+                  Synthetic Sample Dataset (<code>SAMPLE_XAUUSD</code>)
+                </h3>
+                <p className="muted-copy" style={{ margin: '2px 0 8px' }}>
+                  Deterministic seeded 1m sample bars for trying charts &amp; replay without real
+                  market files — <strong>{SYNTHETIC_SAMPLE_NOTICE}</strong>.
+                </p>
+                {sampleStatus?.loaded ? (
+                  <div className="actions-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                    <span className="badge badge-ok" data-testid="settings-sample-status-badge">
+                      Loaded ({sampleStatus.row_count.toLocaleString()} bars · {SYNTHETIC_SAMPLE_NOTICE})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      data-testid="settings-remove-sample-btn"
+                      disabled={!apiClient || sampleBusy}
+                      onClick={async () => {
+                        if (!apiClient) return;
+                        setSampleBusy(true);
+                        setSampleFeedback(null);
+                        try {
+                          const res = await apiClient.removeSampleData();
+                          await refreshSampleStatus();
+                          setSampleFeedback({
+                            kind: 'ok',
+                            text: res.removed
+                              ? 'Removed synthetic SAMPLE_XAUUSD dataset cleanly.'
+                              : 'Synthetic sample dataset was already absent.',
+                          });
+                        } catch (err) {
+                          setSampleFeedback({
+                            kind: 'err',
+                            text:
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to remove sample dataset.',
+                          });
+                        } finally {
+                          setSampleBusy(false);
+                        }
+                      }}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>{sampleBusy ? 'Removing...' : 'Remove Sample Data'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="actions-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                    <span className="badge badge-neutral" data-testid="settings-sample-status-badge">
+                      Not loaded
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="settings-load-sample-btn"
+                      disabled={!apiClient || sampleBusy}
+                      onClick={async () => {
+                        if (!apiClient) return;
+                        setSampleBusy(true);
+                        setSampleFeedback(null);
+                        try {
+                          const res = await apiClient.loadSampleData();
+                          await refreshSampleStatus();
+                          setSampleFeedback({
+                            kind: 'ok',
+                            text: `Loaded ${res.summary.symbol} (${res.status.row_count.toLocaleString()} bars · ${SYNTHETIC_SAMPLE_NOTICE}).`,
+                          });
+                        } catch (err) {
+                          setSampleFeedback({
+                            kind: 'err',
+                            text:
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to load sample dataset.',
+                          });
+                        } finally {
+                          setSampleBusy(false);
+                        }
+                      }}
+                    >
+                      {sampleBusy ? 'Loading...' : 'Load Sample Data'}
+                    </button>
+                  </div>
+                )}
+                {sampleFeedback && (
+                  <div
+                    className={`banner ${sampleFeedback.kind === 'ok' ? 'banner-info' : 'banner-error'}`}
+                    style={{ marginTop: 8 }}
+                    data-testid="settings-sample-feedback"
+                  >
+                    <span>{sampleFeedback.text}</span>
+                  </div>
+                )}
+              </div>
             </section>
           )}
 

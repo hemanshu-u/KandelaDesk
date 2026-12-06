@@ -242,6 +242,11 @@ class SessionManager:
         return self._active_session_id
 
     @property
+    def active_symbol(self) -> str | None:
+        """Symbol owned by currently opened session, or None."""
+        return self._active_symbol
+
+    @property
     def active_replay_id(self) -> str | None:
         """Replay ID owned by currently opened session, or None."""
         return self._active_replay_id

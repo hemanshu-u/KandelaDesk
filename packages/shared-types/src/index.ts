@@ -246,6 +246,9 @@ export type SymbolLibraryDetailResponse = components['schemas']['SymbolLibraryDe
 export type UpdateSourcePriorityResponse = components['schemas']['UpdateSourcePriorityResponse'];
 export type RevalidateSymbolResponse = components['schemas']['RevalidateSymbolResponse'];
 export type DeleteSymbolDataResponse = components['schemas']['DeleteSymbolDataResponse'];
+export type SampleDatasetStatusResponse = components['schemas']['SampleDatasetStatusResponse'];
+export type SampleDatasetLoadResponse = components['schemas']['SampleDatasetLoadResponse'];
+export type SampleDatasetDeleteResponse = components['schemas']['SampleDatasetDeleteResponse'];
 
 export type ReplayStatus = components['schemas']['ReplayStatus'];
 export type ReplayClockState = components['schemas']['ReplayClockState'];

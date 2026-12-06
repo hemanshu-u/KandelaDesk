@@ -45,6 +45,7 @@ import {
   utcIsoToDisplayDateTimeInput,
 } from '../../replay/replayDateUtils';
 import { formatUtcInTimeZone } from '../../utils/timezone';
+import { SYNTHETIC_SAMPLE_NOTICE, isSyntheticSymbolLabel } from '../../utils/syntheticSample';
 import {
   DEFAULT_WIZARD_SETTINGS,
   loadWizardLastUsedPrefs,
@@ -1275,6 +1276,14 @@ export function NewSessionWizard({
 
                   {selectedLibrary && (
                     <div className="wizard-info-strip">
+                      {isSyntheticSymbolLabel(selectedLibrary.symbol, {
+                        isSynthetic: selectedLibrary.is_synthetic,
+                        displayName: selectedLibrary.instrument?.display_name,
+                      }) && (
+                        <span className="badge badge-warn" data-testid="wizard-synthetic-notice">
+                          {selectedLibrary.synthetic_notice ?? SYNTHETIC_SAMPLE_NOTICE}
+                        </span>
+                      )}
                       <span>
                         <strong>Available data:</strong>{' '}
                         {formatUtcInTimeZone(selectedLibrary.start_utc, displayTimezone, {
