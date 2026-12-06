@@ -379,8 +379,8 @@ describe('ChartPage Session Integration (Phase 5 Step 6)', () => {
       }
     });
 
-    expect(screen.getByText('10,120.50')).toBeInTheDocument();
-    expect(screen.getByText('10,240.00')).toBeInTheDocument();
+    expect(await screen.findByText('10,120.50')).toBeInTheDocument();
+    expect(await screen.findByText('10,240.00')).toBeInTheDocument();
 
     // End of range WS opens EndOfRangeDialog -> Finish Session transitions to Results + Read-Only
     act(() => {
