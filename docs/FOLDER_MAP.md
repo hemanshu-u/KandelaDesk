@@ -66,7 +66,7 @@ KandelaDesk/
 │   └── requirements.txt          Pinned backend runtime & dev dependencies
 ├── packages/
 │   └── shared-types/             Shared TS contracts auto-generated from backend OpenAPI JSON & branding metadata
-├── docs/                         Architecture, UI layout contract, coding rules, CLEAN_PC_TEST.md, decisions, metrics, USER_GUIDE.md, phases, Phase 12 report & showcase screenshots
+├── docs/                         Architecture, UI layout contract, coding rules, CLEAN_PC_TEST.md, decisions, metrics, USER_GUIDE.md, phases, and showcase screenshots
 ├── scripts/                      Dev runner, schema/type generator, version sync, sidecar builder, checksums, license/bundle audit, installed-build E2E QA, benchmark & integration runners
 ├── package.json                  npm workspaces configuration & top-level scripts
 └── README.md                     Install, dev, test, and build guide

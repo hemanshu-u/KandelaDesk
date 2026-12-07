@@ -4,7 +4,7 @@
 
 An offline-first Windows desktop application for practicing and backtesting trades on historical market data with bar-by-bar replay, deterministic execution simulation, charting, analytics, and trade journaling.
 
-> **Current Stage:** **Phase 12 Complete (v0.1.0)** — Ready-to-install Windows NSIS installer (`KandelaDesk-Setup-0.1.0.exe` with bundled Python sidecar), zero bundled real market data (+ 3-step import guide & deterministic `SAMPLE_XAUUSD` synthetic demo), atomic daily/pre-migration backups, crash reporting & session autosave recovery, startup integrity checks & Health repairs, full GPLv3 license audit, and installed-build E2E QA. MT5 live integration and strategy automation belong to Phases 13–14.
+> **100% Offline & Open Source (`v0.1.0`):** Standalone Windows installer (`KandelaDesk-Setup-0.1.0.exe` with bundled Python sidecar), zero telemetry, zero bundled real market data (+ 3-step CSV/MT5 import guide & `SAMPLE_XAUUSD` synthetic demo), atomic local backups, crash recovery, and startup data-integrity diagnostics.
 
 ---
 
