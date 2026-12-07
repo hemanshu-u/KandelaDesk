@@ -10,7 +10,17 @@ An offline-first Windows desktop application for practicing and backtesting trad
 
 ## End-User Installation (Windows 10/11)
 
-End users **do not** need Python, Node.js, or Git. Download `KandelaDesk-Setup-<version>.exe` from GitHub Releases and follow [`INSTALL.md`](INSTALL.md) (including SHA-256 verification and Windows SmartScreen guidance for unsigned open-source builds).
+End users **do not** need Python, Node.js, or Git. Download `KandelaDesk-Setup-<version>.exe` from [GitHub Releases](https://github.com/hemanshu-u/KandelaDesk/releases) and follow [`INSTALL.md`](INSTALL.md) (including SHA-256 verification and Windows SmartScreen guidance for unsigned open-source builds).
+
+---
+
+## Screenshots *(Captured on Built-In Synthetic `SAMPLE_XAUUSD` Data)*
+
+| Obsidian Dark Workspace | Alabaster Light Workspace |
+|---|---|
+| ![Chart Workspace (Dark)](docs/screenshots/chart-workspace-dark.png) | ![Chart Workspace (Light)](docs/screenshots/chart-workspace-light.png) |
+| ![Dashboard (Dark)](docs/screenshots/dashboard-dark.png) | ![Dashboard (Light)](docs/screenshots/dashboard-light.png) |
+| ![Session Analytics (Dark)](docs/screenshots/analytics-results-dark.png) | ![Data Library & Sample Dataset (Dark)](docs/screenshots/data-library-dark.png) |
 
 ---
 
