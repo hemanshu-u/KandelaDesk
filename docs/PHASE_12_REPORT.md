@@ -10,9 +10,9 @@
 ## 1. Windows Installer Artifact & Checksums
 
 - **Installer Filename:** [`apps/desktop/release/KandelaDesk-Setup-0.1.0.exe`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe)
-- **Installer Size:** **`160.65 MiB`** (`168,454,292` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
+- **Installer Size:** **`160.65 MiB`** (`168,456,585` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
 - **SHA-256 Checksum:**
-  - Digest: `511bce7b70a7e45ffa4ea363ed8671fd02c36b1806c61d2ecc54036a709976c6`
+  - Digest: `6f2a1e0d6919bbf19c1b6036318d099daafefc1db940d8b982477ce3b42b6760`
   - Checksum files: [`KandelaDesk-Setup-0.1.0.exe.sha256`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe.sha256), [`SHA256SUMS.txt`](../apps/desktop/release/SHA256SUMS.txt)
 - **Brand Logo & Executable Metadata:** Rounded neon-ribbon **K** icon rendered cleanly across `icon.ico` (7 resolutions `16..256`), `icon.png` (`512x512`), `icon.svg`, browser favicon, React UI (`BrandMark.tsx`), and migration splash screen. `ProductName: KandelaDesk`, `FileVersion: 0.1.0`, `ProductVersion: 0.1.0.0`, `LegalCopyright: Copyright © 2026 HEMANSHU KUMAR (GPL-3.0-or-later)`.
 
@@ -23,13 +23,13 @@
 ### 2.1 Windows NSIS Installer, PyInstaller Sidecar & Single Version Source
 - **Authoritative Version & Manual Updates:**
   - Centralized single version string in root [`VERSION`](../VERSION) synced across all JS/TS workspace manifests and [`backend/app/core/_version.py`](../backend/app/core/_version.py) via [`scripts/sync-version.mjs`](../scripts/sync-version.mjs) (`npm run version:sync`), with fallback frozen support in [`constants.py`](../backend/app/core/constants.py).
-  - Updated [`branding.ts`](../packages/shared-types/src/branding.ts), [`HelpModals.tsx`](../apps/renderer/src/components/help/HelpModals.tsx), [`preload.ts`](../apps/desktop/src/preload.ts), and [`main.ts`](../apps/desktop/src/main.ts): **Help → Check for Updates** opens the GitHub Releases page explicitly in the user's browser (zero background network calls, auto-updaters, or telemetry); **About** links bundled `LICENSE`, `THIRD_PARTY_LICENSES.md`, and the source-repository URL placeholder (`BRAND_REPO_URL`).
+  - Updated [`branding.ts`](../packages/shared-types/src/branding.ts), [`HelpModals.tsx`](../apps/renderer/src/components/help/HelpModals.tsx), [`preload.ts`](../apps/desktop/src/preload.ts), and [`main.ts`](../apps/desktop/src/main.ts): **Help → Check for Updates** opens the GitHub Releases page explicitly in the user's browser (zero background network calls, auto-updaters, or telemetry); **About** links bundled `LICENSE`, `THIRD_PARTY_LICENSES.md`, and the source repository URL (`BRAND_REPO_URL`: `https://github.com/hemanshu-u/KandelaDesk`).
 - **Frozen Python Sidecar Bundle:**
   - Added [`backend/kandeladesk_sidecar.spec`](../backend/kandeladesk_sidecar.spec) and [`scripts/build-sidecar.mjs`](../scripts/build-sidecar.mjs) freezing [`run_sidecar.py`](../backend/app/run_sidecar.py) (`create_app` direct import + `--verify-migration` CLI subcommand for zero-Python first-launch migration) while resolving `_MEIPASS` resources cleanly in [`migrations.py`](../backend/app/db/migrations.py) and [`registry.py`](../backend/app/instruments/registry.py).
   - Updated [`sidecar.ts`](../apps/desktop/src/sidecar.ts) and [`migration.ts`](../apps/desktop/src/migration.ts) to launch `resources/sidecar/kandeladesk-sidecar.exe` in packaged mode and surface actionable diagnostics if missing or corrupted.
   - Added Electron single-instance lock (`app.requestSingleInstanceLock()` + `second-instance` focus) in [`main.ts`](../apps/desktop/src/main.ts).
 - **NSIS Packaging & Non-Destructive Uninstaller:**
-  - Configured [`apps/desktop/package.json`](../apps/desktop/package.json) and [`apps/desktop/packaging/installer.nsh`](../apps/desktop/packaging/installer.nsh) for non-admin per-user installation by default (`oneClick: false`, `perMachine: false`, `allowElevation: false`, `requestedExecutionLevel: "asInvoker"`), directory selection, Desktop + Start Menu `KD` shortcuts, and `win` signing hook documentation.
+  - Configured [`apps/desktop/package.json`](../apps/desktop/package.json) and [`apps/desktop/packaging/installer.nsh`](../apps/desktop/packaging/installer.nsh) for non-admin per-user installation by default (`oneClick: false`, `perMachine: false`, `allowElevation: false`, `requestedExecutionLevel: "asInvoker"`), directory selection, Desktop + Start Menu `KandelaDesk` shortcuts, and `win` signing hook documentation.
   - Customized uninstaller (`customUnInstallSection`) to preserve `%APPDATA%\KandelaDesk` and `%APPDATA%\KandelaDesk-UserData` by default, exposing an unchecked-by-default option (`"un.Also delete my KandelaDesk data..."`) guarded behind an interactive confirmation dialog and skipped on upgrades (`${IfNot} ${isUpdated}`).
 
 ### 2.2 Zero Bundled Market Data, 3-Step Import Guide & Synthetic Sample
@@ -82,7 +82,7 @@
 
 ## 5. Manual Actions Required Before Public Release
 
-1. Update `BRAND_REPO_URL` placeholder (`https://github.com/YOUR_USERNAME/KandelaDesk`) in [`packages/shared-types/src/branding.ts`](../packages/shared-types/src/branding.ts#L23), then run `npm run version:sync` and rebuild before tagging.
+1. *(Completed)* Updated `BRAND_REPO_URL` to `https://github.com/hemanshu-u/KandelaDesk` in [`packages/shared-types/src/branding.ts`](../packages/shared-types/src/branding.ts#L23), rebuilt the installer (`KandelaDesk-Setup-0.1.0.exe`) and SHA-256 checksums, and re-verified `typecheck`, `lint`, `audit_licenses_and_bundle.mjs`, and `test:frontend` (`29` files / `106` tests).
 2. *(Optional)* Set `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` before `npm run dist:win` to Authenticode-sign the binary; otherwise publish as unsigned with the generated `.sha256` checksum and SmartScreen steps in [`INSTALL.md`](../INSTALL.md).
 3. Walk through [`docs/CLEAN_PC_TEST.md`](../docs/CLEAN_PC_TEST.md) on a separate clean Windows 10/11 PC or VM without Python/Node installed.
 4. Follow [`RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md) to tag the release and upload `KandelaDesk-Setup-0.1.0.exe`, `KandelaDesk-Setup-0.1.0.exe.sha256`, and `SHA256SUMS.txt` to GitHub Releases.
@@ -100,6 +100,6 @@
 - `8420fdd` — `phase-12: document install, release checklist, changelog, user guide, ADRs, and folder map`
 - `1db3d01` — `phase-12: guard Settings Backups and Health panels against partial responses`
 - `3428c01` — `docs: add Phase 12 completion report (docs/PHASE_12_REPORT.md)`
-- Logo refresh commit — updated `icon.png`, `icon.ico`, `icon.svg`, `BrandMark.tsx`, `index.html`, and migration splash screen to the Neon Ribbon **K** app mark (`typecheck`, `lint`, `test:frontend`, `dist:win`, bundle audit, `test:integration`, and `test:e2e:installed` all re-verified passing).
+- `5aa6cbd` — `chore(brand): replace KD monogram icons with Neon Ribbon K app logo across desktop, renderer, and installer` (`typecheck`, `lint`, `test:frontend`, `dist:win`, bundle audit, `test:integration`, and `test:e2e:installed` all re-verified passing).
 
 All 10 `DONE WHEN` criteria verified complete: `Setup.exe` installs/runs without Python or Node, upgrades and uninstalls preserving data; zero real market data bundled; import guide & synthetic sample working; repo/history hygiene confirmed; daily/pre-migration backups & verified restore working; crash reports & autosave session recovery working; startup integrity & Health repairs working; license & bundle audit passed; installed-build E2E & upgrade tests passed; `docs/CLEAN_PC_TEST.md` written; all tests, lint, and type checks passed.

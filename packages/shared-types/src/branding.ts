@@ -20,5 +20,5 @@ export const BRAND_EXE_NAME = 'KandelaDesk.exe';
 export const BRAND_LICENSE_SPDX = 'GPL-3.0-or-later';
 export const BRAND_LICENSE_SUMMARY =
   'Released under the GNU General Public License v3.0 or later (GPL-3.0-or-later).';
-export const BRAND_REPO_URL = 'https://github.com/YOUR_USERNAME/KandelaDesk';
+export const BRAND_REPO_URL = 'https://github.com/hemanshu-u/KandelaDesk';
 export const BRAND_RELEASES_URL = `${BRAND_REPO_URL}/releases`;

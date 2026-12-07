@@ -35,7 +35,7 @@ Compare the printed hex digest with `KandelaDesk-Setup-<version>.exe.sha256`.
    - Click **Run anyway**
    *(Maintainer note: Authentic Authenticode signing plugs directly into `electron-builder` via environment variables `CSC_LINK` / `WIN_CSC_LINK` and `CSC_KEY_PASSWORD` / `WIN_CSC_KEY_PASSWORD`, or custom `sign` script configuration inside `apps/desktop/package.json` `"build"."win"`, without altering app code.)*
 3. Choose your preferred installation folder (default `%LOCALAPPDATA%\Programs\KandelaDesk`).
-4. Finish setup. KandelaDesk adds **Desktop** and **Start Menu** shortcuts with the **KD** icon.
+4. Finish setup. KandelaDesk adds **Desktop** and **Start Menu** shortcuts with the **KandelaDesk** icon.
 
 ---
 
