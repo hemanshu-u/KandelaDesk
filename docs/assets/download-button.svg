@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="298" height="48" viewBox="0 0 298 48" role="img" aria-label="Download KandelaDesk v0.1.0 for Windows">
+  <defs>
+    <linearGradient id="kd-ribbon-grad" x1="0%" y1="15%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#5b21b6"/>
+      <stop offset="44%" stop-color="#9333ea"/>
+      <stop offset="72%" stop-color="#c026d3"/>
+      <stop offset="100%" stop-color="#e11d48"/>
+    </linearGradient>
+    <linearGradient id="kd-ribbon-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="296" height="46" rx="23" fill="url(#kd-ribbon-grad)"/>
+  <rect x="1" y="1" width="296" height="46" rx="23" fill="url(#kd-ribbon-shine)" stroke="#f472b6" stroke-opacity="0.45" stroke-width="1"/>
+  <g transform="translate(22 14)" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 2v11"/>
+    <path d="M5.5 9.5 10 14l4.5-4.5"/>
+    <path d="M2.5 15.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>
+  </g>
+  <text x="50" y="29" fill="#ffffff" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" letter-spacing="-0.1px">Download for Windows</text>
+  <rect x="224" y="12" width="54" height="24" rx="12" fill="#ffffff" fill-opacity="0.18"/>
+  <text x="251" y="28" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">v0.1.0</text>
+</svg>

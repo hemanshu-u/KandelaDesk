@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="48" viewBox="0 0 176 48" role="img" aria-label="Visit KandelaDesk website">
+  <defs>
+    <linearGradient id="kd-border-grad" x1="0%" y1="15%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.85"/>
+      <stop offset="52%" stop-color="#d946ef" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0.78"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="174" height="46" rx="23" fill="#12121b" stroke="url(#kd-border-grad)" stroke-width="1.25"/>
+  <g transform="translate(22 14)" fill="none" stroke="#e9d5ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="10" cy="10" r="8"/>
+    <path d="M2 10h16"/>
+    <path d="M10 2a12 12 0 0 1 0 16"/>
+    <path d="M10 2a12 12 0 0 0 0 16"/>
+  </g>
+  <text x="49" y="29" fill="#f4f2fa" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600">Visit Website</text>
+</svg>

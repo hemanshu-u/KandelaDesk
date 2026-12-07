@@ -4,6 +4,18 @@
 
 An offline-first Windows desktop application for practicing and backtesting trades on historical market data with bar-by-bar replay, deterministic execution simulation, charting, analytics, and trade journaling.
 
+<p>
+  <a href="https://github.com/hemanshu-u/KandelaDesk/releases/download/v0.1.0/KandelaDesk-Setup-0.1.0.exe">
+    <img src="docs/assets/download-button.svg" alt="Download KandelaDesk v0.1.0 for Windows" height="48">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://kandela.yourtradebook.com">
+    <img src="docs/assets/website-button.svg" alt="Visit KandelaDesk website" height="48">
+  </a>
+</p>
+
+<sub>Windows 10/11 (64-bit) · <code>160.79 MiB</code> · <a href="https://github.com/hemanshu-u/KandelaDesk/releases/download/v0.1.0/KandelaDesk-Setup-0.1.0.exe.sha256">SHA-256 Checksum</a> · <a href="INSTALL.md">SmartScreen &amp; Install Guide</a> · <a href="https://github.com/hemanshu-u/KandelaDesk/releases">All Releases</a></sub>
+
 > **100% Offline & Open Source (`v0.1.0`):** Standalone Windows installer (`KandelaDesk-Setup-0.1.0.exe` with bundled Python sidecar), zero telemetry, zero bundled real market data (+ 3-step CSV/MT5 import guide & `SAMPLE_XAUUSD` synthetic demo), atomic local backups, crash recovery, and startup data-integrity diagnostics.
 
 ---
