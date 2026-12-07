@@ -61,12 +61,15 @@ for (const pkgName of prodNpmNames) {
   if (!existsSync(candidate)) continue;
   const meta = JSON.parse(readFileSync(candidate, 'utf-8'));
   const lic = typeof meta.license === 'string' ? meta.license : JSON.stringify(meta.license);
-  if (!ALLOWED_LICENSES.has(lic)) {
+  const isOflFontPkg =
+    lic === 'OFL-1.1' &&
+    (pkgName.startsWith('@fontsource/') || pkgName.startsWith('@fontsource-variable/'));
+  if (!ALLOWED_LICENSES.has(lic) && !isOflFontPkg) {
     nonStandardNpm.push(`${pkgName}@${meta.version} (${lic})`);
   }
 }
 check(
-  'All production npm packages use GPLv3-compatible licenses',
+  'All production npm packages use GPLv3-compatible / OFL-1.1 font-asset licenses',
   nonStandardNpm.length === 0,
   nonStandardNpm.length ? nonStandardNpm.join(', ') : `${prodNpmNames.size} checked`,
 );
@@ -99,6 +102,12 @@ if (existsSync(releaseUnpacked)) {
   check(
     'THIRD_PARTY_LICENSES.md preserves TradingView Lightweight Charts attribution',
     thirdPartyText.includes('TradingView Lightweight Charts') && thirdPartyText.includes('Apache-2.0'),
+  );
+  check(
+    'THIRD_PARTY_LICENSES.md preserves Plus Jakarta Sans & JetBrains Mono OFL-1.1 font attributions',
+    thirdPartyText.includes('Plus Jakarta Sans') &&
+      thirdPartyText.includes('JetBrains Mono') &&
+      thirdPartyText.includes('OFL-1.1'),
   );
 
   // Inspect app.asar entries via npx asar list
@@ -167,6 +176,17 @@ if (existsSync(releaseUnpacked)) {
     'Zero market data (.parquet/.csv/HistData/Exness) in packaged build',
     dataLeaks.length === 0,
     dataLeaks.length ? dataLeaks.join(', ') : `0 found across ${allPackagedFiles.length} files`,
+  );
+
+  const rendererAssetsDir = join(resourcesDir, 'renderer', 'assets');
+  const bundledFonts = existsSync(rendererAssetsDir)
+    ? readdirSync(rendererAssetsDir).filter((f) => f.endsWith('.woff2'))
+    : [];
+  check(
+    'Offline SIL OFL .woff2 font assets bundled locally inside renderer/assets/',
+    bundledFonts.some((f) => f.includes('plus-jakarta-sans')) &&
+      bundledFonts.some((f) => f.includes('jetbrains-mono')),
+    `${bundledFonts.length} .woff2 files`,
   );
 
   // Check installer exe size + sha256 if built

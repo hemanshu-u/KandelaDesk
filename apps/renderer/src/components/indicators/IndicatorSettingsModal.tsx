@@ -19,13 +19,13 @@ interface IndicatorSettingsModalProps {
 }
 
 const COLOR_PRESETS = [
-  '#38bdf8',
-  '#f59e0b',
   '#a855f7',
+  '#f59e0b',
+  '#ec4899',
   '#22c55e',
   '#ef4444',
-  '#ec4899',
-  '#e2e8f0',
+  '#38bdf8',
+  '#f1eff7',
 ];
 
 function IndicatorSettingsForm({
@@ -191,7 +191,7 @@ function IndicatorSettingsForm({
               }
 
               if (spec.kind === 'color') {
-                const hexVal = String(rawVal ?? spec.default ?? '#38bdf8');
+                const hexVal = String(rawVal ?? spec.default ?? '#a855f7');
                 return (
                   <div key={spec.name} className="field-label">
                     <span>{spec.label}</span>

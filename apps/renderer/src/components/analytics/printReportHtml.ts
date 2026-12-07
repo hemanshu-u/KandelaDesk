@@ -144,9 +144,10 @@ export function buildPdfReportHtml(params: BuildPdfReportHtmlParams): string {
   body {
     margin: 0;
     padding: 0;
-    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    font-family: "Plus Jakarta Sans Variable", "Inter", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
     background: #ffffff;
-    color: #0f172a;
+    color: #171622;
     font-size: 11px;
     line-height: 1.45;
   }

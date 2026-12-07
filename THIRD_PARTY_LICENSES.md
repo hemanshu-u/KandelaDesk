@@ -13,6 +13,8 @@ This inventory was generated from the exact installed `node_modules` and `backen
 | **TradingView Lightweight Charts™** (`lightweight-charts`) | `5.3.0` | `Apache-2.0` | Canvas OHLC/volume/indicator financial charting library by TradingView, Inc. (visible chart & Settings/About attributions preserved; `Apache-2.0` is compatible with `GPL-3.0-or-later`). |
 | **decimal.js** | `10.6.0` | `MIT` | Exact base-10 arithmetic for renderer price/lot/margin display formatting. |
 | **Lucide React** (`lucide-react`) | `1.85.0` | `ISC` | Original vector UI icons across toolbars, dock, settings, and workspace navigation. |
+| **Plus Jakarta Sans** (`@fontsource-variable/plus-jakarta-sans`) | `5.3.1` | `OFL-1.1` | Bundled offline variable UI font (Copyright 2020 The Plus Jakarta Sans Project Authors; shipped as local `.woff2` font assets per SIL OFL 1.1 / GPLv3 font aggregation). |
+| **JetBrains Mono** (`@fontsource-variable/jetbrains-mono`) | `5.3.1` | `OFL-1.1` | Bundled offline variable tabular monospace font for OHLC prices, financial metrics, and timestamps (Copyright 2020 The JetBrains Mono Project Authors; shipped as local `.woff2` font assets per SIL OFL 1.1 / GPLv3 font aggregation). |
 | **Electron / Chromium / React / Vite** | `45.5.0` / `19.3.1` / `8.4.0` | `MIT` / Chromium BSD-style | Cross-platform desktop shell, UI framework, and bundler (`LICENSES.chromium.html` ships beside the Electron executable). |
 | **Python 3.13 Runtime & OpenSSL 3** | `3.13.18` | `PSF-2.0` / `Apache-2.0` | Embedded via PyInstaller (`GPL-2.0-or-later WITH Bootloader-exception`, build-time freezer only — excluded from runtime sidecar). |
 | **FastAPI / Pydantic / Starlette / Uvicorn** | `0.165.0` / `2.14.4` / `1.10.0` / `0.55.0` | `MIT` / `BSD-3-Clause` | Localhost REST & WebSocket Python sidecar runtime. |
@@ -23,7 +25,7 @@ This inventory was generated from the exact installed `node_modules` and `backen
 
 ## 2. GPLv3 Compatibility Review & Phase 12 Bundle Audit
 
-- **Shipped npm runtime packages (`npm ls --omit=dev`):** `12` entries (`react`, `react-dom`, `scheduler`, `csstype`, `decimal.js`, `lightweight-charts`, `fancy-canvas`, `lucide-react`, plus workspace packages) — **100% GPLv3-compatible** (`MIT`, `ISC`, `Apache-2.0`).
+- **Shipped npm runtime packages (`npm ls --omit=dev`):** `14` entries (`react`, `react-dom`, `scheduler`, `csstype`, `decimal.js`, `lightweight-charts`, `fancy-canvas`, `lucide-react`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource-variable/jetbrains-mono`, plus workspace packages) — code libraries use `MIT`/`ISC`/`Apache-2.0`, and bundled offline `.woff2` typefaces use `OFL-1.1` (SIL Open Font License 1.1, aggregated standalone font assets compatible with GPLv3 bundling).
 - **Dev-only `caniuse-lite` (`CC-BY-4.0`) verification:** Confirmed **NOT present** in production `npm ls --omit=dev`, `app.asar`, `resources/renderer/`, or installed files. Build-time CSS tooling only.
 - **Total scanned workspace `node_modules` (including dev tools):** `519` (`1` dev-only flagged `caniuse-lite`, excluded from installer).
 - **Shipped Python runtime & transitive dependencies:** `fastapi`, `starlette`, `uvicorn`, `httptools`, `websockets`, `watchfiles`, `click`, `anyio`, `h11`, `idna`, `pydantic`, `pydantic_core`, `pydantic-settings`, `python-dotenv`, `PyYAML`, `annotated-doc`, `annotated-types`, `typing_extensions`, `typing-inspection`, `duckdb`, `pyarrow`, `tzdata` — all use `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `PSF-2.0`, or `MPL-2.0`, all **GPLv3-compatible**.
@@ -52,6 +54,8 @@ This inventory was generated from the exact installed `node_modules` and `backen
 | `typescript (.)` | `5.9.3` | Dev / Tooling | `Apache-2.0` |
 | `typescript-eslint (.)` | `8.74.0` | Dev / Tooling | `MIT` |
 | `wait-on (.)` | `9.5.1` | Dev / Tooling | `MIT` |
+| `@fontsource-variable/jetbrains-mono (apps/renderer)` | `5.3.1` | Runtime (Bundled `.woff2` Font Assets) | `OFL-1.1` |
+| `@fontsource-variable/plus-jakarta-sans (apps/renderer)` | `5.3.1` | Runtime (Bundled `.woff2` Font Assets) | `OFL-1.1` |
 | `decimal.js (apps/renderer)` | `10.6.0` | Runtime | `MIT` |
 | `lightweight-charts (apps/renderer)` | `5.3.0` | Runtime | `Apache-2.0` |
 | `lucide-react (apps/renderer)` | `1.85.0` | Runtime | `ISC` |

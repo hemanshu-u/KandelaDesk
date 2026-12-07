@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import {
@@ -26,6 +26,7 @@ app.setName(BRAND_NAME);
 if (process.platform === 'win32') {
   app.setAppUserModelId(BRAND_APP_ID);
 }
+nativeTheme.themeSource = 'dark';
 
 const paths = resolveDesktopPaths();
 const hasExplicitUserDataArg = process.argv.some((arg) =>
@@ -164,9 +165,43 @@ function resolveWindowIconPath(): string | undefined {
   return candidates.find((p) => existsSync(p));
 }
 
+const WINDOW_THEME_CONFIG = {
+  dark: {
+    backgroundColor: '#09090d',
+    overlayColor: '#0e0e14',
+    symbolColor: '#ebe8f5',
+    accentColor: '#262134',
+  },
+  light: {
+    backgroundColor: '#f4f4f8',
+    overlayColor: '#ffffff',
+    symbolColor: '#1b1a26',
+    accentColor: '#d0cde0',
+  },
+} as const;
+
+let currentWindowTheme: 'dark' | 'light' = 'dark';
+
+function applyWindowTheme(win: BrowserWindow | null, theme: 'dark' | 'light'): void {
+  currentWindowTheme = theme;
+  nativeTheme.themeSource = theme;
+  if (!win || win.isDestroyed()) return;
+  const palette = WINDOW_THEME_CONFIG[theme];
+  win.setBackgroundColor(palette.backgroundColor);
+  if (process.platform === 'win32') {
+    win.setTitleBarOverlay({
+      color: palette.overlayColor,
+      symbolColor: palette.symbolColor,
+      height: 34,
+    });
+    win.setAccentColor(palette.accentColor);
+  }
+}
+
 function createMainWindow(): BrowserWindow {
   const hiddenTest = getEnvWithFallback('KANDELA_HEADLESS_TEST', 'ASTRA_HEADLESS_TEST') === '1';
   const iconPath = resolveWindowIconPath();
+  const initialPalette = WINDOW_THEME_CONFIG[currentWindowTheme];
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -175,7 +210,19 @@ function createMainWindow(): BrowserWindow {
     show: !hiddenTest,
     title: BRAND_NAME,
     ...(iconPath ? { icon: iconPath } : {}),
-    backgroundColor: '#0d1117',
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarOverlay: {
+            color: initialPalette.overlayColor,
+            symbolColor: initialPalette.symbolColor,
+            height: 34,
+          },
+          accentColor: initialPalette.accentColor,
+        }
+      : {}),
+    backgroundColor: initialPalette.backgroundColor,
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -206,6 +253,11 @@ function createMainWindow(): BrowserWindow {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle('window:set-theme', (_event, rawTheme: unknown) => {
+    const nextTheme = rawTheme === 'light' ? 'light' : 'dark';
+    applyWindowTheme(mainWindow, nextTheme);
+    return { ok: true };
+  });
   ipcMain.handle('sidecar:status', () => sidecar.getStatus());
   ipcMain.handle('sidecar:retry', async () => sidecar.retry());
   ipcMain.handle('system:app-version', () => app.getVersion());

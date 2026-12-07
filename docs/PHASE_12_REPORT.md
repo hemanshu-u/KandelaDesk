@@ -10,9 +10,9 @@
 ## 1. Windows Installer Artifact & Checksums
 
 - **Installer Filename:** [`apps/desktop/release/KandelaDesk-Setup-0.1.0.exe`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe)
-- **Installer Size:** **`160.65 MiB`** (`168,456,585` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
+- **Installer Size:** **`160.79 MiB`** (`168,604,091` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
 - **SHA-256 Checksum:**
-  - Digest: `6f2a1e0d6919bbf19c1b6036318d099daafefc1db940d8b982477ce3b42b6760`
+  - Digest: `872b4f9ea43f911f37190e748f53cbb38ac6dd0ff01c48016413e49b125e602d`
   - Checksum files: [`KandelaDesk-Setup-0.1.0.exe.sha256`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe.sha256), [`SHA256SUMS.txt`](../apps/desktop/release/SHA256SUMS.txt)
 - **Brand Logo & Executable Metadata:** Rounded neon-ribbon **K** icon rendered cleanly across `icon.ico` (7 resolutions `16..256`), `icon.png` (`512x512`), `icon.svg`, browser favicon, React UI (`BrandMark.tsx`), and migration splash screen. `ProductName: KandelaDesk`, `FileVersion: 0.1.0`, `ProductVersion: 0.1.0.0`, `LegalCopyright: Copyright © 2026 HEMANSHU KUMAR (GPL-3.0-or-later)`.
 
@@ -72,11 +72,11 @@
 
 ## 4. Phase 12 Audit Findings Summary
 
-- **Production npm runtime dependencies:** `12` entries (`@kandeladesk/*`, `react`, `react-dom`, `scheduler`, `csstype`, `decimal.js`, `lightweight-charts`, `fancy-canvas`, `lucide-react`, `@types/react`), all compatible with `GPL-3.0-or-later`.
+- **Production npm runtime dependencies:** `14` entries (`@kandeladesk/*`, `react`, `react-dom`, `scheduler`, `csstype`, `decimal.js`, `lightweight-charts`, `fancy-canvas`, `lucide-react`, `@types/react`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource-variable/jetbrains-mono`), using GPLv3-compatible licenses (`MIT`/`ISC`/`Apache-2.0` for runtime code, `OFL-1.1` for bundled offline `.woff2` fonts).
 - **Flagged dev dependency (`caniuse-lite`, `CC-BY-4.0`):** Confirmed absent from production `npm ls --omit=dev`, `app.asar`, `resources/renderer/`, and the installed NSIS footprint.
 - **Excluded PyArrow test fixtures:** Automated bundle audit initially caught PyInstaller `hook-pyarrow` copying `pyarrow/tests/data/parquet/*.parquet`; excluded `pyarrow/tests` and `pyarrow/include` cleanly in [`kandeladesk_sidecar.spec`](../backend/kandeladesk_sidecar.spec), bringing packaged `.parquet`/`.csv` leaks to `0`.
 - **MetaTrader5 boundary (`ADR-079`):** Confirmed absent from `backend/.venv`, `pyproject.toml`, `requirements.txt`, and `kandeladesk-sidecar.exe`.
-- **Attributions & Notices:** Root [`LICENSE`](../LICENSE) (`GPL-3.0-or-later`) and [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) (with TradingView Lightweight Charts™ `Apache-2.0` attribution) ship inside installer `resources/` and open from the About dialog.
+- **Attributions & Notices:** Root [`LICENSE`](../LICENSE) (`GPL-3.0-or-later`) and [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) (preserving TradingView Lightweight Charts™ `Apache-2.0` and bundled offline Plus Jakarta Sans / JetBrains Mono `OFL-1.1` attributions) ship inside installer `resources/` and open from the About dialog.
 
 ---
 
@@ -101,5 +101,7 @@
 - `1db3d01` — `phase-12: guard Settings Backups and Health panels against partial responses`
 - `3428c01` — `docs: add Phase 12 completion report (docs/PHASE_12_REPORT.md)`
 - `5aa6cbd` — `chore(brand): replace KD monogram icons with Neon Ribbon K app logo across desktop, renderer, and installer` (`typecheck`, `lint`, `test:frontend`, `dist:win`, bundle audit, `test:integration`, and `test:e2e:installed` all re-verified passing).
+- `8b7c481` — `chore(release): set GitHub repository URL to hemanshu-u/KandelaDesk and update checksums` (pushed privately to `origin/master`).
+- Obsidian + Violet/Rose UI & frameless titlebar redesign commit — replaced blue Tailwind accents & `Segoe UI` defaults with Obsidian/Violet-Rose tokens, integrated `34px` frameless dark titlebar (`accentColor` border override + `autoHideMenuBar`), and offline SIL OFL 1.1 `@fontsource-variable/*` fonts (`dist:win`, bundle/font audit, `typecheck`, `lint`, `test:frontend` `106/106`, `test:integration` `6/6`, and CDP dark/light/chart visual inspection all verified passing).
 
 All 10 `DONE WHEN` criteria verified complete: `Setup.exe` installs/runs without Python or Node, upgrades and uninstalls preserving data; zero real market data bundled; import guide & synthetic sample working; repo/history hygiene confirmed; daily/pre-migration backups & verified restore working; crash reports & autosave session recovery working; startup integrity & Health repairs working; license & bundle audit passed; installed-build E2E & upgrade tests passed; `docs/CLEAN_PC_TEST.md` written; all tests, lint, and type checks passed.

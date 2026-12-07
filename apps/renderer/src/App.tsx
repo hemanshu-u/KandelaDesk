@@ -37,6 +37,7 @@ import {
 } from './components/help/HelpModals';
 import { DuplicateSessionModal } from './components/sessions/SessionDialogs';
 import { StatusBar } from './components/StatusBar';
+import { TitleBar } from './components/TitleBar';
 import { ChartPage } from './pages/ChartPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -344,7 +345,8 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', uiTheme);
-  }, [uiTheme]);
+    void bridge?.setWindowTheme?.(uiTheme);
+  }, [bridge, uiTheme]);
 
   const preferredNonUtcTzRef = useRef<string>(DEFAULT_DISPLAY_TIMEZONE);
   const wsClientRef = useRef<KandelaWebSocketClient | null>(null);
@@ -910,11 +912,18 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
 
   if (!hasEverConnected && sidecarStatus.state !== 'ready') {
     return (
-      <StartupScreen
-        status={sidecarStatus}
-        onRetry={handleRetry}
-        onOpenLogs={handleOpenLogs}
-      />
+      <div className="app-shell">
+        <TitleBar
+          uiTheme={uiTheme}
+          contextLabel="Starting"
+          onToggleTheme={handleToggleTheme}
+        />
+        <StartupScreen
+          status={sidecarStatus}
+          onRetry={handleRetry}
+          onOpenLogs={handleOpenLogs}
+        />
+      </div>
     );
   }
 
@@ -925,9 +934,29 @@ export function App({ bridge: injectedBridge, initialPage = 'system' }: AppProps
     !resultsSessionId &&
     !compareState;
   const showFullBleedChart = activePage === 'chart' || sessionWorkspaceActive;
+  const titleContextLabel = sessionWorkspaceActive
+    ? `${activeSessionOpenData.session.name} · ${activeSessionOpenData.session.symbol}`
+    : resultsSessionId
+      ? 'Session Results'
+      : compareState
+        ? 'Compare Sessions'
+        : activePage === 'chart'
+          ? 'Chart Workspace'
+          : activePage === 'dashboard'
+            ? 'Backtest Sessions'
+            : activePage === 'data'
+              ? 'Data Library'
+              : activePage === 'settings'
+                ? 'Settings'
+                : 'System Diagnostics';
 
   return (
     <div className="app-shell">
+      <TitleBar
+        uiTheme={uiTheme}
+        contextLabel={titleContextLabel}
+        onToggleTheme={handleToggleTheme}
+      />
       {sidecarStatus.state === 'reconnecting' && (
         <div className="banner banner-warn" role="status">
           <span>{sidecarStatus.message}</span>

@@ -60,7 +60,7 @@ function LegendRow({
   const styles = instance.styles ?? {};
   const params = instance.params ?? {};
   const primaryColor = String(
-    styles.color ?? styles.up_color ?? outputs[0]?.default_color ?? '#38bdf8',
+    styles.color ?? styles.up_color ?? outputs[0]?.default_color ?? '#a855f7',
   );
 
   return (

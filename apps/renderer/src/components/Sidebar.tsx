@@ -11,9 +11,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { BRAND_NAME } from '@kandeladesk/shared-types';
-import { KandelaLogoMark } from './BrandMark';
-
 export type NavPage = 'dashboard' | 'chart' | 'data' | 'settings' | 'system';
 
 interface SidebarProps {
@@ -55,10 +52,9 @@ export function Sidebar({
       aria-label="Primary navigation"
     >
       <div className="brand-row">
-        <KandelaLogoMark size={28} title={BRAND_NAME} />
         {expanded && (
           <div className="brand-copy">
-            <div className="brand-name">{BRAND_NAME}</div>
+            <div className="rail-section-title">Workspace</div>
           </div>
         )}
         <button

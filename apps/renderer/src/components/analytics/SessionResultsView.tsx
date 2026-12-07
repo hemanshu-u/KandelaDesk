@@ -958,7 +958,7 @@ export function SessionResultsView({
             <CanvasRollingLineChart
               title={`Rolling Expectancy (${currency})`}
               uiTheme={uiTheme}
-              strokeColor="#3b82f6"
+              strokeColor="#a855f7"
               points={(analytics.series.rolling_metrics ?? []).map((pt) => ({
                 label: `#${pt.trade_index}`,
                 value: Number(pt.expectancy_money),

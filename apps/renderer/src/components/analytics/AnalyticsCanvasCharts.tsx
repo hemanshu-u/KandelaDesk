@@ -31,11 +31,11 @@ export interface ChartSnapshotHandle {
 }
 
 const COMPARE_PALETTE: readonly string[] = [
-  '#3b82f6',
+  '#a855f7',
   '#10b981',
   '#f59e0b',
   '#ec4899',
-  '#8b5cf6',
+  '#38bdf8',
   '#06b6d4',
 ];
 
@@ -103,10 +103,10 @@ export const AnalyticsEquityDrawdownChart = forwardRef<
     const ddHost = ddHostRef.current;
     if (!eqHost || !ddHost) return;
 
-    const bg = uiTheme === 'light' ? '#ffffff' : '#0f1722';
-    const textCol = uiTheme === 'light' ? '#334155' : '#94a3b8';
-    const gridCol = uiTheme === 'light' ? 'rgba(148, 163, 184, 0.2)' : 'rgba(148, 163, 184, 0.12)';
-    const borderCol = uiTheme === 'light' ? '#cbd5e1' : '#1e293b';
+    const bg = uiTheme === 'light' ? '#ffffff' : '#0b0b10';
+    const textCol = uiTheme === 'light' ? '#4e4b63' : '#a19eb4';
+    const gridCol = uiTheme === 'light' ? 'rgba(148, 143, 178, 0.22)' : 'rgba(161, 158, 180, 0.12)';
+    const borderCol = uiTheme === 'light' ? '#dcd9e8' : '#242332';
 
     const eqChart = createChart(eqHost, {
       width: Math.max(300, eqHost.clientWidth || 640),
@@ -163,9 +163,9 @@ export const AnalyticsEquityDrawdownChart = forwardRef<
     });
 
     const eqSeries = eqChart.addSeries(AreaSeries, {
-      lineColor: '#3b82f6',
-      topColor: 'rgba(59, 130, 246, 0.28)',
-      bottomColor: 'rgba(59, 130, 246, 0.02)',
+      lineColor: '#a855f7',
+      topColor: 'rgba(168, 85, 247, 0.28)',
+      bottomColor: 'rgba(168, 85, 247, 0.02)',
       lineWidth: 2,
       title: unitMode === 'percent' ? 'Return %' : 'Equity',
     });
@@ -348,10 +348,10 @@ export function AnalyticsCompareEquityChart({
     const host = hostRef.current;
     if (!host || curves.length === 0) return;
 
-    const bg = uiTheme === 'light' ? '#ffffff' : '#0f1722';
-    const textCol = uiTheme === 'light' ? '#334155' : '#94a3b8';
-    const gridCol = uiTheme === 'light' ? 'rgba(148, 163, 184, 0.2)' : 'rgba(148, 163, 184, 0.12)';
-    const borderCol = uiTheme === 'light' ? '#cbd5e1' : '#1e293b';
+    const bg = uiTheme === 'light' ? '#ffffff' : '#0b0b10';
+    const textCol = uiTheme === 'light' ? '#4e4b63' : '#a19eb4';
+    const gridCol = uiTheme === 'light' ? 'rgba(148, 143, 178, 0.22)' : 'rgba(161, 158, 180, 0.12)';
+    const borderCol = uiTheme === 'light' ? '#dcd9e8' : '#242332';
 
     const chart = createChart(host, {
       width: Math.max(300, host.clientWidth || 640),
@@ -605,7 +605,7 @@ export function CanvasRollingLineChart({
   title,
   points,
   unitSuffix = '',
-  strokeColor = '#3b82f6',
+  strokeColor = '#a855f7',
   height = 190,
   uiTheme = 'dark',
 }: CanvasRollingLineChartProps) {

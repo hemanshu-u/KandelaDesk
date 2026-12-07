@@ -150,14 +150,14 @@ function resolvePalette(theme: 'dark' | 'light'): Palette {
       sell: '#dc2626',
       sl: '#e11d48',
       tp: '#059669',
-      pending: '#0284c7',
-      draft: '#7c3aed',
-      hint: '#64748b',
+      pending: '#7c3aed',
+      draft: '#ec4899',
+      hint: '#6e6a85',
       invalid: '#dc2626',
       tagBg: 'rgba(255, 255, 255, 0.96)',
-      tagBgSelected: 'rgba(224, 242, 254, 0.98)',
-      tagBorder: '#cbd5e1',
-      tagText: '#0f172a',
+      tagBgSelected: 'rgba(237, 233, 254, 0.98)',
+      tagBorder: '#dcd9e8',
+      tagText: '#171622',
       closeBg: 'rgba(15, 23, 42, 0.08)',
       winFill: 'rgba(22, 163, 74, 0.14)',
       lossFill: 'rgba(220, 38, 38, 0.13)',
@@ -169,14 +169,14 @@ function resolvePalette(theme: 'dark' | 'light'): Palette {
     sell: '#ef4444',
     sl: '#fb7185',
     tp: '#34d399',
-    pending: '#38bdf8',
-    draft: '#a78bfa',
-    hint: '#94a3b8',
+    pending: '#c084fc',
+    draft: '#f472b6',
+    hint: '#a19eb4',
     invalid: '#f87171',
-    tagBg: 'rgba(15, 23, 42, 0.96)',
-    tagBgSelected: 'rgba(12, 74, 110, 0.96)',
-    tagBorder: '#334155',
-    tagText: '#f1f5f9',
+    tagBg: 'rgba(17, 17, 24, 0.96)',
+    tagBgSelected: 'rgba(88, 28, 135, 0.94)',
+    tagBorder: '#37344a',
+    tagText: '#f1eff7',
     closeBg: 'rgba(255, 255, 255, 0.10)',
     winFill: 'rgba(34, 197, 94, 0.14)',
     lossFill: 'rgba(239, 68, 68, 0.14)',
@@ -549,7 +549,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
       const pal = resolvePalette(snap.theme);
       context.save();
       context.scale(horizontalPixelRatio, verticalPixelRatio);
-      context.font = '600 11px "Inter", "Segoe UI", system-ui, sans-serif';
+      context.font = '600 11px "Plus Jakarta Sans Variable", system-ui, sans-serif';
       context.textBaseline = 'middle';
 
       const timeScale = chart.timeScale();
@@ -635,7 +635,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
             }
 
             // Inline metric caption on the box edge
-            context.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+            context.font = '600 10.5px "Plus Jakarta Sans Variable", system-ui, sans-serif';
             const textW = context.measureText(caption).width + 12;
             const pillY = Math.max(12, Math.min(plotHeight - 12, yPos));
             drawRoundedRectPath(context, x1 + 8, pillY - 9, textW, 18, 4);
@@ -740,7 +740,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
             context.stroke();
 
             if (mk.netPnlStr) {
-              context.font = '600 10px "Inter", "Segoe UI", system-ui, sans-serif';
+              context.font = '600 10px "Plus Jakarta Sans Variable", system-ui, sans-serif';
               const badge = mk.netPnlStr;
               const tw = context.measureText(badge).width + 8;
               const bx = Math.min(plotWidth - tw - 6, mx + 7);
@@ -1253,7 +1253,7 @@ export class TradingChartOverlayPrimitive implements ISeriesPrimitive<Time> {
           gapPx: 4,
         });
 
-        context.font = '600 11px "Inter", "Segoe UI", system-ui, sans-serif';
+        context.font = '600 11px "Plus Jakarta Sans Variable", system-ui, sans-serif';
         for (const tag of laidOut) {
           const textLabel =
             tag.offscreen === 'above'

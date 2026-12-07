@@ -431,20 +431,75 @@ function readSplashLogoTag(): string {
   return '<div class="badge">K</div>';
 }
 
+function findBundledFontFile(prefix: string): string | null {
+  const searchDirs = app.isPackaged
+    ? [join(process.resourcesPath, 'renderer', 'assets')]
+    : [
+        resolve(__dirname, '../../../node_modules/@fontsource-variable/plus-jakarta-sans/files'),
+        resolve(__dirname, '../../../node_modules/@fontsource-variable/jetbrains-mono/files'),
+        resolve(__dirname, '../../renderer/node_modules/@fontsource-variable/plus-jakarta-sans/files'),
+        resolve(__dirname, '../../renderer/node_modules/@fontsource-variable/jetbrains-mono/files'),
+        resolve(__dirname, '../../renderer/dist/assets'),
+      ];
+  for (const dir of searchDirs) {
+    if (!existsSync(dir)) continue;
+    try {
+      const match = readdirSync(dir).find(
+        (name) => name.startsWith(prefix) && name.endsWith('.woff2'),
+      );
+      if (match) return join(dir, match);
+    } catch {
+      // Ignore unreadable candidate dir
+    }
+  }
+  return null;
+}
+
+function readSplashFontFaceCss(): string {
+  const specs: Array<{ family: string; weight: string; prefix: string }> = [
+    {
+      family: 'Plus Jakarta Sans Variable',
+      weight: '200 800',
+      prefix: 'plus-jakarta-sans-latin-wght-normal',
+    },
+    {
+      family: 'JetBrains Mono Variable',
+      weight: '100 800',
+      prefix: 'jetbrains-mono-latin-wght-normal',
+    },
+  ];
+  const rules: string[] = [];
+  for (const spec of specs) {
+    const file = findBundledFontFile(spec.prefix);
+    if (!file) continue;
+    try {
+      const b64 = readFileSync(file).toString('base64');
+      rules.push(
+        `@font-face { font-family: '${spec.family}'; font-style: normal; font-weight: ${spec.weight}; font-display: swap; src: url(data:font/woff2;base64,${b64}) format('woff2-variations'); }`,
+      );
+    } catch {
+      // Fall back safely to system-ui
+    }
+  }
+  return rules.join('\n');
+}
+
 function createSplashWindow(hiddenTest: boolean): BrowserWindow {
   const logoTag = readSplashLogoTag();
+  const fontCss = readSplashFontFaceCss();
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>Migrating your data to KandelaDesk...</title>
 <style>
+  ${fontCss}
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", system-ui, sans-serif;
-    background: #0d1117;
-    color: #f0f6fc;
+    font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+    background: #09090d;
+    color: #f1eff7;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -453,32 +508,33 @@ function createSplashWindow(hiddenTest: boolean): BrowserWindow {
   }
   .card {
     width: 100%;
-    background: #131c2e;
-    border: 1px solid #2c3b55;
+    background: #111118;
+    border: 1px solid #242332;
     border-radius: 12px;
     padding: 22px 24px;
   }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .badge {
     width: 38px; height: 38px; border-radius: 9px;
-    background: #0b0816; border: 1px solid #a855f7;
-    color: #f43f5e; font-weight: 800; font-size: 16px;
+    background: #0d0a16; border: 1px solid #9333ea;
+    color: #ec4899; font-weight: 800; font-size: 16px;
     display: flex; align-items: center; justify-content: center;
   }
-  h1 { margin: 0; font-size: 16px; }
-  .sub { color: #94a3b8; font-size: 12px; margin-top: 2px; }
+  h1 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+  .sub { color: #a19eb4; font-size: 12px; margin-top: 2px; }
   .bar-bg {
-    width: 100%; height: 10px; background: #0b111c;
+    width: 100%; height: 8px; background: #0c0c12;
     border-radius: 999px; overflow: hidden; margin: 14px 0 8px;
-    border: 1px solid #25334a;
+    border: 1px solid #242332;
   }
   .bar-fill {
     height: 100%; width: 5%;
-    background: linear-gradient(90deg, #9333ea, #f43f5e);
+    background: linear-gradient(90deg, #9333ea, #ec4899);
     transition: width 120ms ease;
   }
-  .meta { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; }
-  .note { margin-top: 10px; font-size: 11px; color: #94a3b8; }
+  .meta { display: flex; justify-content: space-between; font-size: 12px; color: #d6d3e6; font-variant-numeric: tabular-nums; }
+  #pct { font-family: "JetBrains Mono Variable", monospace; font-variant-numeric: tabular-nums; }
+  .note { margin-top: 10px; font-size: 11px; color: #76738a; }
 </style>
 </head>
 <body>
@@ -506,9 +562,11 @@ function createSplashWindow(hiddenTest: boolean): BrowserWindow {
     resizable: false,
     minimizable: false,
     maximizable: false,
+    autoHideMenuBar: true,
+    ...(process.platform === 'win32' ? { accentColor: '#262134' } : {}),
     show: !hiddenTest,
     title: 'Migrating your data to KandelaDesk...',
-    backgroundColor: '#0d1117',
+    backgroundColor: '#09090d',
     webPreferences: {
       partition: 'kandela-migration-splash',
       sandbox: true,
@@ -567,20 +625,22 @@ async function promptConflictResolution(
       resolveChoice(choice);
     };
 
+    const fontCss = readSplashFontFaceCss();
     const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${BRAND_NAME} — Existing Data Conflict</title>
 <style>
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1117; color: #f0f6fc; padding: 22px; }
-  .card { background: #131c2e; border: 1px solid #334155; border-radius: 10px; padding: 20px; }
+  ${fontCss}
+  body { margin: 0; font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif; background: #09090d; color: #f1eff7; padding: 22px; }
+  .card { background: #111118; border: 1px solid #242332; border-radius: 10px; padding: 20px; }
   h1 { margin: 0 0 8px; font-size: 17px; color: #fbbf24; }
-  p { font-size: 13px; color: #cbd5e1; line-height: 1.45; margin: 8px 0; }
-  code { display: block; background: #0b111c; padding: 6px 8px; border-radius: 6px; font-size: 11px; margin: 4px 0; word-break: break-all; color: #e2e8f0; }
+  p { font-size: 13px; color: #d6d3e6; line-height: 1.45; margin: 8px 0; }
+  code { display: block; font-family: "JetBrains Mono Variable", monospace; background: #0c0c12; border: 1px solid #242332; padding: 6px 8px; border-radius: 6px; font-size: 11px; margin: 4px 0; word-break: break-all; color: #e6e3f0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; font-weight: 600; cursor: pointer; font-size: 12px; }
-  button.primary { background: #d97706; border-color: #f59e0b; color: #090d16; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #36344a; background: #181822; color: #f1eff7; font-family: inherit; font-weight: 600; cursor: pointer; font-size: 12px; }
+  button.primary { background: #9333ea; border-color: #a855f7; color: #ffffff; }
 </style>
 </head>
 <body>
@@ -606,9 +666,11 @@ async function promptConflictResolution(
       width: 580,
       height: 330,
       resizable: false,
+      autoHideMenuBar: true,
+      ...(process.platform === 'win32' ? { accentColor: '#262134' } : {}),
       show: !hiddenTest,
       title: `${BRAND_NAME} — Choose Data Folder`,
-      backgroundColor: '#0d1117',
+      backgroundColor: '#09090d',
       webPreferences: {
         partition: 'kandela-migration-conflict',
         nodeIntegration: true,
@@ -658,20 +720,22 @@ async function promptMigrationError(
       resolveChoice(choice);
     };
 
+    const fontCss = readSplashFontFaceCss();
     const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${BRAND_NAME} — Migration Error</title>
 <style>
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1117; color: #f0f6fc; padding: 22px; }
-  .card { background: #1c1318; border: 1px solid #991b1b; border-radius: 10px; padding: 20px; }
+  ${fontCss}
+  body { margin: 0; font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif; background: #09090d; color: #f1eff7; padding: 22px; }
+  .card { background: #171018; border: 1px solid #991b1b; border-radius: 10px; padding: 20px; }
   h1 { margin: 0 0 8px; font-size: 17px; color: #fca5a5; }
-  p { font-size: 13px; color: #e2e8f0; line-height: 1.45; }
-  pre { background: #0b111c; border: 1px solid #334155; padding: 10px; border-radius: 6px; font-size: 11px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
+  p { font-size: 13px; color: #e6e3f0; line-height: 1.45; }
+  pre { font-family: "JetBrains Mono Variable", monospace; background: #0c0c12; border: 1px solid #242332; padding: 10px; border-radius: 6px; font-size: 11px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
   .actions { display: flex; gap: 8px; margin-top: 14px; }
-  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; font-weight: 600; cursor: pointer; font-size: 12px; }
-  button.primary { background: #f59e0b; border-color: #fbbf24; color: #090d16; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #36344a; background: #181822; color: #f1eff7; font-family: inherit; font-weight: 600; cursor: pointer; font-size: 12px; }
+  button.primary { background: #9333ea; border-color: #a855f7; color: #ffffff; }
 </style>
 </head>
 <body>
@@ -697,9 +761,11 @@ async function promptMigrationError(
       width: 560,
       height: 340,
       resizable: false,
+      autoHideMenuBar: true,
+      ...(process.platform === 'win32' ? { accentColor: '#262134' } : {}),
       show: !hiddenTest,
       title: `${BRAND_NAME} — Migration Error`,
-      backgroundColor: '#0d1117',
+      backgroundColor: '#09090d',
       webPreferences: {
         partition: 'kandela-migration-error',
         nodeIntegration: true,

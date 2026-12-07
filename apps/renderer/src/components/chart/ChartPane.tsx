@@ -252,7 +252,7 @@ function resolveOutputColor(
   if (typeof styles.color === 'string') {
     return styles.color;
   }
-  return outSpec.default_color || '#38bdf8';
+  return outSpec.default_color || '#c084fc';
 }
 
 interface ThemeColors {
@@ -293,11 +293,11 @@ function getThemeColors(
           volDown: 'rgba(220, 38, 38, 0.35)',
         }
       : {
-          bg: '#0e131b',
-          text: '#9aa9be',
-          border: '#273447',
-          grid: 'rgba(45, 59, 80, 0.45)',
-          crosshair: '#64748b',
+          bg: '#0b0b10',
+          text: '#a19eb4',
+          border: '#242332',
+          grid: 'rgba(54, 52, 74, 0.36)',
+          crosshair: '#76738a',
           up: '#22c55e',
           down: '#ef4444',
           wickUp: '#22c55e',

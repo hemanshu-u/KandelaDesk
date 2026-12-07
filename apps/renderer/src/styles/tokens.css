@@ -2,82 +2,102 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-canvas: #0b0f14;
-  --bg-surface: #121821;
-  --bg-elevated: #192230;
-  --bg-hover: #212c3d;
-  --border-subtle: #273447;
-  --border-strong: #374a66;
+  --bg-canvas: #09090d;
+  --bg-surface: #111118;
+  --bg-panel: #111118;
+  --bg-elevated: #181822;
+  --bg-hover: #21202e;
+  --titlebar-bg: #0e0e14;
+  --border-subtle: #242332;
+  --border-strong: #37344a;
 
-  --text-primary: #e8eef7;
-  --text-secondary: #9aa9be;
-  --text-muted: #8da1bd;
+  --text-primary: #f1eff7;
+  --text-secondary: #a19eb4;
+  --text-muted: #76738a;
 
-  --accent: #38bdf8;
-  --accent-strong: #0ea5e9;
-  --accent-muted: rgba(56, 189, 248, 0.14);
+  --accent: #c084fc;
+  --accent-strong: #9333ea;
+  --accent-primary: #9333ea;
+  --accent-hover: #a855f7;
+  --accent-rose: #ec4899;
+  --accent-gradient: linear-gradient(135deg, #7c3aed 0%, #c026d3 58%, #ec4899 100%);
+  --accent-cta-text: #ffffff;
+  --accent-muted: rgba(168, 85, 247, 0.14);
+  --accent-soft: rgba(168, 85, 247, 0.14);
+  --accent-border: rgba(192, 132, 252, 0.34);
 
   --status-ok: #22c55e;
-  --status-ok-bg: rgba(34, 197, 94, 0.14);
+  --status-ok-bg: rgba(34, 197, 94, 0.13);
   --status-warn: #f59e0b;
-  --status-warn-bg: rgba(245, 158, 11, 0.14);
+  --status-warning: #f59e0b;
+  --status-warn-bg: rgba(245, 158, 11, 0.13);
   --status-error: #ef4444;
-  --status-error-bg: rgba(239, 68, 68, 0.14);
+  --status-error-bg: rgba(239, 68, 68, 0.13);
   --danger: #ef4444;
 
-  --chart-bg: #0e131b;
-  --chart-grid: rgba(45, 59, 80, 0.45);
-  --chart-crosshair: #64748b;
+  --chart-bg: #0b0b10;
+  --chart-grid: rgba(54, 52, 74, 0.36);
+  --chart-crosshair: #76738a;
   --chart-up: #22c55e;
   --chart-down: #ef4444;
   --chart-vol-up: rgba(34, 197, 94, 0.42);
   --chart-vol-down: rgba(239, 68, 68, 0.42);
 
-  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48);
-  --focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.54);
+  --focus-ring: 0 0 0 2px rgba(192, 132, 252, 0.38);
 
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 9px;
+  --radius-lg: 13px;
 
-  --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  --font-mono: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', monospace;
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-canvas: #eef2f7;
+  --bg-canvas: #f4f4f8;
   --bg-surface: #ffffff;
-  --bg-elevated: #f3f6fb;
-  --bg-hover: #e2e8f2;
-  --border-subtle: #d3dce8;
-  --border-strong: #9fb0c7;
+  --bg-panel: #ffffff;
+  --bg-elevated: #ececf4;
+  --bg-hover: #e2e0ee;
+  --titlebar-bg: #ffffff;
+  --border-subtle: #dcd9e8;
+  --border-strong: #bdb8d0;
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #516176;
+  --text-primary: #171622;
+  --text-secondary: #4e4b63;
+  --text-muted: #6e6a85;
 
-  --accent: #0369a1;
-  --accent-strong: #075985;
-  --accent-muted: rgba(2, 132, 199, 0.12);
+  --accent: #7c3aed;
+  --accent-strong: #6d28d9;
+  --accent-primary: #6d28d9;
+  --accent-hover: #5b21b6;
+  --accent-rose: #db2777;
+  --accent-gradient: linear-gradient(135deg, #6d28d9 0%, #a21caf 58%, #db2777 100%);
+  --accent-cta-text: #ffffff;
+  --accent-muted: rgba(124, 58, 237, 0.11);
+  --accent-soft: rgba(124, 58, 237, 0.11);
+  --accent-border: rgba(124, 58, 237, 0.32);
 
   --status-ok: #15803d;
-  --status-ok-bg: rgba(21, 128, 61, 0.12);
+  --status-ok-bg: rgba(21, 128, 61, 0.11);
   --status-warn: #b45309;
-  --status-warn-bg: rgba(180, 83, 9, 0.12);
+  --status-warning: #b45309;
+  --status-warn-bg: rgba(180, 83, 9, 0.11);
   --status-error: #b91c1c;
-  --status-error-bg: rgba(185, 28, 28, 0.12);
+  --status-error-bg: rgba(185, 28, 28, 0.11);
   --danger: #b91c1c;
 
   --chart-bg: #ffffff;
-  --chart-grid: rgba(148, 163, 184, 0.28);
-  --chart-crosshair: #64748b;
+  --chart-grid: rgba(148, 143, 178, 0.24);
+  --chart-crosshair: #6e6a85;
   --chart-up: #16a34a;
   --chart-down: #dc2626;
   --chart-vol-up: rgba(22, 163, 74, 0.35);
   --chart-vol-down: rgba(220, 38, 38, 0.35);
 
-  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14);
-  --focus-ring: 0 0 0 2px rgba(2, 132, 199, 0.35);
+  --shadow-popover: 0 12px 32px rgba(23, 22, 34, 0.14);
+  --focus-ring: 0 0 0 2px rgba(124, 58, 237, 0.32);
 }

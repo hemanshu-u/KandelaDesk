@@ -1573,7 +1573,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
               params.firstPriceFallback !== undefined && Number.isFinite(params.firstPriceFallback)
                 ? params.firstPriceFallback.toFixed(dp)
                 : formatPrice(drawing.anchors[0]?.price ?? '0', dp);
-            ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+            ctx.font = '600 10.5px "Plus Jakarta Sans Variable", system-ui, sans-serif';
             const padW = ctx.measureText(label).width + 12;
             const bx = Math.max(4, width - padW - 6);
             const by = Math.max(4, Math.min(height - 20, snapY - 9));
@@ -1804,7 +1804,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'text': {
         ctx.setLineDash([]);
-        ctx.font = `600 ${props.fontSize}px "Inter", "Segoe UI", system-ui, sans-serif`;
+        ctx.font = `600 ${props.fontSize}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
         const lines = (props.text || 'Note').split('\n');
         let maxW = 40;
         for (const line of lines) {
@@ -1888,7 +1888,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
   }): void {
     const { ctx, toolType, epochs, prices, pts, digits, displayTimezone, width, height } = params;
     ctx.save();
-    ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '600 10.5px "Plus Jakarta Sans Variable", system-ui, sans-serif';
     const dp = Math.max(0, Math.min(10, Math.trunc(digits)));
 
     // Right price axis band + level badges
@@ -1999,7 +1999,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillRect(xLeft, top.y, xRight - xLeft, bot.y - top.y);
     }
 
-    ctx.font = '600 10.5px "Inter", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '600 10.5px "Plus Jakarta Sans Variable", system-ui, sans-serif';
     for (const item of sortedLevels) {
       if (item.y < -16 || item.y > height + 16) continue;
       ctx.strokeStyle = item.lvl.color;
@@ -2064,7 +2064,7 @@ export class DrawingOverlayPrimitive implements ISeriesPrimitive<Time> {
 
     const line1 = `${metricsOut.priceDeltaStr} (${metricsOut.percentDeltaStr}) · ${metricsOut.pipsDeltaStr}`;
     const line2 = `${metricsOut.barCount} bars · ${metricsOut.durationLabel}`;
-    ctx.font = '600 11px "Inter", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '600 11px "Plus Jakarta Sans Variable", system-ui, sans-serif';
     const boxW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 18;
     const boxH = 38;
     const bx = Math.max(8, Math.min(width - boxW - 8, (p1.x + p2.x) / 2 - boxW / 2));

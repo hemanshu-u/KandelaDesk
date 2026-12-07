@@ -8,6 +8,7 @@ function createMockBridge(initialStatus: SidecarStatusSnapshot) {
   let listener: ((status: SidecarStatusSnapshot) => void) | null = null;
   const retryBackend = vi.fn().mockResolvedValue(initialStatus);
   const openLogsFolder = vi.fn().mockResolvedValue({ ok: true, path: 'C:\\logs' });
+  const setWindowTheme = vi.fn().mockResolvedValue({ ok: true });
 
   const bridge: KandelaDesktopBridge = {
     getSidecarStatus: vi.fn().mockResolvedValue(initialStatus),
@@ -23,12 +24,14 @@ function createMockBridge(initialStatus: SidecarStatusSnapshot) {
     selectFiles: vi.fn().mockResolvedValue([]),
     selectFolder: vi.fn().mockResolvedValue(null),
     saveExportFile: vi.fn().mockResolvedValue({ ok: true, path: 'C:\\report.json' }),
+    setWindowTheme,
   };
 
   return {
     bridge,
     retryBackend,
     openLogsFolder,
+    setWindowTheme,
     emitStatus: (next: SidecarStatusSnapshot) => listener?.(next),
   };
 }
@@ -135,7 +138,7 @@ describe('Renderer Shell and System Page', () => {
       );
     });
 
-    const { bridge, emitStatus } = createMockBridge({
+    const { bridge, emitStatus, setWindowTheme } = createMockBridge({
       state: 'ready',
       attempt: 0,
       maxAttempts: 3,
@@ -160,6 +163,20 @@ describe('Renderer Shell and System Page', () => {
     expect(screen.getByRole('button', { name: /Dashboard/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Data/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Settings/i })).toBeInTheDocument();
+
+    // Verify custom TitleBar theme toggle syncs document data-theme and Electron window bridge
+    const themeToggleBtn = screen.getByTestId('titlebar-theme-toggle');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    fireEvent.click(themeToggleBtn);
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(setWindowTheme).toHaveBeenCalledWith('light');
+    });
+    fireEvent.click(screen.getByTestId('titlebar-theme-toggle'));
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+      expect(setWindowTheme).toHaveBeenCalledWith('dark');
+    });
 
     // Verify reconnecting banner appears when sidecar temporarily drops
     act(() => {

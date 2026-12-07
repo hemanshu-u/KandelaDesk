@@ -119,6 +119,9 @@ const bridge: KandelaDesktopBridge = {
       ok: boolean;
       reportPath?: string | null;
     }>,
+
+  setWindowTheme: (theme: 'dark' | 'light') =>
+    ipcRenderer.invoke('window:set-theme', theme) as Promise<{ ok: boolean }>,
 };
 
 contextBridge.exposeInMainWorld('kandelaDesktop', bridge);

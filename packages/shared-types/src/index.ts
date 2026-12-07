@@ -488,4 +488,5 @@ export interface KandelaDesktopBridge {
   getRecoveryStatus?: () => Promise<CrashRecoveryStatus>;
   dismissRecoveryBanner?: () => Promise<{ ok: boolean }>;
   reportRendererCrash?: (payload: CrashReportPayload) => Promise<{ ok: boolean; reportPath?: string | null }>;
+  setWindowTheme?: (theme: 'dark' | 'light') => Promise<{ ok: boolean }>;
 }
