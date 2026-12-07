@@ -27,3 +27,8 @@ __pycache__/
 # OS
 Thumbs.db
 .DS_Store
+
+# Local-only historical milestone reports & earlier UI captures (kept on PC, excluded from GitHub)
+docs/ui/
+docs/PHASE_*_REPORT.md
+!docs/PHASE_12_REPORT.md
