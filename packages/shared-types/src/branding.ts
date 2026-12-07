@@ -12,7 +12,7 @@ export const COPYRIGHT_YEAR = '2026';
 export const COPYRIGHT_LINE = `Copyright (C) ${COPYRIGHT_YEAR} ${AUTHOR_NAME}`;
 
 export const BRAND_NAME = 'KandelaDesk';
-export const BRAND_MONOGRAM = 'KD';
+export const BRAND_MONOGRAM = 'K';
 export const BRAND_VERSION = '0.1.0';
 export const BRAND_SUBTITLE = 'KandelaDesk - Offline Bar Replay & Backtesting Workstation';
 export const BRAND_APP_ID = 'com.kandeladesk.desktop';

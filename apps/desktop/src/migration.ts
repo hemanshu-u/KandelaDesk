@@ -414,7 +414,25 @@ function escapeHtml(raw: string): string {
     .replaceAll('"', '&quot;');
 }
 
+function readSplashLogoTag(): string {
+  const candidates = app.isPackaged
+    ? [join(process.resourcesPath, 'assets', 'icon.png')]
+    : [resolve(__dirname, '../assets/icon.png'), join(process.resourcesPath, 'assets', 'icon.png')];
+  for (const p of candidates) {
+    if (existsSync(p)) {
+      try {
+        const b64 = readFileSync(p).toString('base64');
+        return `<img src="data:image/png;base64,${b64}" alt="${BRAND_NAME}" width="38" height="38" style="display:block;border-radius:9px;" />`;
+      } catch {
+        // fallback cleanly
+      }
+    }
+  }
+  return '<div class="badge">K</div>';
+}
+
 function createSplashWindow(hiddenTest: boolean): BrowserWindow {
+  const logoTag = readSplashLogoTag();
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -442,9 +460,9 @@ function createSplashWindow(hiddenTest: boolean): BrowserWindow {
   }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .badge {
-    width: 36px; height: 36px; border-radius: 8px;
-    background: #0b111c; border: 1px solid #fbbf24;
-    color: #fbbf24; font-weight: 800; font-size: 14px;
+    width: 38px; height: 38px; border-radius: 9px;
+    background: #0b0816; border: 1px solid #a855f7;
+    color: #f43f5e; font-weight: 800; font-size: 16px;
     display: flex; align-items: center; justify-content: center;
   }
   h1 { margin: 0; font-size: 16px; }
@@ -456,7 +474,7 @@ function createSplashWindow(hiddenTest: boolean): BrowserWindow {
   }
   .bar-fill {
     height: 100%; width: 5%;
-    background: linear-gradient(90deg, #d97706, #fbbf24);
+    background: linear-gradient(90deg, #9333ea, #f43f5e);
     transition: width 120ms ease;
   }
   .meta { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; }
@@ -466,7 +484,7 @@ function createSplashWindow(hiddenTest: boolean): BrowserWindow {
 <body>
   <div class="card">
     <div class="brand">
-      <div class="badge">KD</div>
+      ${logoTag}
       <div>
         <h1>Migrating your data to KandelaDesk...</h1>
         <div class="sub">Copying &amp; verifying databases, sessions, journal &amp; market files safely</div>

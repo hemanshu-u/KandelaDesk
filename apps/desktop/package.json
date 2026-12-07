@@ -45,7 +45,12 @@
       },
       {
         "from": "assets",
-        "to": "assets"
+        "to": "assets",
+        "filter": [
+          "icon.png",
+          "icon.ico",
+          "icon.svg"
+        ]
       },
       {
         "from": "../../LICENSE",

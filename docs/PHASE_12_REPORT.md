@@ -10,11 +10,11 @@
 ## 1. Windows Installer Artifact & Checksums
 
 - **Installer Filename:** [`apps/desktop/release/KandelaDesk-Setup-0.1.0.exe`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe)
-- **Installer Size:** **`159.60 MiB`** (`167,352,398` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
+- **Installer Size:** **`160.65 MiB`** (`168,454,292` bytes) compressed NSIS installer bundling the Electron shell (`45.5.0`), renderer bundle, and standalone PyInstaller `--onedir` Python 3.13 sidecar (`156.93 MiB` uncompressed sidecar runtime with DuckDB `2.0.1`, PyArrow `26.0.1`, FastAPI `0.165.0`, Uvicorn `0.55.0`, `tzdata`). Target Windows PCs need **no Python and no Node.js**.
 - **SHA-256 Checksum:**
-  - Digest: `bf8f7709c1ffd5479e8d95d6c9e860019afce62a8b9aa10162f8953e59409eec`
+  - Digest: `511bce7b70a7e45ffa4ea363ed8671fd02c36b1806c61d2ecc54036a709976c6`
   - Checksum files: [`KandelaDesk-Setup-0.1.0.exe.sha256`](../apps/desktop/release/KandelaDesk-Setup-0.1.0.exe.sha256), [`SHA256SUMS.txt`](../apps/desktop/release/SHA256SUMS.txt)
-- **Executable Metadata:** `ProductName: KandelaDesk`, `FileVersion: 0.1.0`, `ProductVersion: 0.1.0.0`, `LegalCopyright: Copyright © 2026 HEMANSHU KUMAR (GPL-3.0-or-later)`.
+- **Brand Logo & Executable Metadata:** Rounded neon-ribbon **K** icon rendered cleanly across `icon.ico` (7 resolutions `16..256`), `icon.png` (`512x512`), `icon.svg`, browser favicon, React UI (`BrandMark.tsx`), and migration splash screen. `ProductName: KandelaDesk`, `FileVersion: 0.1.0`, `ProductVersion: 0.1.0.0`, `LegalCopyright: Copyright © 2026 HEMANSHU KUMAR (GPL-3.0-or-later)`.
 
 ---
 
@@ -63,9 +63,9 @@
 | Repo & History Hygiene | `git check-ignore -v data/`, `git rev-list --objects --all` | **Passed** | `/data/` git-ignored (`.gitignore:23:/data/`); zero `.csv`/`.parquet`/`.tsv`/`.zip`/`.gz` data files in tracked files or git history |
 | Opt-In Real-Data Tests | `pytest -v --real-data tests/test_nfp_timezone_proof.py tests/test_real_xauusd_weekend_rewind.py` | **`6` passed** | Executed against an isolated temp copy of `db/` and `market/`: NFP real-data alignment + 2018 & 2025 XAUUSD weekend play/rewind parity + 3 synthetic NFP cases |
 | Full Suite (`npm test`) | `npm test` (with isolated temp `KANDELA_DATA_DIR`) | **Backend: `211` passed, `3` skipped; Frontend: `29` files / `106` passed** | Backend skips are the 3 real-data tests already verified above under `--real-data`; widened [test_trading_runtime_rewind.py](../backend/tests/test_trading_runtime_rewind.py) forward-jump threshold (`3.0s` → `6.0s`) |
-| Sidecar Lifecycle Integration | `npm run test:integration` | **`6/6` passed** | Graceful quit, `taskkill /F`, backend crash recovery, packaged `KandelaDesk.exe`, Replay E2E (`max step=20.5ms`), Session persistence (`max step=25.1ms`), `0` orphan processes |
+| Sidecar Lifecycle Integration | `npm run test:integration` | **`6/6` passed** | Graceful quit, `taskkill /F`, backend crash recovery, packaged `KandelaDesk.exe`, Replay E2E (`max step=22.9ms`), Session persistence (`max step=26.1ms`), `0` orphan processes |
 | Heavy-Chart Benchmark | `node scripts/benchmark_phase11_electron.mjs` | **Passed** | `coldStartToDashboardMs: 5552.8ms`, `sessionOpenMs: 2828.3ms`, `tfWarmMedianMs: 225.7ms` (`max 244ms`), `forwardJump1MonthMs: 4357.7ms`, `rewind1WeekMs: 588.4ms`, 60 bars/s `medianWindowMedianMs: 17.7ms`, `electronRssDriftPct: 0.7%`, `sidecarRssDriftPct: 1.9%`, `0` console/page errors |
-| License & Bundle Audit | `node scripts/audit_licenses_and_bundle.mjs` | **All checks passed** | Verified production npm tree (`12` entries, GPLv3-compatible), excluded `caniuse-lite` / dev tools / `pyarrow.tests` / `MetaTrader5`, verified `app.asar` (`4` files, zero `node_modules`/sourcemaps), `LICENSE` & `THIRD_PARTY_LICENSES.md` shipped with TradingView Lightweight Charts attribution |
+| License & Bundle Audit | `node scripts/audit_licenses_and_bundle.mjs` | **All checks passed** | Verified production npm tree (`12` entries, GPLv3-compatible), excluded `caniuse-lite` / dev tools / `pyarrow.tests` / `MetaTrader5`, verified `app.asar` (`4` files, zero `node_modules`/sourcemaps), `LICENSE` & `THIRD_PARTY_LICENSES.md` shipped with TradingView Lightweight Charts attribution, `978` packaged files (`0` data leaks) |
 | Installed-Build E2E (`PATH` stripped of Python & Node) | `npm run test:e2e:installed` ([`e2e_installed_build.mjs`](../scripts/e2e_installed_build.mjs)) | **`9/9` scenarios passed** | Verified `where python` & `where node` fail → silent install → zero-data launch & About/Import Guide → load `SAMPLE_XAUUSD` → session/replay/trade/rewind/drawing/indicator/alert → UI PDF (`%PDF-`) & CSV export → backup & verify-first restore + reload → close/relaunch persistence & Health `ok` → remove `SAMPLE_XAUUSD` cleanly → silent upgrade over old marker keeping sessions/backups + crash recovery banner & session resume → silent uninstall keeping user data (`0` orphan processes, `%APPDATA%` & `./data/` unchanged) |
 
 ---
@@ -99,5 +99,7 @@
 - `13d9cb4` — `phase-12: loosen flaky forward-jump test and add installed-build E2E + Clean PC checklist`
 - `8420fdd` — `phase-12: document install, release checklist, changelog, user guide, ADRs, and folder map`
 - `1db3d01` — `phase-12: guard Settings Backups and Health panels against partial responses`
+- `3428c01` — `docs: add Phase 12 completion report (docs/PHASE_12_REPORT.md)`
+- Logo refresh commit — updated `icon.png`, `icon.ico`, `icon.svg`, `BrandMark.tsx`, `index.html`, and migration splash screen to the Neon Ribbon **K** app mark (`typecheck`, `lint`, `test:frontend`, `dist:win`, bundle audit, `test:integration`, and `test:e2e:installed` all re-verified passing).
 
 All 10 `DONE WHEN` criteria verified complete: `Setup.exe` installs/runs without Python or Node, upgrades and uninstalls preserving data; zero real market data bundled; import guide & synthetic sample working; repo/history hygiene confirmed; daily/pre-migration backups & verified restore working; crash reports & autosave session recovery working; startup integrity & Health repairs working; license & bundle audit passed; installed-build E2E & upgrade tests passed; `docs/CLEAN_PC_TEST.md` written; all tests, lint, and type checks passed.
